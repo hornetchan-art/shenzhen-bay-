@@ -2,7 +2,7 @@
 
 风格化低多边形场景，用 Blender 4.2 脚本生成。位置和比例是示意的，不是测绘数据。
 
-在线预览（手机可直接打开）：https://hornetchan-art.github.io/shenzhen-bay-3d/
+在线预览（手机可直接打开）：https://hornetchan-art.github.io/shenzhen-bay-/
 
 ![preview](preview.png)
 
