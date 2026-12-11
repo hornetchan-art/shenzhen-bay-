@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// NOTE: p is a FLAT [x0,y0,x1,y1,...] list. Unity JsonUtility cannot
+// deserialize nested containers like List<List<float>> (it silently
+// leaves them empty), so the map data is stored flattened.
+[Serializable] public class Building { public List<float> p; public float h; }
+[Serializable] public class Road { public List<float> p; public float w; }
+[Serializable] public class Stadium { public float cx; public float cy; }
+[Serializable] public class MapData {
+    public List<Building> buildings; public List<Road> roads;
+    public List<float> chunsun; public Stadium stadium;
+    public List<float> ferris; public List<float> bbox;
+}
+
+public class CityBuilder : MonoBehaviour {
+    public MapData data;
+
+    void Awake() {
+        var json = Resources.Load<TextAsset>("game_data");
+        data = JsonUtility.FromJson<MapData>(json.text);
+        BuildGround();
+        BuildBuildings();
+        BuildLandmarks();
+        BuildCar();
+        BuildLight();
+    }
+
+    Material Mat(string tex, Color tint, float smooth = 0.35f) {
+        var m = new Material(Shader.Find("Standard"));
+        var t = Resources.Load<Texture2D>(tex);
+        if (t != null) m.mainTexture = t;
+        m.color = tint; m.SetFloat("_Glossiness", smooth);
+        return m;
+    }
+
+    void BuildGround() {
+        // satellite plane exactly over map bbox: x -8229..5143, y(north) -4422..4422
+        var go = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        go.name = "SatelliteGround";
+        go.transform.position = new Vector3(-1543, -0.5f, 0);
+        go.transform.localScale = new Vector3(1337.2f, 1, 884.3f); // plane is 10x10
+        go.GetComponent<Renderer>().material = Mat("satellite", Color.white, 0.05f);
+        // sea surround
+        var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        sea.name = "Sea"; sea.transform.position = new Vector3(-1500, -3, 0);
+        sea.transform.localScale = new Vector3(2200, 1, 1800);
+        var sm = new Material(Shader.Find("Standard"));
+        sm.color = new Color(0.13f, 0.35f, 0.52f); sm.SetFloat("_Glossiness", 0.85f);
+        sea.GetComponent<Renderer>().material = sm;
+    }
+
+    // Buildings merged into 1km chunks for frustum culling.
+    // Walls: photo facade texture. Roofs: vertex-color darkening by height.
+    void BuildBuildings() {
+        var chunks = new Dictionary<Vector2Int, Chunk>();
+        foreach (var b in data.buildings) {
+            if (b.p == null || b.p.Count < 6) continue;
+            float cx = 0, cy = 0; int np = b.p.Count / 2;
+            for (int i = 0; i < np; i++) { cx += b.p[2 * i]; cy += b.p[2 * i + 1]; }
+            cx /= np; cy /= np;
+            var key = new Vector2Int(Mathf.FloorToInt(cx / 1000), Mathf.FloorToInt(cy / 1000));
+            if (!chunks.TryGetValue(key, out var ch)) { ch = new Chunk(); chunks[key] = ch; }
+            ch.Add(b);
+        }
+        var facade = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor"));
+        facade.mainTexture = Resources.Load<Texture2D>("facade");
+        foreach (var kv in chunks) {
+            var mesh = kv.Value.ToMesh();
+            var go = new GameObject($"Buildings_{kv.Key.x}_{kv.Key.y}");
+            go.AddComponent<MeshFilter>().mesh = mesh;
+            go.AddComponent<MeshRenderer>().material = facade;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        }
+        Debug.Log($"Buildings: {data.buildings.Count} in {chunks.Count} chunks");
+    }
+
+    class Chunk {
+        readonly List<Vector3> v = new(); readonly List<int> t = new();
+        readonly List<Vector2> uv = new(); readonly List<Color> col = new();
+        public void Add(Building b) {
+            // flat [x0,y0,x1,y1,...] -> point list
+            var pts = new List<Vector2>();
+            for (int i = 0; i + 1 < b.p.Count; i += 2)
+                pts.Add(new Vector2(b.p[i], b.p[i + 1]));
+            if (pts.Count > 1 && pts[0] == pts[^1])
+                pts.RemoveAt(pts.Count - 1);
+            int n = pts.Count; if (n < 3) return;
+            // OSM rings come in both windings (about 69% of these buildings
+            // are clockwise in x-east/y-north). Normalize to positive signed
+            // area, otherwise walls/roofs of the majority face inward and
+            // get backface-culled (invisible buildings).
+            float area2 = 0;
+            for (int i = 0; i < n; i++) {
+                var a = pts[i]; var c = pts[(i + 1) % n];
+                area2 += a.x * c.y - c.x * a.y;
+            }
+            if (area2 < 0) pts.Reverse();
+            float h = b.h;
+            Color roof = h > 150 ? new Color(0.32f,0.34f,0.38f)
+                       : h > 60  ? new Color(0.45f,0.47f,0.5f)
+                                 : new Color(0.62f,0.6f,0.56f);
+            int s = v.Count;
+            for (int i = 0; i < n; i++) {
+                v.Add(new Vector3(pts[i].x, 0, pts[i].y));
+                uv.Add(new Vector2((pts[i].x + pts[i].y) / 18f, 0)); col.Add(Color.white);
+            }
+            for (int i = 0; i < n; i++) {
+                v.Add(new Vector3(pts[i].x, h, pts[i].y));
+                uv.Add(new Vector2((pts[i].x + pts[i].y) / 18f, h / 18f)); col.Add(Color.white);
+            }
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                t.AddRange(new[]{ s+i, s+n+i, s+j,  s+j, s+n+i, s+n+j });
+            }
+            // roof fan with dark vertex color (texture multiplied by vertex color via custom tint below)
+            int rs = v.Count;
+            for (int i = 0; i < n; i++) {
+                v.Add(new Vector3(pts[i].x, h, pts[i].y));
+                uv.Add(new Vector2(pts[i].x / 18f, pts[i].y / 18f)); col.Add(roof);
+            }
+            for (int i = 1; i < n - 1; i++)
+                t.AddRange(new[]{ rs, rs+i+1, rs+i });
+        }
+        public Mesh ToMesh() {
+            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.SetVertices(v); m.SetTriangles(t, 0); m.SetUVs(0, uv); m.SetColors(col);
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+    }
+
+    void BuildLandmarks() {
+        // Chunsun: tapered lathe 392.5m at real OSM position
+        float cx = data.chunsun[0], cy = data.chunsun[1];
+        int seg = 48, rings = 40; float H = 392.5f;
+        var v = new List<Vector3>(); var t = new List<int>(); var uv = new List<Vector2>();
+        for (int j = 0; j <= rings; j++) {
+            float tt = (float)j / rings;
+            float r = 40f * Mathf.Pow(1 - Mathf.Pow(tt, 1.65f), 0.62f) + 1.2f;
+            for (int i = 0; i < seg; i++) {
+                float a = 2 * Mathf.PI * i / seg;
+                v.Add(new Vector3(cx + r * Mathf.Cos(a), tt * H, cy + r * Mathf.Sin(a) * 0.92f));
+                uv.Add(new Vector2((float)i / seg * 3, tt * 2));
+            }
+        }
+        for (int j = 0; j < rings; j++) for (int i = 0; i < seg; i++) {
+            int a = j * seg + i, b = j * seg + (i + 1) % seg;
+            t.AddRange(new[]{ a, (j+1)*seg+i, b, b, (j+1)*seg+i, (j+1)*seg+(i+1)%seg });
+        }
+        var mesh = new Mesh(); mesh.SetVertices(v); mesh.SetTriangles(t, 0);
+        mesh.SetUVs(0, uv); mesh.RecalculateNormals();
+        var chun = new GameObject("Chunsun");
+        chun.AddComponent<MeshFilter>().mesh = mesh;
+        chun.AddComponent<MeshRenderer>().material = Mat("facade", new Color(0.75f,0.85f,1f), 0.7f);
+
+        // Stadium dome (Shenzhen Bay Sports Center)
+        var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        dome.name = "Stadium";
+        dome.transform.position = new Vector3(data.stadium.cx + 30, 0, data.stadium.cy - 10);
+        dome.transform.localScale = new Vector3(530, 116, 270);
+        dome.transform.rotation = Quaternion.Euler(0, 12, 0);
+        var dm = new Material(Shader.Find("Standard"));
+        dm.color = new Color(0.92f, 0.94f, 0.96f); dm.SetFloat("_Glossiness", 0.4f);
+        dome.GetComponent<Renderer>().material = dm;
+
+        // Bay Glory Ferris wheel, 128m, rotating
+        var wheel = new GameObject("FerrisWheel");
+        wheel.transform.position = new Vector3(data.ferris[0], 82, data.ferris[1]);
+        var white = new Material(Shader.Find("Standard")) { color = Color.white };
+        for (int i = 0; i < 28; i++) {
+            float a = 2 * Mathf.PI * i / 28;
+            var cab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cab.transform.SetParent(wheel.transform, false);
+            cab.transform.localPosition = new Vector3(64 * Mathf.Cos(a), 64 * Mathf.Sin(a), 0);
+            cab.transform.localScale = Vector3.one * 7;
+            cab.GetComponent<Renderer>().material = white;
+        }
+        wheel.AddComponent<WheelSpin>();
+    }
+
+    void BuildCar() {
+        var car = new GameObject("PlayerCar");
+        // Spawn eastbound on Binhai Ave (real OSM road segment
+        // [79,-66]->[366,-71]), Chunsun/stadium ahead on the right.
+        // The previous offset from Chunsun landed inside a building.
+        car.transform.position = new Vector3(200, 1.2f, -68);
+        car.transform.rotation = Quaternion.Euler(0, 91, 0);
+        var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        body.transform.SetParent(car.transform, false);
+        body.transform.localScale = new Vector3(1.9f, 0.55f, 4.6f);
+        body.transform.localPosition = new Vector3(0, 0.45f, 0);
+        var red = new Material(Shader.Find("Standard"));
+        red.color = new Color(0.75f, 0.08f, 0.1f); red.SetFloat("_Glossiness", 0.9f);
+        body.GetComponent<Renderer>().material = red;
+        var cabin = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        cabin.transform.SetParent(car.transform, false);
+        cabin.transform.localScale = new Vector3(1.7f, 0.5f, 2.2f);
+        cabin.transform.localPosition = new Vector3(0, 0.95f, -0.2f);
+        var glass = new Material(Shader.Find("Standard"));
+        glass.color = new Color(0.08f, 0.12f, 0.18f); glass.SetFloat("_Glossiness", 0.95f);
+        cabin.GetComponent<Renderer>().material = glass;
+        var rb = car.AddComponent<Rigidbody>();
+        rb.mass = 1800; rb.linearDamping = 0.4f; rb.angularDamping = 2.5f;
+        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        var col = car.AddComponent<BoxCollider>();
+        col.size = new Vector3(1.9f, 1.1f, 4.6f); col.center = new Vector3(0, 0.55f, 0);
+        car.AddComponent<CarController>();
+        var cam = Camera.main;
+        if (cam == null) {
+            var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera";
+            cam = camGo.AddComponent<Camera>();
+        }
+        cam.farClipPlane = 12000;
+        cam.gameObject.AddComponent<CameraFollow>().target = car.transform;
+    }
+
+    void BuildLight() {
+        var sun = new GameObject("Sun").AddComponent<Light>();
+        sun.type = LightType.Directional; sun.intensity = 1.25f;
+        sun.color = new Color(1, 0.96f, 0.9f);
+        sun.transform.rotation = Quaternion.Euler(52, -38, 0);
+        RenderSettings.ambientLight = new Color(0.55f, 0.62f, 0.72f);
+        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogStartDistance = 2500; RenderSettings.fogEndDistance = 11000;
+        RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f);
+        if (Camera.main != null) Camera.main.backgroundColor = new Color(0.55f, 0.72f, 0.9f);
+    }
+}
+
+public class WheelSpin : MonoBehaviour {
+    void Update() => transform.Rotate(0, 0, 4f * Time.deltaTime);
+}

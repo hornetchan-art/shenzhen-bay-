@@ -1,0 +1,77 @@
+using UnityEngine;
+
+// Arcade car: keyboard WASD/arrows + on-screen touch buttons (IMGUI).
+public class CarController : MonoBehaviour {
+    Rigidbody rb;
+    public float speedKmh;
+    float touchThrottle, touchSteer;
+    bool touchBrake;
+
+    void Awake() => rb = GetComponent<Rigidbody>();
+
+    void FixedUpdate() {
+        // Direct keys instead of GetAxis: no InputManager axis config needed.
+        float throttle = touchThrottle
+            + (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1 : 0)
+            - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1 : 0);
+        float steer = touchSteer
+            + (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0)
+            - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
+        bool brake = Input.GetKey(KeyCode.Space) || touchBrake;
+        throttle = Mathf.Clamp(throttle, -1, 1);
+        steer = Mathf.Clamp(steer, -1, 1);
+
+        Vector3 fwd = transform.forward;
+        float forwardSpeed = Vector3.Dot(rb.linearVelocity, fwd);
+        speedKmh = forwardSpeed * 3.6f;
+
+        // engine / reverse, top speed ~240 km/h
+        float force = throttle * 26000f;
+        if (Mathf.Abs(forwardSpeed) > 66f && Mathf.Sign(throttle) == Mathf.Sign(forwardSpeed))
+            force = 0;
+        rb.AddForce(fwd * force);
+
+        if (brake) rb.linearVelocity *= 0.94f;
+
+        // steering scales with speed, no turn at standstill
+        float turn = steer * Mathf.Clamp(Mathf.Abs(forwardSpeed) / 18f, 0, 1.6f)
+                     * Mathf.Sign(forwardSpeed == 0 ? 1 : forwardSpeed);
+        rb.MoveRotation(rb.rotation * Quaternion.Euler(0, turn * 55f * Time.fixedDeltaTime, 0));
+
+        // grip: kill sideways slide
+        Vector3 side = transform.right;
+        float sideSpeed = Vector3.Dot(rb.linearVelocity, side);
+        rb.AddForce(-side * sideSpeed * rb.mass * 2.2f);
+    }
+
+    void OnGUI() {
+        var style = new GUIStyle(GUI.skin.button) { fontSize = 28 };
+        float w = Screen.width, h = Screen.height;
+        GUI.Label(new Rect(24, 18, 320, 50),
+            $"{Mathf.Abs(speedKmh):F0} km/h", new GUIStyle(GUI.skin.label) { fontSize = 34 });
+        // left / right
+        touchSteer = 0;
+        if (GUI.RepeatButton(new Rect(30, h - 190, 130, 130), "◀", style)) touchSteer = -1;
+        if (GUI.RepeatButton(new Rect(185, h - 190, 130, 130), "▶", style)) touchSteer = 1;
+        // throttle / brake
+        touchThrottle = 0; touchBrake = false;
+        if (GUI.RepeatButton(new Rect(w - 175, h - 230, 145, 170), "油门", style)) touchThrottle = 1;
+        if (GUI.RepeatButton(new Rect(w - 345, h - 190, 145, 130), "刹车", style)) touchBrake = true;
+        if (GUI.Button(new Rect(w - 175, 24, 145, 64), "回正", style)) {
+            rb.linearVelocity = Vector3.zero;
+            transform.position += Vector3.up * 2;
+            transform.rotation = Quaternion.Euler(0, transform.eulerAngles.y, 0);
+        }
+    }
+}
+
+public class CameraFollow : MonoBehaviour {
+    public Transform target;
+    Vector3 vel;
+    void LateUpdate() {
+        if (target == null) return;
+        Vector3 want = target.position - target.forward * 13f + Vector3.up * 5.5f;
+        transform.position = Vector3.SmoothDamp(transform.position, want, ref vel, 0.18f);
+        transform.LookAt(target.position + target.forward * 18f + Vector3.up * 1.6f);
+    }
+}
