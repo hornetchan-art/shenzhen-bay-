@@ -2,7 +2,32 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 public static class BuildScript {
+    // All materials are created in code via Shader.Find, so nothing in the
+    // scene references these shaders and the player build strips them:
+    // Shader.Find("Standard") returns null at runtime and the game crashes
+    // in CityBuilder.Awake. Force-include them before every build.
+    public static void EnsureShaders() {
+        var gs = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
+        var so = new SerializedObject(gs);
+        var list = so.FindProperty("m_AlwaysIncludedShaders");
+        foreach (var name in new[] { "Standard", "ShenzhenBay/FacadeVertexColor" }) {
+            var shader = Shader.Find(name);
+            if (shader == null) { Debug.LogError("Shader not found in editor: " + name); continue; }
+            bool present = false;
+            for (int i = 0; i < list.arraySize; i++)
+                if (list.GetArrayElementAtIndex(i).objectReferenceValue == shader) present = true;
+            if (!present) {
+                list.InsertArrayElementAtIndex(list.arraySize);
+                list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = shader;
+                Debug.Log("AlwaysIncludedShaders += " + name);
+            }
+        }
+        so.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();
+    }
+
     public static void BuildLinux() {
+        EnsureShaders();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         EditorSceneManager.SaveScene(scene, "Assets/Main.unity");
         var opts = new BuildPlayerOptions {
@@ -17,6 +42,7 @@ public static class BuildScript {
             EditorApplication.Exit(1);
     }
     public static void BuildIOS() {
+        EnsureShaders();
         PlayerSettings.applicationIdentifier = "com.hornetchan.shenzhenbay";
         PlayerSettings.iOS.targetOSVersionString = "15.0";
         var opts = new BuildPlayerOptions {

@@ -25,6 +25,7 @@ public class CityBuilder : MonoBehaviour {
         BuildLandmarks();
         BuildCar();
         BuildLight();
+        gameObject.AddComponent<RaceManager>();
     }
 
     Material Mat(string tex, Color tint, float smooth = 0.35f) {
@@ -247,6 +248,33 @@ public class CityBuilder : MonoBehaviour {
         var glass = new Material(Shader.Find("Standard"));
         glass.color = new Color(0.08f, 0.12f, 0.18f); glass.SetFloat("_Glossiness", 0.95f);
         cabin.GetComponent<Renderer>().material = glass;
+        // U9X-ish details: yellow centre stripe, rear wing, wheels
+        var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        stripe.transform.SetParent(car.transform, false);
+        stripe.transform.localScale = new Vector3(0.42f, 0.06f, 4.62f);
+        stripe.transform.localPosition = new Vector3(0, 0.76f, 0);
+        var yellow = new Material(Shader.Find("Standard"));
+        yellow.color = new Color(1f, 0.8f, 0.1f); yellow.SetFloat("_Glossiness", 0.9f);
+        stripe.GetComponent<Renderer>().material = yellow;
+        Destroy(stripe.GetComponent<Collider>());
+        var wing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wing.transform.SetParent(car.transform, false);
+        wing.transform.localScale = new Vector3(1.9f, 0.08f, 0.55f);
+        wing.transform.localPosition = new Vector3(0, 1.25f, -2.15f);
+        var carbon = new Material(Shader.Find("Standard"));
+        carbon.color = new Color(0.05f, 0.05f, 0.07f); carbon.SetFloat("_Glossiness", 0.95f);
+        wing.GetComponent<Renderer>().material = carbon;
+        Destroy(wing.GetComponent<Collider>());
+        foreach (var wx in new[] { -0.92f, 0.92f })
+        foreach (var wz in new[] { -1.55f, 1.55f }) {
+            var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheel.transform.SetParent(car.transform, false);
+            wheel.transform.localScale = new Vector3(0.72f, 0.16f, 0.72f);
+            wheel.transform.localPosition = new Vector3(wx, 0.36f, wz);
+            wheel.transform.localRotation = Quaternion.Euler(0, 0, 90);
+            wheel.GetComponent<Renderer>().material = carbon;
+            Destroy(wheel.GetComponent<Collider>());
+        }
         var rb = car.AddComponent<Rigidbody>();
         rb.mass = 1800; rb.linearDamping = 0.4f; rb.angularDamping = 2.5f;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
