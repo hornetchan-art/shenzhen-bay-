@@ -5,23 +5,41 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - uses: game-ci/unity-builder@v4
+      - name: Install Unity CLI + Editor + iOS module
+        run: |
+          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
+          export PATH="$HOME/.local/bin:$PATH"
+          unity install 6000.3.30f1 -y --accept-eula -m ios --cm
+          unity editors
+      - name: Activate license
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          printf '%s' "$UNITY_LICENSE" > /tmp/Unity_lic.ulf
+          unity license activate --file /tmp/Unity_lic.ulf || true
+          mkdir -p "/Library/Application Support/Unity" 2>/dev/null || sudo mkdir -p "/Library/Application Support/Unity"
+          cp /tmp/Unity_lic.ulf "/Library/Application Support/Unity/Unity_lic.ulf" 2>/dev/null || sudo cp /tmp/Unity_lic.ulf "/Library/Application Support/Unity/Unity_lic.ulf"
+          unity license || true
+      - name: Build Xcode project
+        env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: iOS
-          unityVersion: 6000.3.30f1
-          buildMethod: BuildScript.BuildIOS
+        run: |
+          UNITY_BIN=$(find "$HOME/Unity/Hub/Editor" -name Unity -type f -path "*6000.3.30f1*" | head -1)
+          echo "Unity: $UNITY_BIN"
+          "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile /tmp/unity.log -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" || true
+          grep -E "BUILD RESULT|error CS|No valid|license" /tmp/unity.log | head -20
+          test -d Build/iOS
       - name: Build unsigned .app and package IPA
         run: |
-          cd build/iOS 2>/dev/null || cd Build/iOS
+          cd Build/iOS
           xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-          APP=$(find dd -name "*.app" -maxdepth 4 | head -1)
+          APP=$(find dd -name "*.app" -maxdepth 5 | head -1)
+          echo "APP=$APP"
           mkdir -p Payload && cp -r "$APP" Payload/
           zip -r ShenzhenBay-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: ShenzhenBay-unsigned-ipa
-          path: "**/ShenzhenBay-unsigned.ipa"
+          path: Build/iOS/ShenzhenBay-unsigned.ipa
