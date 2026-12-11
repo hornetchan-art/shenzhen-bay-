@@ -8,14 +8,14 @@ jobs:
       - name: Install Unity CLI + Editor + iOS module
         run: |
           curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
-          export PATH="$HOME/.local/bin:$PATH"
-          unity install 6000.3.30f1 -y --accept-eula -m ios --cm
+          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
+          unity install 6000.3.30f1 --yes --accept-eula -m ios --cm
           unity editors
       - name: Activate license
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
+          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
           printf '%s' "$UNITY_LICENSE" > /tmp/Unity_lic.ulf
           unity license activate --file /tmp/Unity_lic.ulf || true
           mkdir -p "/Library/Application Support/Unity" 2>/dev/null || sudo mkdir -p "/Library/Application Support/Unity"
