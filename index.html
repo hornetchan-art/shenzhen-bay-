@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>深圳湾 · 春笋 春茧 3D</title>
+  <script type="module" src="model-viewer.min.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #c9d6e2; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; }
+    model-viewer { width: 100%; height: 100%; --poster-color: #c9d6e2; }
+    .hint { position: fixed; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom)); text-align: center;
+            color: #234; font-size: 14px; pointer-events: none; text-shadow: 0 0 4px #fff; }
+    .bar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .bar button { border: 0; border-radius: 16px; padding: 7px 12px; background: rgba(255,255,255,.85); font-size: 14px; }
+    #progress { position: fixed; top: 50%; left: 0; right: 0; text-align: center; color: #234; }
+  </style>
+</head>
+<body>
+  <model-viewer id="mv" src="shenzhen_bay.glb" poster="preview.png" alt="深圳湾低多边形场景"
+    camera-controls touch-action="pan-y" shadow-intensity="1" exposure="1.05"
+    camera-orbit="200deg 65deg 220m" camera-target="-1m 8m -35m" field-of-view="40deg"
+    min-camera-orbit="auto 0deg 30m" max-camera-orbit="auto 88deg 700m"
+    interaction-prompt="none">
+    <div id="progress" slot="progress-bar">加载中…</div>
+  </model-viewer>
+  <div class="bar">
+    <button data-orbit="200deg 65deg 220m" data-target="-1m 8m -35m">全景</button>
+    <button data-orbit="200deg 78deg 90m" data-target="16m 18m 52m">春笋</button>
+    <button data-orbit="200deg 55deg 70m" data-target="-6m 2m 24m">春茧</button>
+    <button data-orbit="20deg 60deg 260m" data-target="-75m 4m -84m">大桥</button>
+  </div>
+  <div class="hint">单指旋转 · 双指缩放/平移</div>
+  <script>
+    const mv = document.getElementById('mv');
+    mv.addEventListener('load', () => document.getElementById('progress').remove());
+    document.querySelectorAll('.bar button').forEach(b => b.onclick = () => {
+      mv.cameraTarget = b.dataset.target;
+      mv.cameraOrbit = b.dataset.orbit;
+    });
+  </script>
+</body>
+</html>
