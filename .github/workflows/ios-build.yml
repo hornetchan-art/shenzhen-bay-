@@ -1,0 +1,27 @@
+name: iOS Build (unsigned IPA)
+on: [workflow_dispatch]
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: iOS
+          unityVersion: 6000.3.30f1
+          buildMethod: BuildScript.BuildIOS
+      - name: Build unsigned .app and package IPA
+        run: |
+          cd build/iOS 2>/dev/null || cd Build/iOS
+          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=$(find dd -name "*.app" -maxdepth 4 | head -1)
+          mkdir -p Payload && cp -r "$APP" Payload/
+          zip -r ShenzhenBay-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShenzhenBay-unsigned-ipa
+          path: "**/ShenzhenBay-unsigned.ipa"
