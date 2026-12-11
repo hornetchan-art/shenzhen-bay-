@@ -1,5 +1,5 @@
 name: iOS Build (unsigned IPA)
-on: [workflow_dispatch]
+on: [workflow_dispatch, push]
 jobs:
   build-ios:
     runs-on: macos-15
