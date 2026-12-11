@@ -86,6 +86,8 @@ public class CityBuilder : MonoBehaviour {
                 pts.Add(new Vector2(b.p[i], b.p[i + 1]));
             if (pts.Count > 1 && pts[0] == pts[^1])
                 pts.RemoveAt(pts.Count - 1);
+            for (int i = pts.Count - 1; i > 0; i--)
+                if (pts[i] == pts[i - 1]) pts.RemoveAt(i);
             int n = pts.Count; if (n < 3) return;
             // OSM rings come in both windings (about 69% of these buildings
             // are clockwise in x-east/y-north). Normalize to positive signed
@@ -114,14 +116,58 @@ public class CityBuilder : MonoBehaviour {
                 int j = (i + 1) % n;
                 t.AddRange(new[]{ s+i, s+n+i, s+j,  s+j, s+n+i, s+n+j });
             }
-            // roof fan with dark vertex color (texture multiplied by vertex color via custom tint below)
+            // Roof: ear-clipped (a plain fan spills outside concave
+            // footprints), dark vertex color by height.
             int rs = v.Count;
             for (int i = 0; i < n; i++) {
                 v.Add(new Vector3(pts[i].x, h, pts[i].y));
                 uv.Add(new Vector2(pts[i].x / 18f, pts[i].y / 18f)); col.Add(roof);
             }
-            for (int i = 1; i < n - 1; i++)
-                t.AddRange(new[]{ rs, rs+i+1, rs+i });
+            var roofTris = EarClip(pts);
+            if (roofTris != null) {
+                // reversed order -> normal points up in Unity (x east, z north)
+                foreach (var tri in roofTris)
+                    t.AddRange(new[]{ rs + tri.x, rs + tri.z, rs + tri.y });
+            } else {
+                for (int i = 1; i < n - 1; i++)
+                    t.AddRange(new[]{ rs, rs+i+1, rs+i });
+            }
+        }
+
+        // Ear clipping for simple polygons (positive signed area).
+        // Returns index triples, or null if it cannot clip (degenerate
+        // ring) so the caller can fall back to a fan.
+        static List<Vector3Int> EarClip(List<Vector2> pts) {
+            float Cross(Vector2 a, Vector2 b, Vector2 c) =>
+                (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            var idx = new List<int>();
+            for (int i = 0; i < pts.Count; i++) idx.Add(i);
+            var tris = new List<Vector3Int>();
+            int guard = 0;
+            while (idx.Count > 3) {
+                if (++guard > 10000) return null;
+                bool clipped = false;
+                for (int k = 0; k < idx.Count; k++) {
+                    int i0 = idx[(k + idx.Count - 1) % idx.Count];
+                    int i1 = idx[k];
+                    int i2 = idx[(k + 1) % idx.Count];
+                    var a = pts[i0]; var b = pts[i1]; var c = pts[i2];
+                    if (Cross(a, b, c) <= 1e-9f) continue;
+                    bool ear = true;
+                    foreach (int j in idx) {
+                        if (j == i0 || j == i1 || j == i2) continue;
+                        var p = pts[j];
+                        if (Cross(a, b, p) > 1e-9f && Cross(b, c, p) > 1e-9f
+                            && Cross(c, a, p) > 1e-9f) { ear = false; break; }
+                    }
+                    if (!ear) continue;
+                    tris.Add(new Vector3Int(i0, i1, i2));
+                    idx.RemoveAt(k); clipped = true; break;
+                }
+                if (!clipped) return null;
+            }
+            tris.Add(new Vector3Int(idx[0], idx[1], idx[2]));
+            return tris;
         }
         public Mesh ToMesh() {
             var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
