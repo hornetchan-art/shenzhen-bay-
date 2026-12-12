@@ -30,10 +30,27 @@ jobs:
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         run: |
+          SERIAL=$(python3 - << 'PYEOF'
+          import os,re,base64
+          lic=os.environ.get('UNITY_LICENSE','')
+          m=re.search(r'<DeveloperData[^>]*>([^<]+)</DeveloperData>',lic)
+          serial=''
+          if m:
+              try:
+                  dec=base64.b64decode(m.group(1)).decode('utf-8','ignore')
+                  sm=re.search(r'[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}',dec)
+                  if sm: serial=sm.group(0)
+              except Exception: pass
+          print(serial)
+          PYEOF
+          )
+          echo "::error::serial found: $([ -n "$SERIAL" ] && echo yes || echo no)"
           UNITY_BIN=$(find "$HOME/Unity" /Applications -type f \( -path "*6000.3.30f1*Unity.app/Contents/MacOS/Unity" -o -path "*6000.3.30f1*/Editor/Unity" \) 2>/dev/null | head -1)
           ls -R "$HOME/Unity" 2>/dev/null | head -40
           echo "Unity: $UNITY_BIN"
+          if [ -n "$SERIAL" ]; then "$UNITY_BIN" -batchmode -nographics -serial "$SERIAL" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -quit -logFile "$GITHUB_WORKSPACE/activate.log" || true; grep -iE "license|error" activate.log | head -10; fi
           "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile "$GITHUB_WORKSPACE/unity.log" || true
           grep -E "BUILD RESULT|error CS|No valid|license" unity.log | head -20
           tail -60 unity.log
