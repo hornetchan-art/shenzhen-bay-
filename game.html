@@ -58,8 +58,15 @@ g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
 g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
 g.setIndex(idx);g.computeVertexNormals();
 scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex(texture),vertexColors:true,side:THREE.DoubleSide})));}
-buildSet(data.buildings.filter(b=>b.h<60),'residential.jpg');
-buildSet(data.buildings.filter(b=>b.h>=60),'facade.jpg');
+// multiple facades, assigned by satellite roof colour + height:
+// warm roofs -> warm residential, cool/blue roofs -> cool, grey -> grey,
+// tall -> office glass, tallest glass -> blue glass
+const warm=b=>b.c&&b.c[0]>b.c[2]+0.08, cool=b=>b.c&&b.c[2]>b.c[0]+0.05;
+buildSet(data.buildings.filter(b=>b.h<60&&warm(b)),'facade_warm.jpg');
+buildSet(data.buildings.filter(b=>b.h<60&&cool(b)),'facade_cool.jpg');
+buildSet(data.buildings.filter(b=>b.h<60&&!warm(b)&&!cool(b)),'facade_grey.jpg');
+buildSet(data.buildings.filter(b=>b.h>=60&&b.h<150),'facade.jpg');
+buildSet(data.buildings.filter(b=>b.h>=150),'blueglass.jpg');
 // roads
 {const pos=[],uv=[],idx=[];let base=0;
 for(const r of data.roads){const p=r.p,half=Math.max(r.w,6)/2;let dist=0;
