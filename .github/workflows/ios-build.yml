@@ -17,9 +17,13 @@ jobs:
         run: |
           export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
           printf '%s' "$UNITY_LICENSE" > /tmp/Unity_lic.ulf
-          unity license activate --file /tmp/Unity_lic.ulf || true
-          mkdir -p "/Library/Application Support/Unity" 2>/dev/null || sudo mkdir -p "/Library/Application Support/Unity"
-          cp /tmp/Unity_lic.ulf "/Library/Application Support/Unity/Unity_lic.ulf" 2>/dev/null || sudo cp /tmp/Unity_lic.ulf "/Library/Application Support/Unity/Unity_lic.ulf"
+          unity license activate --file /tmp/Unity_lic.ulf 2>&1 | tail -5; echo "::error::activate done"
+          sudo mkdir -p "/Library/Application Support/Unity"
+          sudo cp /tmp/Unity_lic.ulf "/Library/Application Support/Unity/Unity_lic.ulf"
+          mkdir -p "$HOME/Library/Application Support/Unity"
+          cp /tmp/Unity_lic.ulf "$HOME/Library/Application Support/Unity/Unity_lic.ulf"
+          ls -l "/Library/Application Support/Unity/" "$HOME/Library/Application Support/Unity/"
+          head -c 200 /tmp/Unity_lic.ulf | sed 's/[A-Za-z0-9]\{20,\}/***/g' 
           unity license || true
       - name: Build Xcode project
         env:
@@ -29,7 +33,7 @@ jobs:
           UNITY_BIN=$(find "$HOME/Unity" /Applications -type f \( -path "*6000.3.30f1*Unity.app/Contents/MacOS/Unity" -o -path "*6000.3.30f1*/Editor/Unity" \) 2>/dev/null | head -1)
           ls -R "$HOME/Unity" 2>/dev/null | head -40
           echo "Unity: $UNITY_BIN"
-          "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile "$GITHUB_WORKSPACE/unity.log" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" || true
+          "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile "$GITHUB_WORKSPACE/unity.log" || true
           grep -E "BUILD RESULT|error CS|No valid|license" unity.log | head -20
           tail -60 unity.log
           if [ ! -d Build/iOS ]; then grep -iE "error|license|failed|exception|abort" unity.log | head -15 | while IFS= read -r line; do echo "::error::$line"; done; fi
