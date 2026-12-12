@@ -104,14 +104,23 @@ public class CityBuilder : MonoBehaviour {
             Color roof = h > 150 ? new Color(0.32f,0.34f,0.38f)
                        : h > 60  ? new Color(0.45f,0.47f,0.5f)
                                  : new Color(0.62f,0.6f,0.56f);
+            // real ambientCG CC0 facade (Facade025A), tile = 36m (12 floors);
+            // per-building tint variation by position hash
+            float cx0 = 0, cy0 = 0;
+            foreach (var q in pts) { cx0 += q.x; cy0 += q.y; }
+            int pick = Mathf.Abs(Mathf.FloorToInt(cx0 * 0.37f + cy0 * 0.73f)) % 4;
+            Color tint = pick == 0 ? Color.white
+                       : pick == 1 ? new Color(0.82f, 0.9f, 1f)
+                       : pick == 2 ? new Color(1f, 0.94f, 0.84f)
+                                   : new Color(0.9f, 0.92f, 0.9f);
             int s = v.Count;
             for (int i = 0; i < n; i++) {
                 v.Add(new Vector3(pts[i].x, 0, pts[i].y));
-                uv.Add(new Vector2((pts[i].x + pts[i].y) / 18f, 0)); col.Add(Color.white);
+                uv.Add(new Vector2((pts[i].x + pts[i].y) / 36f, 0)); col.Add(tint);
             }
             for (int i = 0; i < n; i++) {
                 v.Add(new Vector3(pts[i].x, h, pts[i].y));
-                uv.Add(new Vector2((pts[i].x + pts[i].y) / 18f, h / 18f)); col.Add(Color.white);
+                uv.Add(new Vector2((pts[i].x + pts[i].y) / 36f, h / 36f)); col.Add(tint);
             }
             for (int i = 0; i < n; i++) {
                 int j = (i + 1) % n;
