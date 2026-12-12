@@ -32,6 +32,7 @@ jobs:
           "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile "$GITHUB_WORKSPACE/unity.log" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" || true
           grep -E "BUILD RESULT|error CS|No valid|license" unity.log | head -20
           tail -60 unity.log
+          if [ ! -d Build/iOS ]; then grep -iE "error|license|failed|exception|abort" unity.log | head -15 | while IFS= read -r line; do echo "::error::$line"; done; fi
           test -d Build/iOS
       - name: Build unsigned .app and package IPA
         run: |
