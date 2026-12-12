@@ -5,7 +5,7 @@ using UnityEngine;
 // NOTE: p is a FLAT [x0,y0,x1,y1,...] list. Unity JsonUtility cannot
 // deserialize nested containers like List<List<float>> (it silently
 // leaves them empty), so the map data is stored flattened.
-[Serializable] public class Building { public List<float> p; public float h; }
+[Serializable] public class Building { public List<float> p; public float h; public List<float> c; }
 [Serializable] public class Road { public List<float> p; public float w; }
 [Serializable] public class Stadium { public float cx; public float cy; }
 [Serializable] public class MapData {
@@ -101,9 +101,11 @@ public class CityBuilder : MonoBehaviour {
             }
             if (area2 < 0) pts.Reverse();
             float h = b.h;
-            Color roof = h > 150 ? new Color(0.32f,0.34f,0.38f)
-                       : h > 60  ? new Color(0.45f,0.47f,0.5f)
-                                 : new Color(0.62f,0.6f,0.56f);
+            // roof color sampled from the real satellite image at this
+            // building's centroid (precomputed into game_data.json "c")
+            Color roof = (b.c != null && b.c.Count >= 3)
+                ? new Color(b.c[0], b.c[1], b.c[2])
+                : new Color(0.55f, 0.55f, 0.55f);
             // real ambientCG CC0 facade (Facade025A), tile = 36m (12 floors);
             // per-building tint variation by position hash
             float cx0 = 0, cy0 = 0;
@@ -131,7 +133,7 @@ public class CityBuilder : MonoBehaviour {
             int rs = v.Count;
             for (int i = 0; i < n; i++) {
                 v.Add(new Vector3(pts[i].x, h, pts[i].y));
-                uv.Add(new Vector2(pts[i].x / 18f, pts[i].y / 18f)); col.Add(roof);
+                uv.Add(new Vector2(0.02f, 0.02f)); col.Add(roof);
             }
             var roofTris = EarClip(pts);
             if (roofTris != null) {
