@@ -23,7 +23,8 @@ jobs:
           mkdir -p "$HOME/Library/Application Support/Unity"
           cp /tmp/Unity_lic.ulf "$HOME/Library/Application Support/Unity/Unity_lic.ulf"
           ls -l "/Library/Application Support/Unity/" "$HOME/Library/Application Support/Unity/"
-          head -c 200 /tmp/Unity_lic.ulf | sed 's/[A-Za-z0-9]\{20,\}/***/g' 
+          echo "::error::ulf bytes=$(wc -c < /tmp/Unity_lic.ulf) lines=$(wc -l < /tmp/Unity_lic.ulf)"
+          grep -oE "</?[A-Za-z][A-Za-z0-9]*" /tmp/Unity_lic.ulf | sort | uniq -c | head -20 | while IFS= read -r l; do echo "::error::tag $l"; done 
           unity license || true
       - name: Build Xcode project
         env:
