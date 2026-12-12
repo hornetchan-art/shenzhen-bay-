@@ -26,6 +26,17 @@ jobs:
           echo "::error::ulf bytes=$(wc -c < /tmp/Unity_lic.ulf) lines=$(wc -l < /tmp/Unity_lic.ulf)"
           grep -oE "</?[A-Za-z][A-Za-z0-9]*" /tmp/Unity_lic.ulf | sort | uniq -c | head -20 | while IFS= read -r l; do echo "::error::tag $l"; done 
           unity license || true
+      - name: Generate manual activation file (.alf)
+        run: |
+          UNITY_BIN=$(find "$HOME/Unity" /Applications -type f \( -path "*6000.3.30f1*Unity.app/Contents/MacOS/Unity" -o -path "*6000.3.30f1*/Editor/Unity" \) 2>/dev/null | head -1)
+          cd "$GITHUB_WORKSPACE"
+          "$UNITY_BIN" -batchmode -nographics -createManualActivationFile -quit -logFile alf.log || true
+          ls -l *.alf 2>/dev/null || echo "no alf"; tail -20 alf.log || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: unity-alf
+          path: "*.alf"
       - name: Build Xcode project
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
