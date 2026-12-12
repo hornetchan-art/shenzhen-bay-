@@ -4,7 +4,7 @@ jobs:
   build-ios:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Unity CLI + Editor + iOS module
         run: |
           curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
@@ -26,11 +26,6 @@ jobs:
           echo "::error::ulf bytes=$(wc -c < /tmp/Unity_lic.ulf) lines=$(wc -l < /tmp/Unity_lic.ulf)"
           grep -oE "</?[A-Za-z][A-Za-z0-9]*" /tmp/Unity_lic.ulf | sort | uniq -c | head -20 | while IFS= read -r l; do echo "::error::tag $l"; done 
           unity license || true
-      - uses: buildalon/activate-unity-license@v3
-        with:
-          license: 'personal'
-          username: ${{ secrets.UNITY_EMAIL }}
-          password: ${{ secrets.UNITY_PASSWORD }}
       - name: Build Xcode project
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -55,7 +50,8 @@ jobs:
           UNITY_BIN=$(find "$HOME/Unity" /Applications -type f \( -path "*6000.3.30f1*Unity.app/Contents/MacOS/Unity" -o -path "*6000.3.30f1*/Editor/Unity" \) 2>/dev/null | head -1)
           ls -R "$HOME/Unity" 2>/dev/null | head -40
           echo "Unity: $UNITY_BIN"
-          if [ -n "$SERIAL" ]; then "$UNITY_BIN" -batchmode -nographics -serial "$SERIAL" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -quit -logFile "$GITHUB_WORKSPACE/activate.log" || true; grep -iE "license|error" activate.log | head -10; fi
+          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
+          if [ -n "$SERIAL" ]; then unity license activate --serial "$SERIAL" 2>&1 | tail -10; unity license; fi
           "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile "$GITHUB_WORKSPACE/unity.log" || true
           grep -E "BUILD RESULT|error CS|No valid|license" unity.log | head -20
           tail -60 unity.log
@@ -69,12 +65,12 @@ jobs:
           echo "APP=$APP"
           mkdir -p Payload && cp -r "$APP" Payload/
           zip -r ShenzhenBay-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: unity-log
           path: unity.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ShenzhenBay-unsigned-ipa
           path: Build/iOS/ShenzhenBay-unsigned.ipa
