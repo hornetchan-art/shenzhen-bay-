@@ -211,7 +211,7 @@ public class CityBuilder : MonoBehaviour {
         mesh.SetUVs(0, uv); mesh.RecalculateNormals();
         var chun = new GameObject("Chunsun");
         chun.AddComponent<MeshFilter>().mesh = mesh;
-        chun.AddComponent<MeshRenderer>().material = Mat("facade", new Color(0.75f,0.85f,1f), 0.7f);
+        chun.AddComponent<MeshRenderer>().material = Mat("chunsun", Color.white, 0.7f);
 
         // Stadium dome (Shenzhen Bay Sports Center)
         var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -219,8 +219,8 @@ public class CityBuilder : MonoBehaviour {
         dome.transform.position = new Vector3(data.stadium.cx + 30, 0, data.stadium.cy - 10);
         dome.transform.localScale = new Vector3(530, 116, 270);
         dome.transform.rotation = Quaternion.Euler(0, 12, 0);
-        var dm = new Material(Shader.Find("Standard"));
-        dm.color = new Color(0.92f, 0.94f, 0.96f); dm.SetFloat("_Glossiness", 0.4f);
+        var dm = Mat("stadium", Color.white, 0.4f);
+        dm.mainTextureScale = new Vector2(6, 3);
         dome.GetComponent<Renderer>().material = dm;
 
         // Bay Glory Ferris wheel, 128m, rotating
@@ -236,6 +236,68 @@ public class CityBuilder : MonoBehaviour {
             cab.GetComponent<Renderer>().material = white;
         }
         wheel.AddComponent<WheelSpin>();
+        BuildProps();
+    }
+
+    // Small props: trees and street lamps along major roads near the
+    // playable core (instanced as merged simple geometry via primitives,
+    // capped count for phone performance).
+    void BuildProps() {
+        var trunkM = new Material(Shader.Find("Standard")) { color = new Color(0.35f,0.25f,0.18f) };
+        var leafM = new Material(Shader.Find("Standard")) { color = new Color(0.16f,0.42f,0.2f) };
+        var poleM = new Material(Shader.Find("Standard")) { color = new Color(0.55f,0.57f,0.6f) };
+        var lampM = new Material(Shader.Find("Standard")) { color = new Color(1f,0.95f,0.8f) };
+        var root = new GameObject("Props");
+        int trees = 0, lamps = 0;
+        var rng = new System.Random(42);
+        foreach (var road in data.roads) {
+            if (road.w < 14 || road.p == null || road.p.Count < 4) continue;
+            for (int i = 0; i + 3 < road.p.Count; i += 2) {
+                float x = road.p[i], y = road.p[i+1];
+                if (Mathf.Abs(x) > 2600 || Mathf.Abs(y) > 1600) continue;
+                float dx = road.p[i+2]-x, dy = road.p[i+3]-y;
+                float len = Mathf.Sqrt(dx*dx+dy*dy); if (len < 30) continue;
+                float nx = -dy/len, ny = dx/len;
+                for (float d = 15; d < len; d += 45) {
+                    float px = x + dx*d/len, py = y + dy*d/len;
+                    if (trees < 900 && rng.NextDouble() < 0.75) {
+                        float side = (trees % 2 == 0 ? 1 : -1) * (road.w/2 + 4);
+                        var tr = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        tr.transform.SetParent(root.transform, false);
+                        tr.transform.position = new Vector3(px+nx*side, 2, py+ny*side);
+                        tr.transform.localScale = new Vector3(0.5f, 2, 0.5f);
+                        tr.GetComponent<Renderer>().material = trunkM;
+                        Destroy(tr.GetComponent<Collider>());
+                        var lf = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        lf.transform.SetParent(root.transform, false);
+                        lf.transform.position = new Vector3(px+nx*side, 6.5f, py+ny*side);
+                        float sc = 5 + (float)rng.NextDouble()*3;
+                        lf.transform.localScale = new Vector3(sc, sc*0.85f, sc);
+                        lf.GetComponent<Renderer>().material = leafM;
+                        Destroy(lf.GetComponent<Collider>());
+                        trees++;
+                    }
+                    if (lamps < 500 && ((int)d % 90) < 45) {
+                        float side = (lamps % 2 == 0 ? 1 : -1) * (road.w/2 + 1.5f);
+                        var po = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        po.transform.SetParent(root.transform, false);
+                        po.transform.position = new Vector3(px+nx*side, 5, py+ny*side);
+                        po.transform.localScale = new Vector3(0.25f, 5, 0.25f);
+                        po.GetComponent<Renderer>().material = poleM;
+                        Destroy(po.GetComponent<Collider>());
+                        var hd = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        hd.transform.SetParent(root.transform, false);
+                        hd.transform.position = new Vector3(px+nx*side, 10.2f, py+ny*side);
+                        hd.transform.localScale = Vector3.one * 0.9f;
+                        hd.GetComponent<Renderer>().material = lampM;
+                        Destroy(hd.GetComponent<Collider>());
+                        lamps++;
+                    }
+                }
+            }
+            if (trees >= 900 && lamps >= 500) break;
+        }
+        Debug.Log($"Props: {trees} trees, {lamps} lamps");
     }
 
     void BuildCar() {
