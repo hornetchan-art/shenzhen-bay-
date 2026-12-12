@@ -236,7 +236,43 @@ public class CityBuilder : MonoBehaviour {
             cab.GetComponent<Renderer>().material = white;
         }
         wheel.AddComponent<WheelSpin>();
+        BuildRoads();
         BuildProps();
+    }
+
+    // Road ribbons over the satellite ground: real ambientCG CC0 road
+    // texture with lane markings, following real OSM road centerlines.
+    void BuildRoads() {
+        var v = new List<Vector3>(); var t = new List<int>(); var uv = new List<Vector2>();
+        foreach (var road in data.roads) {
+            if (road.p == null || road.p.Count < 4) continue;
+            float half = Mathf.Max(road.w, 6f) / 2f;
+            float dist = 0;
+            for (int i = 0; i + 3 < road.p.Count; i += 2) {
+                float x0 = road.p[i], y0 = road.p[i+1], x1 = road.p[i+2], y1 = road.p[i+3];
+                float dx = x1-x0, dy = y1-y0;
+                float len = Mathf.Sqrt(dx*dx+dy*dy); if (len < 1) continue;
+                float nx = -dy/len*half, ny = dx/len*half;
+                int s0 = v.Count;
+                v.Add(new Vector3(x0-nx, 0.15f, y0-ny));
+                v.Add(new Vector3(x0+nx, 0.15f, y0+ny));
+                v.Add(new Vector3(x1-nx, 0.15f, y1-ny));
+                v.Add(new Vector3(x1+nx, 0.15f, y1+ny));
+                uv.Add(new Vector2(0, dist/14f));
+                uv.Add(new Vector2(1, dist/14f));
+                uv.Add(new Vector2(0, (dist+len)/14f));
+                uv.Add(new Vector2(1, (dist+len)/14f));
+                t.AddRange(new[]{ s0, s0+2, s0+1, s0+1, s0+2, s0+3 });
+                dist += len;
+            }
+        }
+        var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.SetUVs(0, uv);
+        mesh.RecalculateNormals(); mesh.RecalculateBounds();
+        var go = new GameObject("Roads");
+        go.AddComponent<MeshFilter>().mesh = mesh;
+        go.AddComponent<MeshRenderer>().material = Mat("road", Color.white, 0.15f);
+        Debug.Log($"Roads: {data.roads.Count} ribbons, {v.Count} verts");
     }
 
     // Small props: trees and street lamps along major roads near the
