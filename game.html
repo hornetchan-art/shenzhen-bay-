@@ -81,6 +81,25 @@ m.position.set(data.chunsun[0],H(data.chunsun[0],data.chunsun[1]),-data.chunsun[
 // stadium
 {const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,20),new THREE.MeshLambertMaterial({map:tex('stadium.jpg')}));
 m.scale.set(265,58,135);m.position.set(data.stadium.cx+30,0,-(data.stadium.cy-10));scene.add(m);}
+// small trees (procedural, CC0-style): along roads + satellite-green areas
+{const pts=[];
+for(const r of data.roads){if(r.w<12)continue;const p=r.p;
+for(let i=0;i+3<p.length;i+=2){const ax=p[i],ay=p[i+1],bx=p[i+2],by=p[i+3];
+const len=Math.hypot(bx-ax,by-ay);if(len<40)continue;
+const nx=-(by-ay)/len,ny=(bx-ax)/len;
+for(let d=20;d<len;d+=38){const side=(pts.length%2?1:-1)*(r.w/2+4);
+const x=ax+(bx-ax)*d/len+nx*side,y=ay+(by-ay)*d/len+ny*side;
+if(Math.abs(x)<3000&&Math.abs(y)<2000)pts.push([x,y]);if(pts.length>=1600)break;}
+if(pts.length>=1600)break;}if(pts.length>=1600)break;}
+const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25,0.35,4,5),
+new THREE.MeshLambertMaterial({color:0x5a4030}),pts.length);
+const leaf=new THREE.InstancedMesh(new THREE.SphereGeometry(3,7,6),
+new THREE.MeshLambertMaterial({color:0x2e7d32}),pts.length);
+const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new THREE.Vector3(),pv=new THREE.Vector3();
+pts.forEach(([x,y],i)=>{const gy=H(x,y),s=0.8+((i*37)%10)/18;
+pv.set(x,gy+2*s,-y);sc.set(s,s,s);m4.compose(pv,q,sc);trunk.setMatrixAt(i,m4);
+pv.set(x,gy+(4+2.2)*s,-y);sc.set(s,s*0.85,s);m4.compose(pv,q,sc);leaf.setMatrixAt(i,m4);});
+scene.add(trunk,leaf);}
 // car
 const car=new THREE.Group();
 const body=new THREE.Mesh(new THREE.BoxGeometry(2,0.7,4.6),new THREE.MeshLambertMaterial({color:0xd01020}));
