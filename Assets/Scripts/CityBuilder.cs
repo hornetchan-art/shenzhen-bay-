@@ -55,23 +55,26 @@ public class CityBuilder : MonoBehaviour {
     // Buildings merged into 1km chunks for frustum culling.
     // Walls: photo facade texture. Roofs: vertex-color darkening by height.
     void BuildBuildings() {
-        var chunks = new Dictionary<Vector2Int, Chunk>();
+        var chunks = new Dictionary<Vector3Int, Chunk>();
         foreach (var b in data.buildings) {
             if (b.p == null || b.p.Count < 6) continue;
             float cx = 0, cy = 0; int np = b.p.Count / 2;
             for (int i = 0; i < np; i++) { cx += b.p[2 * i]; cy += b.p[2 * i + 1]; }
             cx /= np; cy /= np;
-            var key = new Vector2Int(Mathf.FloorToInt(cx / 1000), Mathf.FloorToInt(cy / 1000));
+            // low/mid buildings = Chinese residential facade, tall = office glass
+            var key = new Vector3Int(Mathf.FloorToInt(cx / 1000), Mathf.FloorToInt(cy / 1000), b.h < 60 ? 0 : 1);
             if (!chunks.TryGetValue(key, out var ch)) { ch = new Chunk(); chunks[key] = ch; }
             ch.Add(b);
         }
         var facade = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor"));
         facade.mainTexture = Resources.Load<Texture2D>("facade");
+        var residential = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor"));
+        residential.mainTexture = Resources.Load<Texture2D>("residential");
         foreach (var kv in chunks) {
             var mesh = kv.Value.ToMesh();
             var go = new GameObject($"Buildings_{kv.Key.x}_{kv.Key.y}");
             go.AddComponent<MeshFilter>().mesh = mesh;
-            go.AddComponent<MeshRenderer>().material = facade;
+            go.AddComponent<MeshRenderer>().material = kv.Key.z == 0 ? residential : facade;
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
         Debug.Log($"Buildings: {data.buildings.Count} in {chunks.Count} chunks");
