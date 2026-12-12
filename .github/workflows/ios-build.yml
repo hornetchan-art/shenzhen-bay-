@@ -26,6 +26,11 @@ jobs:
           echo "::error::ulf bytes=$(wc -c < /tmp/Unity_lic.ulf) lines=$(wc -l < /tmp/Unity_lic.ulf)"
           grep -oE "</?[A-Za-z][A-Za-z0-9]*" /tmp/Unity_lic.ulf | sort | uniq -c | head -20 | while IFS= read -r l; do echo "::error::tag $l"; done 
           unity license || true
+      - uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
       - name: Build Xcode project
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
