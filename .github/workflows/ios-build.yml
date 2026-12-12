@@ -41,6 +41,11 @@ jobs:
           mkdir -p Payload && cp -r "$APP" Payload/
           zip -r ShenzhenBay-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-log
+          path: /tmp/unity.log
+      - uses: actions/upload-artifact@v4
         with:
           name: ShenzhenBay-unsigned-ipa
           path: Build/iOS/ShenzhenBay-unsigned.ipa
