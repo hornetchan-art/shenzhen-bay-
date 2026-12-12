@@ -8,16 +8,30 @@ using UnityEngine;
 [Serializable] public class Building { public List<float> p; public float h; public List<float> c; }
 [Serializable] public class Road { public List<float> p; public float w; }
 [Serializable] public class Stadium { public float cx; public float cy; }
+[Serializable] public class Dem { public int nx; public int ny; public List<float> h; }
 [Serializable] public class MapData {
     public List<Building> buildings; public List<Road> roads;
     public List<float> chunsun; public Stadium stadium;
-    public List<float> ferris; public List<float> bbox;
+    public List<float> ferris; public List<float> bbox; public Dem dem;
 }
 
 public class CityBuilder : MonoBehaviour {
     public MapData data;
+    public static CityBuilder Instance;
+    // Real terrain height (AWS terrarium DEM baked into game_data).
+    public float HeightAt(float x, float y) {
+        if (data?.dem?.h == null) return 0;
+        float u = Mathf.Clamp01((x - data.bbox[0]) / (data.bbox[2] - data.bbox[0])) * (data.dem.nx - 1);
+        float v = Mathf.Clamp01((y - data.bbox[1]) / (data.bbox[3] - data.bbox[1])) * (data.dem.ny - 1);
+        int i = Mathf.Min((int)u, data.dem.nx - 2), j = Mathf.Min((int)v, data.dem.ny - 2);
+        float fu = u - i, fv = v - j; int nx = data.dem.nx;
+        float a = data.dem.h[j*nx+i], b = data.dem.h[j*nx+i+1];
+        float c = data.dem.h[(j+1)*nx+i], d = data.dem.h[(j+1)*nx+i+1];
+        return Mathf.Lerp(Mathf.Lerp(a,b,fu), Mathf.Lerp(c,d,fu), fv);
+    }
 
     void Awake() {
+        Instance = this;
         var json = Resources.Load<TextAsset>("game_data");
         data = JsonUtility.FromJson<MapData>(json.text);
         BuildGround();
@@ -37,12 +51,26 @@ public class CityBuilder : MonoBehaviour {
     }
 
     void BuildGround() {
-        // satellite plane exactly over map bbox: x -8229..5143, y(north) -4422..4422
-        var go = GameObject.CreatePrimitive(PrimitiveType.Plane);
-        go.name = "SatelliteGround";
-        go.transform.position = new Vector3(-1543, -0.5f, 0);
-        go.transform.localScale = new Vector3(1337.2f, 1, 884.3f); // plane is 10x10
-        go.GetComponent<Renderer>().material = Mat("satellite", Color.white, 0.05f);
+        // satellite ground displaced by real DEM heights (hills up to 323m)
+        int nx = data.dem.nx, ny = data.dem.ny;
+        var v = new List<Vector3>(); var t = new List<int>(); var uv = new List<Vector2>();
+        for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
+            float x = Mathf.Lerp(data.bbox[0], data.bbox[2], (float)i/(nx-1));
+            float y = Mathf.Lerp(data.bbox[1], data.bbox[3], (float)j/(ny-1));
+            v.Add(new Vector3(x, data.dem.h[j*nx+i] - 0.5f, y));
+            uv.Add(new Vector2((float)i/(nx-1), (float)j/(ny-1)));
+        }
+        for (int j = 0; j < ny-1; j++) for (int i = 0; i < nx-1; i++) {
+            int a = j*nx+i;
+            t.AddRange(new[]{ a, a+nx, a+1, a+1, a+nx, a+nx+1 });
+        }
+        var gm = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        gm.SetVertices(v); gm.SetTriangles(t, 0); gm.SetUVs(0, uv);
+        gm.RecalculateNormals(); gm.RecalculateBounds();
+        var go = new GameObject("SatelliteGround");
+        go.AddComponent<MeshFilter>().mesh = gm;
+        go.AddComponent<MeshRenderer>().material = Mat("satellite", Color.white, 0.05f);
+        go.AddComponent<MeshCollider>().sharedMesh = gm;
         // sea surround
         var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
         sea.name = "Sea"; sea.transform.position = new Vector3(-1500, -3, 0);
@@ -104,6 +132,9 @@ public class CityBuilder : MonoBehaviour {
             }
             if (area2 < 0) pts.Reverse();
             float h = b.h;
+            float ccx = 0, ccy = 0; foreach (var q in pts) { ccx += q.x; ccy += q.y; }
+            float baseY = CityBuilder.Instance != null
+                ? CityBuilder.Instance.HeightAt(ccx / pts.Count, ccy / pts.Count) - 2f : 0;
             // roof color sampled from the real satellite image at this
             // building's centroid (precomputed into game_data.json "c")
             Color roof = (b.c != null && b.c.Count >= 3)
@@ -120,11 +151,11 @@ public class CityBuilder : MonoBehaviour {
                                    : new Color(0.9f, 0.92f, 0.9f);
             int s = v.Count;
             for (int i = 0; i < n; i++) {
-                v.Add(new Vector3(pts[i].x, 0, pts[i].y));
+                v.Add(new Vector3(pts[i].x, baseY, pts[i].y));
                 uv.Add(new Vector2((pts[i].x + pts[i].y) / 36f, 0)); col.Add(tint);
             }
             for (int i = 0; i < n; i++) {
-                v.Add(new Vector3(pts[i].x, h, pts[i].y));
+                v.Add(new Vector3(pts[i].x, baseY + h, pts[i].y));
                 uv.Add(new Vector2((pts[i].x + pts[i].y) / 36f, h / 36f)); col.Add(tint);
             }
             for (int i = 0; i < n; i++) {
@@ -135,7 +166,7 @@ public class CityBuilder : MonoBehaviour {
             // footprints), dark vertex color by height.
             int rs = v.Count;
             for (int i = 0; i < n; i++) {
-                v.Add(new Vector3(pts[i].x, h, pts[i].y));
+                v.Add(new Vector3(pts[i].x, baseY + h, pts[i].y));
                 uv.Add(new Vector2(0.02f, 0.02f)); col.Add(roof);
             }
             var roofTris = EarClip(pts);
@@ -257,10 +288,11 @@ public class CityBuilder : MonoBehaviour {
                 float len = Mathf.Sqrt(dx*dx+dy*dy); if (len < 1) continue;
                 float nx = -dy/len*half, ny = dx/len*half;
                 int s0 = v.Count;
-                v.Add(new Vector3(x0-nx, 0.15f, y0-ny));
-                v.Add(new Vector3(x0+nx, 0.15f, y0+ny));
-                v.Add(new Vector3(x1-nx, 0.15f, y1-ny));
-                v.Add(new Vector3(x1+nx, 0.15f, y1+ny));
+                float h0 = HeightAt(x0, y0) + 0.15f, h1 = HeightAt(x1, y1) + 0.15f;
+                v.Add(new Vector3(x0-nx, h0, y0-ny));
+                v.Add(new Vector3(x0+nx, h0, y0+ny));
+                v.Add(new Vector3(x1-nx, h1, y1-ny));
+                v.Add(new Vector3(x1+nx, h1, y1+ny));
                 uv.Add(new Vector2(0, dist/14f));
                 uv.Add(new Vector2(1, dist/14f));
                 uv.Add(new Vector2(0, (dist+len)/14f));
