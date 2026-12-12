@@ -47,13 +47,14 @@ const by=H(cx,cy)-2,h=b.h;
 for(let i=0;i<n;i++){const j=(i+1)%n;
 const ax=p[2*i],ay=p[2*i+1],bx=p[2*j],byy=p[2*j+1];
 pos.push(ax,by,-ay, bx,by,-byy, ax,by+h,-ay, bx,by+h,-byy);
-const u0=(ax+ay)/36,u1=(bx+byy)/36;
-uv.push(u0,0,u1,0,u0,h/36,u1,h/36);
+// planar projection from satellite image: model looks like satellite
+const pu=x=>(x-x0)/(x1-x0), pv=y=>(y-y0)/(y1-y0);
+uv.push(pu(ax),pv(ay),pu(bx),pv(byy),pu(ax),pv(ay),pu(bx),pv(byy));
 for(let k=0;k<4;k++)col.push(1,1,1);
 idx.push(base,base+1,base+2,base+1,base+3,base+2);base+=4;}
 // roof fan
 const rc=b.c||[0.55,0.55,0.55];
-for(let i=1;i<n-1;i++){for(const k of [0,i,i+1]){pos.push(p[2*k],by+h,-p[2*k+1]);uv.push(0.02,0.02);col.push(rc[0],rc[1],rc[2]);}
+for(let i=1;i<n-1;i++){for(const k of [0,i,i+1]){pos.push(p[2*k],by+h,-p[2*k+1]);uv.push((p[2*k]-x0)/(x1-x0),(p[2*k+1]-y0)/(y1-y0));col.push(1,1,1);}
 idx.push(base,base+1,base+2);base+=3;}}
 const g=new THREE.BufferGeometry();
 g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -65,11 +66,7 @@ scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex(texture),verte
 // warm roofs -> warm residential, cool/blue roofs -> cool, grey -> grey,
 // tall -> office glass, tallest glass -> blue glass
 const warm=b=>b.c&&b.c[0]>b.c[2]+0.08, cool=b=>b.c&&b.c[2]>b.c[0]+0.05;
-buildSet(data.buildings.filter(b=>b.h<60&&warm(b)),'facade_warm.jpg');
-buildSet(data.buildings.filter(b=>b.h<60&&cool(b)),'facade_cool.jpg');
-buildSet(data.buildings.filter(b=>b.h<60&&!warm(b)&&!cool(b)),'facade_grey.jpg');
-buildSet(data.buildings.filter(b=>b.h>=60&&b.h<150),'facade.jpg');
-buildSet(data.buildings.filter(b=>b.h>=150),'blueglass.jpg');
+buildSet(data.buildings,'satellite.jpg');
 // roads
 {const pos=[],uv=[],idx=[];let base=0;
 for(const r of data.roads){const p=r.p,half=Math.max(r.w,6)/2;let dist=0;
