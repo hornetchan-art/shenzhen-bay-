@@ -57,12 +57,12 @@ public class CityBuilder : MonoBehaviour {
         for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
             float x = Mathf.Lerp(data.bbox[0], data.bbox[2], (float)i/(nx-1));
             float y = Mathf.Lerp(data.bbox[1], data.bbox[3], (float)j/(ny-1));
-            v.Add(new Vector3(x, data.dem.h[j*nx+i] - 0.5f, y));
+            v.Add(new Vector3(x, data.dem.h[j*nx+i] - 0.5f, -y));
             uv.Add(new Vector2((float)i/(nx-1), (float)j/(ny-1)));
         }
         for (int j = 0; j < ny-1; j++) for (int i = 0; i < nx-1; i++) {
             int a = j*nx+i;
-            t.AddRange(new[]{ a, a+nx, a+1, a+1, a+nx, a+nx+1 });
+            t.AddRange(new[]{ a, a+1, a+nx, a+1, a+nx+1, a+nx });
         }
         var gm = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         gm.SetVertices(v); gm.SetTriangles(t, 0); gm.SetUVs(0, uv);
