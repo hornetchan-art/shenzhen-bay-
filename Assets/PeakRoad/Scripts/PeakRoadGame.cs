@@ -213,9 +213,11 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void BuildGates() {
-        Gate(StartS, "起点 START · 山顶道", new Color(0.11f, 0.31f, 0.48f));
-        for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"检查点 {i + 1}", new Color(0.06f, 0.54f, 0.45f));
-        Gate(finishS, "终点 FINISH · 山顶", new Color(0.7f, 0.15f, 0.17f));
+        // 3D labels use the built-in Latin font: sharing the dynamic CJK system font between
+        // TextMesh and IMGUI stalled the first frame on Linux, and the HUD carries the Chinese.
+        Gate(StartS, "START  PEAK ROAD", new Color(0.11f, 0.31f, 0.48f));
+        for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"CHECKPOINT {i + 1}", new Color(0.06f, 0.54f, 0.45f));
+        Gate(finishS, "FINISH  THE PEAK", new Color(0.7f, 0.15f, 0.17f));
     }
 
     void Gate(float atS, string text, Color color) {
@@ -236,7 +238,7 @@ public class PeakRoadGame : MonoBehaviour {
             label.transform.localRotation = Quaternion.Euler(0, dir > 0 ? 0 : 180, 0);
             label.text = text; label.anchor = TextAnchor.MiddleCenter; label.alignment = TextAlignment.Center;
             label.characterSize = 0.06f; label.fontSize = 64; label.color = Color.white;
-            var f = UiFont.Get();
+            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (f != null) { label.font = f; label.GetComponent<MeshRenderer>().sharedMaterial = f.material; }
         }
     }
