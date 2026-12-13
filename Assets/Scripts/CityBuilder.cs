@@ -252,9 +252,22 @@ public class CityBuilder : MonoBehaviour {
         chun.AddComponent<MeshRenderer>().material = Mat("chunsun", Color.white, 0.7f);
         var chunFbx = Resources.Load<GameObject>("chunsun");
         if (chunFbx != null) { chun.SetActive(false);
+            // Size the model from its own bounds: a fixed scale (392.5 / 1.188) assumed the FBX
+            // imports 1.188 units tall; with other import units it became kilometres tall and
+            // filled the sky with fragments. Same frame as roads/buildings: z = +cy (north).
             var inst = Instantiate(chunFbx);
-            inst.transform.position = new Vector3(cx, 0, -cy);
-            float sc = 392.5f / 1.188f; inst.transform.localScale = Vector3.one * sc; }
+            inst.transform.position = Vector3.zero; inst.transform.rotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            var rs = inst.GetComponentsInChildren<Renderer>();
+            if (rs.Length > 0) {
+                var bb = rs[0].bounds; for (int i = 1; i < rs.Length; i++) bb.Encapsulate(rs[i].bounds);
+                float sc = bb.size.y > 1e-4f ? H / bb.size.y : 1f;
+                inst.transform.localScale = Vector3.one * sc;
+                float baseY = HeightAt(cx, cy);
+                inst.transform.position = new Vector3(cx - bb.center.x * sc, baseY - bb.min.y * sc, cy - bb.center.z * sc);
+                Debug.Log($"Chunsun model: raw height {bb.size.y:0.###} -> scale {sc:0.##}");
+            } else chun.SetActive(true);
+        }
 
         // Stadium dome (Shenzhen Bay Sports Center)
         var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);

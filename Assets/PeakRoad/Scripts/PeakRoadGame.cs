@@ -275,7 +275,9 @@ public class PeakRoadGame : MonoBehaviour {
         foreach (var side in new[] { -1f, 1f }) mk.Box(new Vector3(side * w / 2, h / 2, 0), new Vector3(0.4f, h, 0.4f), Quaternion.identity);
         mk.Box(new Vector3(0, h - 0.3f, 0), new Vector3(w + 0.4f, 1.1f, 0.25f), Quaternion.identity);
         MeshKit.Object("frame", mk.Build("gate"), MeshKit.Lit(color, 0.1f, 0.4f), root);
-        foreach (var dir in new[] { 1f, -1f }) {
+        // one label, on the side facing approaching cars (the text shader draws through the
+        // banner, so a second, mirrored label on the far side showed up overlapping)
+        foreach (var dir in new[] { 1f }) {
             var label = new GameObject("label").AddComponent<TextMesh>();
             label.transform.SetParent(root, false);
             label.transform.localPosition = new Vector3(0, h - 0.3f, 0.14f * -dir);
