@@ -8,7 +8,7 @@
 #speed{position:fixed;right:14px;top:10px;font-size:30px;color:#123;background:rgba(255,255,255,.8);padding:4px 12px;border-radius:10px}</style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
-<div id="race" style="position:fixed;top:54px;left:10px;color:#123;background:rgba(255,255,255,.8);padding:6px 12px;border-radius:10px;font-size:14px">滨海大道计时赛 · 油门出发</div><div id="hud">加载真实深圳湾数据…</div><div id="speed">0 km/h</div>
+<div id="race" style="position:fixed;top:54px;left:10px;color:#123;background:rgba(255,255,255,.8);padding:6px 12px;border-radius:10px;font-size:14px">滨海大道计时赛 · 油门出发</div><canvas id="mini" width="180" height="140" style="position:fixed;left:10px;bottom:110px;border-radius:10px;background:rgba(255,255,255,.85)"></canvas><div id="hud">加载真实深圳湾数据…</div><div id="speed">0 km/h</div>
 <button class="btn" id="left">◀</button><button class="btn" id="right">▶</button>
 <button class="btn" id="brake">刹车</button><button class="btn" id="gas">油门</button>
 <script type="module">
@@ -161,6 +161,16 @@ const el=document.getElementById(id);
 el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});
 el.addEventListener('pointerup',()=>keys[k]=false);el.addEventListener('pointerleave',()=>keys[k]=false);}
 hud.textContent='加载中… 天空/春笋/仰望模型';
+
+const mini=document.getElementById('mini').getContext('2d');
+const satImg=new Image();satImg.src='Assets/Resources/satellite.jpg';
+function drawMini(){mini.clearRect(0,0,180,140);
+if(satImg.complete)mini.drawImage(satImg,0,0,180,140);
+const mx=(px-x0)/(x1-x0)*180,my=140-(py-y0)/(y1-y0)*140;
+mini.fillStyle='#f00';mini.beginPath();mini.arc(mx,my,4,0,7);mini.fill();
+mini.strokeStyle='#f00';mini.beginPath();mini.moveTo(mx,my);
+mini.lineTo(mx+Math.sin(ang)*12,my-Math.cos(ang)*12);mini.stroke();
+mini.fillStyle='#ffd23f';for(const [cx,cy] of CPS){mini.fillRect((cx-x0)/(x1-x0)*180-2,140-(cy-y0)/(y1-y0)*140-2,4,4);}}
 let last=performance.now();
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)/1000);last=now;
 const tgt=(keys.ArrowLeft||keys.a?1:0)-(keys.ArrowRight||keys.d?1:0);
@@ -185,7 +195,7 @@ if(racing){raceT+=dt;const [tx,ty]=CPS[cpIdx];const dd=Math.hypot(px-tx,py-ty);
 if(dd<25){cpIdx++;if(cpIdx>=CPS.length){racing=false;const pb=!best||raceT<best;if(pb){best=raceT;localStorage.setItem('binhai.best',best);}
 document.getElementById('race').textContent='完赛 '+raceT.toFixed(1)+'s'+(pb?' 新纪录!':' 最佳 '+best.toFixed(1)+'s');}}
 else document.getElementById('race').textContent='计时 '+raceT.toFixed(1)+'s · 检查点 '+cpIdx+'/4 · 距离 '+Math.round(dd)+'m';}
-ren.render(scene,cam);}
+drawMini();ren.render(scene,cam);}
 requestAnimationFrame(tick);
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);});
 </script></body></html>
