@@ -1,9 +1,9 @@
 using UnityEngine;
 
-// One driving map = a track centreline + its scenery. Both maps share the same game
-// (rebuilt road, guardrails, arcade physics, timer); only data and scenery differ.
+// One driving map = a track centreline + its scenery. The maps share the same game
+// (arcade physics, timer, gates); only data and scenery differ.
 // Each map's coordinates are metres east/north of its own origin; Origin is recorded so
-// the two maps can be placed into one world later (see docs/UNITY_ROADMAP.md).
+// the maps can be placed into one world (the corridor map does that, see CorridorWorld).
 public class MapConfig {
     public string Id, Title, TrackResource, BestKey;
     public string StartLabel, FinishLabel;
@@ -14,6 +14,8 @@ public class MapConfig {
     public bool ShenzhenCity;         // lan's OSM city (buildings, landmarks, streets) + DEM ground
     public bool OpenNetwork;          // drive anywhere on the road network (no guardrails); the
                                       // track only provides the start and the checkpoint gates
+    public bool MergedWorld;          // the Shenzhen -> Hong Kong corridor (CorridorWorld): the
+                                      // Peak Road map and lan's city placed in one world
     public float[] CheckpointFractions;
     public float FogStart, FogEnd;
     public double OriginLat, OriginLon;
@@ -35,5 +37,20 @@ public class MapConfig {
         FogStart = 1500f, FogEnd = 9000f, OriginLat = 22.525, OriginLon = 113.935,
     };
 
-    public static MapConfig ById(string id) => id == "binhai" || id == "shenzhen" ? Binhai : PeakRoad;
+    // Shenzhen Bay -> Shenzhen Bay Bridge -> Kong Sham Western Hwy -> Yuen Long -> Tai Lam Tunnel
+    // -> Ting Kau Bridge -> Cheung Tsing Tunnel -> West Kowloon -> Western Harbour Crossing ->
+    // Mid-Levels -> Magazine Gap -> Peak Road -> The Peak, 54.2 km (OSRM route on OSM).
+    // Checkpoints: end of the bridge, Tsing Long Hwy, Ting Kau Bridge, Tsing Kwai Hwy, Western
+    // Harbour Crossing exit, Peak Road.
+    public static readonly MapConfig Journey = new MapConfig {
+        Id = "corridor", Title = "深港全程 · 深圳湾→山顶", TrackResource = "Corridor/route_track", BestKey = "corridor.best",
+        StartLabel = "START  SHENZHEN BAY", FinishLabel = "FINISH  THE PEAK",
+        RoadHalf = 5.5f, Kerb = 0.5f, Lanes = 3, CentreDoubleLine = false,
+        Photomesh = true, MergedWorld = true,
+        CheckpointFractions = new[] { 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f },
+        FogStart = 1800f, FogEnd = 12000f, OriginLat = 22.40, OriginLon = 114.04,
+    };
+
+    public static MapConfig ById(string id) =>
+        id == "corridor" || id == "journey" ? Journey : id == "binhai" || id == "shenzhen" ? Binhai : PeakRoad;
 }

@@ -1,0 +1,555 @@
+"""Build the merged Shenzhen -> Hong Kong (The Peak) driving world, roads first.
+
+Run in the folder holding the downloaded inputs (see README.md, "Corridor world"):
+  route.json                    OSRM driving route Shenzhen Bay -> The Peak (with steps)
+  corridor_osm.json             OSM highways within 150 m of the route (Overpass, out geom)
+  sz_osm.json                   OSM highways over lan's Shenzhen Bay city area
+  dem_N22_00_E113_00.tif, dem_N22_00_E114_00.tif   Copernicus GLO-30 DEM tiles
+  hk_dtm/Digital Terrain Model.tif                 LandsD 5 m DTM (CSDI), metres above HKPD
+  hk_track.json                 our Peak Road track (hk-race/track.json, Hong Kong frame)
+  PHOTO_TILES (env)             Assets/PeakRoad/Resources/PeakRoad (baked LandsD photomesh)
+    python corridor_build.py OUT
+
+World frame: ENU metres from ORIGIN on the WGS84 ellipsoid; Unity x = east, y = up, z = north
+(y includes the drop of the earth's curvature, ~29 m at The Peak).
+Outputs (OUT):
+  roads.bytes        every road as a 3D polyline every <= 10 m (bridges lifted, sub-sea tunnels
+                     lowered), with width, lanes, flags; our Peak Road last
+  route_track.json   the route every 2 m with road heights (PeakTrack format) + road names
+  terrain_XX.bytes   60 m terrain chunks (TER1), lowered under roads so no road is buried
+  heightgrid.bytes   the same 60 m grid for the game (off-road driving, camera, water)
+  world.json         frames of the existing maps inside this world (Peak Road, lan's city)
+Heights: Hong Kong from the LandsD DTM (ellipsoidal = DTM - 4.1 m, calibrated on the Peak Road
+photomesh); elsewhere Copernicus with buildings opened away (ellipsoidal = H + GEOID_N).
+"""
+import json, math, struct, sys, os, gzip
+import numpy as np
+import tifffile
+from pyproj import Transformer
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import spsolve
+from scipy.sparse.csgraph import dijkstra
+from scipy.spatial import cKDTree
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
+PHOTO = os.environ.get('PHOTO_TILES', '')
+os.makedirs(OUT, exist_ok=True)
+ORIGIN = (22.40, 114.04)
+GEOID_N = -3.0          # EGM2008 undulation here is -2.3 .. -3.6 m: ellipsoidal h = H + N
+DENSIFY = 10.0          # max road point spacing (m), so roads follow the ground between OSM nodes
+A, F = 6378137.0, 1 / 298.257223563
+E2 = F * (2 - F)
+
+def ecef(lat, lon, h):
+    la, lo = np.radians(lat), np.radians(lon)
+    n = A / np.sqrt(1 - E2 * np.sin(la) ** 2)
+    return np.stack([(n + h) * np.cos(la) * np.cos(lo), (n + h) * np.cos(la) * np.sin(lo), (n * (1 - E2) + h) * np.sin(la)], -1)
+
+def enu_rot(lat, lon):
+    la, lo = math.radians(lat), math.radians(lon)
+    return np.array([[-math.sin(lo), math.cos(lo), 0],
+                     [-math.sin(la) * math.cos(lo), -math.sin(la) * math.sin(lo), math.cos(la)],
+                     [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]])
+
+O = ecef(ORIGIN[0], ORIGIN[1], 0.0); R = enu_rot(*ORIGIN)
+def to_world(lat, lon, h):          # -> (e, n, u)
+    return (ecef(np.asarray(lat, float), np.asarray(lon, float), np.asarray(h, float)) - O) @ R.T
+to_geo = Transformer.from_crs('EPSG:4978', 'EPSG:4979', always_xy=True)
+def world_to_ll(e, n):
+    """lat/lon of the ellipsoid point under world (e, n)"""
+    e = np.asarray(e, float); n = np.asarray(n, float)
+    u = -(e * e + n * n) / (2 * 6371000.0)
+    X = np.stack([e, n, u], -1) @ R + O
+    lon, lat, _ = to_geo.transform(X[..., 0], X[..., 1], X[..., 2])
+    return lat, lon
+
+# ---------------------------------------------------------------- DEM
+def opening_land(T, k):
+    """Grey opening over k x k pixels (removes buildings and tree stands narrower than that from
+    the surface model) restricted to land: coastlines, piers and narrow reclaimed strips are not
+    eroded into the sea (a plain opening turned Shenzhen Bay Park into water)."""
+    sea = T <= 0.3
+    BIG = 1e4
+    Er = ndimage.grey_erosion(np.where(sea, BIG, T), size=(k, k))
+    D = ndimage.grey_dilation(np.where(sea, -BIG, Er), size=(k, k))
+    return np.where(sea, 0, D).astype(np.float32)
+tiles = {lon0: opening_land(tifffile.imread(f'dem_N22_00_E{lon0}_00.tif').astype(np.float32), 5) for lon0 in (113, 114)}
+def dem(lat, lon):
+    """Copernicus GLO-30 (rows from the north), metres above EGM2008"""
+    lat = np.asarray(lat, float); lon = np.asarray(lon, float)
+    out = np.zeros(lat.shape, np.float32)
+    for lon0, T in tiles.items():
+        m = (lon >= lon0) & (lon < lon0 + 1)
+        if not m.any(): continue
+        r = (23 - lat[m]) * 3600 - 0.5; c = (lon[m] - lon0) * 3600 - 0.5
+        r0 = np.clip(np.floor(r).astype(int), 0, 3598); c0 = np.clip(np.floor(c).astype(int), 0, 3598)
+        fr = np.clip(r - r0, 0, 1); fc = np.clip(c - c0, 0, 1)
+        out[m] = (T[r0, c0] * (1 - fr) * (1 - fc) + T[r0, c0 + 1] * (1 - fr) * fc + T[r0 + 1, c0] * fr * (1 - fc) + T[r0 + 1, c0 + 1] * fr * fc)
+    return out
+# Hong Kong: LandsD 5 m bare-earth DTM (HK1980 grid, metres above HKPD). It holds 0 over the sea
+# AND over Shenzhen (outside Hong Kong), so it is only used where all four samples are > 0.5 m.
+# Calibrated against the Peak Road photomesh profile: ellipsoidal height = DTM - 4.1 m.
+HKDTM = tifffile.imread('hk_dtm/Digital Terrain Model.tif')
+HK_OFF = -4.1
+to_hk80 = Transformer.from_crs('EPSG:4326', 'EPSG:2326', always_xy=True)
+def hk_dtm(lat, lon):
+    E, Nn = to_hk80.transform(np.asarray(lon, float), np.asarray(lat, float))
+    c = (np.asarray(E) - 800000) / 5 - 0.5; r = (848000 - np.asarray(Nn)) / 5 - 0.5
+    ok = (c >= 0) & (c < HKDTM.shape[1] - 1) & (r >= 0) & (r < HKDTM.shape[0] - 1)
+    out = np.full(np.shape(lat), np.nan)
+    c0 = np.floor(c[ok]).astype(int); r0 = np.floor(r[ok]).astype(int); fc = c[ok] - c0; fr = r[ok] - r0
+    q = [HKDTM[r0, c0], HKDTM[r0, c0 + 1], HKDTM[r0 + 1, c0], HKDTM[r0 + 1, c0 + 1]]
+    v = q[0] * (1 - fr) * (1 - fc) + q[1] * (1 - fr) * fc + q[2] * fr * (1 - fc) + q[3] * fr * fc
+    out[ok] = np.where(np.min(q, axis=0) <= 0.5, np.nan, v)
+    return out
+def ground_h(lat, lon):
+    """ellipsoidal ground height: HK DTM on Hong Kong land, else filtered Copernicus + geoid"""
+    lat = np.asarray(lat, float); lon = np.asarray(lon, float)
+    g = dem(lat, lon) + GEOID_N
+    hkv = hk_dtm(lat, lon)
+    return np.where(np.isfinite(hkv), hkv + HK_OFF, g)
+
+# ---------------------------------------------------------------- Peak Road (our rebuilt track, HK frame -> world)
+hk = json.load(open('hk_track.json'))
+HKO = (hk['origin']['lat'], hk['origin']['lon'])
+Rh = enu_rot(*HKO); Oh = ecef(HKO[0], HKO[1], 0.0)
+def hk_to_world(p_enu):
+    return ((np.asarray(p_enu) @ Rh) + Oh - O) @ R.T
+peak = hk_to_world(np.array(hk['points']))            # (n, 3) e, n, u
+peak_tree = cKDTree(peak[:, :2])
+
+# ---------------------------------------------------------------- roads (densified)
+ways = {}
+for f in ('corridor_osm.json', 'sz_osm.json'):
+    for w in json.load(open(f))['elements']: ways[w['id']] = w
+CLASS = {'motorway': 0, 'trunk': 1, 'primary': 2, 'secondary': 3, 'tertiary': 4, 'unclassified': 5, 'residential': 5}
+def klass(hw): return CLASS.get(hw.replace('_link', ''), 5)
+def width_of(t):
+    hw = t.get('highway', ''); oneway = t.get('oneway') == 'yes' or hw.startswith('motorway')
+    try: lanes = int(str(t.get('lanes', '')).split(';')[0])
+    except ValueError: lanes = 0
+    if not lanes:
+        lanes = {0: 3, 1: 3, 2: 2, 3: 2, 4: 2, 5: 2}[klass(hw)] if oneway else {0: 4, 1: 4, 2: 4, 3: 2, 4: 2, 5: 2}[klass(hw)]
+        if '_link' in hw: lanes = 1 if oneway else 2
+    lanes = max(1, min(lanes, 8))
+    return lanes * 3.4 + (1.0 if klass(hw) <= 1 else 0.6), lanes, oneway
+
+node_key = {}; node_ll = []
+def nid(lat, lon):
+    k = (round(lat, 7), round(lon, 7))
+    i = node_key.get(k)
+    if i is None: i = node_key[k] = len(node_ll); node_ll.append(k)
+    return i
+COSLAT = math.cos(math.radians(22.4))
+road_list = []
+skipped_peak = 0
+for w in ways.values():
+    t = w['tags']; g = w['geometry']
+    if len(g) < 2: continue
+    if t.get('name:en') in ('Peak Road', 'Old Peak Road') or t.get('name') in ('山頂道', '舊山頂道'):
+        skipped_peak += 1; continue                    # replaced by our rebuilt Peak Road
+    ids = []
+    for p in g:
+        i = nid(p['lat'], p['lon'])
+        if ids:
+            if i == ids[-1]: continue
+            la0, lo0 = node_ll[ids[-1]]; la1, lo1 = node_ll[i]
+            k = int(math.hypot((la1 - la0) * 110700, (lo1 - lo0) * 111320 * COSLAT) // DENSIFY)
+            for q in range(1, k + 1):                  # intermediate points belong to this way only
+                f = q / (k + 1)
+                node_ll.append((la0 + (la1 - la0) * f, lo0 + (lo1 - lo0) * f)); ids.append(len(node_ll) - 1)
+        ids.append(i)
+    if len(ids) < 2: continue
+    br = t.get('bridge') not in (None, 'no'); tu = t.get('tunnel') not in (None, 'no', 'building_passage')
+    try: layer = int(t.get('layer', 1 if br else (-1 if tu else 0)))
+    except ValueError: layer = 0
+    # elevated sections are often mapped as layer >= 1 without a bridge tag (flyover approaches):
+    # give them structure heights too, or they drop to the ground next to their bridge
+    if layer >= 1 and not tu: br = True
+    wdt, lanes, oneway = width_of(t)
+    road_list.append({'nodes': ids, 'bridge': br, 'tunnel': tu, 'layer': max(-8, min(8, layer)), 'w': wdt, 'lanes': lanes,
+                      'oneway': oneway, 'class': klass(t.get('highway', '')), 'link': '_link' in t.get('highway', ''),
+                      'name': t.get('name') or t.get('name:en') or ''})
+ll = np.array(node_ll); N = len(ll)
+xyz0 = to_world(ll[:, 0], ll[:, 1], 0.0)
+XY = xyz0[:, :2]
+up0 = xyz0[:, 2]                                     # world up of the ellipsoid surface (curvature drop)
+ground = ground_h(ll[:, 0], ll[:, 1])               # ellipsoidal ground height
+water = ground - GEOID_N <= 0.6                     # node over the sea
+print('ways', len(road_list), 'nodes', N, 'skipped Peak Road ways', skipped_peak)
+# OSM ways that end a metre or two short of the road they join (common at bridge ends) would
+# leave a step in the road heights: join such loose ends to the nearest node of another way
+cnt = np.zeros(N, int)
+for r in road_list:
+    for i in set(r['nodes']): cnt[i] += 1
+owner = {}
+for wi, r in enumerate(road_list):
+    for i in r['nodes']: owner.setdefault(i, set()).add(wi)
+all_tree = cKDTree(XY)
+snapped = 0
+for wi, r in enumerate(road_list):
+    for end in (0, -1):
+        i = r['nodes'][end]
+        if cnt[i] > 1: continue
+        dd, jj = all_tree.query(XY[i], k=12, distance_upper_bound=3.0)
+        for d_, j in zip(np.atleast_1d(dd), np.atleast_1d(jj)):
+            if not np.isfinite(d_) or j == i or wi in owner.get(j, ()): continue
+            r['nodes'][end] = int(j); cnt[j] += 1; snapped += 1
+            break
+    r['nodes'] = [n for k_, n in enumerate(r['nodes']) if k_ == 0 or n != r['nodes'][k_ - 1]]
+road_list = [r for r in road_list if len(r['nodes']) >= 2]
+print('joined', snapped, 'loose way ends to the road next to them')
+
+# edges
+ea, eb, est, ebr, etu, ehalf = [], [], [], [], [], []
+for r in road_list:
+    n = r['nodes']; s = r['bridge'] or r['tunnel']
+    ea += n[:-1]; eb += n[1:]
+    est += [s] * (len(n) - 1); ebr += [r['bridge']] * (len(n) - 1); etu += [r['tunnel']] * (len(n) - 1); ehalf += [r['w'] / 2] * (len(n) - 1)
+E = np.c_[ea, eb]; is_struct = np.array(est); is_bridge = np.array(ebr); is_tunnel = np.array(etu); e_half = np.array(ehalf)
+Lm = np.linalg.norm(XY[E[:, 0]] - XY[E[:, 1]], axis=1) + 0.05
+print('road length km', round(Lm.sum() / 1000), 'structures km', round(Lm[is_struct].sum() / 1000))
+in_struct = np.zeros(N, bool); in_ground = np.zeros(N, bool); bridge_n = np.zeros(N, bool); tunnel_n = np.zeros(N, bool)
+in_struct[E[is_struct].ravel()] = True; in_ground[E[~is_struct].ravel()] = True
+bridge_n[E[is_bridge].ravel()] = True; tunnel_n[E[is_tunnel].ravel()] = True
+
+def neighbour_mean(h, emask):
+    e = E[emask]; w = 1 / Lm[emask]
+    s = np.zeros(N); c = np.zeros(N)
+    np.add.at(s, e[:, 0], h[e[:, 1]] * w); np.add.at(c, e[:, 0], w)
+    np.add.at(s, e[:, 1], h[e[:, 0]] * w); np.add.at(c, e[:, 1], w)
+    return np.where(c > 0, s / np.maximum(c, 1e-12), h)
+
+# ---------------------------------------------------------------- node heights
+h = ground.astype(np.float64).copy()
+# Peak Road junctions: OSM nodes within 7 m of our Peak track take its height; side roads fade
+# from the track's (photomesh) level to their own DTM level over 60 m
+d_peak, i_peak = peak_tree.query(XY, distance_upper_bound=7.0)
+near_peak = np.isfinite(d_peak)
+h_peak = np.where(near_peak, peak[np.minimum(i_peak, len(peak) - 1), 2] - up0, 0)
+pk_lat, pk_lon = world_to_ll(peak[:, 0], peak[:, 1])
+pk_off = ndimage.gaussian_filter1d((peak[:, 2] - to_world(pk_lat, pk_lon, 0.0)[:, 2]) - ground_h(pk_lat, pk_lon), 10)
+print('Peak track photomesh - DTM: median %.2f, p5 %.2f, p95 %.2f m' % (np.median(pk_off), *np.percentile(pk_off, [5, 95])))
+d60, i60 = peak_tree.query(XY, distance_upper_bound=60.0)
+f60 = np.clip(np.where(np.isfinite(d60), d60, 60.0) / 60.0, 0, 1)
+h = h + pk_off[np.minimum(i60, len(peak) - 1)] * (1 - f60 * f60 * (3 - 2 * f60)) * np.isfinite(d60)
+h = np.where(near_peak, h_peak, h)
+# 1. ordinary roads: smooth the DEM noise along the roads (sigma ~45 m; hillside roads pick up
+#    several metres of slope from the DTM where the OSM line is off the road bench)
+fixed_g = near_peak | (in_struct & ~in_ground)
+for _ in range(40):
+    h = np.where(fixed_g, h, 0.5 * h + 0.5 * neighbour_mean(h, ~is_struct))
+# 2. bridges and tunnels: harmonic interpolation between their ground anchors along the
+#    structure graph, with clearances as obstacles: bridges at least 5 m over the ground or
+#    12 m over the sea, sub-sea tunnels at least 12 m below it (roof under the water), each
+#    reached at <= 6 % from the anchors (graph distance d)
+#    Clearances: bridges 5.5 m over the roads they cross (lower OSM layer, not merging) and
+#    12 m over the sea; tunnels 7.5 m under the roads above them and sub-sea tunnels 12 m below
+#    the water (roof under the sea). No ground clearance on land: the DTM under viaducts that
+#    run along hillsides is the slope above the road, and the terrain is cut under every road.
+free = in_struct & ~in_ground & ~near_peak
+sw = 1.0 / Lm[is_struct]; si, sj = E[is_struct, 0], E[is_struct, 1]
+W = sparse.coo_matrix((np.r_[sw, sw], (np.r_[si, sj], np.r_[sj, si])), shape=(N, N)).tocsr()
+deg = np.asarray(W.sum(axis=1)).ravel()
+G_len = sparse.coo_matrix((np.r_[Lm[is_struct], Lm[is_struct]], (np.r_[si, sj], np.r_[sj, si])), shape=(N, N)).tocsr()
+anchors = np.nonzero(in_struct & ~free)[0]
+if len(anchors):
+    dist, _, src = dijkstra(G_len, directed=False, indices=anchors, min_only=True, return_predecessors=True)
+else:
+    dist = np.full(N, np.inf); src = np.full(N, -9999)
+# node occurrences per way (layer, half width, direction) for the crossing tests
+oc_node, oc_layer, oc_half, oc_dir, oc_way = [], [], [], [], []
+for wi, r in enumerate(road_list):
+    n = np.array(r['nodes']); p = XY[n]
+    d = np.gradient(p, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+    oc_node.append(n); oc_layer.append(np.full(len(n), r['layer'])); oc_half.append(np.full(len(n), r['w'] / 2))
+    oc_dir.append(d); oc_way.append(np.full(len(n), wi))
+oc_node = np.concatenate(oc_node); oc_layer = np.concatenate(oc_layer); oc_half = np.concatenate(oc_half)
+oc_dir = np.vstack(oc_dir); oc_way = np.concatenate(oc_way)
+oc_tree = cKDTree(XY[oc_node])
+def crossing_bounds(hcur):
+    """lb from roads crossing under each bridge node, ub from roads crossing over each tunnel node"""
+    lbc = np.full(N, -np.inf); ubc = np.full(N, np.inf)
+    sel = np.nonzero(free[oc_node])[0]
+    pairs = oc_tree.query_ball_point(XY[oc_node[sel]], r=16.0)
+    for k, js in zip(sel, pairs):
+        i = oc_node[k]
+        if not js: continue
+        js = np.array(js)
+        js = js[(oc_way[js] != oc_way[k]) & (oc_node[js] != i)]
+        if not len(js): continue
+        dd = np.linalg.norm(XY[oc_node[js]] - XY[i], axis=1)
+        js = js[(dd < oc_half[js] + oc_half[k] + 0.5) & (np.abs((oc_dir[js] * oc_dir[k]).sum(1)) < 0.9)]
+        if not len(js): continue
+        zj = hcur[oc_node[js]] + up0[oc_node[js]] - up0[i]
+        below = oc_layer[js] < oc_layer[k]; above = oc_layer[js] > oc_layer[k]
+        if bridge_n[i] and below.any(): lbc[i] = max(lbc[i], zj[below].max() + 5.5)
+        if tunnel_n[i] and above.any(): ubc[i] = min(ubc[i], zj[above].min() - 7.5)
+    return lbc, ubc
+se, sl = E[is_struct], Lm[is_struct]
+def bounds(hcur):
+    lbc, ubc = crossing_bounds(hcur)
+    lb = np.where(free & bridge_n & water, GEOID_N + 12.0, -np.inf)
+    lb = np.where(free & bridge_n, np.maximum(lb, lbc), -np.inf)
+    ub = np.where(free & tunnel_n & water, GEOID_N - 12.0, np.inf)
+    ub = np.where(free & tunnel_n, np.minimum(ub, ubc), np.inf)
+    # reachable from the nearest anchor at <= 6 %, then grade-limited envelopes (cliffs and
+    # shorelines under a structure would otherwise make its profile jump)
+    ha = np.where(src >= 0, hcur[np.maximum(src, 0)], 0.0)
+    lb = np.where(np.isfinite(dist), np.minimum(lb, ha + 0.06 * dist + 0.5), lb)
+    ub = np.where(np.isfinite(dist), np.maximum(ub, ha - 0.06 * dist - 0.5), ub)
+    for arr, sgn in ((lb, 1.0), (ub, -1.0)):
+        env = sgn * arr
+        for it in range(600):
+            cand = np.full(N, -np.inf)
+            np.maximum.at(cand, se[:, 0], env[se[:, 1]] - 0.06 * sl)
+            np.maximum.at(cand, se[:, 1], env[se[:, 0]] - 0.06 * sl)
+            new = np.where(free, np.maximum(env, cand), env)
+            if np.array_equal(new, env): break
+            env = new
+        arr[:] = sgn * env
+    return lb, ub
+eps = np.full(N, 1e-9)          # straight between anchors; only keeps unanchored pieces solvable
+def solve(hcur, fix, h0):
+    Fi = np.nonzero(free & ~fix)[0]
+    if not len(Fi): return hcur
+    hb = np.where(free & ~fix, 0.0, hcur)
+    rhs = (W @ hb)[Fi] + eps[Fi] * h0[Fi]
+    Amat = sparse.diags(deg[Fi] + eps[Fi]) - W[Fi][:, Fi]
+    out = hcur.copy(); out[Fi] = spsolve(Amat.tocsc(), rhs)
+    return out
+hs = h.copy()
+for rnd in range(3):            # crossing clearances depend on the solved heights below/above
+    lb, ub = bounds(hs)
+    h0 = np.where(np.isfinite(lb), lb, np.where(np.isfinite(ub), ub, h))
+    fix = np.zeros(N, bool)
+    hs = np.where(free, h0, h)
+    for it in range(15):
+        hs = solve(hs, fix, h0)
+        vl = free & ~fix & (hs < lb - 0.01); vu = free & ~fix & (hs > ub + 0.01)
+        if not (vl.any() or vu.any()): break
+        hs[vl] = lb[vl]; hs[vu] = ub[vu]; fix |= vl | vu
+    print(f'structure solve round {rnd}: {int(np.isfinite(lb).sum())} bridge and {int(np.isfinite(ub).sum())} tunnel nodes with a clearance, {it + 1} passes')
+h = np.where(free, hs, h)
+for _ in range(10):   # soften the kinks where the profile meets a clearance
+    h = np.where(free, 0.5 * h + 0.5 * neighbour_mean(h, is_struct), h)
+    h = np.clip(h, lb, ub)
+Z = h + up0                                           # world up coordinate of the road surface
+gr = np.abs(Z[E[:, 1]] - Z[E[:, 0]]) / Lm
+print('grade p50/p99/max: roads', np.percentile(gr[~is_struct], [50, 99]).round(3), gr[~is_struct].max().round(2),
+      'structures', np.percentile(gr[is_struct], [50, 99]).round(3), gr[is_struct].max().round(2))
+
+# ---------------------------------------------------------------- terrain grid (regular 60 m in world metres)
+STEPM = 60.0
+X0, X1, Z0, Z1 = -20400.0, 16800.0, -17400.0, 20400.0
+cols = int(round((X1 - X0) / STEPM)) + 1; rows = int(round((Z1 - Z0) / STEPM)) + 1
+GX, GZ = np.meshgrid(X0 + STEPM * np.arange(cols), Z0 + STEPM * np.arange(rows))   # rows south -> north
+glat, glon = world_to_ll(GX, GZ)
+Hm = ground_h(glat, glon) - GEOID_N                   # metres above the sea
+Hm = ndimage.gaussian_filter(Hm, 0.6)
+sea = Hm <= 0.6
+Hm = np.where(sea, -6.0, Hm)                          # seabed below the water plane
+U_ell = to_world(glat, glon, 0.0)[..., 2]             # world up of the ellipsoid at each vertex
+U = (U_ell + Hm + GEOID_N).ravel()                    # world up of the ground
+print('terrain grid', rows, cols)
+
+def tri_of(px, pz):
+    """containing triangle of the terrain mesh (cells split along the north-west -> south-east
+    diagonal, as written below) and barycentric weights"""
+    u = (px - X0) / STEPM; v = (pz - Z0) / STEPM
+    c = np.floor(u).astype(int); r = np.floor(v).astype(int)
+    ok = (c >= 0) & (r >= 0) & (c < cols - 1) & (r < rows - 1)
+    c = np.clip(c, 0, cols - 2); r = np.clip(r, 0, rows - 2)
+    fu = u - c; fv = v - r
+    upper = fu + fv > 1
+    a = r * cols + c; nn = a + cols; ee = a + 1; ne = nn + 1
+    V = np.stack([np.where(upper, ne, a), nn, ee], -1)
+    Wt = np.stack([np.where(upper, fu + fv - 1, 1 - fu - fv), np.where(upper, 1 - fu, fv), np.where(upper, 1 - fv, fu)], -1)
+    return ok, V, Wt
+
+# photomesh zone around The Peak: the baked LandsD tiles (bands 0-1) and the rebuilt verge
+# (NearScenery, 62 m) show the ground there; the terrain is sunk 8 m under them (it only shows
+# from afar while the tiles are not loaded), and the game allows no off-road driving there
+photo_cov = np.zeros(rows * cols)
+if PHOTO:
+    idx = json.load(open(f'{PHOTO}/tileindex.json'))
+    pts = []
+    for t in idx['tiles']:
+        if t['band'] > 1: continue
+        b = gzip.decompress(open(f'{PHOTO}/tiles/{t["id"]}.bytes', 'rb').read())
+        nv = struct.unpack_from('<I', b, 4)[0]
+        c = np.frombuffer(b, np.float32, 3, 12); s = np.frombuffer(b, np.float32, 3, 24)
+        pts.append(c + np.frombuffer(b, np.int16, nv * 3, 40).reshape(-1, 3).astype(np.float32) * s)
+    V3 = np.vstack(pts)
+    pw = hk_to_world(np.c_[V3[:, 0], V3[:, 2], V3[:, 1]])[:, :2]
+    pk = peak[:, :2]                                                   # every 2 m
+    FINE = 15.0
+    fx0, fz0 = X0, Z0; fcols = int((X1 - X0) / FINE) + 2; frows = int((Z1 - Z0) / FINE) + 2
+    cov = np.zeros((frows, fcols), bool)
+    ci = ((pw[:, 0] - fx0) / FINE).astype(int); ri = ((pw[:, 1] - fz0) / FINE).astype(int)
+    okp = (ci >= 0) & (ri >= 0) & (ci < fcols) & (ri < frows); cov[ri[okp], ci[okp]] = True
+    trk = np.zeros_like(cov)
+    ci = ((pk[:, 0] - fx0) / FINE).astype(int); ri = ((pk[:, 1] - fz0) / FINE).astype(int); trk[ri, ci] = True
+    cov |= ndimage.binary_dilation(trk, structure=np.ones((3, 3), bool), iterations=5)   # ~75 m: the carved verge
+    cov = ndimage.binary_closing(cov, iterations=2)
+    frac = ndimage.uniform_filter(cov.astype(np.float32), size=4)      # share covered within +-30 m
+    vi = np.clip(np.round((GZ.ravel() - fz0) / FINE).astype(int), 0, frows - 1)
+    vj = np.clip(np.round((GX.ravel() - fx0) / FINE).astype(int), 0, fcols - 1)
+    photo_cov = frac[vi, vj]
+    print('photomesh vertices', len(V3), 'terrain vertices in the photomesh zone', int((photo_cov >= 0.3).sum()))
+sea_f = sea.ravel()
+U = U - np.where(sea_f, 0, 8.0 * np.clip((photo_cov - 0.2) / 0.7, 0, 1))
+photo_zone = (photo_cov >= 0.3) & ~sea_f
+
+# no road may be buried: sample every road along its centre and edges and lower the terrain
+# triangle under each sample to 0.35 m below the road (vertices above the target take the
+# drop in proportion to how far above it they are). Tunnels: where the terrain would cut
+# through the tube (between road and roof + 1.5 m) the tube is uncovered instead (portals).
+def road_samples(emask):
+    a = XY[E[emask, 0]]; b = XY[E[emask, 1]]; za = Z[E[emask, 0]]; zb = Z[E[emask, 1]]
+    d = b - a; L = np.linalg.norm(d, axis=1, keepdims=True) + 1e-6; nrm = np.c_[-d[:, 1], d[:, 0]] / L
+    half = e_half[emask][:, None]
+    P, Zs = [], []
+    for tt in (0.0, 0.5):
+        base = a + d * tt; zz = za + (zb - za) * tt
+        for off in (-1.0, -0.5, 0.0, 0.5, 1.0):
+            P.append(base + nrm * (half * off + np.sign(off) * 0.8)); Zs.append(zz)
+    return np.vstack(P), np.concatenate(Zs)
+def lower_to(px, pz, target, band_top=None, cap=None):
+    global U
+    ok, Vt, Wt = tri_of(px, pz)
+    Uv = U[Vt]
+    interp = (Uv * Wt).sum(-1)
+    need = ok & (interp > target + 0.01)
+    if band_top is not None: need &= interp < band_top
+    if not need.any(): return
+    Vt, Wt, Uv = Vt[need], Wt[need], Uv[need]
+    exc = (interp[need] - target[need])
+    above = np.maximum(0, Uv - target[need][:, None])
+    dlt = above * (exc / np.maximum((Wt * above).sum(-1), 1e-6))[:, None]
+    if cap is not None: dlt = np.minimum(dlt, cap)
+    drop = np.zeros_like(U)
+    np.maximum.at(drop, Vt.ravel(), dlt.ravel())
+    U = U - drop
+    print(f'  lowered {int((drop > 0).sum())} terrain vertices: >5 m {int((drop > 5).sum())}, >15 m {int((drop > 15).sum())}, max {drop.max():.1f} m')
+P, Zs = road_samples(~is_tunnel)
+lower_to(P[:, 0], P[:, 1], Zs - 0.35)
+# Tunnels: open the tube where the terrain cuts through it (between road and roof, 6.2 m), once;
+# repeating that would dig the portal cut deeper and deeper into the hill. Then twice more only
+# where the ground would still show inside the tube (below camera height).
+P, Zs = road_samples(is_tunnel)
+lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 6.4, cap=12.0)
+for _ in range(2): lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 3.5, cap=8.0)
+
+# ---------------------------------------------------------------- write roads.bytes
+with open(f'{OUT}/roads.bytes', 'wb') as f:
+    f.write(struct.pack('<4sI', b'RDS1', len(road_list) + 1))
+    for r in road_list:
+        flags = (1 if r['bridge'] else 0) | (2 if r['tunnel'] else 0) | (4 if r['oneway'] else 0) | (8 if r['link'] else 0)
+        pts = r['nodes']
+        f.write(struct.pack('<BBbBfI', r['class'], r['lanes'], r['layer'], flags, r['w'], len(pts)))
+        f.write(np.c_[XY[pts, 0], Z[pts], XY[pts, 1]].astype(np.float32).tobytes())
+    # our Peak Road: 7.6 m two-way + kerbs, heights from the photomesh profile; flag 16: the game
+    # draws it with the Peak Road map's own road, guardrails and lamps
+    pp = peak[::2]
+    f.write(struct.pack('<BBbBfI', 3, 2, 0, 16, 2 * (3.8 + 0.45), len(pp)))
+    f.write(np.c_[pp[:, 0], pp[:, 2], pp[:, 1]].astype(np.float32).tobytes())
+print('roads written')
+
+# ---------------------------------------------------------------- route track (2 m samples, road heights)
+rc = np.array(json.load(open('route.json'))['routes'][0]['geometry']['coordinates'])   # lon, lat
+rw = to_world(rc[:, 1], rc[:, 0], 0.0)[:, :2]
+# replace the last stretch (on Peak Road) by our Peak track so the finish matches it
+dpk, ipk = peak_tree.query(rw)
+join = int(np.argmax(dpk < 8.0))
+start_on_peak = int(ipk[join])
+route_xy = np.vstack([rw[:join], peak[start_on_peak:, :2]])
+seg = np.linalg.norm(np.diff(route_xy, axis=0), axis=1)
+keep = np.r_[True, seg > 0.3]; route_xy = route_xy[keep]
+s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(route_xy, axis=0), axis=1))]
+t = np.linspace(0, s[-1], int(s[-1] // 2) + 1)
+P2 = np.c_[np.interp(t, s, route_xy[:, 0]), np.interp(t, s, route_xy[:, 1])]
+s_join = s[join] if join < len(s) else s[-1]
+on_pk = t >= s_join
+zpk = peak[np.minimum(peak_tree.query(P2)[1], len(peak) - 1), 2]
+# heights: follow the road level continuously (at interchanges several levels lie within reach;
+# take the road node closest to the previous height)
+node_tree = cKDTree(XY)
+cand = node_tree.query_ball_point(P2, r=6.0)
+zr = np.zeros(len(P2)); prev = None
+for k, cl in enumerate(cand):
+    if on_pk[k]: z = zpk[k]
+    elif cl:
+        cl = np.array(cl); zs = Z[cl]
+        if prev is None: z = zs[np.argmin(np.linalg.norm(XY[cl] - P2[k], axis=1))]
+        else: z = zs[np.argmin(np.abs(zs - prev) + 0.05 * np.linalg.norm(XY[cl] - P2[k], axis=1))]
+    else: z = prev if prev is not None else float(Z[node_tree.query(P2[k])[1]])
+    zr[k] = z; prev = z
+zr = np.where(on_pk, zpk, ndimage.gaussian_filter1d(zr, 2))
+steps = []
+acc = 0.0
+for st in json.load(open('route.json'))['routes'][0]['legs'][0]['steps']:
+    nm = st.get('name') or st.get('ref') or ''
+    if nm and (not steps or steps[-1][1] != nm): steps.append([round(acc, 1), nm])
+    acc += st['distance']
+json.dump({'name': 'Shenzhen Bay -> The Peak', 'steps': steps, 'source': 'Route: OSRM / OpenStreetMap contributors (ODbL)',
+           'origin': {'lat': ORIGIN[0], 'lon': ORIGIN[1]}, 'frame': 'world ENU metres [east, north, up]', 'step': 2.0,
+           'points': [[round(a, 2), round(b, 2), round(c, 2)] for (a, b), c in zip(P2, zr)]},
+          open(f'{OUT}/route_track.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
+print('route length km', round(t[-1] / 1000, 1), 'points', len(P2), 'joins Peak track at index', start_on_peak)
+
+# ---------------------------------------------------------------- frames of the existing maps
+def frame_of(lat, lon, h0):
+    """Unity transform (position, forward, up) placing a local ENU frame (x=E, y=U, z=N) in the world."""
+    Rl = enu_rot(lat, lon); Ol = ecef(lat, lon, h0)
+    M = R @ Rl.T                     # local ENU vector -> world ENU vector
+    Pm = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]])   # (e, n, u) <-> (x, y, z) Unity swap
+    Mu = Pm @ M @ Pm.T
+    pos = ((Ol - O) @ R.T)[[0, 2, 1]]
+    return {'pos': pos.round(3).tolist(), 'fwd': Mu[:, 2].round(9).tolist(), 'up': Mu[:, 1].round(9).tolist()}
+world = {'origin': ORIGIN, 'geoid': GEOID_N,
+         'peak': frame_of(HKO[0], HKO[1], 0.0),                    # PhotoTiles / NearScenery / Peak track (HK frame)
+         'shenzhen': frame_of(22.525, 113.935, GEOID_N)}           # lan's city (sea level = 0 there)
+json.dump(world, open(f'{OUT}/world.json', 'w'), indent=1)
+
+# ---------------------------------------------------------------- terrain chunks + height grid
+Ug = U.reshape(rows, cols)
+gz_, gx_ = np.gradient(Ug, STEPM)
+rock = np.clip((np.degrees(np.arctan(np.hypot(gx_, gz_))) - 26) / 14, 0, 1)
+tint = np.clip(0.95 + 0.08 * ndimage.gaussian_filter(np.random.default_rng(1).normal(0, 1, Ug.shape), 2), 0.8, 1.1)
+deep = (sea & (Ug <= (U_ell + GEOID_N - 5.99))).reshape(rows, cols)   # untouched seabed: hidden by the sea
+CH = 96
+k = 0
+for cy in range(0, rows - 1, CH):
+    for cx in range(0, cols - 1, CH):
+        ys, xs = slice(cy, min(rows, cy + CH + 1)), slice(cx, min(cols, cx + CH + 1))
+        dp = deep[ys, xs]; ny, nx = dp.shape
+        cell = ~(dp[:-1, :-1] & dp[1:, :-1] & dp[:-1, 1:] & dp[1:, 1:])
+        if not cell.any(): continue
+        rr, cc = np.nonzero(cell)
+        vid = -np.ones((ny, nx), int); need = np.zeros((ny, nx), bool)
+        for dy in (0, 1):
+            for dx in (0, 1): need[rr + dy, cc + dx] = True
+        vy, vx = np.nonzero(need); vid[vy, vx] = np.arange(len(vy))
+        Vw = np.c_[GX[ys, xs][vy, vx], Ug[ys, xs][vy, vx], GZ[ys, xs][vy, vx]]
+        tt = tint[ys, xs][vy, vx]
+        col = np.c_[tt * 255, tt * 255, tt * 255, rock[ys, xs][vy, vx] * 255].clip(0, 255).astype(np.uint8)
+        # rows run south -> north: a = (r, c), n = (r+1, c) north, e = (r, c+1) east; up-facing in
+        # Unity is Cross(n - a, e - a) = Cross(+z, +x) = +y; diagonal n -> e (as tri_of)
+        a = vid[rr, cc]; nn = vid[rr + 1, cc]; ee = vid[rr, cc + 1]; ne = vid[rr + 1, cc + 1]
+        tri = np.c_[a, nn, ee, nn, ne, ee].reshape(-1, 3).astype(np.uint32)
+        with open(f'{OUT}/terrain_{k:02d}.bytes', 'wb') as f:
+            f.write(struct.pack('<4sII', b'TER1', len(Vw), len(tri) * 3))
+            f.write(Vw.astype(np.float32).tobytes())
+            f.write(col.tobytes()); f.write(tri.tobytes())
+        k += 1
+print('terrain chunks', k)
+mask = np.where(sea_f, 1, np.where(photo_zone, 2, 0)).astype(np.uint8)
+with open(f'{OUT}/heightgrid.bytes', 'wb') as f:
+    # regular grid in world metres, rows south -> north; heights = world up of the terrain mesh;
+    # mask 0 land, 1 sea, 2 photomesh zone (no off-road driving)
+    f.write(struct.pack('<4sII3f', b'HGT2', rows, cols, X0, Z0, STEPM))
+    f.write(U.astype(np.float32).tobytes()); f.write(mask.tobytes())
+np.savez_compressed(f'{OUT}/debug.npz', U=U, mask=mask, rows=rows, cols=cols, XY=XY, Z=Z, E=E, is_struct=is_struct,
+                    is_bridge=is_bridge, is_tunnel=is_tunnel, route=np.c_[P2, zr])
+print('done')

@@ -71,7 +71,8 @@ public class TreeImpostors : MonoBehaviour {
     void Update() {
         if (follow == null || Time.time < next) return;
         next = Time.time + 0.5f;
-        var p = new Vector2(follow.position.x, follow.position.z);
+        var lp = transform.InverseTransformPoint(follow.position);   // chunks are in this object's frame
+        var p = new Vector2(lp.x, lp.z);
         foreach (var c in chunks) c.go.SetActive(Vector2.Distance(c.c, p) < DrawRadius + Cell * 0.71f);
     }
 }

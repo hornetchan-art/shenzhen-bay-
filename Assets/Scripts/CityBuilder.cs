@@ -21,8 +21,12 @@ public class CityBuilder : MonoBehaviour {
     // Set by the track game (PeakRoadGame + MapConfig.Binhai): build only the city scenery;
     // the track game brings its own ground, road, car, camera, light and race.
     public static bool SceneryOnly;
+    // Set by the corridor map (PeakRoadGame + MapConfig.Journey) while the city is built: the
+    // ground of the merged Shenzhen -> Hong Kong world, so buildings stand on its terrain.
+    public static System.Func<float, float, float> HeightOverride;
     // Real terrain height (AWS terrarium DEM baked into game_data).
     public float HeightAt(float x, float y) {
+        if (HeightOverride != null) return HeightOverride(x, y);
         if (data?.dem?.h == null) return 0;
         float u = Mathf.Clamp01((x - data.bbox[0]) / (data.bbox[2] - data.bbox[0])) * (data.dem.nx - 1);
         float v = Mathf.Clamp01((y - data.bbox[1]) / (data.bbox[3] - data.bbox[1])) * (data.dem.ny - 1);

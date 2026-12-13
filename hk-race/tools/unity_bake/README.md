@@ -29,3 +29,42 @@ Bands (distance from the road → max geometricError → triangle cap per tile /
 Result: 100 M → 2.6 M triangles, the carriageway carved out (same rule as hk-race's shader).
 
 Data © 香港特別行政區政府地政總署, via CSDI (free for commercial and non-commercial use with attribution).
+
+## Corridor world (深港全程: Shenzhen Bay → The Peak, one map)
+
+`corridor_build.py` builds the merged map (`Assets/PeakRoad/Resources/Corridor`, loaded by `CorridorWorld.cs`):
+the OSRM route from Shenzhen Bay to The Peak, every OSM road within 150 m of it plus lan's Shenzhen Bay
+network, ground heights, terrain, and the frames that place the Peak Road map and lan's city in one world
+(ENU metres from 22.40 N 114.04 E; y includes the earth's curvature).
+
+Inputs, in the working folder:
+
+| file | source |
+|---|---|
+| `route.json` | OSRM `route/v1/driving` Shenzhen Bay → The Peak, `steps=true&geometries=geojson&overview=full` |
+| `corridor_osm.json` | Overpass: `way["highway"~"^(motorway\|trunk\|primary\|secondary\|tertiary\|unclassified\|residential)(_link)?$"](around:150, <route points>); out geom;` (chunked; mirror maps.mail.ru) |
+| `sz_osm.json` | the same highway classes over lan's city bbox (22.47–22.58 N, 113.84–114.00 E) |
+| `dem_N22_00_E113_00.tif`, `dem_N22_00_E114_00.tif` | Copernicus GLO-30 DEM (AWS open data `copernicus-dem-30m`) |
+| `hk_dtm/Digital Terrain Model.tif` | LandsD 5 m DTM from CSDI (static.csdi.gov.hk) |
+| `hk_track.json` | `hk-race/track.json` |
+
+```bash
+PHOTO_TILES=../../../Assets/PeakRoad/Resources/PeakRoad python corridor_build.py out
+python corridor_check.py out        # drive the route with the game's road-level rules
+# gzip -9 -n out/roads.bytes out/heightgrid.bytes out/terrain_*.bytes into Resources/Corridor/ (same names),
+# copy out/world.json and out/route_track.json
+```
+
+Heights: Hong Kong land from the LandsD DTM (ellipsoidal = DTM − 4.1 m, calibrated on the Peak Road photomesh;
+the DTM is 0 over the sea and over Shenzhen, so only cells > 0.5 m are used); elsewhere Copernicus with a
+150 m grey opening restricted to land (removes buildings, keeps coastlines) + geoid −3.0 m. Roads are sampled
+every ≤ 10 m and smoothed along the network; bridges and tunnels are interpolated between their ground anchors
+(sparse harmonic solve) with clearances as obstacles: 5.5 m over crossing roads of a lower OSM layer, 12 m over
+the sea, tunnels 7.5 m under crossing roads and 12 m under the sea, all reached at ≤ 6 % grade. Ways with
+`layer ≥ 1` count as bridges. The 60 m terrain is cut under every road (vertices above a road sample take the
+drop in proportion to their height above it), tunnel portals are opened once, and the terrain is sunk 8 m under
+the Peak photomesh bands 0–1 (no off-road driving there).
+
+Data: © OpenStreetMap contributors (ODbL), route by OSRM; Copernicus DEM © DLR e.V. 2010–2014 and © Airbus
+Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; LandsD DTM and
+photomesh © 香港特別行政區政府地政總署 via CSDI.

@@ -25,13 +25,13 @@ public class SmokeTest : MonoBehaviour {
         var menu = FindAnyObjectByType<GameMenu>();
         Debug.Log($"SMOKE menu {(menu != null ? "ok" : "MISSING")} after {Time.realtimeSinceStartup - t0:0.0}s errors={errors}");
         bool ok = menu != null;
-        foreach (var map in new[] { "peak", "binhai" }) {
+        foreach (var map in new[] { "peak", "binhai", "corridor" }) {
             menu = FindAnyObjectByType<GameMenu>();
             if (menu == null) { Debug.Log("SMOKE no menu to launch " + map); ok = false; break; }
             int before = errors; float t = Time.realtimeSinceStartup;
             menu.Launch(map);
             PeakRoadGame game = null;
-            while (Time.realtimeSinceStartup - t < 180f) {
+            while (Time.realtimeSinceStartup - t < 300f) {
                 yield return null;
                 game = FindAnyObjectByType<PeakRoadGame>();
                 if (game != null && game.Ready) break;
@@ -44,6 +44,18 @@ public class SmokeTest : MonoBehaviour {
                 yield return Frames(120);
                 game.autoGas = false;
                 Debug.Log($"SMOKE {map} after driving: {game.Status()} errors={errors}");
+                if (map == "corridor") {
+                    Debug.Log("SMOKE corridor " + game.ProbeRoute(400));
+                    // drive a little at each checkpoint: bridge, highway, Ting Kau, Tsing Kwai, harbour tunnel exit, Peak Road
+                    foreach (var f in new[] { 0.12f, 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f, 0.99f }) {
+                        game.TeleportForTest(f * game.RouteLength);
+                        game.autoGas = true;
+                        yield return Frames(90);
+                        game.autoGas = false;
+                        Debug.Log($"SMOKE corridor at {f:0.000}: {game.Status()} errors={errors}");
+                    }
+                    ok &= errors == before;
+                }
             }
             GameMenu.BackToMenu();
             yield return Frames(10);

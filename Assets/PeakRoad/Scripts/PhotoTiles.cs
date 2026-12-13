@@ -8,7 +8,8 @@ using UnityEngine;
 // Data: Resources/PeakRoad/tileindex.json + tiles/<id>.bytes (gzip) + tiles/<id>c.jpg,
 // produced by hk-race/tools/unity_bake (see its README) (road strip already carved out, simplified).
 // Near bands (0-1) load within LoadRadius of the car and unload beyond UnloadRadius;
-// far bands (2-3) are small and stay loaded.
+// far bands (2-3) are small and stay loaded. Tile coordinates are in this object's frame
+// (the Hong Kong frame), so it can sit inside a larger world (the corridor map).
 public class PhotoTiles : MonoBehaviour {
     [Serializable] class Tile { public string id; public string tex; public int band; public float[] c; public float r; public int tris; }
     [Serializable] class Index { public Tile[] tiles; }
@@ -16,6 +17,7 @@ public class PhotoTiles : MonoBehaviour {
     public Transform follow;
     public float LoadRadius = 900f, UnloadRadius = 1150f;
     public int MaxLoadsPerFrame = 3;
+    public int MaxBand = 3;           // the corridor map uses the near bands only
     public int Loaded => live.Count;
     public int Total => index.tiles.Length;
     public int Pending { get; private set; }
@@ -35,10 +37,11 @@ public class PhotoTiles : MonoBehaviour {
         if (follow == null || Time.time < nextScan) return;
         AutoShot.phase = "tiles scan";
         nextScan = Time.time + 0.2f;
-        var p = follow.position;
+        var p = transform.InverseTransformPoint(follow.position);
         var want = new List<(float d, int i)>();
         for (int i = 0; i < index.tiles.Length; i++) {
             var t = index.tiles[i];
+            if (t.band > MaxBand) continue;
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
             bool far = t.band >= 2;
             bool isLive = live.ContainsKey(i);
@@ -52,17 +55,21 @@ public class PhotoTiles : MonoBehaviour {
 
     // Load everything near a point right away (start of race / teleport).
     public void Preload(Vector3 p, float radius) {
+        p = transform.InverseTransformPoint(p);   // p is a world position
         for (int i = 0; i < index.tiles.Length; i++) {
             var t = index.tiles[i];
+            if (t.band > MaxBand) continue;
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
             if (!live.ContainsKey(i) && (t.band >= 2 || d < radius)) Load(i);
         }
     }
 
     public System.Collections.IEnumerator PreloadAsync(Vector3 p, float radius, int perFrame, System.Action<int> progress) {
+        p = transform.InverseTransformPoint(p);   // p is a world position
         int n = 0;
         for (int i = 0; i < index.tiles.Length; i++) {
             var t = index.tiles[i];
+            if (t.band > MaxBand) continue;
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
             if (live.ContainsKey(i) || !(t.band >= 2 || d < radius)) continue;
             try { Load(i); } catch (Exception e) { Debug.LogException(e); live[i] = null; }
