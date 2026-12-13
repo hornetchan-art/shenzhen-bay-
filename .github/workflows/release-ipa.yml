@@ -48,7 +48,8 @@ jobs:
           Install with Sideloadly using your Apple ID. SHA-256: $(cut -d' ' -f1 ShenzhenBay-unsigned.ipa.sha256)"
           if gh release view ios-latest -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload ios-latest ShenzhenBay-unsigned.ipa ShenzhenBay-unsigned.ipa.sha256 --clobber -R "$GITHUB_REPOSITORY"
-            gh release edit ios-latest --notes "$NOTES" --target "${{ steps.run.outputs.sha }}" -R "$GITHUB_REPOSITORY"
+            # the Actions token may upload files but not edit release metadata (HTTP 403 here)
+            gh release edit ios-latest --notes "$NOTES" -R "$GITHUB_REPOSITORY" || echo "::warning::release notes not updated"
           else
             gh release create ios-latest ShenzhenBay-unsigned.ipa ShenzhenBay-unsigned.ipa.sha256 --prerelease \
               --title "iPhone 测试包 (latest)" --notes "$NOTES" --target "${{ steps.run.outputs.sha }}" -R "$GITHUB_REPOSITORY"
