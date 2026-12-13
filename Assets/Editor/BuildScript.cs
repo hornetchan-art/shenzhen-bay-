@@ -30,8 +30,8 @@ public static class BuildScript {
 
     public static void BuildLinux() {
         EnsureShaders();
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        EditorSceneManager.SaveScene(scene, "Assets/Main.unity");
+        // Build the committed scene, same as BuildIOS. (Creating and saving a new scene here
+        // before BuildPlayer made writing unity_builtin_extra fail with m_LockCount != 0.)
         var opts = new BuildPlayerOptions {
             scenes = new[] { "Assets/Main.unity" },
             locationPathName = "Build/Linux/ShenzhenBay",
