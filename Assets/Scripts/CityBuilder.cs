@@ -18,6 +18,9 @@ using UnityEngine;
 public class CityBuilder : MonoBehaviour {
     public MapData data;
     public static CityBuilder Instance;
+    // Set by the track game (PeakRoadGame + MapConfig.Binhai): build only the city scenery;
+    // the track game brings its own ground, road, car, camera, light and race.
+    public static bool SceneryOnly;
     // Real terrain height (AWS terrarium DEM baked into game_data).
     public float HeightAt(float x, float y) {
         if (data?.dem?.h == null) return 0;
@@ -34,6 +37,7 @@ public class CityBuilder : MonoBehaviour {
         Instance = this;
         var json = Resources.Load<TextAsset>("game_data");
         data = JsonUtility.FromJson<MapData>(json.text);
+        if (SceneryOnly) { BuildBuildings(); BuildLandmarks(); return; }
         BuildGround();
         BuildBuildings();
         BuildLandmarks();
@@ -452,7 +456,7 @@ public class CityBuilder : MonoBehaviour {
     // U9X FBX imports ~4.5cm long in Unity (cm units), so a fixed scale
     // of 1 left it invisible inside the fallback box. Nose direction is
     // read from the front/rear brake part names when present.
-    static void NormalizeCarModel(GameObject inst, float targetLength) {
+    public static void NormalizeCarModel(GameObject inst, float targetLength) {
         inst.transform.position = Vector3.zero;
         inst.transform.rotation = Quaternion.identity;
         inst.transform.localScale = Vector3.one;

@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Peak Road centreline (from hk-race/track.json) and queries against it.
+// Track centreline (Peak Road from hk-race/track.json, Binhai Ave from OSM) and queries against it.
 // Unity frame: x = east, y = up, z = north, metres from the track origin
 // (22.2675 N, 114.1600 E on the WGS84 ellipsoid), same as the baked photomesh.
 public class PeakTrack {
     [Serializable] class TrackJson { public float step; public List<float[]> points; }
 
-    public const float RoadHalf = 3.8f;          // carriageway half width
-    public const float Kerb = 0.45f;
-    public const float RailOff = RoadHalf + Kerb + 0.15f;
+    public readonly float RoadHalf;   // carriageway half width
+    public readonly float Kerb;
+    public float RailOff => RoadHalf + Kerb + 0.15f;
     public const float RoadLift = 0.12f;
 
     public readonly Vector3[] P;      // centreline points
@@ -23,7 +23,8 @@ public class PeakTrack {
 
     public struct Query { public int idx; public float s, d, y, grade; public Vector3 tan; }
 
-    public PeakTrack(string json) {
+    public PeakTrack(string json, float roadHalf = 3.8f, float kerb = 0.45f) {
+        RoadHalf = roadHalf; Kerb = kerb;
         // JsonUtility can't read nested arrays, so parse the flat "points" array by hand.
         Step = ParseFloatAfter(json, "\"step\":");
         int a = json.IndexOf("\"points\":", StringComparison.Ordinal);

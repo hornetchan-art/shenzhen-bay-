@@ -2,5 +2,12 @@
   "name": "peak-road-unity-bake",
   "private": true,
   "type": "module",
-  "dependencies": { "jpeg-js": "^0.4.4", "meshoptimizer": "^1.0.0", "three": "0.187.0" }
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "meshoptimizer": "^1.0.0",
+    "three": "0.187.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
 }

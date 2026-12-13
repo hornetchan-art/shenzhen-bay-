@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Peak Road time trial (Hong Kong Island), Unity port of hk-race:
+// Time trial on a real road (Hong Kong Peak Road or Shenzhen Binhai Ave), Unity port of hk-race:
 //   1. a clean, freshly laid road mesh (drivable surface + collision reference)
 //   2. the LandsD photomesh on both sides (PhotoTiles), road strip carved out offline
 //   3. guardrails as hard walls
@@ -13,6 +13,7 @@ public class PeakRoadGame : MonoBehaviour {
     const float CarHalfW = 1.02f;
     const float VMax = 72f, VRev = 7f;
 
+    public MapConfig map = MapConfig.PeakRoad;
     PeakTrack track;
     PhotoTiles tiles;
     Transform car;
@@ -41,15 +42,16 @@ public class PeakRoadGame : MonoBehaviour {
 
     void Start() {
         Application.targetFrameRate = 60;
-        track = new PeakTrack(Resources.Load<TextAsset>("PeakRoad/track").text);
+        track = new PeakTrack(Resources.Load<TextAsset>(map.TrackResource).text, map.RoadHalf, map.Kerb);
         finishS = track.Length - 24f;
         var cps = new List<float>();
-        foreach (var c in new[] { 1000f, 2000f, 3000f }) if (c < finishS - 200f) cps.Add(c);
+        foreach (var f in map.CheckpointFractions) cps.Add(f * track.Length);
         checkpoints = cps.ToArray();
-        best = PlayerPrefs.GetFloat("peakroad.best", 0f);
+        best = PlayerPrefs.GetFloat(map.BestKey, 0f);
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         SetupWorld();
+        if (map.ShenzhenCity) BuildShenzhenScenery();
         BuildRoad();
         BuildRails();
         BuildLamps();
@@ -58,7 +60,8 @@ public class PeakRoadGame : MonoBehaviour {
         Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
 
         tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
-        tiles.follow = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
+        tiles.enabled = map.Photomesh;
+        tiles.follow = !map.Photomesh || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
         ResetRace(8f);
         sw.Restart();
         if (tiles.follow != null) tiles.Preload(car.position, 700f);
@@ -77,7 +80,7 @@ public class PeakRoadGame : MonoBehaviour {
         }
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = sky;
-        cam.nearClipPlane = 0.3f; cam.farClipPlane = 9000f;
+        cam.nearClipPlane = 0.2f; cam.farClipPlane = map.FogEnd + 500f;
         cam.fieldOfView = 60f;
 
         var sun = new GameObject("Sun").AddComponent<Light>();
@@ -93,18 +96,43 @@ public class PeakRoadGame : MonoBehaviour {
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogColor = sky;
-        RenderSettings.fogStartDistance = 400f;
-        RenderSettings.fogEndDistance = 4200f;
+        RenderSettings.fogStartDistance = map.FogStart;
+        RenderSettings.fogEndDistance = map.FogEnd;
         QualitySettings.shadowDistance = 60f;
     }
 
+    // ------------------------------------------------------------ Shenzhen scenery
+    // lan's OSM city (buildings, landmarks, streets, props) without its own car/race, plus
+    // the DEM ground with the satellite image. Coordinates: x east, z north, same as the track.
+    void BuildShenzhenScenery() {
+        CityBuilder.SceneryOnly = true;
+        var city = new GameObject("ShenzhenCity").AddComponent<CityBuilder>();
+        var data = city.data;
+        int nx = data.dem.nx, ny = data.dem.ny;
+        var mk = new MeshKit();
+        var ids = new int[nx, ny];
+        for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
+            float x = Mathf.Lerp(data.bbox[0], data.bbox[2], i / (nx - 1f));
+            float y = Mathf.Lerp(data.bbox[1], data.bbox[3], j / (ny - 1f));   // DEM rows run south -> north
+            ids[i, j] = mk.Vertex(new Vector3(x, data.dem.h[j * nx + i] - 0.4f, y), new Vector2(i / (nx - 1f), j / (ny - 1f)));
+        }
+        for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx - 1; i++)
+            mk.Quad(ids[i, j], ids[i, j + 1], ids[i + 1, j], ids[i + 1, j + 1]); // Cross(north, east) = up
+        var ground = new Material(Shader.Find("Unlit/Texture")) { mainTexture = Resources.Load<Texture2D>("satellite") };
+        MeshKit.Object("SatelliteGround", mk.Build("ground", false), ground, transform);
+        var sea = new MeshKit(); float big = 30000f;
+        sea.Face(new Vector3(-big, -0.6f, -big), new Vector3(-big, -0.6f, big), new Vector3(big, -0.6f, -big), new Vector3(big, -0.6f, big));
+        MeshKit.Object("Sea", sea.Build("sea", false), MeshKit.Glow(new Color(0.16f, 0.36f, 0.4f)), transform);
+    }
+
     // ------------------------------------------------------------ 1. road
-    static Texture2D RoadTexture() {
-        const int W = 256, H = 512;
+    Texture2D RoadTexture() {
+        int W = map.Lanes > 2 ? 512 : 256; const int H = 512;
         var tex = new Texture2D(W, H, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
         var px = new Color32[W * H];
         var rng = new System.Random(7);
-        float half = PeakTrack.RoadHalf, k = PeakTrack.Kerb, total = 2 * (half + k);
+        float half = track.RoadHalf, k = track.Kerb, total = 2 * (half + k);
+        float metresPerPx = total / W;
         int X(float m) => Mathf.RoundToInt((m + half + k) / total * W);
         for (int yy = 0; yy < H; yy++)
             for (int xx = 0; xx < W; xx++) {
@@ -120,14 +148,22 @@ public class PeakRoadGame : MonoBehaviour {
                 var c = px[yy * W + xx]; px[yy * W + xx] = new Color32((byte)(c.r * 0.85f), (byte)(c.g * 0.85f), (byte)(c.b * 0.85f), 255);
             }
         }
-        foreach (var cx in new[] { 48, 88, 168, 208 }) Dark(cx - 10, cx + 10);
+        for (int ln = 0; ln < map.Lanes; ln++) foreach (var off in new[] { 0.28f, 0.72f }) { // tyre tracks in each lane
+            float xm = -half + 2 * half * (ln + off) / map.Lanes; int c0 = X(xm);
+            Dark(Mathf.Max(0, c0 - 10 * W / 256), Mathf.Min(W, c0 + 10 * W / 256));
+        }
         var kerb = new Color32(154, 152, 144, 255);
         Fill(0, X(-half) - 5, kerb); Fill(X(half) + 5, W, kerb);
         for (int yy = 0; yy < H; yy += 32) { var seam = new Color32(125, 123, 116, 255); Fill(0, X(-half) - 5, seam, yy, yy + 2); Fill(X(half) + 5, W, seam, yy, yy + 2); }
         var yellow = new Color32(216, 178, 58, 255); var white = new Color32(233, 233, 230, 255);
         Fill(X(-half) - 4, X(-half) - 1, yellow); Fill(X(half) + 1, X(half) + 4, yellow);   // no-stopping kerb lines
         Fill(X(-half) + 2, X(-half) + 6, white); Fill(X(half) - 6, X(half) - 2, white);     // edge lines
-        Fill(X(0) - 6, X(0) - 2, white); Fill(X(0) + 2, X(0) + 6, white);                  // double white centre line
+        int lw = Mathf.Max(2, Mathf.RoundToInt(0.15f / metresPerPx)); // 15 cm lines
+        if (map.CentreDoubleLine) { Fill(X(0) - lw - 2, X(0) - 2, white); Fill(X(0) + 2, X(0) + lw + 2, white); } // double white centre line
+        else for (int ln = 1; ln < map.Lanes; ln++) {   // dashed lane dividers: 6 m line, 9 m gap (texture repeats every 9 m, so draw 2/5 of it)
+            float xm = -half + 2 * half * ln / map.Lanes;
+            Fill(X(xm) - lw / 2, X(xm) + lw / 2 + 1, white, 0, H * 2 / 3);
+        }
         tex.SetPixels32(px); tex.Apply(true);
         return tex;
     }
@@ -150,10 +186,11 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void BuildRoad() {
-        float h = PeakTrack.RoadHalf, k = PeakTrack.Kerb, L = PeakTrack.RoadLift;
+        float h = track.RoadHalf, k = track.Kerb, L = PeakTrack.RoadLift;
         var roadMat = MeshKit.Lit(new Color(0.85f, 0.85f, 0.85f), 0f, 0.15f);
         roadMat.mainTexture = RoadTexture();
-        MeshKit.Object("Road", Ribbon(new[] { -(h + k), -h, 0, h, h + k }, new[] { L + 0.12f, L, L + 0.06f, L, L + 0.12f }, 9f, true), roadMat, transform);
+        float crown = map.CentreDoubleLine ? 0.06f : 0.02f;
+        MeshKit.Object("Road", Ribbon(new[] { -(h + k), -h, 0, h, h + k }, new[] { L + 0.12f, L, L + crown, L, L + 0.12f }, map.CentreDoubleLine ? 9f : 15f, true), roadMat, transform);
         // skirts hide gaps between the new road and the photomesh below
         var skirtMat = MeshKit.Lit(new Color(0.44f, 0.43f, 0.4f));
         var skirts = new MeshKit();
@@ -182,7 +219,7 @@ public class PeakRoadGame : MonoBehaviour {
         var mk = new MeshKit();
         int n = track.Count;
         foreach (var side in new[] { -1f, 1f }) {
-            float o = side * PeakTrack.RailOff;
+            float o = side * track.RailOff;
             Wall(mk, o, 0.45f, 0.85f, 1f);   // both faces: rails are seen from the road and from outside
             Wall(mk, o, 0.45f, 0.85f, -1f);
         }
@@ -191,7 +228,7 @@ public class PeakRoadGame : MonoBehaviour {
         var posts = new MeshKit();
         for (int i = 0; i < n; i += 2)
             foreach (var side in new[] { -1f, 1f }) {
-                var p = track.Edge(i, side * (PeakTrack.RailOff + 0.08f), 0.47f);
+                var p = track.Edge(i, side * (track.RailOff + 0.08f), 0.47f);
                 posts.Box(p, new Vector3(0.12f, 0.95f, 0.12f), Quaternion.LookRotation(track.Tan[i]));
             }
         MeshKit.Object("RailPosts", posts.Build("posts"), MeshKit.Lit(new Color(0.55f, 0.56f, 0.58f), 0.5f, 0.4f), transform);
@@ -202,7 +239,7 @@ public class PeakRoadGame : MonoBehaviour {
         var pole = new MeshKit(); var head = new MeshKit();
         for (int i = 9, k = 0; i < track.Count - 9; i += 18, k++) {
             float side = k % 2 == 1 ? 1f : -1f;
-            var p = track.Edge(i, side * (PeakTrack.RailOff + 0.6f));
+            var p = track.Edge(i, side * (track.RailOff + 0.6f));
             var toRoad = -track.Right[i] * side;
             var rot = Quaternion.LookRotation(toRoad);
             pole.Box(p + Vector3.up * 3.75f, new Vector3(0.18f, 7.5f, 0.18f), rot);
@@ -216,9 +253,9 @@ public class PeakRoadGame : MonoBehaviour {
     void BuildGates() {
         // 3D labels use the built-in Latin font: sharing the dynamic CJK system font between
         // TextMesh and IMGUI stalled the first frame on Linux, and the HUD carries the Chinese.
-        Gate(StartS, "START  PEAK ROAD", new Color(0.11f, 0.31f, 0.48f));
+        Gate(StartS, map.StartLabel, new Color(0.11f, 0.31f, 0.48f));
         for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"CHECKPOINT {i + 1}", new Color(0.06f, 0.54f, 0.45f));
-        Gate(finishS, "FINISH  THE PEAK", new Color(0.7f, 0.15f, 0.17f));
+        Gate(finishS, map.FinishLabel, new Color(0.7f, 0.15f, 0.17f));
     }
 
     void Gate(float atS, string text, Color color) {
@@ -227,7 +264,7 @@ public class PeakRoadGame : MonoBehaviour {
         root.SetParent(transform, false);
         root.position = track.P[i] + Vector3.up * PeakTrack.RoadLift;
         root.rotation = Quaternion.LookRotation(track.Tan[i]);
-        float w = 2 * PeakTrack.RailOff + 0.6f, h = 5.2f;
+        float w = 2 * track.RailOff + 0.6f, h = 5.2f;
         var mk = new MeshKit();
         foreach (var side in new[] { -1f, 1f }) mk.Box(new Vector3(side * w / 2, h / 2, 0), new Vector3(0.4f, h, 0.4f), Quaternion.identity);
         mk.Box(new Vector3(0, h - 0.3f, 0), new Vector3(w + 0.4f, 1.1f, 0.25f), Quaternion.identity);
@@ -249,6 +286,18 @@ public class PeakRoadGame : MonoBehaviour {
     // no manufacturer meshes or logos.
     GameObject BuildHypercar() {
         var root = new GameObject("PlayerHypercar");
+        // Prefer the U9X model (Assets/Resources/u9x.fbx: "2024 BYD Yangwang U9" by Ddiaz Design,
+        // Sketchfab, CC BY-NC-SA 4.0 - personal, non-commercial use with attribution).
+        var u9x = Resources.Load<GameObject>("u9x");
+        if (u9x != null) {
+            var inst = Instantiate(u9x);
+            CityBuilder.NormalizeCarModel(inst, 4.97f);
+            inst.transform.SetParent(root.transform, false);
+            foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+            AddBlobShadow(root);
+            Debug.Log("PeakRoad: using U9X model");
+            return root;
+        }
         const float W = 2.029f;
         var paint = MeshKit.Lit(new Color(0.05f, 0.06f, 0.07f), 0.55f, 0.82f);
         var accent = MeshKit.Lit(new Color(1f, 0.42f, 0.07f), 0.3f, 0.6f);
@@ -305,7 +354,12 @@ public class PeakRoadGame : MonoBehaviour {
             MeshKit.Object("caliper", cal.Build("cal"), accent, wgo.transform);
             wheels.Add(wgo.transform);
         }
-        // soft blob shadow keeps the car visually on the road
+        AddBlobShadow(root);
+        return root;
+    }
+
+    // soft blob shadow keeps the car visually on the road
+    static void AddBlobShadow(GameObject root) {
         var shadowTex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
         for (int yy = 0; yy < 64; yy++) for (int xx = 0; xx < 64; xx++) {
             float r = Mathf.Clamp01(Vector2.Distance(new Vector2(xx, yy), new Vector2(31.5f, 31.5f)) / 32f);
@@ -316,7 +370,6 @@ public class PeakRoadGame : MonoBehaviour {
         // Face normal = Cross(br - bl, tl - bl) = Cross(+z, +x) = up
         var q = new MeshKit(); q.Face(new Vector3(-1.3f, 0.03f, -2.8f), new Vector3(-1.3f, 0.03f, 2.8f), new Vector3(1.3f, 0.03f, -2.8f), new Vector3(1.3f, 0.03f, 2.8f));
         MeshKit.Object("blobShadow", q.Build("shadow", false), sm, root.transform);
-        return root;
     }
 
     // ------------------------------------------------------------ physics (arcade, as hk-race)
@@ -355,7 +408,7 @@ public class PeakRoadGame : MonoBehaviour {
         z += Mathf.Cos(yaw) * v * dt;
 
         var q = track.Find(x, z, idx);
-        float lim = PeakTrack.RailOff - CarHalfW - 0.05f;
+        float lim = track.RailOff - CarHalfW - 0.05f;
         if (Mathf.Abs(q.d) > lim) {
             var r = track.Right[q.idx]; float sgn = Mathf.Sign(q.d), over = Mathf.Abs(q.d) - lim;
             x -= r.x * sgn * over; z -= r.z * sgn * over;
@@ -378,15 +431,15 @@ public class PeakRoadGame : MonoBehaviour {
         // race
         float ty = Mathf.Atan2(q.tan.x, q.tan.z);
         bool wrongWay = Mathf.Cos(yaw - ty) < -0.3f && v > 3;
-        if (state == State.Ready && s > StartS && s < StartS + 30) { state = State.Run; raceTime = 0; msg = null; }
+        if (state == State.Ready && s > StartS && s < StartS + 60) { state = State.Run; raceTime = 0; msg = null; }
         if (state == State.Run) {
             raceTime += dt;
             if (cp < checkpoints.Length && s > checkpoints[cp]) { cp++; Flash($"检查点 {cp} · {Fmt(raceTime)}"); }
             if (s > finishS && cp == checkpoints.Length) {
                 state = State.Done;
                 bool pb = best <= 0 || raceTime < best;
-                if (pb) { best = raceTime; PlayerPrefs.SetFloat("peakroad.best", best); PlayerPrefs.Save(); }
-                msg = $"到达山顶！ {Fmt(raceTime)}" + (pb ? "  新纪录" : "") + "\n点「重来」再跑一次";
+                if (pb) { best = raceTime; PlayerPrefs.SetFloat(map.BestKey, best); PlayerPrefs.Save(); }
+                msg = (map.Photomesh ? "到达山顶！ " : "完赛！ ") + Fmt(raceTime) + (pb ? "  新纪录" : "") + "\n点「重来」再跑一次";
             }
         }
         if (state != State.Done && flashT <= 0) {
@@ -400,6 +453,8 @@ public class PeakRoadGame : MonoBehaviour {
 
     // ------------------------------------------------------------ camera + loop
     Vector3 camPos, camLook;
+    int view;                                   // 0 near chase, 1 far chase, 2 bonnet
+    static readonly string[] ViewNames = { "近", "远", "车头" };
     void PlaceCar(float dt, bool snap) {
         car.position = new Vector3(x, y + PeakTrack.RoadLift + 0.02f, z);
         float roll = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 3f;
@@ -407,21 +462,33 @@ public class PeakRoadGame : MonoBehaviour {
         foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
 
         var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
-        float back = 7.2f + Mathf.Abs(v) * 0.05f;
-        var want = car.position - fwd * back + Vector3.up * 2.9f;
-        var look = car.position + fwd * 6f + Vector3.up * 1.1f;
+        Vector3 want, look; float fov;
+        if (view == 2) {                         // bonnet camera
+            want = car.position + fwd * 0.6f + Vector3.up * 1.15f;
+            look = car.position + fwd * 25f + Vector3.up * 1.0f;
+            fov = 66f + Mathf.Max(0, v) * 0.12f;
+            snap = true;
+        } else if (view == 1) {                  // far chase (previous default)
+            want = car.position - fwd * (7.2f + Mathf.Abs(v) * 0.05f) + Vector3.up * 2.9f;
+            look = car.position + fwd * 6f + Vector3.up * 1.1f;
+            fov = 60f + Mathf.Max(0, v) * 0.25f;
+        } else {                                 // near chase (default)
+            want = car.position - fwd * (5.4f + Mathf.Abs(v) * 0.025f) + Vector3.up * 1.7f;
+            look = car.position + fwd * 7f + Vector3.up * 0.9f;
+            fov = 58f + Mathf.Min(16f, Mathf.Max(0, v) * 0.18f);
+        }
         if (snap) { camPos = want; camLook = look; }
         else {
             camPos = Vector3.Lerp(camPos, want, 1 - Mathf.Exp(-dt * 6));
             camLook = Vector3.Lerp(camLook, look, 1 - Mathf.Exp(-dt * 10));
         }
         var cq = track.Find(camPos.x, camPos.z, idx);
-        camPos.y = Mathf.Max(camPos.y, cq.y + 1.6f);
+        camPos.y = Mathf.Max(camPos.y, cq.y + (view == 2 ? 0.9f : 1.3f));
         var p = camPos;
         if (shake > 0) { p += new Vector3(Random.value - 0.5f, Random.value - 0.5f, 0) * shake * 0.25f; shake = Mathf.Max(0, shake - dt * 2.5f); }
         cam.transform.position = p;
         cam.transform.LookAt(camLook);
-        cam.fieldOfView = 60f + Mathf.Max(0, v) * 0.25f;
+        cam.fieldOfView = fov;
     }
 
     void Update() {
@@ -438,7 +505,7 @@ public class PeakRoadGame : MonoBehaviour {
     void LateUpdate() { AutoShot.phase = "render"; }
 
     // ------------------------------------------------------------ input + HUD (multi-touch)
-    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu;
+    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView;
     void Layout() {
         float h = Screen.height, w = Screen.width, b = Mathf.Max(90, h * 0.2f), m = b * 0.18f;
         bLeft = new Rect(m, h - b - m, b, b);
@@ -447,6 +514,7 @@ public class PeakRoadGame : MonoBehaviour {
         bBrake = new Rect(w - b * 2.15f - m * 2, h - b - m, b, b);
         bReset = new Rect(w - b * 0.9f - m, m + b * 0.45f, b * 0.9f, b * 0.38f);
         bMenu = new Rect(w - b * 0.9f - m, m + b * 0.9f, b * 0.9f, b * 0.38f);
+        bView = new Rect(w - b * 0.9f - m, m + b * 1.35f, b * 0.9f, b * 0.38f);
     }
 
     void ReadInput() {
@@ -473,11 +541,13 @@ public class PeakRoadGame : MonoBehaviour {
         inRight = r || Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow);
         if (autoSteer) { inLeft = d > 0.8f; inRight = d < -0.8f; }
         if (Input.GetKeyDown(KeyCode.R)) { ResetRace(8f); PlaceCar(0, true); }
+        if (Input.GetKeyDown(KeyCode.C)) { view = (view + 1) % 3; PlaceCar(0, true); }
     }
 
     void Tap(Vector2 p) {
         if (bReset.Contains(p)) { ResetRace(8f); tiles.Preload(car.position, 500f); PlaceCar(0, true); }
         else if (bMenu.Contains(p)) GameMenu.BackToMenu();
+        else if (bView.Contains(p)) { view = (view + 1) % 3; PlaceCar(0, true); }
     }
 
     void OnGUI() {
@@ -506,8 +576,9 @@ public class PeakRoadGame : MonoBehaviour {
         GUI.color = Color.white;
         GUI.Box(bReset, "重来", small);
         GUI.Box(bMenu, "菜单", small);
+        GUI.Box(bView, "视角 " + ViewNames[view], small);
         GUI.Label(new Rect(0, h - 22 * u, Screen.width, 22 * u),
-            "实景三维 © 香港特別行政區政府地政總署 · 來源 CSDI · 道路走向 © OpenStreetMap contributors",
+            (map.Photomesh ? "实景三维 © 香港特別行政區政府地政總署 · 來源 CSDI · " : "") + "道路 © OpenStreetMap contributors · 车模 Ddiaz Design (CC BY-NC-SA)",
             new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12 * u), alignment = TextAnchor.MiddleCenter });
     }
 

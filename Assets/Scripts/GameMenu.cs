@@ -11,19 +11,20 @@ public class GameMenu : MonoBehaviour {
         string choice = pending; pending = null;
         foreach (var a in args) {
             if (a == "-peakroad" || a == "-autoshot") choice = choice ?? "peak";
-            if (a == "-shenzhen") choice = choice ?? "shenzhen";
+            if (a == "-shenzhen" || a == "-binhai") choice = choice ?? "binhai";
         }
         if (choice != null) Launch(choice);
     }
 
     void Launch(string map) {
-        if (map == "peak") {
-            var game = new GameObject("PeakRoad").AddComponent<PeakRoadGame>();
-            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot") >= 0)
-                game.gameObject.AddComponent<AutoShot>();
-        } else {
-            new GameObject("City").AddComponent<CityBuilder>();
-        }
+        // Both maps run the same track game; Shenzhen adds lan's OSM city as scenery.
+        var go = new GameObject("TrackGame");
+        go.SetActive(false);                       // set the map before Start runs
+        var game = go.AddComponent<PeakRoadGame>();
+        game.map = MapConfig.ById(map);
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot") >= 0)
+            go.AddComponent<AutoShot>();
+        go.SetActive(true);
         launched = true;
         Destroy(this);
     }
@@ -47,6 +48,6 @@ public class GameMenu : MonoBehaviour {
         GUI.Label(new Rect(0, h * 0.12f + 70 * u, w, 30 * u), "选择地图", sub);
         float bw = Mathf.Min(w * 0.4f, 520 * u), bh = 120 * u, gap = 30 * u, y = h * 0.42f;
         if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y, bw, bh), "香港 · 山顶道\n照片级实景 · 3.8 km 计时赛", btn)) Launch("peak");
-        if (GUI.Button(new Rect(w / 2 + gap / 2, y, bw, bh), "深圳湾 · 滨海大道\nOSM 城市 · 计时赛", btn)) Launch("shenzhen");
+        if (GUI.Button(new Rect(w / 2 + gap / 2, y, bw, bh), "深圳湾 · 滨海大道\nOSM 城市 · 7.4 km 计时赛", btn)) Launch("binhai");
     }
 }
