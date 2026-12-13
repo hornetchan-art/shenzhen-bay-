@@ -135,7 +135,7 @@ cab.position.set(0,1.15,-0.2);car.add(cab);scene.add(car);
 new GLTFLoader().load('u9x.glb',g=>{const m=g.scene;const bb=new THREE.Box3().setFromObject(m);
 const sz=bb.getSize(new THREE.Vector3());const s=4.97/Math.max(sz.x,sz.z);
 m.scale.set(s,s,s);const bb2=new THREE.Box3().setFromObject(m);
-m.position.y=-bb2.min.y;m.rotation.y=0;car.clear();car.add(m);});
+m.position.y=-bb2.min.y;m.rotation.y=Math.PI;car.clear();car.add(m);});
 let px=200,py=-68,ang=Math.PI/2,speed=0;const keys={};
 addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
 for(const [id,k] of [['gas','ArrowUp'],['brake','ArrowDown'],['left','ArrowLeft'],['right','ArrowRight']]){
