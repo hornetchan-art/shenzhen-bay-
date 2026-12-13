@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>港岛 · 照片级 3D 地图</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css">
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
+<style>
+  html, body, #map { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #9fb8cc;
+    font-family: system-ui, -apple-system, "PingFang SC", sans-serif; }
+  .bar { position: fixed; z-index: 2; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+    display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar button { flex: none; border: 0; border-radius: 16px; padding: 7px 12px; font-size: 14px;
+    background: rgba(255,255,255,.88); color: #123; }
+  .bar button.on { background: #1d4f7a; color: #fff; }
+  #status { position: fixed; z-index: 2; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    background: rgba(255,255,255,.9); padding: 10px 16px; border-radius: 12px; color: #123; font-size: 14px; }
+  .credit { position: fixed; z-index: 2; left: 8px; right: 8px; bottom: max(6px, env(safe-area-inset-bottom));
+    font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+  .hint { position: fixed; z-index: 2; left: 8px; bottom: max(40px, calc(env(safe-area-inset-bottom) + 34px));
+    font-size: 12px; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+  .cesium-viewer-bottom { display: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="bar" id="bar"></div>
+<div id="status">加载港岛实景三维…</div>
+<div class="hint">单指旋转 · 双指缩放 · 双指上下拖动倾斜</div>
+<div class="credit">3D 实景数据：© 香港特別行政區政府地政總署 · 來源：空間數據共享平台 CSDI (portal.csdi.gov.hk)</div>
+<script>
+// Hong Kong Lands Department "3D Visualisation Map" (oblique-aerial photomesh, Cesium 3D Tiles).
+// Free for commercial and non-commercial use with attribution under the CSDI Terms of Use.
+// The key below is the public example key printed on the CSDI API page; replace it with your own
+// from https://portal.csdi.gov.hk if you publish this widely.
+const TILESET = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json';
+const API_KEY = '3967f8f365694e0798af3e7678509421';
+
+// Viewpoints: [name, lon, lat, height(m), heading(deg), pitch(deg)]
+const VIEWS = [
+  ['维港全景', 114.1745, 22.2620, 1500, 340, -22],
+  ['中环',     114.1640, 22.2870, 380,  200, -22],
+  ['太平山顶', 114.1520, 22.2700, 700,  40,  -18],
+  ['湾仔会展', 114.1760, 22.2740, 420,  350, -28],
+  ['铜锣湾',   114.1880, 22.2730, 450,  300, -30],
+  ['港岛东',   114.2300, 22.2700, 1400, 260, -20],
+  ['南区·浅水湾', 114.1960, 22.2280, 900, 330, -22],
+];
+
+const viewer = new Cesium.Viewer('map', {
+  // No base imagery: the photomesh already includes land and near-shore sea; the bare globe
+  // is tinted like harbour water so it blends in where the mesh ends.
+  baseLayer: false,
+  animation: false, timeline: false, baseLayerPicker: false, geocoder: false, homeButton: false,
+  sceneModePicker: false, navigationHelpButton: false, fullscreenButton: false, infoBox: false,
+  selectionIndicator: false, requestRenderMode: true, maximumRenderTimeChange: Infinity,
+});
+const scene = viewer.scene;
+viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 1.5);
+scene.globe.baseColor = Cesium.Color.fromCssColorString('#1f4f5c');
+scene.globe.showGroundAtmosphere = false;
+scene.globe.depthTestAgainstTerrain = false;
+scene.fog.enabled = true;
+scene.fog.density = 0.00025;
+scene.skyAtmosphere.show = true;
+scene.highDynamicRange = false;
+scene.postProcessStages.fxaa.enabled = true;
+// Keep the camera above ground and within Hong Kong.
+scene.screenSpaceCameraController.minimumZoomDistance = 40;
+scene.screenSpaceCameraController.maximumZoomDistance = 30000;
+
+function fly(v, instant) {
+  const [, lon, lat, h, hd, p] = v;
+  const opts = {
+    destination: Cesium.Cartesian3.fromDegrees(lon, lat, h),
+    orientation: { heading: Cesium.Math.toRadians(hd), pitch: Cesium.Math.toRadians(p), roll: 0 },
+  };
+  instant ? viewer.camera.setView(opts) : viewer.camera.flyTo({ ...opts, duration: 2.5 });
+  document.querySelectorAll('#bar button').forEach(b => b.classList.toggle('on', b.textContent === v[0]));
+}
+const bar = document.getElementById('bar');
+VIEWS.forEach(v => { const b = document.createElement('button'); b.textContent = v[0]; b.onclick = () => fly(v); bar.appendChild(b); });
+fly(VIEWS[0], true);
+
+(async () => {
+  const status = document.getElementById('status');
+  try {
+    const tileset = await Cesium.Cesium3DTileset.fromUrl(
+      new Cesium.Resource({ url: TILESET, queryParameters: { key: API_KEY } }), {
+        maximumScreenSpaceError: 16,
+        cacheBytes: 512 * 1024 * 1024,
+        skipLevelOfDetail: true,
+        dynamicScreenSpaceError: true,
+        foveatedScreenSpaceError: true,
+      });
+    scene.primitives.add(tileset);
+    let shown = false;
+    tileset.tileLoad.addEventListener(() => { if (!shown) { shown = true; status.remove(); } scene.requestRender(); });
+    tileset.allTilesLoaded.addEventListener(() => scene.requestRender());
+    setTimeout(() => { if (!shown) status.textContent = '加载较慢，请稍等或检查网络…'; }, 12000);
+  } catch (e) {
+    console.error(e);
+    status.textContent = '3D 数据加载失败：' + (e.message || e);
+  }
+})();
+</script>
+</body>
+</html>
