@@ -69,36 +69,34 @@ public class PeakRoadGame : MonoBehaviour {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         SetupWorld();                                  // camera first, so the loading screen renders
         yield return null;
-        if (!Stage("赛道", () => {
-            track = new PeakTrack(Resources.Load<TextAsset>(map.TrackResource).text, map.RoadHalf, map.Kerb);
-            finishS = track.Length - 24f;
-            var cps = new List<float>();
-            foreach (var f in map.CheckpointFractions) cps.Add(f * track.Length);
-            checkpoints = cps.ToArray();
-            best = PlayerPrefs.GetFloat(map.BestKey, 0f);
-        })) yield break;
-        yield return null;
         if (map.MergedWorld) {
-            loadingTotal = 14;
+            loadingTotal = 18;
             if (!Stage("世界和高度", () => {
                 world = new GameObject("CorridorWorld").AddComponent<CorridorWorld>();
                 world.LoadFrames(); world.LoadHeights();
-                ParseRouteNames(Resources.Load<TextAsset>(map.TrackResource).text);
             })) yield break;
             yield return null;
+        }
+        if (!Stage("赛道", LoadTrack)) yield break;
+        yield return null;
+        if (map.MergedWorld) {
             if (!Stage("路网", world.LoadRoads)) yield break;
             yield return null;
+            if (map.TrackFrame != null) Stage("赛道高度", FitTrackToRoads);
             Stage("深圳城市", BuildCorridorCity); yield return null;
-            Stage("地形", () => {
-                var bb = city != null && city.data != null ? city.data.bbox : null;
-                bool sat = bb != null && bb.Count >= 4;
-                world.BuildTerrain(world.ShenzhenRoot, sat ? Rect.MinMaxRect(bb[0], bb[1], bb[2], bb[3]) : new Rect(),
-                                   sat ? Resources.Load<Texture2D>("satellite") : null);
-            });
+            var bbox = city != null && city.data != null ? city.data.bbox : null;
+            bool hasSat = bbox != null && bbox.Count >= 4;
+            var satRect = hasSat ? Rect.MinMaxRect(bbox[0], bbox[1], bbox[2], bbox[3]) : new Rect();
+            var satTex = hasSat ? Resources.Load<Texture2D>("satellite") : null;
+            Stage("地形", () => world.BuildTerrain(world.ShenzhenRoot, satRect, satTex));
+            yield return null;
+            Stage("路肩", () => world.BuildVerges(world.ShenzhenRoot, satRect, satTex));
             yield return null;
             Stage("海面", world.BuildSea);
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
+            Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
+            Stage("路灯", world.BuildLamps); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -136,6 +134,9 @@ public class PeakRoadGame : MonoBehaviour {
         if (near != null) { loadingStep = "树木"; yield return null; Stage("树木", () => near.Prewarm(car.position, 180f)); }
         Debug.Log($"PeakRoad: preloaded {(tiles != null ? tiles.Loaded : 0)} photomesh tiles in {sw.ElapsedMilliseconds} ms");
         if (streetTrees != null) streetTrees.follow = car;
+        if (forestTrees != null) forestTrees.follow = car;
+        if (world != null) world.follow = car;
+        engine = car.gameObject.AddComponent<CarAudio>();
         PlaceCar(0, true);
         ready = true;
     }
@@ -412,12 +413,13 @@ public class PeakRoadGame : MonoBehaviour {
         if (u9x != null) {
             var inst = Instantiate(u9x);
             CityBuilder.NormalizeCarModel(inst, 4.97f);
-            // After NormalizeCarModel the model sat upside down and nose-backwards (seen on device):
-            // that is a 180 degree flip about the car's side axis, so flip it back about X and
-            // stand it on the road again (wheels at y = 0, centred on the car root).
+            // After NormalizeCarModel the model sat upside down with its nose the right way round
+            // (seen on device). Turning it 180 degrees about the side axis (X) fixed the roof but
+            // swapped nose and tail, so roll it 180 degrees about the forward axis (Z) instead,
+            // then stand it on the road again (wheels at y = 0, centred on the car root).
             var holder = new GameObject("u9x").transform;
             holder.SetParent(root.transform, false);
-            holder.localRotation = Quaternion.Euler(180f, 0, 0);
+            holder.localRotation = Quaternion.Euler(0f, 0f, 180f);
             inst.transform.SetParent(holder, false);
             var rends = inst.GetComponentsInChildren<Renderer>();
             if (rends.Length > 0) {
@@ -657,6 +659,7 @@ public class PeakRoadGame : MonoBehaviour {
         var p = new Vector2(x, z);
         float ys = y + PeakTrack.RoadLift;                       // tyre contact height
         var here = world.Query(p, ys, onStruct);
+        onRoadNow = here.ok;
         float vmax = here.ok ? VMax : 17f;                        // ~60 km/h off the road
         float acc = 0;
         if (inGas) acc += v < 0 ? 16 : 13f * (1 - Mathf.Max(0, v) / vmax) + (v < vmax ? 2.5f : 0);
@@ -710,7 +713,7 @@ public class PeakRoadGame : MonoBehaviour {
         float ty = hit.ok ? hit.h : world.Ground(np);
         onStruct = hit.ok && hit.structure;
         // follow the road exactly; steps (junction data, kerbs onto the terrain) are eased
-        float ny = hit.ok && Mathf.Abs(ty - ys) < 0.6f ? ty : Mathf.Lerp(ys, ty, 1 - Mathf.Exp(-dt * 20));
+        float ny = hit.ok && Mathf.Abs(ty - ys) < 0.6f ? ty : Mathf.Lerp(ys, ty, 1 - Mathf.Exp(-dt * 12));
         float moved = v * dt;
         float gNow = Mathf.Abs(moved) > 1e-3f ? (ny - ys) / moved : grade;
         grade = Mathf.Lerp(grade, Mathf.Clamp(gNow, -0.6f, 0.6f), 1 - Mathf.Exp(-dt * 8));
@@ -752,11 +755,46 @@ public class PeakRoadGame : MonoBehaviour {
                 state = State.Done;
                 bool pb = best <= 0 || raceTime < best;
                 if (pb) { best = raceTime; PlayerPrefs.SetFloat(map.BestKey, best); PlayerPrefs.Save(); }
-                msg = "到达山顶！ " + Fmt(raceTime) + (pb ? "  新纪录" : "") + "\n可以继续自由驾驶，点「重来」再跑一次";
+                msg = (map.Id == "corridor" ? "到达山顶！ " : "完赛！ ") + Fmt(raceTime) + (pb ? "  新纪录" : "") + "\n可以继续自由驾驶，点「重来」再跑一次";
             }
         }
     }
     float lastDt;
+    bool onRoadNow = true;
+
+    TreeImpostors forestTrees;
+    CarAudio engine;
+
+    void LoadTrack() {
+        var json = Resources.Load<TextAsset>(map.TrackResource).text;
+        if (world != null && map.TrackFrame == "shenzhen") {   // lan's city frame -> world
+            var pts = PeakTrack.ParsePoints(json, out float step);
+            for (int i = 0; i < pts.Length; i++) pts[i] = world.ShenzhenRoot.TransformPoint(pts[i]);
+            track = new PeakTrack(pts, step, map.RoadHalf, map.Kerb);
+        } else track = new PeakTrack(json, map.RoadHalf, map.Kerb);
+        if (world != null) ParseRouteNames(json);
+        finishS = track.Length - 24f;
+        var cps = new List<float>();
+        foreach (var f in map.CheckpointFractions) cps.Add(f * track.Length);
+        checkpoints = cps.ToArray();
+        best = PlayerPrefs.GetFloat(map.BestKey, 0f);
+    }
+
+    // a track from lan's city carries lan's DEM heights: take the heights of the corridor road it
+    // runs on (following the level through interchanges)
+    void FitTrackToRoads() {
+        float yy = track.P[0].y; bool st = false; int fit = 0;
+        var first = world.Query(new Vector2(track.P[0].x, track.P[0].z), yy, false, 8f);
+        if (first.ok) yy = first.h;
+        for (int i = 0; i < track.Count; i++) {
+            var p = track.P[i]; var xz = new Vector2(p.x, p.z);
+            var hq = world.Query(xz, yy, st);
+            if (!hq.ok && st) hq = world.Query(xz, yy, true, 4.5f);
+            if (hq.ok) { yy = hq.h; st = hq.structure; fit++; }
+            track.P[i] = new Vector3(p.x, yy, p.z);
+        }
+        Debug.Log($"Track fitted to the corridor roads: {fit}/{track.Count} points on a road");
+    }
 
     // to the next checkpoint (free driving, no timing) - 54 km is a long way to test a section
     void JumpNext() {
@@ -923,7 +961,7 @@ public class PeakRoadGame : MonoBehaviour {
 
     // ------------------------------------------------------------ camera + loop
     Vector3 camPos, camLook;
-    float camYaw;
+    float camYaw, camY, lookY;
     int view;                                   // 0 near chase, 1 far chase, 2 bonnet
     static readonly string[] ViewNames = { "近", "远", "车头" };
     void PlaceCar(float dt, bool snap) {
@@ -954,6 +992,10 @@ public class PeakRoadGame : MonoBehaviour {
             look = car.position + cfwd * 7f + Vector3.up * 0.9f;
             fov = 58f + Mathf.Min(12f, sp * 0.16f); // wider view conveys speed instead of distance
         }
+        // heights are eased (road steps at junctions, kerbs onto the terrain), the rest is rigid
+        if (snap) { camY = want.y; lookY = look.y; }
+        else { float k = 1 - Mathf.Exp(-dt * 10f); camY = Mathf.Lerp(camY, want.y, k); lookY = Mathf.Lerp(lookY, look.y, k); }
+        want.y = camY; look.y = lookY;
         camPos = want;
         camLook = look; // also rigid: a lagging aim point drifts behind the car at speed
         float groundY;
@@ -980,13 +1022,14 @@ public class PeakRoadGame : MonoBehaviour {
         for (int i = 0; i < sub; i++) Step(dt / sub);
         if (flashT > 0 && (flashT -= dt) <= 0 && (state == State.Run || state == State.Free)) msg = null;
         PlaceCar(dt, false);
+        if (engine != null) { engine.Speed = Mathf.Abs(v) / VMax; engine.Throttle = inGas ? 1f : 0f; engine.OffRoad = world != null && !onRoadNow; }
         AutoShot.phase = "update done";
     }
 
     void LateUpdate() { AutoShot.phase = "render"; }
 
     // ------------------------------------------------------------ input + HUD (multi-touch)
-    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump;
+    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump, bSound;
     void Layout() {
         float h = Screen.height, w = Screen.width, b = Mathf.Max(90, h * 0.2f), m = b * 0.18f;
         bLeft = new Rect(m, h - b - m, b, b);
@@ -997,6 +1040,7 @@ public class PeakRoadGame : MonoBehaviour {
         bMenu = new Rect(w - b * 0.9f - m, m + b * 0.9f, b * 0.9f, b * 0.38f);
         bView = new Rect(w - b * 0.9f - m, m + b * 1.35f, b * 0.9f, b * 0.38f);
         bJump = new Rect(w - b * 0.9f - m, m + b * 1.8f, b * 0.9f, b * 0.38f);
+        bSound = new Rect(w - b * 0.9f - m, m + b * (world != null ? 2.25f : 1.8f), b * 0.9f, b * 0.38f);
     }
 
     void ReadInput() {
@@ -1032,6 +1076,7 @@ public class PeakRoadGame : MonoBehaviour {
         else if (bMenu.Contains(p)) GameMenu.BackToMenu();
         else if (bView.Contains(p)) { view = (view + 1) % 3; PlaceCar(0, true); }
         else if (world != null && bJump.Contains(p)) JumpNext();
+        else if (bSound.Contains(p)) CarAudio.Muted = !CarAudio.Muted;
     }
 
     void OnGUI() {
@@ -1048,17 +1093,23 @@ public class PeakRoadGame : MonoBehaviour {
         GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
         if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
         GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
+        // boxes as wide as their text (the bundled font is wider than the old fixed boxes allowed)
+        void TextBox(float top, string text) =>
+            GUI.Box(new Rect(12 * u, top * u, Mathf.Max(200 * u, small.CalcSize(new GUIContent(text)).x + 24 * u), 30 * u), text, small);
         if (world != null) {
-            GUI.Box(new Rect(12 * u, 12 * u, 380 * u, 30 * u), $"深港全程 {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}", small);
+            TextBox(12, $"{map.HudLabel} {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}");
             string where = routeOff < 25f ? RoadNameAt(s) : $"离开路线 {routeOff:0} m · 跟着箭头回到路线";
-            if (!string.IsNullOrEmpty(where)) GUI.Box(new Rect(12 * u, 46 * u, 380 * u, 30 * u), where, small);
+            if (!string.IsNullOrEmpty(where)) TextBox(46, where);
             DirectionArrow(u);
         } else
-        GUI.Box(new Rect(12 * u, 12 * u, 330 * u, 30 * u), open != null
-            ? $"自由驾驶 · 滨海大道计时 {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}"
-            : $"{s / 1000f:0.00} / {track.Length / 1000f:0.00} km · 检查点 {cp}/{checkpoints.Length}", small);
+            TextBox(12, open != null
+                ? $"自由驾驶 · 滨海大道计时 {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}"
+                : $"{s / 1000f:0.00} / {track.Length / 1000f:0.00} km · 检查点 {cp}/{checkpoints.Length}");
         if (tiles != null && tiles.Pending > 30) GUI.Box(new Rect(12 * u, (world != null ? 80 : 46) * u, 330 * u, 28 * u), $"加载实景 {tiles.Loaded}/{tiles.Total}", small);
-        if (!string.IsNullOrEmpty(msg)) GUI.Box(new Rect(Screen.width / 2 - 220 * u, h * 0.3f, 440 * u, 90 * u), msg, panel);
+        if (!string.IsNullOrEmpty(msg)) {
+            float mw = Mathf.Max(440 * u, panel.CalcSize(new GUIContent(msg)).x + 40 * u);
+            GUI.Box(new Rect(Screen.width / 2 - mw / 2, h * 0.3f, mw, 90 * u), msg, panel);
+        }
 
         var btn = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
         btn.normal.textColor = Color.white;
@@ -1071,6 +1122,7 @@ public class PeakRoadGame : MonoBehaviour {
         GUI.Box(bMenu, "菜单", small);
         GUI.Box(bView, "视角 " + ViewNames[view], small);
         if (world != null) GUI.Box(bJump, "跳到下一段", small);
+        GUI.Box(bSound, CarAudio.Muted ? "声音 关" : "声音 开", small);
         GUI.Label(new Rect(0, h - 22 * u, Screen.width, 22 * u),
             world != null
             ? "地形 Copernicus DEM © DLR/Airbus · 香港地形/实景三维 © 地政總署 (CSDI) · 道路/路线 © OpenStreetMap contributors, OSRM · 车模 Ddiaz Design (CC BY-NC-SA)"

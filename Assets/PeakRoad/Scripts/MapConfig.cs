@@ -14,8 +14,10 @@ public class MapConfig {
     public bool ShenzhenCity;         // lan's OSM city (buildings, landmarks, streets) + DEM ground
     public bool OpenNetwork;          // drive anywhere on the road network (no guardrails); the
                                       // track only provides the start and the checkpoint gates
-    public bool MergedWorld;          // the Shenzhen -> Hong Kong corridor (CorridorWorld): the
+    public bool MergedWorld;          // the open Shenzhen + Hong Kong world (CorridorWorld): the
                                       // Peak Road map and lan's city placed in one world
+    public string TrackFrame;         // MergedWorld: "shenzhen" = track given in lan's city frame
+    public string HudLabel;           // MergedWorld: name of the timed run in the HUD
     public float[] CheckpointFractions;
     public float FogStart, FogEnd;
     public double OriginLat, OriginLon;
@@ -28,13 +30,15 @@ public class MapConfig {
         FogStart = 400f, FogEnd = 4200f, OriginLat = 22.2675, OriginLon = 114.1600,
     };
 
-    // 滨海大道 eastbound: Shenzhen Bay Bridge interchange -> Futian, 7.4 km, 4 lanes.
+    // 滨海大道 eastbound: Shenzhen Bay Bridge interchange -> Futian, 7.4 km, 4 lanes. A time trial
+    // in the open Shenzhen + Hong Kong world (the same roads, city and terrain as the corridor).
     public static readonly MapConfig Binhai = new MapConfig {
-        Id = "binhai", Title = "深圳湾 · 滨海大道", TrackResource = "Shenzhen/binhai_track", BestKey = "binhai.best",
+        Id = "binhai", Title = "深圳湾 · 滨海大道", TrackResource = "Shenzhen/binhai_track", BestKey = "binhai.open.best",
         StartLabel = "START  BINHAI AVE", FinishLabel = "FINISH  FUTIAN",
         RoadHalf = 7.4f, Kerb = 0.6f, Lanes = 4, CentreDoubleLine = false,
-        ShenzhenCity = true, OpenNetwork = true, CheckpointFractions = new[] { 0.2f, 0.4f, 0.6f, 0.8f },
-        FogStart = 1500f, FogEnd = 9000f, OriginLat = 22.525, OriginLon = 113.935,
+        Photomesh = true, MergedWorld = true, TrackFrame = "shenzhen", HudLabel = "滨海大道计时",
+        CheckpointFractions = new[] { 0.2f, 0.4f, 0.6f, 0.8f },
+        FogStart = 1800f, FogEnd = 12000f, OriginLat = 22.525, OriginLon = 113.935,
     };
 
     // Shenzhen Bay -> Shenzhen Bay Bridge -> Kong Sham Western Hwy -> Yuen Long -> Tai Lam Tunnel
@@ -46,7 +50,7 @@ public class MapConfig {
         Id = "corridor", Title = "深港全程 · 深圳湾→山顶", TrackResource = "Corridor/route_track", BestKey = "corridor.best",
         StartLabel = "START  SHENZHEN BAY", FinishLabel = "FINISH  THE PEAK",
         RoadHalf = 5.5f, Kerb = 0.5f, Lanes = 3, CentreDoubleLine = false,
-        Photomesh = true, MergedWorld = true,
+        Photomesh = true, MergedWorld = true, HudLabel = "深港全程",
         CheckpointFractions = new[] { 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f },
         FogStart = 1800f, FogEnd = 12000f, OriginLat = 22.40, OriginLon = 114.04,
     };

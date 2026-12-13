@@ -23,26 +23,37 @@ public class PeakTrack {
 
     public struct Query { public int idx; public float s, d, y, grade; public Vector3 tan; }
 
-    public PeakTrack(string json, float roadHalf = 3.8f, float kerb = 0.45f) {
-        RoadHalf = roadHalf; Kerb = kerb;
-        // JsonUtility can't read nested arrays, so parse the flat "points" array by hand.
-        Step = ParseFloatAfter(json, "\"step\":");
-        int a = json.IndexOf("\"points\":", StringComparison.Ordinal);
-        a = json.IndexOf('[', a) + 1;
-        int b = json.LastIndexOf("]]", StringComparison.Ordinal);
-        var nums = json.Substring(a, b - a).Replace("[", "").Replace("]", "").Split(',');
-        int n = nums.Length / 3;
-        P = new Vector3[n]; Tan = new Vector3[n]; Right = new Vector3[n]; S = new float[n];
-        var ci = System.Globalization.CultureInfo.InvariantCulture;
-        for (int i = 0; i < n; i++) {
-            float e = float.Parse(nums[i * 3], ci), no = float.Parse(nums[i * 3 + 1], ci), u = float.Parse(nums[i * 3 + 2], ci);
-            P[i] = new Vector3(e, u, no);
-        }
+    public PeakTrack(string json, float roadHalf = 3.8f, float kerb = 0.45f)
+        : this(ParsePoints(json, out float step), step, roadHalf, kerb) { }
+
+    // from points in Unity coordinates (e.g. a track moved into the corridor world); P is
+    // the given array, so its heights can still be adjusted afterwards
+    public PeakTrack(Vector3[] points, float step, float roadHalf, float kerb) {
+        RoadHalf = roadHalf; Kerb = kerb; Step = step;
+        int n = points.Length;
+        P = points; Tan = new Vector3[n]; Right = new Vector3[n]; S = new float[n];
         for (int i = 1; i < n; i++) S[i] = S[i - 1] + Flat(P[i] - P[i - 1]).magnitude;
         for (int i = 0; i < n; i++) {
             var t = Flat(P[Mathf.Min(n - 1, i + 2)] - P[Mathf.Max(0, i - 2)]).normalized;
             Tan[i] = t; Right[i] = new Vector3(t.z, 0, -t.x);
         }
+    }
+
+    // JsonUtility can't read nested arrays, so parse the flat "points" array ([e, n, u]) by hand.
+    public static Vector3[] ParsePoints(string json, out float step) {
+        step = ParseFloatAfter(json, "\"step\":");
+        int a = json.IndexOf("\"points\":", StringComparison.Ordinal);
+        a = json.IndexOf('[', a) + 1;
+        int b = json.LastIndexOf("]]", StringComparison.Ordinal);
+        var nums = json.Substring(a, b - a).Replace("[", "").Replace("]", "").Split(',');
+        int n = nums.Length / 3;
+        var pts = new Vector3[n];
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        for (int i = 0; i < n; i++) {
+            float e = float.Parse(nums[i * 3], ci), no = float.Parse(nums[i * 3 + 1], ci), u = float.Parse(nums[i * 3 + 2], ci);
+            pts[i] = new Vector3(e, u, no);
+        }
+        return pts;
     }
 
     static float ParseFloatAfter(string s, string key) {

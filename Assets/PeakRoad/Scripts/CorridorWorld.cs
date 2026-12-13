@@ -14,7 +14,7 @@ using UnityEngine;
 //   Corridor/heightgrid  the same grid for off-road driving, the camera and the sea test
 //   Corridor/world       where the Peak Road map (HK frame) and lan's Shenzhen city sit
 public class CorridorWorld : MonoBehaviour {
-    [Serializable] public class Frame { public float[] pos, fwd, up; }
+    [Serializable] public class Frame { public float[] pos, fwd, up, scale; }
     [Serializable] class WorldJson { public Frame peak, shenzhen; public float geoid; }
 
     public const byte BridgeFlag = 1, TunnelFlag = 2, OneWayFlag = 4, LinkFlag = 8, PeakRoadFlag = 16;
@@ -51,6 +51,8 @@ public class CorridorWorld : MonoBehaviour {
         var t = new GameObject(name).transform;
         t.position = new Vector3(f.pos[0], f.pos[1], f.pos[2]);
         t.rotation = Quaternion.LookRotation(new Vector3(f.fwd[0], f.fwd[1], f.fwd[2]), new Vector3(f.up[0], f.up[1], f.up[2]));
+        // lan's city coordinates are slightly compressed against ENU metres (see corridor_build.py)
+        if (f.scale != null && f.scale.Length == 3) t.localScale = new Vector3(f.scale[0], f.scale[1], f.scale[2]);
         return t;
     }
 
@@ -127,20 +129,97 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     // ------------------------------------------------------------ roads
+    public Transform follow;                     // the car: street lamps are drawn around it
+    float[][] roadLift;                          // per road, per point: ribbon lift above the polyline
+    Vector3[][] roadRight;                       // per road, per point: horizontal right vector
+
+    // Lane markings come from one atlas of road templates side by side (u), repeating every 12 m
+    // along the road (v, a 4 m dash and an 8 m gap): one-way 1-4 lanes (dashed dividers, solid
+    // edge lines), two-way 2 and 4 lanes with a yellow (Shenzhen) or white (Hong Kong) double
+    // centre line.
+    const int Templates = 8;
+    static int Template(int lanes, bool oneway, bool shenzhen) =>
+        oneway ? Mathf.Clamp(lanes, 1, 4) - 1 : (shenzhen ? 4 : 6) + (lanes >= 4 ? 1 : 0);
+    // the Shenzhen side of the border, roughly: north of the Shenzhen River and Deep Bay, and the
+    // Shenzhen Bay Bridge north of mid-span
+    static bool InShenzhen(Vector3 p) => p.z > 12500f || (p.x < -6000f && p.z > 7800f);
+
+    static Texture2D RoadAtlas() {
+        const int TW = 256, W = TW * Templates, H = 256;
+        var tex = new Texture2D(W, H, TextureFormat.RGBA32, true) { anisoLevel = 8, wrapModeU = TextureWrapMode.Clamp, wrapModeV = TextureWrapMode.Repeat };
+        var px = new Color32[W * H]; var rnd = new System.Random(3);
+        var white = new Color32(232, 232, 228, 255); var yellow = new Color32(222, 178, 52, 255);
+        for (int k = 0; k < Templates; k++) {
+            bool oneway = k < 4; int lanes = oneway ? k + 1 : (k % 2 == 0 ? 2 : 4);
+            bool yel = k == 4 || k == 5;
+            float roadW = lanes * 3.4f + 0.8f, mpp = roadW / TW;          // metres per pixel across
+            int col0 = k * TW;
+            for (int y = 0; y < H; y++) for (int x = 0; x < TW; x++) {
+                int nz = (int)((rnd.NextDouble() - 0.5) * 30) + (rnd.NextDouble() < 0.02 ? 22 : 0);
+                byte g = (byte)Mathf.Clamp(80 + nz, 0, 255);
+                px[y * W + col0 + x] = new Color32(g, g, (byte)Mathf.Min(255, g + 2), 255);
+            }
+            void Line(float m0, float m1, Color32 c, bool dashed) {
+                int x0 = col0 + Mathf.Clamp(Mathf.RoundToInt(m0 / mpp), 0, TW - 1);
+                int x1 = Mathf.Max(x0 + 1, col0 + Mathf.Clamp(Mathf.RoundToInt(m1 / mpp), 0, TW));
+                for (int y = 0; y < (dashed ? H / 3 : H); y++) for (int x = x0; x < x1; x++) px[y * W + x] = c;
+            }
+            const float lw = 0.15f, inset = 0.35f;
+            Line(inset, inset + lw, white, false); Line(roadW - inset - lw, roadW - inset, white, false);   // edge lines
+            float laneW = (roadW - 2 * inset) / lanes;
+            for (int l = 1; l < lanes; l++) {
+                float m = inset + laneW * l;
+                var c = yel ? yellow : white;
+                if (!oneway && l == lanes / 2) { Line(m - 0.27f, m - 0.12f, c, false); Line(m + 0.12f, m + 0.27f, c, false); }
+                else Line(m - lw / 2, m + lw / 2, white, true);
+            }
+        }
+        tex.SetPixels32(px); tex.Apply(true);
+        return tex;
+    }
+
+    // a vertical strip between a0 and a1 from y0 to y1 above them, both faces (each with its own
+    // vertices, so the normals stay right)
+    static void TwoSided(MeshKit k, Vector3 a0, Vector3 a1, float y0, float y1) {
+        Vector3 b0 = a0 + Vector3.up * y0, b1 = a1 + Vector3.up * y0, t0 = a0 + Vector3.up * y1, t1 = a1 + Vector3.up * y1;
+        k.Quad(k.Vertex(b0), k.Vertex(b1), k.Vertex(t0), k.Vertex(t1));   // faces Cross(forward, up) = left
+        k.Quad(k.Vertex(b1), k.Vertex(b0), k.Vertex(t1), k.Vertex(t0));   // faces right
+    }
+    // the same, one face only, towards the road centre for a strip on `side` (+1 right, -1 left)
+    static void Inward(MeshKit k, Vector3 a0, Vector3 a1, float y0, float y1, float side) {
+        Vector3 b0 = a0 + Vector3.up * y0, b1 = a1 + Vector3.up * y0, t0 = a0 + Vector3.up * y1, t1 = a1 + Vector3.up * y1;
+        if (side > 0) k.Quad(k.Vertex(b0), k.Vertex(b1), k.Vertex(t0), k.Vertex(t1));
+        else k.Quad(k.Vertex(b1), k.Vertex(b0), k.Vertex(t1), k.Vertex(t0));
+    }
+
+    static MeshKit Kit(Dictionary<Vector2Int, MeshKit> d, Vector3 p) {
+        var k = new Vector2Int(Mathf.FloorToInt(p.x / 1024f), Mathf.FloorToInt(p.z / 1024f));
+        if (!d.TryGetValue(k, out var m)) d[k] = m = new MeshKit();
+        return m;
+    }
+
+    // build each kit into an object; the meshes are static, so their CPU copies are released
+    void Emit(Dictionary<Vector2Int, MeshKit> d, string name, Material mat, bool normals = true) {
+        foreach (var kv in d) {
+            if (kv.Value.VertexCount == 0) continue;
+            var mesh = kv.Value.Build(name, normals);
+            MeshKit.Object($"{name} {kv.Key.x},{kv.Key.y}", mesh, mat, transform);
+            mesh.UploadMeshData(true);
+        }
+    }
+
     public void LoadRoads() {
         var b = Gunzip(Resources.Load<TextAsset>("Corridor/roads").bytes);
         int n = BitConverter.ToInt32(b, 4), o = 8;
-        var asphalt = MeshKit.Lit(new Color(0.55f, 0.55f, 0.56f), 0f, 0.12f);
-        asphalt.mainTexture = RoadTex();
+        var asphalt = MeshKit.Lit(Color.white, 0f, 0.1f);
+        asphalt.mainTexture = RoadAtlas();
         var concrete = MeshKit.Lit(new Color(0.7f, 0.69f, 0.66f), 0f, 0.1f);
+        var steel = MeshKit.Lit(new Color(0.78f, 0.79f, 0.81f), 0.6f, 0.45f);
         var tunnelMat = MeshKit.Lit(new Color(0.46f, 0.46f, 0.44f), 0f, 0.25f);
         var kits = new Dictionary<Vector2Int, MeshKit>(); var walls = new Dictionary<Vector2Int, MeshKit>();
-        var tubes = new Dictionary<Vector2Int, MeshKit>(); var lamps = new Dictionary<Vector2Int, MeshKit>();
-        MeshKit Kit(Dictionary<Vector2Int, MeshKit> d, Vector3 p) {
-            var k = new Vector2Int(Mathf.FloorToInt(p.x / 1024f), Mathf.FloorToInt(p.z / 1024f));
-            if (!d.TryGetValue(k, out var m)) d[k] = m = new MeshKit();
-            return m;
-        }
+        var rails = new Dictionary<Vector2Int, MeshKit>(); var tubes = new Dictionary<Vector2Int, MeshKit>();
+        var lights = new Dictionary<Vector2Int, MeshKit>();
+        roadLift = new float[n][]; roadRight = new Vector3[n][];
         for (int w = 0; w < n; w++) {
             byte cls = b[o], lanes = b[o + 1]; byte flags = b[o + 3];
             float width = BitConverter.ToSingle(b, o + 4); int np = BitConverter.ToInt32(b, o + 8); o += 12;
@@ -152,10 +231,15 @@ public class CorridorWorld : MonoBehaviour {
             float half = width / 2f;
             // slight lift by class so overlapping junction ribbons do not flicker; in the photomesh
             // zone a little more, so the new road shows above the photomesh road surface
-            var lift = new float[np];
-            for (int i = 0; i < np; i++)
+            var lift = new float[np]; var rights = new Vector3[np];
+            for (int i = 0; i < np; i++) {
                 lift[i] = peak ? 0.15f : 0.05f + (5 - Mathf.Min(5, (int)cls)) * 0.012f + ((flags & LinkFlag) != 0 ? 0.006f : 0)
-                                         + (IsPhoto(new Vector2(pts[i].x, pts[i].z)) ? 0.3f : 0f);
+                                     + (IsPhoto(new Vector2(pts[i].x, pts[i].z)) ? 0.3f : 0f);
+                var t = pts[Mathf.Min(np - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]; t.y = 0;
+                t = t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.forward;
+                rights[i] = new Vector3(t.z, 0, -t.x);
+            }
+            roadLift[w] = lift; roadRight[w] = rights;
             for (int i = 0; i + 1 < np; i++) {
                 var s = new Seg { a = pts[i], b = pts[i + 1], half = half, lift = lift[i], road = w, flags = (byte)(flags & 3) };
                 int id = segs.Count; segs.Add(s);
@@ -170,50 +254,62 @@ public class CorridorWorld : MonoBehaviour {
             }
             if (peak || np < 2) continue;          // the game draws our Peak Road itself
 
-            // ribbon (one lane = 0.25 of the texture across)
+            // ribbon, with the lane-marking template for its lanes and direction
             var kit = Kit(kits, pts[0]);
-            var rights = new Vector3[np];
+            int tpl = Template(lanes, (flags & OneWayFlag) != 0, InShenzhen(pts[0]));
+            float uL = (tpl + 0.02f) / Templates, uR = (tpl + 0.98f) / Templates;
             float run = 0; int prevL = -1, prevR = -1;
             for (int i = 0; i < np; i++) {
-                var t = pts[Mathf.Min(np - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]; t.y = 0;
-                t = t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.forward;
-                var right = new Vector3(t.z, 0, -t.x); rights[i] = right;
                 if (i > 0) run += Vector3.Distance(pts[i], pts[i - 1]);
                 float v = run / 12f;
-                int l = kit.Vertex(pts[i] - right * half + Vector3.up * lift[i], new Vector2(0, v));
-                int r = kit.Vertex(pts[i] + right * half + Vector3.up * lift[i], new Vector2(Mathf.Max(1, (int)lanes) * 0.25f, v));
+                int l = kit.Vertex(pts[i] - rights[i] * half + Vector3.up * lift[i], new Vector2(uL, v));
+                int r = kit.Vertex(pts[i] + rights[i] * half + Vector3.up * lift[i], new Vector2(uR, v));
                 if (prevL >= 0) kit.Quad(prevL, l, prevR, r);   // Cross(forward, right) = up
                 prevL = l; prevR = r;
             }
             if ((flags & 3) == 0) continue;
-            // bridges: parapets, deck edge and underside, piers. Tunnels: walls, roof and lights,
-            // drawn from the inside only, so from outside a tube near the surface does not show
-            // and the road simply runs into the ground at the portal.
+            // Bridges and viaducts: a concrete parapet with a steel guardrail and posts, the deck
+            // edge and underside, piers. Tunnels: walls, roof, lights and a W-beam guardrail, drawn
+            // from the inside only, so from outside a tube near the surface does not show and the
+            // road simply runs into the ground at the portal.
             bool tunnel = (flags & TunnelFlag) != 0;
-            var wk = Kit(tunnel ? tubes : walls, pts[0]);
-            float wallH = tunnel ? 6.2f : 1.1f, edge = half + 0.25f;
-            float lampRun = 6f;
+            var wk = Kit(tunnel ? tubes : walls, pts[0]); var rk = Kit(rails, pts[0]);
+            float edge = half + 0.25f, lampRun = 6f, postRun = 3f;
             for (int i = 0; i + 1 < np; i++) {
                 Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
                 Vector3 r0 = rights[i], r1 = rights[i + 1];
+                float len = Vector3.Distance(p0, p1);
+                if (len < 0.01f) continue;
                 foreach (var side in new[] { -1f, 1f }) {
                     var a0 = p0 + r0 * side * edge; var a1 = p1 + r1 * side * edge;
-                    int q0 = wk.Vertex(a0), q1 = wk.Vertex(a1), u0 = wk.Vertex(a0 + Vector3.up * wallH), u1 = wk.Vertex(a1 + Vector3.up * wallH);
                     if (!tunnel) {
-                        wk.Quad(q0, q1, u0, u1); wk.Quad(q1, q0, u1, u0);   // parapet, both faces
-                        int d0 = wk.Vertex(a0 - Vector3.up * 1.1f), d1 = wk.Vertex(a1 - Vector3.up * 1.1f);
-                        wk.Quad(d0, d1, q0, q1); wk.Quad(d1, d0, q1, q0);   // deck edge, 1.1 m deep
+                        TwoSided(wk, a0, a1, 0f, 0.55f);                                   // concrete parapet
+                        TwoSided(wk, a0, a1, -1.1f, 0f);                                   // deck edge
+                        Inward(rk, a0 - r0 * side * 0.06f, a1 - r1 * side * 0.06f, 0.62f, 0.98f, side);   // steel rail
+                    } else {
+                        Inward(wk, a0, a1, 0f, 6.2f, side);                                // tunnel wall
+                        Inward(rk, a0 - r0 * side * 0.3f, a1 - r1 * side * 0.3f, 0.45f, 0.85f, side);     // W-beam
                     }
-                    // Quad(q0, q1, u0, u1) faces Cross(forward, up) = left: the inside of the right wall
-                    else if (side > 0) wk.Quad(q0, q1, u0, u1);
-                    else wk.Quad(q1, q0, u1, u0);
                 }
-                if (tunnel) {        // roof facing down, and a light strip every 12 m
-                    var c0 = p0 + Vector3.up * wallH; var c1 = p1 + Vector3.up * wallH;
+                if (!tunnel) {
+                    var fwd = p1 - p0; fwd.y = 0; fwd = fwd.normalized * 0.06f;
+                    for (; postRun < len; postRun += 6f) {                              // rail posts every 6 m
+                        float t = postRun / len;
+                        var c = Vector3.Lerp(p0, p1, t); var rr = Vector3.Lerp(r0, r1, t);
+                        foreach (var side in new[] { -1f, 1f }) {
+                            var q = c + rr * side * (edge - 0.07f);
+                            Inward(rk, q - fwd, q + fwd, 0.5f, 1.0f, side);
+                        }
+                    }
+                    postRun -= len;
+                    var e0 = p0 - Vector3.up * 1.1f; var e1 = p1 - Vector3.up * 1.1f;      // underside, facing down
+                    int ua = wk.Vertex(e0 - r0 * edge), ub = wk.Vertex(e0 + r0 * edge), uc = wk.Vertex(e1 - r1 * edge), ud = wk.Vertex(e1 + r1 * edge);
+                    wk.Quad(ub, ud, ua, uc);
+                } else {             // roof facing down, and a light strip every 12 m
+                    var c0 = p0 + Vector3.up * 6.2f; var c1 = p1 + Vector3.up * 6.2f;
                     int a = wk.Vertex(c0 - r0 * edge), bb = wk.Vertex(c0 + r0 * edge), c = wk.Vertex(c1 - r1 * edge), d = wk.Vertex(c1 + r1 * edge);
                     wk.Quad(bb, d, a, c);
-                    float len = Vector3.Distance(p0, p1);
-                    var lk = Kit(lamps, pts[0]);
+                    var lk = Kit(lights, pts[0]);
                     for (; lampRun < len; lampRun += 12f) {
                         var m = Vector3.Lerp(c0, c1, lampRun / len) - Vector3.up * 0.05f;
                         var f = (p1 - p0).normalized * 0.9f; var rr = r0 * 0.25f;
@@ -221,10 +317,6 @@ public class CorridorWorld : MonoBehaviour {
                         lk.Quad(lb, ld, la, lc);   // facing down
                     }
                     lampRun -= len;
-                } else {             // underside, facing down: Cross(forward, left)
-                    var e0 = p0 - Vector3.up * 1.1f; var e1 = p1 - Vector3.up * 1.1f;
-                    int a = wk.Vertex(e0 - r0 * edge), bb = wk.Vertex(e0 + r0 * edge), c = wk.Vertex(e1 - r1 * edge), d = wk.Vertex(e1 + r1 * edge);
-                    wk.Quad(bb, d, a, c);
                 }
             }
             if (!tunnel) {   // piers every ~40 m where the deck is well above the ground
@@ -244,27 +336,165 @@ public class CorridorWorld : MonoBehaviour {
                 }
             }
         }
-        foreach (var kv in kits) MeshKit.Object($"Roads {kv.Key.x},{kv.Key.y}", kv.Value.Build("roads"), asphalt, transform);
-        foreach (var kv in walls) MeshKit.Object($"Structures {kv.Key.x},{kv.Key.y}", kv.Value.Build("walls"), concrete, transform);
-        foreach (var kv in tubes) MeshKit.Object($"Tunnels {kv.Key.x},{kv.Key.y}", kv.Value.Build("tunnels"), tunnelMat, transform);
-        var lampMat = MeshKit.Glow(new Color(1f, 0.9f, 0.7f));
-        foreach (var kv in lamps) MeshKit.Object($"TunnelLights {kv.Key.x},{kv.Key.y}", kv.Value.Build("tunnel lights", false), lampMat, transform);
+        Emit(kits, "Roads", asphalt);
+        Emit(walls, "Structures", concrete);
+        Emit(rails, "Guardrails", steel);
+        Emit(tubes, "Tunnels", tunnelMat);
+        Emit(lights, "TunnelLights", MeshKit.Glow(new Color(1f, 0.9f, 0.7f)), false);
         Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks");
     }
 
-    static Texture2D RoadTex() {
-        // asphalt with a dashed lane line every 0.25 of the texture (one lane)
-        const int W = 256, H = 256;
-        var tex = new Texture2D(W, H, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-        var px = new Color32[W * H]; var rnd = new System.Random(3);
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-            int n = (int)((rnd.NextDouble() - 0.5) * 30);
-            byte g = (byte)Mathf.Clamp(96 + n, 0, 255);
-            bool line = (x % 64 < 3) && (y % 128 < 64);
-            px[y * W + x] = line ? new Color32(225, 225, 220, 255) : new Color32(g, g, (byte)(g + 2), 255);
+    // ------------------------------------------------------------ verges
+    // A 4.5 m strip of ground on both sides of every road on the ground, from the road edge down
+    // (or up) to the terrain, so the roads sit on the ground instead of floating over the 60 m
+    // terrain cut under them. Inside lan's city the strips carry the satellite image.
+    public void BuildVerges(Transform satFrame, Rect satRect, Texture2D satTex) {
+        const float W = 4.5f;
+        Material sat = satTex != null && satFrame != null && satRect.width > 0 ? new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex } : null;
+        var kits = new Dictionary<Vector2Int, MeshKit>(); var satKits = new Dictionary<Vector2Int, MeshKit>();
+        Vector2 SatUV(Vector3 p) {
+            var lp = satFrame.InverseTransformPoint(p);
+            return new Vector2((lp.x - satRect.xMin) / satRect.width, (lp.z - satRect.yMin) / satRect.height);
         }
-        tex.SetPixels32(px); tex.Apply(true);
-        return tex;
+        int strips = 0;
+        for (int w = 0; w < Roads.Count; w++) {
+            var r = Roads[w];
+            if ((r.flags & (BridgeFlag | TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
+            var pts = r.pts; var lift = roadLift[w]; var rights = roadRight[w];
+            float half = r.width / 2f;
+            bool useSat = false;
+            if (sat != null) { var uv0 = SatUV(pts[0]); useSat = uv0.x >= 0 && uv0.x <= 1 && uv0.y >= 0 && uv0.y <= 1; }
+            var kit = Kit(useSat ? satKits : kits, pts[0]);
+            int pinL = -1, poutL = -1, pinR = -1, poutR = -1;
+            for (int i = 0; i < pts.Length; i++) {
+                var c = new Vector2(pts[i].x, pts[i].z);
+                if (IsPhoto(c)) { pinL = poutL = pinR = poutR = -1; continue; }
+                foreach (var side in new[] { -1f, 1f }) {
+                    var inner = pts[i] + rights[i] * side * half; inner.y += lift[i] - 0.03f;
+                    var o2 = c + new Vector2(rights[i].x, rights[i].z) * side * (half + W);
+                    float g = OnOtherRoad(o2, pts[i].y, w, 0.3f) ? inner.y - 0.06f : Ground(o2) - 0.05f;   // under a neighbouring road: flat
+                    g = Mathf.Clamp(g, inner.y - W * 1.5f, inner.y + W * 1.5f);
+                    var outer = new Vector3(o2.x, g, o2.y);
+                    float slope = Mathf.Atan(Mathf.Abs(g - inner.y) / W) * Mathf.Rad2Deg;
+                    var col = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01((slope - 26f) / 14f)));
+                    int vi = kit.Vertex(inner, useSat ? SatUV(inner) : Vector2.zero, col);
+                    int vo = kit.Vertex(outer, useSat ? SatUV(outer) : Vector2.zero, col);
+                    if (side > 0) {   // up-facing: Cross(forward, right) with right = outward
+                        if (pinR >= 0) { kit.Quad(pinR, vi, poutR, vo); strips++; }
+                        pinR = vi; poutR = vo;
+                    } else {          // left: the outer edge is to the left of the inner one
+                        if (pinL >= 0) { kit.Quad(poutL, vo, pinL, vi); strips++; }
+                        pinL = vi; poutL = vo;
+                    }
+                }
+            }
+        }
+        Emit(kits, "Verges", TerrainMaterial());
+        if (sat != null) Emit(satKits, "Verges sat", sat);
+        Debug.Log($"CorridorWorld: {strips} verge quads");
+    }
+
+    Material terrainMat;
+    Material TerrainMaterial() {
+        if (terrainMat != null) return terrainMat;
+        terrainMat = new Material(Resources.Load<Material>("PeakRoad/materials/TerrainBlend"));
+        terrainMat.SetTexture("_Ground", Resources.Load<Texture2D>("PeakRoad/textures/ground_forest"));
+        terrainMat.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
+        terrainMat.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
+        terrainMat.SetFloat("_Scale", 14f);
+        return terrainMat;
+    }
+
+    // ------------------------------------------------------------ street lamps
+    // Along motorways, trunk and primary roads (bridges included, tunnels have their own lights),
+    // every 45 m on alternating sides, arm over the road. ~14,000 lamps: drawn instanced within
+    // 1.5 km of the car instead of being kept as meshes.
+    readonly Dictionary<Vector2Int, List<Matrix4x4>> lampCells = new Dictionary<Vector2Int, List<Matrix4x4>>();
+    Mesh lampPole, lampHead; Material lampPoleMat, lampHeadMat; bool lampsOn;
+    readonly Matrix4x4[] lampBuf = new Matrix4x4[1023];
+    const float LampCell = 256f;
+    public int LampCount { get; private set; }
+
+    public void BuildLamps() {
+        for (int w = 0; w < Roads.Count; w++) {
+            var r = Roads[w];
+            if (r.cls > 2 || (r.flags & (TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
+            var pts = r.pts; var rights = roadRight[w]; var lift = roadLift[w];
+            float half = r.width / 2f, acc = 15f; int k = 0;
+            bool bridge = (r.flags & BridgeFlag) != 0;
+            for (int i = 0; i + 1 < pts.Length; i++) {
+                float len = Vector3.Distance(pts[i], pts[i + 1]);
+                for (; acc < len; acc += 45f) {
+                    float side = (k++ & 1) == 0 ? 1f : -1f;
+                    var c = Vector3.Lerp(pts[i], pts[i + 1], acc / len);
+                    var basePos = c + rights[i] * side * (half + (bridge ? 0.25f : 0.9f)) + Vector3.up * (lift[i] + (bridge ? 0.55f : 0f));
+                    var b2 = new Vector2(basePos.x, basePos.z);
+                    if (IsPhoto(b2) || (!bridge && OnOtherRoad(b2, c.y, w, 0.5f))) continue;
+                    var m = Matrix4x4.TRS(basePos, Quaternion.LookRotation(-rights[i] * side), Vector3.one);
+                    var cell = new Vector2Int(Mathf.FloorToInt(basePos.x / LampCell), Mathf.FloorToInt(basePos.z / LampCell));
+                    if (!lampCells.TryGetValue(cell, out var l)) lampCells[cell] = l = new List<Matrix4x4>();
+                    l.Add(m); LampCount++;
+                }
+                acc -= len;
+            }
+        }
+        lampsOn = SystemInfo.supportsInstancing && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+        if (lampsOn) {
+            var pole = new MeshKit();   // local: +z points over the road
+            pole.Box(new Vector3(0, 4.5f, 0), new Vector3(0.18f, 9f, 0.18f), Quaternion.identity);
+            pole.Box(new Vector3(0, 8.95f, 1.0f), new Vector3(0.1f, 0.1f, 2.0f), Quaternion.identity);
+            lampPole = pole.Build("lamp pole");
+            var head = new MeshKit();
+            head.Box(new Vector3(0, 8.85f, 1.9f), new Vector3(0.36f, 0.14f, 0.7f), Quaternion.identity);
+            lampHead = head.Build("lamp head");
+            // material assets with GPU instancing enabled, so the instanced variants are in the build
+            lampPoleMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampPole")) { enableInstancing = true };
+            lampHeadMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampHead")) { enableInstancing = true };
+        }
+        Debug.Log($"CorridorWorld: {LampCount} street lamps (instanced: {lampsOn})");
+    }
+
+    void LateUpdate() {
+        if (!lampsOn || follow == null) return;
+        var c = follow.position;
+        int cx = Mathf.FloorToInt(c.x / LampCell), cz = Mathf.FloorToInt(c.z / LampCell), n = 0;
+        const int R = 6;   // cells: ~1.5 km
+        for (int dz = -R; dz <= R; dz++)
+            for (int dx = -R; dx <= R; dx++) {
+                if (!lampCells.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
+                foreach (var m in l) {
+                    lampBuf[n++] = m;
+                    if (n == lampBuf.Length) { DrawLamps(n); n = 0; }
+                }
+            }
+        if (n > 0) DrawLamps(n);
+    }
+
+    void DrawLamps(int n) {
+        Graphics.DrawMeshInstanced(lampPole, 0, lampPoleMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+        Graphics.DrawMeshInstanced(lampHead, 0, lampHeadMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+    }
+
+    // ------------------------------------------------------------ forest
+    // Trees where ESA WorldCover maps tree cover (country parks, hillsides, parks) near the roads,
+    // positions from corridor_build.py: "TRE1" | n | (x, z float, height cm uint16, seed, rotation byte)
+    public TreeImpostors LoadForest() {
+        var asset = Resources.Load<TextAsset>("Corridor/trees");
+        if (asset == null) return null;
+        var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
+        int n = BitConverter.ToInt32(b, 4), o = 8;
+        var trees = new GameObject("Forest").AddComponent<TreeImpostors>();
+        trees.transform.SetParent(transform, false);
+        trees.DrawRadius = 1400f;
+        for (int i = 0; i < n; i++, o += 12) {
+            float x = BitConverter.ToSingle(b, o), z = BitConverter.ToSingle(b, o + 4);
+            float h = BitConverter.ToUInt16(b, o + 8) / 100f;
+            int seed = b[o + 10], rot = b[o + 11];
+            trees.Add(new Vector3(x, Ground(new Vector2(x, z)) - 0.3f, z), h, TreeImpostors.ForHeight(h, seed),
+                      rot * (6.2831853f / 256f), 0.78f + 0.3f * (seed % 10) / 10f);
+        }
+        trees.Build();
+        return trees;
     }
 
     // The road surface under p at the car's level y. Stacked roads at interchanges: the one
@@ -346,11 +576,7 @@ public class CorridorWorld : MonoBehaviour {
     // satTex (lan's satellite image over satRect in satFrame coordinates) is draped over the
     // terrain inside that rectangle; elsewhere grass/forest ground blending into rock on slopes
     public void BuildTerrain(Transform satFrame, Rect satRect, Texture2D satTex) {
-        var mat = new Material(Resources.Load<Material>("PeakRoad/materials/TerrainBlend"));
-        mat.SetTexture("_Ground", Resources.Load<Texture2D>("PeakRoad/textures/ground_forest"));
-        mat.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
-        mat.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
-        mat.SetFloat("_Scale", 14f);
+        var mat = TerrainMaterial();
         Material sat = null;
         if (satTex != null && satFrame != null && satRect.width > 0) sat = new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex };
         int chunks = 0, satTris = 0;
@@ -395,6 +621,7 @@ public class CorridorWorld : MonoBehaviour {
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = m;
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            m.UploadMeshData(true);
             chunks++;
         }
         Debug.Log($"CorridorWorld: {chunks} terrain chunks, {satTris} triangles with the Shenzhen satellite image");
@@ -425,7 +652,9 @@ public class CorridorWorld : MonoBehaviour {
         for (float z = gZ0 - 8000f; z + 1000f <= gz1 + 0.5f; z += 1000f)
             for (float x = gX0 - 8000f; x + 1000f <= gx1 + 0.5f; x += 1000f)
                 if (x + 1000f <= gX0 + 0.5f || z + 1000f <= gZ0 + 0.5f) Strip(x, x + 1000f, z, z + 1000f);
-        MeshKit.Object("Sea", mk.Build("sea", false), MeshKit.Glow(new Color(0.17f, 0.34f, 0.4f)), transform);
+        var seaMesh = mk.Build("sea", false);
+        MeshKit.Object("Sea", seaMesh, MeshKit.Glow(new Color(0.17f, 0.34f, 0.4f)), transform);
+        seaMesh.UploadMeshData(true);
         Debug.Log($"CorridorWorld: sea in {strips} strips");
     }
 }

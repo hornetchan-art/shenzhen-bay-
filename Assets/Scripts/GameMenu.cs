@@ -50,7 +50,7 @@ public class GameMenu : MonoBehaviour {
         GUI.Label(new Rect(0, h * 0.12f + 70 * u, w, 30 * u), "选择地图", sub);
         float bw = Mathf.Min(w * 0.4f, 520 * u), bh = 120 * u, gap = 30 * u, y = h * 0.34f;
         if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y, bw, bh), "香港 · 山顶道\n照片级实景 · 3.8 km 计时赛", btn)) Launch("peak");
-        if (GUI.Button(new Rect(w / 2 + gap / 2, y, bw, bh), "深圳湾 · 滨海大道\nOSM 城市 · 7.4 km 计时赛", btn)) Launch("binhai");
-        if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y + bh + gap, 2 * bw + gap, bh), "深港全程 · 深圳湾→山顶\n54 km 真实路网 · 跨海大桥 · 隧道 · 山顶道", btn)) Launch("corridor");
+        if (GUI.Button(new Rect(w / 2 + gap / 2, y, bw, bh), "深圳湾 · 滨海大道\n开放地图 · 7.4 km 计时赛", btn)) Launch("binhai");
+        if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y + bh + gap, 2 * bw + gap, bh), "深港全程 · 深圳湾→山顶\n开放地图 · 54 km · 跨海大桥 · 隧道 · 山顶道", btn)) Launch("corridor");
     }
 }

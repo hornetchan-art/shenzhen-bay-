@@ -529,13 +529,144 @@ def frame_of(lat, lon, h0):
 world = {'origin': ORIGIN, 'geoid': GEOID_N,
          'peak': frame_of(HKO[0], HKO[1], 0.0),                    # PhotoTiles / NearScenery / Peak track (HK frame)
          'shenzhen': frame_of(22.525, 113.935, GEOID_N)}           # lan's city (sea level = 0 there)
+# lan's game_data.json is not in ENU metres but in a cylindrical projection about its origin: x is
+# 0.05 % and y 0.2 % shorter (9 m at the edge of the city). Fit lan's road lines to the same OSM
+# roads in ENU (ICP, affine) and give the frame that scale, so lan's buildings line up with our roads.
+LAN = os.environ.get('LAN_GAME_DATA', '')
+if LAN:
+    gd = json.load(open(LAN))
+    pts_l = []
+    for r in gd['roads']:
+        if not r.get('p'): continue
+        q = np.array(r['p'], float).reshape(-1, 2)
+        for a, b in zip(q[:-1], q[1:]):
+            k = max(1, int(np.linalg.norm(b - a) / 2)); pts_l.append(a + (b - a) * np.linspace(0, 1, k + 1)[:, None])
+    lan_tree = cKDTree(np.vstack(pts_l)); lan_pts = np.vstack(pts_l)
+    sz_ll = np.array([[p['lat'], p['lon']] for w in json.load(open('sz_osm.json'))['elements'] for p in w['geometry']])
+    Rl = enu_rot(22.525, 113.935); Ol = ecef(22.525, 113.935, 0.0)
+    Q = ((ecef(sz_ll[:, 0], sz_ll[:, 1], 0.0) - Ol) @ Rl.T)[:, :2]
+    Q = Q[(np.abs(Q[:, 0]) < 9000) & (np.abs(Q[:, 1]) < 6000)]
+    M = np.eye(2); t0 = np.zeros(2)
+    for it in range(12):
+        dd, ii = lan_tree.query(Q @ M.T + t0)
+        ok = dd < (6 if it < 4 else 3)
+        sol, *_ = np.linalg.lstsq(np.c_[Q[ok], np.ones(ok.sum())], lan_pts[ii[ok]], rcond=None)
+        M = sol[:2].T; t0 = sol[2]
+    Minv = np.linalg.inv(M)
+    # lan -> ENU: enu = Minv (lan - t0); keep the scale (the rotation is ~0.004 deg) and the offset
+    sc = [float(np.hypot(*Minv[:, 0])), 1.0, float(np.hypot(*Minv[:, 1]))]
+    off = -(Minv @ t0)
+    fr = world['shenzhen']
+    fwd = np.array(fr['fwd']); up = np.array(fr['up']); right = np.cross(up, fwd)   # Unity right = Cross(up, forward)
+    right = np.array([up[1] * fwd[2] - up[2] * fwd[1], up[2] * fwd[0] - up[0] * fwd[2], up[0] * fwd[1] - up[1] * fwd[0]])
+    fr['pos'] = (np.array(fr['pos']) + right * off[0] + fwd * off[1]).round(3).tolist()
+    fr['scale'] = [round(v, 6) for v in sc]
+    print('lan frame fit: scale', fr['scale'], 'offset', off.round(2).tolist(), 'median residual %.2f m' % np.median(lan_tree.query(Q @ M.T + t0)[0]))
 json.dump(world, open(f'{OUT}/world.json', 'w'), indent=1)
+
+# ---------------------------------------------------------------- land cover (ESA WorldCover 2021, 10 m)
+# Tints the terrain by what grows there (forest darker, grass lighter, built-up grey via the rock
+# texture) and places trees on tree-covered land within 140 m of the roads (country parks,
+# hillsides, parks). Tiles WC_N21E111.tif and WC_N21E114.tif from the AWS open-data bucket
+# esa-worldcover (v200/2021/map), CC BY 4.0, (c) ESA WorldCover project 2021.
+WCDIR = os.environ.get('WORLDCOVER', 'worldcover')
+LC = None
+LC_T, LC_L, LC_PX = 22.59, 113.835, 12000            # window top latitude, left longitude, pixels per degree
+def wc_window(path, r0, r1, c0, c1):
+    with tifffile.TiffFile(path) as tif:
+        page = tif.pages[0]; tw, th = page.tilewidth, page.tilelength
+        ntx = (page.imagewidth + tw - 1) // tw
+        out = np.zeros((r1 - r0, c1 - c0), np.uint8); fh = tif.filehandle
+        for ty in range(r0 // th, (r1 - 1) // th + 1):
+            for tx in range(c0 // tw, (c1 - 1) // tw + 1):
+                idx = ty * ntx + tx
+                fh.seek(page.dataoffsets[idx]); tile, _, _ = page.decode(fh.read(page.databytecounts[idx]), idx)
+                tile = np.asarray(tile).reshape(th, tw)
+                y0, x0 = ty * th, tx * tw
+                ya, yb = max(r0, y0), min(r1, y0 + th); xa, xb = max(c0, x0), min(c1, x0 + tw)
+                out[ya - r0:yb - r0, xa - c0:xb - c0] = tile[ya - y0:yb - y0, xa - x0:xb - x0]
+        return out
+if os.path.exists(f'{WCDIR}/WC_N21E111.tif') and os.path.exists(f'{WCDIR}/WC_N21E114.tif'):
+    r0_, r1_ = int((24 - LC_T) * LC_PX), int((24 - 22.235) * LC_PX)
+    LC = np.hstack([wc_window(f'{WCDIR}/WC_N21E111.tif', r0_, r1_, int((LC_L - 111) * LC_PX), 3 * LC_PX),
+                    wc_window(f'{WCDIR}/WC_N21E114.tif', r0_, r1_, 0, int((114.21 - 114) * LC_PX))])
+    print('land cover window', LC.shape)
+def lc_at(lat, lon):
+    r = np.clip(((LC_T - np.asarray(lat)) * LC_PX).astype(int), 0, LC.shape[0] - 1)
+    c = np.clip(((np.asarray(lon) - LC_L) * LC_PX).astype(int), 0, LC.shape[1] - 1)
+    return LC[r, c]
 
 # ---------------------------------------------------------------- terrain chunks + height grid
 Ug = U.reshape(rows, cols)
 gz_, gx_ = np.gradient(Ug, STEPM)
 rock = np.clip((np.degrees(np.arctan(np.hypot(gx_, gz_))) - 26) / 14, 0, 1)
 tint = np.clip(0.95 + 0.08 * ndimage.gaussian_filter(np.random.default_rng(1).normal(0, 1, Ug.shape), 2), 0.8, 1.1)
+tint3 = np.repeat(tint[..., None], 3, axis=2)
+if LC is not None:
+    # class shares in a 7 x 7 pixel (~65 m) window around each terrain vertex, water left out
+    TINTS = {10: (0.72, 0.88, 0.68), 95: (0.70, 0.85, 0.66), 20: (0.85, 0.95, 0.75), 30: (1.0, 1.05, 0.88),
+             90: (0.92, 1.0, 0.86), 100: (0.95, 1.0, 0.9), 40: (1.05, 1.02, 0.80), 50: (0.92, 0.90, 0.88), 60: (1.05, 0.98, 0.85)}
+    ROCKS = {50: 0.45, 60: 0.5}
+    acc_t = np.zeros(Ug.shape + (3,)); acc_r = np.zeros(Ug.shape); acc_n = np.zeros(Ug.shape)
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            cl = lc_at(glat + dy / LC_PX, glon + dx / LC_PX)
+            for k_, col in TINTS.items():
+                m_ = cl == k_
+                acc_t[m_] += col; acc_r[m_] += ROCKS.get(k_, 0.0); acc_n[m_] += 1
+    has = acc_n > 0
+    # vertex colours stop at 1: scale the table so the lightest class (crop, grass) still fits
+    tint3 = np.where(has[..., None], acc_t / np.maximum(acc_n, 1)[..., None] / 1.08 * tint[..., None], tint3)
+    rock = np.clip(rock + np.where(has, acc_r / np.maximum(acc_n, 1), 0), 0, 1)
+
+    # trees on tree-covered land near the roads (not on them, not in the sea or the Peak photomesh zone)
+    hw = np.zeros(N)
+    for r in road_list:
+        if not r['tunnel']: hw[r['nodes']] = np.maximum(hw[r['nodes']], r['w'] / 2)
+    ge = ~is_tunnel
+    mids = (XY[E[ge, 0]] + XY[E[ge, 1]]) / 2
+    samp = np.vstack([XY[hw > 0], mids]); samp_h = np.r_[hw[hw > 0], e_half[ge]]
+    samp_tree = cKDTree(samp)
+    rng = np.random.default_rng(42)
+    PROB = {10: (0.22, 0.09), 95: (0.15, 0.06), 20: (0.05, 0.02), 30: (0.012, 0.005)}   # per 10 m pixel: within / beyond 70 m
+    p_near = np.zeros(256); p_far = np.zeros(256)
+    for k_, (a_, b_) in PROB.items(): p_near[k_] = a_; p_far[k_] = b_
+    rows_lc, cols_lc = LC.shape
+    TX, TZ, TH, TK = [], [], [], []
+    for band in range(0, rows_lc, 512):                  # in bands, to keep memory small
+        sub = LC[band:band + 512]
+        rr, cc = np.nonzero(np.isin(sub, list(PROB)))
+        if not len(rr): continue
+        cls_ = sub[rr, cc]
+        lat_ = LC_T - (band + rr + rng.random(len(rr))) / LC_PX; lon_ = LC_L + (cc + rng.random(len(cc))) / LC_PX
+        w_ = to_world(lat_, lon_, 0.0)[:, :2]
+        dd, ii = samp_tree.query(w_, distance_upper_bound=140.0)
+        ok = np.isfinite(dd)
+        ok[ok] &= dd[ok] > samp_h[ii[ok]] + 3.0
+        near = dd < 70
+        p_ = np.where(near, p_near[cls_], p_far[cls_])
+        ok &= rng.random(len(rr)) < p_
+        if not ok.any(): continue
+        TX.append(w_[ok, 0]); TZ.append(w_[ok, 1]); TK.append(cls_[ok])
+    TX = np.concatenate(TX); TZ = np.concatenate(TZ); TK = np.concatenate(TK)
+    # drop the sea, the Peak photomesh zone (it has its own trees) and anything off the grid
+    ci = np.round((TX - X0) / STEPM).astype(int); ri = np.round((TZ - Z0) / STEPM).astype(int)
+    inside = (ci >= 0) & (ri >= 0) & (ci < cols) & (ri < rows)
+    keep = inside.copy()
+    vk = ri[inside] * cols + ci[inside]
+    keep[inside] = (~sea_f[vk]) & (~photo_zone[vk])
+    TX, TZ, TK = TX[keep], TZ[keep], TK[keep]
+    if len(TX) > 140000:
+        sel = rng.choice(len(TX), 140000, replace=False); TX, TZ, TK = TX[sel], TZ[sel], TK[sel]
+    TH = np.where(TK == 10, rng.uniform(7, 14, len(TK)), np.where(TK == 95, rng.uniform(4, 7, len(TK)),
+                  np.where(TK == 20, rng.uniform(3, 6, len(TK)), rng.uniform(6, 10, len(TK)))))
+    with open(f'{OUT}/trees.bytes', 'wb') as f:
+        f.write(struct.pack('<4sI', b'TRE1', len(TX)))
+        rec = np.zeros(len(TX), dtype=[('x', '<f4'), ('z', '<f4'), ('h', '<u2'), ('seed', 'u1'), ('rot', 'u1')])
+        rec['x'] = TX; rec['z'] = TZ; rec['h'] = np.round(TH * 100).astype(np.uint16)
+        rec['seed'] = rng.integers(0, 256, len(TX)); rec['rot'] = rng.integers(0, 256, len(TX))
+        f.write(rec.tobytes())
+    print('forest trees', len(TX), {int(k): int((TK == k).sum()) for k in np.unique(TK)})
 deep = (sea & (Ug <= (U_ell + GEOID_N - 5.99))).reshape(rows, cols)   # untouched seabed: hidden by the sea
 CH = 96
 k = 0
@@ -551,8 +682,8 @@ for cy in range(0, rows - 1, CH):
             for dx in (0, 1): need[rr + dy, cc + dx] = True
         vy, vx = np.nonzero(need); vid[vy, vx] = np.arange(len(vy))
         Vw = np.c_[GX[ys, xs][vy, vx], Ug[ys, xs][vy, vx], GZ[ys, xs][vy, vx]]
-        tt = tint[ys, xs][vy, vx]
-        col = np.c_[tt * 255, tt * 255, tt * 255, rock[ys, xs][vy, vx] * 255].clip(0, 255).astype(np.uint8)
+        tt = tint3[ys, xs][vy, vx]
+        col = np.c_[tt * 255, rock[ys, xs][vy, vx] * 255].clip(0, 255).astype(np.uint8)
         # rows run south -> north: a = (r, c), n = (r+1, c) north, e = (r, c+1) east; up-facing in
         # Unity is Cross(n - a, e - a) = Cross(+z, +x) = +y; diagonal n -> e (as tri_of)
         a = vid[rr, cc]; nn = vid[rr + 1, cc]; ee = vid[rr, cc + 1]; ne = vid[rr + 1, cc + 1]

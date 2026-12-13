@@ -59,6 +59,7 @@ public class TreeImpostors : MonoBehaviour {
             m.RecalculateBounds();
             var bb = m.bounds; bb.Expand(new Vector3(maxH, maxH * 2, maxH)); bb.center += Vector3.up * maxH * 0.5f; m.bounds = bb;
             var go = MeshKit.Object($"Trees {kv.Key.x},{kv.Key.y}", m, mat, transform);
+            m.UploadMeshData(true);   // static: drop the CPU copy
             var r = go.GetComponent<MeshRenderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
             chunks.Add((new Vector2((kv.Key.x + 0.5f) * Cell, (kv.Key.y + 0.5f) * Cell), go));
