@@ -34,6 +34,6 @@ jobs:
           timeout 900 Build/Linux/ShenzhenBay -batchmode -nographics -smoketest -logFile smoke.log
           code=$?
           set -e
-          grep -E "SMOKE|Exception|Error|error" smoke.log | grep -v "ALSA\|FMOD\|xkb" | head -80
           echo "player exit code $code"
+          grep -v "ALSA\|FMOD\|xkb\|GL_" smoke.log | tail -150
           grep -q "SMOKE done ok=True" smoke.log
