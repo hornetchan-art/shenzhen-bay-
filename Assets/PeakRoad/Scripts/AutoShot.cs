@@ -10,7 +10,15 @@ using Debug = UnityEngine.Debug;
 // status log into <dir>, then quits. CI renders in software (llvmpipe), where a frame can
 // take seconds, so waits count frames and the simulation runs at a fixed step.
 public class AutoShot : MonoBehaviour {
+    // watchdog: a background thread reports progress even if the main thread stalls
+    public static volatile int frames;
+    public static volatile string phase = "init";
+    System.Threading.Timer watchdog;
+    void Update() { frames++; }
+    void OnDestroy() { watchdog?.Dispose(); }
+
     IEnumerator Start() {
+        watchdog = new System.Threading.Timer(_ => Debug.Log($"AUTOSHOT watchdog frames={frames} phase={phase}"), null, 15000, 30000);
         var args = System.Environment.GetCommandLineArgs();
         string dir = "autoshot";
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-autoshot") dir = args[i + 1];
@@ -27,6 +35,7 @@ public class AutoShot : MonoBehaviour {
 
         float[] stops = { 8f, 620f, 1650f, 2700f, 3600f };
         for (int k = 0; k < stops.Length; k++) {
+            phase = "teleport " + k;
             game.Teleport(stops[k]);
             yield return Frames(3);
             yield return Shot(dir, $"{k:00}_s{stops[k]:0000}_parked", game, log, clock);
@@ -54,7 +63,9 @@ public class AutoShot : MonoBehaviour {
     }
 
     IEnumerator Shot(string dir, string name, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        phase = "shot wait " + name;
         yield return new WaitForEndOfFrame();
+        phase = "shot read " + name;
         // read the back buffer (the ScreenCapture module is not in this project's packages)
         var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
         tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);

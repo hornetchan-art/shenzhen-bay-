@@ -422,13 +422,17 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void Update() {
+        AutoShot.phase = "update";
         ReadInput();
         float dt = fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);
         int sub = Mathf.CeilToInt(dt / 0.012f);
         for (int i = 0; i < sub; i++) Step(dt / sub);
         if (flashT > 0 && (flashT -= dt) <= 0 && state == State.Run) msg = null;
         PlaceCar(dt, false);
+        AutoShot.phase = "update done";
     }
+
+    void LateUpdate() { AutoShot.phase = "render"; }
 
     // ------------------------------------------------------------ input + HUD (multi-touch)
     Rect bLeft, bRight, bBrake, bGas, bReset, bMenu;
@@ -474,6 +478,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void OnGUI() {
+        AutoShot.phase = "gui " + Event.current.type;
         UiFont.Apply();
         Layout();
         float h = Screen.height, u = h / 720f;

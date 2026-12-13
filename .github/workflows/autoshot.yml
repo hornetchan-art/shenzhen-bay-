@@ -43,7 +43,7 @@ jobs:
           chmod +x Build/Linux/ShenzhenBay
           mkdir -p shots
           export LIBGL_ALWAYS_SOFTWARE=1
-          timeout 900 xvfb-run -a -s "-screen 0 960x540x24" \
+          timeout 420 xvfb-run -a -s "-screen 0 960x540x24" \
             Build/Linux/ShenzhenBay -force-glcore -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
             -logFile "$PWD/shots/player.log" -autoshot "$PWD/shots" || echo "player exit code $?"
           grep -E "AUTOSHOT|Exception|error" shots/player.log | head -60 || true

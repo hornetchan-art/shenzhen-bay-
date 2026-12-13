@@ -33,6 +33,7 @@ public class PhotoTiles : MonoBehaviour {
 
     void Update() {
         if (follow == null || Time.time < nextScan) return;
+        AutoShot.phase = "tiles scan";
         nextScan = Time.time + 0.2f;
         var p = follow.position;
         var want = new List<(float d, int i)>();
