@@ -31,7 +31,7 @@ jobs:
           sudo chown -R "$USER" Build
           chmod +x Build/Linux/ShenzhenBay
           set +e
-          timeout 900 Build/Linux/ShenzhenBay -batchmode -nographics -smoketest -logFile smoke.log
+          timeout 900 Build/Linux/ShenzhenBay -batchmode -nographics -smoketest -logFile "$PWD/smoke.log"
           code=$?
           set -e
           echo "player exit code $code"
