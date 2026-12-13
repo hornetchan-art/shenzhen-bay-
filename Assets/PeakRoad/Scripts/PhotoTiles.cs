@@ -59,6 +59,17 @@ public class PhotoTiles : MonoBehaviour {
         }
     }
 
+    public System.Collections.IEnumerator PreloadAsync(Vector3 p, float radius, int perFrame, System.Action<int> progress) {
+        int n = 0;
+        for (int i = 0; i < index.tiles.Length; i++) {
+            var t = index.tiles[i];
+            float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
+            if (live.ContainsKey(i) || !(t.band >= 2 || d < radius)) continue;
+            try { Load(i); } catch (Exception e) { Debug.LogException(e); live[i] = null; }
+            if (++n % perFrame == 0) { progress?.Invoke(n); yield return null; }
+        }
+    }
+
     void Load(int i) {
         var t = index.tiles[i];
         var asset = Resources.Load<TextAsset>("PeakRoad/tiles/" + t.id);

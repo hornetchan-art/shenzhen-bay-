@@ -41,38 +41,58 @@ public class PeakRoadGame : MonoBehaviour {
     public float fixedStep;            // > 0: advance exactly this much per frame (automated run)
     public bool hud = true;
 
-    void Start() {
-        Application.targetFrameRate = 60;
-        track = new PeakTrack(Resources.Load<TextAsset>(map.TrackResource).text, map.RoadHalf, map.Kerb);
-        finishS = track.Length - 24f;
-        var cps = new List<float>();
-        foreach (var f in map.CheckpointFractions) cps.Add(f * track.Length);
-        checkpoints = cps.ToArray();
-        best = PlayerPrefs.GetFloat(map.BestKey, 0f);
+    // Loading runs over several frames behind a loading screen; each stage is guarded so one
+    // failure is reported on screen (ErrorOverlay) instead of leaving a black screen.
+    bool ready;
+    string loadingStep = "准备";
+    int loadingIndex, loadingTotal = 9;
 
+    bool Stage(string name, System.Action action) {
+        loadingStep = name; loadingIndex++;
+        try { action(); return true; }
+        catch (System.Exception e) { Debug.LogException(e); Debug.LogError($"PeakRoad: stage '{name}' failed"); return false; }
+    }
+
+    System.Collections.IEnumerator Start() {
+        Application.targetFrameRate = 60;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        SetupWorld();
-        if (map.ShenzhenCity) BuildShenzhenScenery();
-        BuildRoad();
-        BuildRails();
-        BuildLamps();
-        BuildGates();
-        car = BuildHypercar().transform;
+        SetupWorld();                                  // camera first, so the loading screen renders
+        yield return null;
+        if (!Stage("赛道", () => {
+            track = new PeakTrack(Resources.Load<TextAsset>(map.TrackResource).text, map.RoadHalf, map.Kerb);
+            finishS = track.Length - 24f;
+            var cps = new List<float>();
+            foreach (var f in map.CheckpointFractions) cps.Add(f * track.Length);
+            checkpoints = cps.ToArray();
+            best = PlayerPrefs.GetFloat(map.BestKey, 0f);
+        })) yield break;
+        yield return null;
+        if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
+        Stage("路面", BuildRoad); yield return null;
+        Stage("护栏", BuildRails); Stage("路灯", BuildLamps); Stage("拱门", BuildGates); yield return null;
+        if (!Stage("赛车", () => car = BuildHypercar().transform)) yield break;
+        yield return null;
         Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
 
         if (map.Photomesh) {   // near-road terrain, trees and buildings rebuilt from models
-            near = new GameObject("NearScenery").AddComponent<NearScenery>();
-            near.follow = car;
+            Stage("路边地形和树", () => { near = new GameObject("NearScenery").AddComponent<NearScenery>(); near.follow = car; });
+            yield return null;
         }
-        tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
-        tiles.enabled = map.Photomesh;
-        tiles.follow = !map.Photomesh || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
+        Stage("实景瓦片", () => {
+            tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
+            tiles.enabled = map.Photomesh;
+            tiles.follow = !map.Photomesh || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
+        });
         ResetRace(8f);
         sw.Restart();
-        if (tiles.follow != null) tiles.Preload(car.position, 700f);
-        if (near != null) near.Prewarm(car.position);
-        Debug.Log($"PeakRoad: preloaded {tiles.Loaded}/{tiles.Total} photomesh tiles in {sw.ElapsedMilliseconds} ms");
+        if (tiles != null && tiles.follow != null) {
+            // spread the first load over frames so the loading screen keeps updating
+            yield return tiles.PreloadAsync(car.position, 700f, 24, n => loadingStep = $"实景瓦片 {n}");
+        }
+        if (near != null) { loadingStep = "树木"; yield return null; Stage("树木", () => near.Prewarm(car.position, 180f)); }
+        Debug.Log($"PeakRoad: preloaded {(tiles != null ? tiles.Loaded : 0)} photomesh tiles in {sw.ElapsedMilliseconds} ms");
         PlaceCar(0, true);
+        ready = true;
     }
 
     // ------------------------------------------------------------ world
@@ -395,9 +415,10 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     public void Teleport(float atS) {
+        if (!ready) return;
         ResetRace(atS); state = State.Free; msg = null;
         if (tiles.follow != null) tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
-        if (near != null) near.Prewarm(track.P[track.IndexAt(atS)]);
+        if (near != null) near.Prewarm(track.P[track.IndexAt(atS)], 180f);
         PlaceCar(0, true);
     }
 
@@ -510,6 +531,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void Update() {
+        if (!ready) return;
         AutoShot.phase = "update";
         ReadInput();
         float dt = fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);
@@ -569,6 +591,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void OnGUI() {
+        if (!ready) { LoadingScreen(); return; }
         if (!hud) return;
         AutoShot.phase = "gui " + Event.current.type;
         UiFont.Apply();
@@ -600,6 +623,18 @@ public class PeakRoadGame : MonoBehaviour {
             new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12 * u), alignment = TextAnchor.MiddleCenter });
     }
 
+    void LoadingScreen() {
+        UiFont.Apply();
+        float u = Screen.height / 720f;
+        var st = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
+        st.normal.textColor = Color.white;
+        GUI.color = new Color(0, 0, 0, 0.55f);
+        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(0, Screen.height * 0.42f, Screen.width, 50 * u), $"{map.Title}  加载中 {Mathf.Min(loadingIndex, loadingTotal)}/{loadingTotal}", st);
+        GUI.Label(new Rect(0, Screen.height * 0.42f + 50 * u, Screen.width, 40 * u), loadingStep, new GUIStyle(st) { fontSize = Mathf.RoundToInt(20 * u) });
+    }
+
     // debug info for automated runs
-    public string Status() => $"s={s:0.0} v={v:0.0} d={d:0.00} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}";
+    public string Status() => !ready ? "loading " + loadingStep : $"s={s:0.0} v={v:0.0} d={d:0.00} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}";
 }

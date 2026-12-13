@@ -252,21 +252,36 @@ public class CityBuilder : MonoBehaviour {
         chun.AddComponent<MeshRenderer>().material = Mat("chunsun", Color.white, 0.7f);
         var chunFbx = Resources.Load<GameObject>("chunsun");
         if (chunFbx != null) { chun.SetActive(false);
-            // Size the model from its own bounds: a fixed scale (392.5 / 1.188) assumed the FBX
-            // imports 1.188 units tall; with other import units it became kilometres tall and
-            // filled the sky with fragments. Same frame as roads/buildings: z = +cy (north).
             var inst = Instantiate(chunFbx);
-            inst.transform.position = Vector3.zero; inst.transform.rotation = Quaternion.identity;
-            inst.transform.localScale = Vector3.one;
             var rs = inst.GetComponentsInChildren<Renderer>();
-            if (rs.Length > 0) {
-                var bb = rs[0].bounds; for (int i = 1; i < rs.Length; i++) bb.Encapsulate(rs[i].bounds);
-                float sc = bb.size.y > 1e-4f ? H / bb.size.y : 1f;
-                inst.transform.localScale = Vector3.one * sc;
-                float baseY = HeightAt(cx, cy);
-                inst.transform.position = new Vector3(cx - bb.center.x * sc, baseY - bb.min.y * sc, cy - bb.center.z * sc);
-                Debug.Log($"Chunsun model: raw height {bb.size.y:0.###} -> scale {sc:0.##}");
-            } else chun.SetActive(true);
+            Bounds Measure() { var bb = rs[0].bounds; for (int i = 1; i < rs.Length; i++) bb.Encapsulate(rs[i].bounds); return bb; }
+            if (rs.Length == 0) { Destroy(inst); chun.SetActive(true); }
+            else {
+                // The tower is tall and thin: try the three "up" axes and keep the one where the
+                // model is tallest (the FBX may be Y-up or Z-up). Then scale to 392.5 m from its
+                // own height and stand it on the ground at the OSM position (z = +cy, north).
+                inst.transform.position = Vector3.zero; inst.transform.localScale = Vector3.one;
+                Quaternion bestRot = Quaternion.identity; float bestRatio = 0;
+                foreach (var r in new[] { Quaternion.identity, Quaternion.Euler(-90, 0, 0), Quaternion.Euler(0, 0, 90) }) {
+                    inst.transform.rotation = r;
+                    var bb = Measure();
+                    float ratio = bb.size.y / Mathf.Max(1e-6f, Mathf.Max(bb.size.x, bb.size.z));
+                    if (ratio > bestRatio) { bestRatio = ratio; bestRot = r; }
+                }
+                inst.transform.rotation = bestRot;
+                var b0 = Measure();
+                float sc = b0.size.y > 1e-6f ? H / b0.size.y : 0;
+                if (bestRatio < 2f || sc <= 0 || float.IsInfinity(sc)) { // not tower-shaped: keep the procedural lathe
+                    Debug.LogWarning($"Chunsun model rejected (size {b0.size}), using procedural tower");
+                    Destroy(inst); chun.SetActive(true);
+                } else {
+                    inst.transform.localScale = Vector3.one * sc;
+                    var b1 = Measure();
+                    float baseY = HeightAt(cx, cy);
+                    inst.transform.position = new Vector3(cx - b1.center.x, baseY - b1.min.y, cy - b1.center.z);
+                    Debug.Log($"Chunsun model: up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.##}");
+                }
+            }
         }
 
         // Stadium dome (Shenzhen Bay Sports Center)

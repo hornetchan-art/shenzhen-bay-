@@ -26,9 +26,9 @@ public class NearScenery : MonoBehaviour {
 
     void Awake() {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        BuildTerrain();
-        LoadTrees();
-        BuildBuildings();
+        try { BuildTerrain(); } catch (Exception e) { Debug.LogException(e); }
+        try { LoadTrees(); } catch (Exception e) { Debug.LogException(e); }
+        try { BuildBuildings(); } catch (Exception e) { Debug.LogException(e); }
         Debug.Log($"NearScenery: {Trees} trees, built in {sw.ElapsedMilliseconds} ms");
     }
 
@@ -99,11 +99,12 @@ public class NearScenery : MonoBehaviour {
         TreesShown = shown;
     }
 
-    public void Prewarm(Vector3 at) {
+    // build the tree chunks within `radius` now (the rest stream in from Update)
+    public void Prewarm(Vector3 at, float radius) {
         var p = new Vector2(at.x, at.z);
         foreach (var kv in treeCells) {
             var centre = new Vector2((kv.Key.x + 0.5f) * Cell, (kv.Key.y + 0.5f) * Cell);
-            if (Vector2.Distance(centre, p) < TreeRadius + Cell * 0.71f && !treeChunks.ContainsKey(kv.Key))
+            if (Vector2.Distance(centre, p) < radius + Cell * 0.71f && !treeChunks.ContainsKey(kv.Key))
                 treeChunks[kv.Key] = BuildTreeChunk(kv.Key, kv.Value);
         }
     }
@@ -123,7 +124,7 @@ public class NearScenery : MonoBehaviour {
     static void AddTree(TreeData t, List<Vector3> v, List<Vector2> uv, List<Color32> col, List<int> tri) {
         var rnd = new System.Random(t.p.GetHashCode());
         var rot = Quaternion.Euler(0, t.rot, 0);
-        float h = Mathf.Max(2.5f, t.h), crown = Mathf.Max(1.6f, t.crown);
+        float h = Mathf.Max(2.5f, t.h), crown = Mathf.Clamp(t.crown, 1.6f, 3.6f);
         float trunkH = h * (t.variant == 2 ? 0.55f : 0.42f), r0 = Mathf.Clamp(h * 0.025f, 0.09f, 0.4f);
         var bark = new Color32(92, 72, 52, 255);
         // trunk: 5-sided tapered prism with a slight lean (bark: solid leaf pixel, so alpha passes)
@@ -150,7 +151,7 @@ public class NearScenery : MonoBehaviour {
             float ang = (float)(c * Math.PI * 2 / clusters + rnd.NextDouble() * 0.8);
             float rad = crown * (c == 0 ? 0.1f : 0.55f + 0.25f * (float)rnd.NextDouble());
             Vector3 cc = top + new Vector3(Mathf.Cos(ang) * rad, crownH * (0.35f + 0.5f * (float)rnd.NextDouble()), Mathf.Sin(ang) * rad);
-            float size = crown * (0.75f + 0.3f * (float)rnd.NextDouble());
+            float size = crown * (0.55f + 0.25f * (float)rnd.NextDouble());
             // branch from the trunk top to the cluster (thin quad pair)
             AddBranch(top, cc, r0 * 0.45f, v, uv, col, tri, bark);
             for (int q = 0; q < 3; q++) {
