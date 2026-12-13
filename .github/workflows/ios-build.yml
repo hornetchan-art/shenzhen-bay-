@@ -1,87 +1,98 @@
 name: iOS Build (unsigned IPA)
-on: [workflow_dispatch, push]
+
+# Unity runs on Ubuntu inside GameCI's Docker image, which activates the Personal
+# license from UNITY_LICENSE + UNITY_EMAIL + UNITY_PASSWORD. Only xcodebuild runs on
+# macOS, so the Mac never needs a Unity license (activating a .ulf directly on the
+# hosted Mac fails with "Machine bindings don't match").
+#
+# Manual trigger (Actions tab -> iOS Build -> Run workflow) or push a tag like ios-1;
+# macOS minutes cost 10x Linux minutes, so this does not run on every push.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['ios-*']
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
 jobs:
-  build-ios:
-    runs-on: macos-15
+  xcode-project:
+    name: Unity -> Xcode project
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
-      - name: Install Unity CLI + Editor + iOS module
-        run: |
-          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
-          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
-          unity install 6000.3.30f1 --yes --accept-eula -m ios --cm
-          unity editors
-      - name: Activate license
+      - name: Free disk space for the Unity iOS image
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: false
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-iOS-
+
+      - name: Build Xcode project
+        uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-        run: |
-          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
-          printf '%s' "$UNITY_LICENSE" > /tmp/Unity_lic.ulf
-          unity license activate --file /tmp/Unity_lic.ulf 2>&1 | tail -5; echo "::error::activate done"
-          sudo mkdir -p "/Library/Application Support/Unity"
-          sudo cp /tmp/Unity_lic.ulf "/Library/Application Support/Unity/Unity_lic.ulf"
-          mkdir -p "$HOME/Library/Application Support/Unity"
-          cp /tmp/Unity_lic.ulf "$HOME/Library/Application Support/Unity/Unity_lic.ulf"
-          ls -l "/Library/Application Support/Unity/" "$HOME/Library/Application Support/Unity/"
-          echo "::error::ulf bytes=$(wc -c < /tmp/Unity_lic.ulf) lines=$(wc -l < /tmp/Unity_lic.ulf)"
-          grep -oE "</?[A-Za-z][A-Za-z0-9]*" /tmp/Unity_lic.ulf | sort | uniq -c | head -20 | while IFS= read -r l; do echo "::error::tag $l"; done 
-          unity license || true
-      - name: Generate manual activation file (.alf)
-        run: |
-          UNITY_BIN=$(find "$HOME/Unity" /Applications -type f \( -path "*6000.3.30f1*Unity.app/Contents/MacOS/Unity" -o -path "*6000.3.30f1*/Editor/Unity" \) 2>/dev/null | head -1)
-          cd "$GITHUB_WORKSPACE"
-          "$UNITY_BIN" -batchmode -nographics -createManualActivationFile -quit -logFile alf.log || true
-          ls -l *.alf 2>/dev/null || echo "no alf"; tail -20 alf.log || true
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: unity-alf
-          path: "*.alf"
-      - name: Build Xcode project
-        env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          targetPlatform: iOS
+          # 6000.3.30f1 images exist only as generation 4 (ubuntu-6000.3.30f1-ios-4);
+          # v4 of the action defaults to generation 3, which does not exist.
+          containerRegistryImageVersion: '4'
+          buildMethod: BuildScript.BuildIOS
+
+      # tar keeps the executable bits on Unity's build-phase scripts, which a plain
+      # artifact upload would drop.
+      - name: Pack Xcode project
         run: |
-          SERIAL=$(python3 - << 'PYEOF'
-          import os,re,base64
-          lic=os.environ.get('UNITY_LICENSE','')
-          m=re.search(r'DeveloperData[^>]*Value="([^"]+)"',lic) or re.search(r'<DeveloperData[^>]*>([^<]+)</DeveloperData>',lic)
-          serial=''
-          if m:
-              try:
-                  dec=base64.b64decode(m.group(1)).decode('utf-8','ignore')
-                  sm=re.search(r'[A-Z0-9]{2}(?:-[A-Z0-9]{4}){5}',dec)
-                  if sm: serial=sm.group(0)
-              except Exception: pass
-          print(serial)
-          PYEOF
-          )
-          echo "::error::serial found: $([ -n "$SERIAL" ] && echo yes || echo no)"
-          UNITY_BIN=$(find "$HOME/Unity" /Applications -type f \( -path "*6000.3.30f1*Unity.app/Contents/MacOS/Unity" -o -path "*6000.3.30f1*/Editor/Unity" \) 2>/dev/null | head -1)
-          ls -R "$HOME/Unity" 2>/dev/null | head -40
-          echo "Unity: $UNITY_BIN"
-          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
-          if [ -n "$SERIAL" ]; then unity license activate --serial "$SERIAL" 2>&1 | tail -10; unity license; fi
-          "$UNITY_BIN" -batchmode -nographics -projectPath "$GITHUB_WORKSPACE" -executeMethod BuildScript.BuildIOS -quit -logFile "$GITHUB_WORKSPACE/unity.log" || true
-          grep -E "BUILD RESULT|error CS|No valid|license" unity.log | head -20
-          tail -60 unity.log
-          if [ ! -d Build/iOS ]; then grep -iE "error|license|failed|exception|abort" unity.log | head -15 | while IFS= read -r line; do echo "::error::$line"; done; fi
-          test -d Build/iOS
+          test -d Build/iOS || { echo "::error::Build/iOS was not produced, see the Unity log above"; exit 1; }
+          sudo tar -czf xcode-project.tgz -C Build iOS
+          ls -lh xcode-project.tgz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xcode-project
+          path: xcode-project.tgz
+          retention-days: 3
+
+  ipa:
+    name: Xcode -> unsigned IPA
+    needs: xcode-project
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xcode-project
+
       - name: Build unsigned .app and package IPA
         run: |
+          mkdir -p Build && tar -xzf xcode-project.tgz -C Build
           cd Build/iOS
-          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-          APP=$(find dd -name "*.app" -maxdepth 5 | head -1)
+          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          APP=$(find dd/Build/Products -name "*.app" -maxdepth 3 | head -1)
+          test -n "$APP" || { echo "::error::no .app produced"; exit 1; }
           echo "APP=$APP"
-          mkdir -p Payload && cp -r "$APP" Payload/
-          zip -r ShenzhenBay-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: unity-log
-          path: unity.log
-      - uses: actions/upload-artifact@v5
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry ShenzhenBay-unsigned.ipa Payload
+          ls -lh ShenzhenBay-unsigned.ipa
+
+      - uses: actions/upload-artifact@v7
         with:
           name: ShenzhenBay-unsigned-ipa
           path: Build/iOS/ShenzhenBay-unsigned.ipa

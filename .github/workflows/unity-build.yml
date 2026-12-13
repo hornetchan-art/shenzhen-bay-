@@ -1,10 +1,17 @@
-name: Unity Build
-on: [push, workflow_dispatch]
+name: Unity Build (Linux)
+# Manual only: a quick compile check of the Unity project without the iOS toolchain.
+on: [workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Linux-
       - uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -12,4 +19,6 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: StandaloneLinux64
-          unityVersion: 6000.3.30f1
+          # images for 6000.3.30f1 exist only as generation 4
+          containerRegistryImageVersion: '4'
+          buildMethod: BuildScript.BuildLinux
