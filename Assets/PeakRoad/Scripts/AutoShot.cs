@@ -42,7 +42,16 @@ public class AutoShot : MonoBehaviour {
         Application.Quit(0);
     }
 
-    static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
+    static float lastFrameLog;
+    static IEnumerator Frames(int n) {
+        for (int i = 0; i < n; i++) {
+            yield return null;
+            if (Time.realtimeSinceStartup - lastFrameLog > 20f) {
+                lastFrameLog = Time.realtimeSinceStartup;
+                Debug.Log($"AUTOSHOT frame {Time.frameCount} t={Time.realtimeSinceStartup:0}s dt={Time.unscaledDeltaTime:0.00}s");
+            }
+        }
+    }
 
     IEnumerator Shot(string dir, string name, PeakRoadGame game, StringWriter log, Stopwatch clock) {
         yield return new WaitForEndOfFrame();

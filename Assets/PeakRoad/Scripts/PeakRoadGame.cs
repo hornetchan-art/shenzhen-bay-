@@ -47,17 +47,21 @@ public class PeakRoadGame : MonoBehaviour {
         checkpoints = cps.ToArray();
         best = PlayerPrefs.GetFloat("peakroad.best", 0f);
 
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         SetupWorld();
         BuildRoad();
         BuildRails();
         BuildLamps();
         BuildGates();
         car = BuildHypercar().transform;
+        Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
 
         tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
         tiles.follow = car;
         ResetRace(8f);
+        sw.Restart();
         tiles.Preload(car.position, 700f);
+        Debug.Log($"PeakRoad: preloaded {tiles.Loaded}/{tiles.Total} photomesh tiles in {sw.ElapsedMilliseconds} ms");
         PlaceCar(0, true);
     }
 
