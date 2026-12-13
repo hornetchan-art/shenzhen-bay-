@@ -28,6 +28,7 @@ public class AutoShot : MonoBehaviour {
         Application.targetFrameRate = -1;
         var game = GetComponent<PeakRoadGame>();
         game.fixedStep = 1f / 30f; // deterministic: every frame advances 1/30 s
+        game.hud = false;          // first shot without the HUD (diagnoses GUI stalls), then on
         var log = new StringWriter();
         var clock = Stopwatch.StartNew();
         Debug.Log("AUTOSHOT start");
@@ -39,6 +40,7 @@ public class AutoShot : MonoBehaviour {
             game.Teleport(stops[k]);
             yield return Frames(3);
             yield return Shot(dir, $"{k:00}_s{stops[k]:0000}_parked", game, log, clock);
+            game.hud = true;
             game.autoGas = true; game.autoSteer = true;
             yield return Frames(90);      // 3 s of driving
             game.autoGas = false;

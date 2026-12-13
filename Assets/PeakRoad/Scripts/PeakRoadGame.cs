@@ -37,6 +37,7 @@ public class PeakRoadGame : MonoBehaviour {
     bool inGas, inBrake, inLeft, inRight;
     public bool autoGas, autoSteer;   // used by the automated screenshot run
     public float fixedStep;            // > 0: advance exactly this much per frame (automated run)
+    public bool hud = true;
 
     void Start() {
         Application.targetFrameRate = 60;
@@ -480,6 +481,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void OnGUI() {
+        if (!hud) return;
         AutoShot.phase = "gui " + Event.current.type;
         UiFont.Apply();
         Layout();

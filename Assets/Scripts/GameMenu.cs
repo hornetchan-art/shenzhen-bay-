@@ -24,6 +24,7 @@ public class GameMenu : MonoBehaviour {
         } else {
             new GameObject("City").AddComponent<CityBuilder>();
         }
+        launched = true;
         Destroy(this);
     }
 
@@ -32,7 +33,9 @@ public class GameMenu : MonoBehaviour {
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
+    bool launched;
     void OnGUI() {
+        if (launched) return;
         UiFont.Apply();
         float w = Screen.width, h = Screen.height, u = h / 720f;
         GUI.color = Color.white;
