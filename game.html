@@ -154,7 +154,7 @@ const ctr=bb2.getCenter(new THREE.Vector3());
 // GLB nose is +Z (verified: front brakes z=+0.0146, rear brakes/RearKit z<0).
 // Do not flip the model; the group rotation below maps +Z onto the heading.
 m.position.set(-ctr.x,-bb2.min.y,-ctr.z);car.clear();car.add(m);});
-let px=200,py=-68,ang=Math.PI/2,speed=0;const keys={};
+let px=200,py=-68,ang=Math.PI/2,speed=0,steer=0;const keys={};
 addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
 for(const [id,k] of [['gas','ArrowUp'],['brake','ArrowDown'],['left','ArrowLeft'],['right','ArrowRight']]){
 const el=document.getElementById(id);
@@ -163,10 +163,13 @@ el.addEventListener('pointerup',()=>keys[k]=false);el.addEventListener('pointerl
 hud.textContent='加载中… 天空/春笋/仰望模型';
 let last=performance.now();
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)/1000);last=now;
-if(keys.ArrowUp||keys.w)speed+=28*dt; if(keys.ArrowDown||keys.s)speed-=40*dt;
-speed-=speed*0.6*dt; speed=Math.max(-12,Math.min(66,speed));
-if(keys.ArrowLeft||keys.a)ang-=1.6*dt*Math.sign(speed||1);
-if(keys.ArrowRight||keys.d)ang+=1.6*dt*Math.sign(speed||1);
+const tgt=(keys.ArrowLeft||keys.a?1:0)-(keys.ArrowRight||keys.d?1:0);
+steer+=(tgt-steer)*Math.min(1,dt*5);
+let acc=0; if(keys.ArrowUp||keys.w)acc+=speed<0?16:14*(1-Math.max(0,speed)/66)+2;
+if(keys.ArrowDown||keys.s)acc-=speed>0.5?18:5;
+acc-=Math.sign(speed)*(0.35+0.0028*speed*speed); speed+=acc*dt;
+speed=Math.max(-12,Math.min(66,speed));
+ang+=speed*Math.tan(steer*0.55/(1+Math.abs(speed)/14))/2.7*dt;
 px+=Math.sin(ang)*speed*dt; py+=Math.cos(ang)*speed*dt;
 const gy=H(px,py);
 car.position.set(px,gy+0.2,-py);
@@ -174,7 +177,7 @@ car.position.set(px,gy+0.2,-py);
 // rotation.y=PI-ang to point the model's +Z nose along it. rotation.y=ang
 // only lined up at spawn and turned the nose opposite the steering.
 car.rotation.y=Math.PI-ang;
-cam.position.set(px-Math.sin(ang)*16,gy+8,-py+Math.cos(ang)*16);
+cam.position.lerp(new THREE.Vector3(px-Math.sin(ang)*(10+Math.abs(speed)*0.08),gy+4.5,-py+Math.cos(ang)*(10+Math.abs(speed)*0.08)),1-Math.exp(-dt*6));cam.fov=62+Math.max(0,speed)*0.25;cam.updateProjectionMatrix();
 cam.lookAt(px+Math.sin(ang)*20,gy+2,-py-Math.cos(ang)*20);
 document.getElementById('speed').textContent=Math.round(Math.abs(speed)*3.6)+' km/h';
 if(!racing&&speed>2){racing=true;raceT=0;cpIdx=1;}
