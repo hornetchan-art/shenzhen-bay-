@@ -14,7 +14,7 @@
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0xbcd3e6);
+const scene=new THREE.Scene(); new THREE.TextureLoader().load('Assets/Resources/sky.jpg',t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;scene.background=t;});
 scene.fog=new THREE.Fog(0xbcd3e6,1500,9000);
 const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.5,20000);
 const ren=new THREE.WebGLRenderer({antialias:true}); ren.setSize(innerWidth,innerHeight);
