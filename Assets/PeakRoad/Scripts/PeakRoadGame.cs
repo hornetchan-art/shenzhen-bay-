@@ -74,7 +74,11 @@ public class PeakRoadGame : MonoBehaviour {
         if (!map.OpenNetwork) {
             Stage("路面", BuildRoad); yield return null;
             Stage("护栏", BuildRails); Stage("路灯", BuildLamps);
-        } else Stage("路网", () => { open = new OpenRoads(city); Debug.Log($"OpenRoads: {open.Roads} road segments, {open.Buildings} buildings"); });
+        } else {
+            Stage("路网", () => { open = new OpenRoads(city); Debug.Log($"OpenRoads: {open.Roads} road segments, {open.Buildings} buildings"); });
+            yield return null;
+            Stage("行道树", PlantStreetTrees);
+        }
         Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => car = BuildHypercar().transform)) yield break;
         yield return null;
@@ -97,6 +101,7 @@ public class PeakRoadGame : MonoBehaviour {
         }
         if (near != null) { loadingStep = "树木"; yield return null; Stage("树木", () => near.Prewarm(car.position, 180f)); }
         Debug.Log($"PeakRoad: preloaded {(tiles != null ? tiles.Loaded : 0)} photomesh tiles in {sw.ElapsedMilliseconds} ms");
+        if (streetTrees != null) streetTrees.follow = car;
         PlaceCar(0, true);
         ready = true;
     }
@@ -156,6 +161,39 @@ public class PeakRoadGame : MonoBehaviour {
         sea.Face(new Vector3(-big, -0.6f, -big), new Vector3(-big, -0.6f, big), new Vector3(big, -0.6f, -big), new Vector3(big, -0.6f, big));
         MeshKit.Object("Sea", sea.Build("sea", false), MeshKit.Glow(new Color(0.16f, 0.36f, 0.4f)), transform);
     }
+
+    // Street trees on both sides of every road at least 12 m wide, every ~16 m, kept off
+    // buildings, water and other carriageways.
+    void PlantStreetTrees() {
+        var trees = new GameObject("StreetTrees").AddComponent<TreeImpostors>();
+        trees.DrawRadius = 1800f;
+        var rnd = new System.Random(5);
+        foreach (var r in city.data.roads) {
+            if (r.p == null || r.p.Count < 4 || r.w < 12) continue;
+            float carry = (float)rnd.NextDouble() * 16f;
+            for (int i = 0; i + 3 < r.p.Count; i += 2) {
+                var a = new Vector2(r.p[i], r.p[i + 1]); var b = new Vector2(r.p[i + 2], r.p[i + 3]);
+                float len = Vector2.Distance(a, b); if (len < 1f) continue;
+                var dir = (b - a) / len; var nrm = new Vector2(-dir.y, dir.x);
+                for (float t = carry; t < len; t += 16f) {
+                    foreach (var side in new[] { -1f, 1f }) {
+                        var p = a + dir * t + nrm * side * (r.w / 2f + 3.5f + (float)rnd.NextDouble());
+                        if (open.OnRoad(p) || open.IsWater(p)) continue;
+                        var q = p; if (open.Collide(ref q, 2.5f) != Vector2.zero) continue;
+                        float h = 6f + (float)rnd.NextDouble() * 6f;
+                        int seed = rnd.Next();
+                        trees.Add(new Vector3(p.x, open.Height(p.x, p.y) - 0.3f, p.y), h, TreeImpostors.ForHeight(h, seed),
+                                  (float)rnd.NextDouble() * 6.283f, 0.85f + 0.25f * (float)rnd.NextDouble());
+                    }
+                }
+                carry = (carry + len) % 16f;
+            }
+        }
+        trees.Build();
+        trees.follow = car != null ? car : null;
+        streetTrees = trees;
+    }
+    TreeImpostors streetTrees;
 
     // ------------------------------------------------------------ 1. road
     Texture2D RoadTexture() {

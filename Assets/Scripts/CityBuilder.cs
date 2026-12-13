@@ -368,7 +368,8 @@ public class CityBuilder : MonoBehaviour {
                 float nx = -dy/len, ny = dx/len;
                 for (float d = 15; d < len; d += 45) {
                     float px = x + dx*d/len, py = y + dy*d/len;
-                    if (trees < 900 && rng.NextDouble() < 0.75) {
+                    // the track game plants realistic street trees instead (TreeImpostors)
+                    if (!SceneryOnly && trees < 900 && rng.NextDouble() < 0.75) {
                         float side = (trees % 2 == 0 ? 1 : -1) * (road.w/2 + 4);
                         var tr = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                         tr.transform.SetParent(root.transform, false);

@@ -1,0 +1,30 @@
+{
+ "tile": 512,
+ "views": 8,
+ "species": [
+  {
+   "name": "island_tree_01",
+   "frame": 5.229,
+   "height": 5.027,
+   "radius": 2.409
+  },
+  {
+   "name": "island_tree_02",
+   "frame": 4.376,
+   "height": 3.407,
+   "radius": 2.104
+  },
+  {
+   "name": "tree_small_02",
+   "frame": 4.739,
+   "height": 4.557,
+   "radius": 2.146
+  },
+  {
+   "name": "jacaranda_tree",
+   "frame": 25.394,
+   "height": 19.469,
+   "radius": 12.209
+  }
+ ]
+}

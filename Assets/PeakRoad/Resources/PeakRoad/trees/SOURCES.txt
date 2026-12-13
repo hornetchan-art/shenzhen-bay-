@@ -1,0 +1,6 @@
+tree_atlas.png: 8 views each of four CC0 Poly Haven tree models, rendered in Blender (Cycles,
+soft sky light) by hk-race/tools/unity_bake/render_impostors.py. Rows top to bottom:
+  island_tree_01   https://polyhaven.com/a/island_tree_01   CC0 (Rob Tuytel, Rico Cilliers)
+  island_tree_02   https://polyhaven.com/a/island_tree_02   CC0
+  tree_small_02    https://polyhaven.com/a/tree_small_02    CC0
+  jacaranda_tree   https://polyhaven.com/a/jacaranda_tree   CC0
