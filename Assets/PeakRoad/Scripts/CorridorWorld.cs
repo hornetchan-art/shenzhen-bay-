@@ -31,7 +31,7 @@ public class CorridorWorld : MonoBehaviour {
     // A road surface under a point. h is the drawn surface height (polyline + ribbon lift).
     public struct RoadHit { public bool ok, structure; public float h, half; public int seg, road; }
 
-    struct Seg { public Vector3 a, b; public float half, lift; public int road; public byte flags; }
+    struct Seg { public Vector3 a, b; public float half, lift; public int road, idx; public byte flags; }
     readonly List<Seg> segs = new List<Seg>();
     readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
     const float Cell = 32f;
@@ -142,7 +142,10 @@ public class CorridorWorld : MonoBehaviour {
         oneway ? Mathf.Clamp(lanes, 1, 4) - 1 : (shenzhen ? 4 : 6) + (lanes >= 4 ? 1 : 0);
     // the Shenzhen side of the border, roughly: north of the Shenzhen River and Deep Bay, and the
     // Shenzhen Bay Bridge north of mid-span
-    static bool InShenzhen(Vector3 p) => p.z > 12500f || (p.x < -6000f && p.z > 7800f);
+    public static bool InShenzhen(Vector3 p) => p.z > 12500f || (p.x < -6000f && p.z > 7800f);
+    public float LiftAt(int road, int i) => roadLift[road][i];
+    public Vector3 RightAt(int road, int i) => roadRight[road][i];
+
 
     static Texture2D RoadAtlas() {
         const int TW = 256, W = TW * Templates, H = 256;
@@ -241,10 +244,11 @@ public class CorridorWorld : MonoBehaviour {
             }
             roadLift[w] = lift; roadRight[w] = rights;
             for (int i = 0; i + 1 < np; i++) {
-                var s = new Seg { a = pts[i], b = pts[i + 1], half = half, lift = lift[i], road = w, flags = (byte)(flags & 3) };
+                var s = new Seg { a = pts[i], b = pts[i + 1], half = half, lift = lift[i], road = w, idx = i, flags = (byte)(flags & 3) };
                 int id = segs.Count; segs.Add(s);
-                Vector2 mn = new Vector2(Mathf.Min(s.a.x, s.b.x), Mathf.Min(s.a.z, s.b.z)) - Vector2.one * half;
-                Vector2 mx = new Vector2(Mathf.Max(s.a.x, s.b.x), Mathf.Max(s.a.z, s.b.z)) + Vector2.one * half;
+                // cells cover the verge too (VergeHeight)
+                Vector2 mn = new Vector2(Mathf.Min(s.a.x, s.b.x), Mathf.Min(s.a.z, s.b.z)) - Vector2.one * (half + VergeW + 0.5f);
+                Vector2 mx = new Vector2(Mathf.Max(s.a.x, s.b.x), Mathf.Max(s.a.z, s.b.z)) + Vector2.one * (half + VergeW + 0.5f);
                 for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
                     for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
                         long k = Key(gx, gy);
@@ -353,8 +357,9 @@ public class CorridorWorld : MonoBehaviour {
     // A 4.5 m strip of ground on both sides of every road on the ground, from the road edge down
     // (or up) to the terrain, so the roads sit on the ground instead of floating over the 60 m
     // terrain cut under them. Inside lan's city the strips carry the satellite image.
+    public const float VergeW = 4.5f;
     public void BuildVerges(Transform satFrame, Rect satRect, Texture2D satTex) {
-        const float W = 4.5f;
+        const float W = VergeW;
         Material sat = satTex != null && satFrame != null && satRect.width > 0 ? new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex } : null;
         var kits = new Dictionary<Vector2Int, MeshKit>(); var satKits = new Dictionary<Vector2Int, MeshKit>();
         Vector2 SatUV(Vector3 p) {
@@ -463,7 +468,7 @@ public class CorridorWorld : MonoBehaviour {
         if (!lampsOn || follow == null) return;
         var c = follow.position;
         int cx = Mathf.FloorToInt(c.x / LampCell), cz = Mathf.FloorToInt(c.z / LampCell), n = 0;
-        const int R = 6;   // cells: ~1.5 km
+        const int R = 8;   // cells: ~2 km
         for (int dz = -R; dz <= R; dz++)
             for (int dx = -R; dx <= R; dx++) {
                 if (!lampCells.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
@@ -480,6 +485,140 @@ public class CorridorWorld : MonoBehaviour {
         Graphics.DrawMeshInstanced(lampHead, 0, lampHeadMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
     }
 
+    // ------------------------------------------------------------ Hong Kong buildings
+    // OSM footprints along the route with heights from their tags or estimated by type and size
+    // (corridor_build.py): "BLD1" | n | (u16 points, u8 kind, u8 0, f32 height, points x f32 z f32).
+    // Facade textures as lan's city; the footprints are solid for the car.
+    readonly Dictionary<long, List<int>> bldGrid = new Dictionary<long, List<int>>();
+    readonly List<Vector2[]> blds = new List<Vector2[]>();
+    readonly List<Vector2> bldSpan = new List<Vector2>();     // base, top (world y)
+    public int BuildingCount => blds.Count;
+
+    public void LoadBuildings() {
+        var asset = Resources.Load<TextAsset>("Corridor/buildings");
+        if (asset == null) return;
+        var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
+        int n = BitConverter.ToInt32(b, 4), o = 8;
+        var shader = Shader.Find("ShenzhenBay/FacadeVertexColor");
+        string[] tex = { "residential", "facade_warm", "facade_grey", "blueglass" };
+        var mats = new Material[tex.Length];
+        for (int i = 0; i < tex.Length; i++) mats[i] = new Material(shader) { mainTexture = Resources.Load<Texture2D>(tex[i]) };
+        var roofMat = MeshKit.Lit(new Color(0.58f, 0.57f, 0.55f), 0f, 0.1f);
+        var walls = new Dictionary<Vector2Int, MeshKit>[tex.Length];
+        for (int i = 0; i < tex.Length; i++) walls[i] = new Dictionary<Vector2Int, MeshKit>();
+        var roofs = new Dictionary<Vector2Int, MeshKit>();
+        var tints = new[] { new Color32(255, 255, 255, 255), new Color32(214, 230, 255, 255), new Color32(255, 240, 216, 255), new Color32(230, 235, 230, 255) };
+        for (int k = 0; k < n; k++) {
+            int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); float h = BitConverter.ToSingle(b, o + 4); o += 8;
+            var pts = new List<Vector2>(np);
+            for (int i = 0; i < np; i++, o += 8) pts.Add(new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)));
+            float area = 0; for (int i = 0; i < np; i++) { var a = pts[i]; var c = pts[(i + 1) % np]; area += a.x * c.y - c.x * a.y; }
+            if (area < 0) pts.Reverse();                               // counter-clockwise, as the walls below expect
+            float g = float.MaxValue; foreach (var q in pts) g = Mathf.Min(g, Ground(q));
+            float baseY = g - 1.5f, top = g + h;
+            var key = new Vector2Int(Mathf.FloorToInt(pts[0].x / 1024f), Mathf.FloorToInt(pts[0].y / 1024f));
+            if (!walls[kind].TryGetValue(key, out var mk)) walls[kind][key] = mk = new MeshKit();
+            var tint = tints[(int)(Mathf.Abs(pts[0].x * 0.37f + pts[0].y * 0.73f)) % tints.Length];
+            float run = 0;
+            for (int i = 0; i < np; i++) {
+                var a = pts[i]; var c = pts[(i + 1) % np];
+                float len = Vector2.Distance(a, c); if (len < 0.05f) continue;
+                // outward wall of a counter-clockwise footprint (36 m = 12 floors per texture tile)
+                int i0 = mk.Vertex(new Vector3(a.x, baseY, a.y), new Vector2(run / 36f, 0), tint);
+                int i1 = mk.Vertex(new Vector3(c.x, baseY, c.y), new Vector2((run + len) / 36f, 0), tint);
+                int i2 = mk.Vertex(new Vector3(a.x, top, a.y), new Vector2(run / 36f, (top - baseY) / 36f), tint);
+                int i3 = mk.Vertex(new Vector3(c.x, top, c.y), new Vector2((run + len) / 36f, (top - baseY) / 36f), tint);
+                mk.Quad(i1, i0, i3, i2);
+                run += len;
+            }
+            if (!roofs.TryGetValue(key, out var rk)) roofs[key] = rk = new MeshKit();
+            rk.Roof(pts, top);
+            int id = blds.Count; blds.Add(pts.ToArray()); bldSpan.Add(new Vector2(baseY, top));
+            Vector2 mn = pts[0], mx = pts[0];
+            foreach (var q in pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+            for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
+                for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
+                    long kk = Key(gx, gy);
+                    if (!bldGrid.TryGetValue(kk, out var l)) bldGrid[kk] = l = new List<int>();
+                    l.Add(id);
+                }
+        }
+        for (int i = 0; i < tex.Length; i++) Emit(walls[i], "Buildings " + tex[i], mats[i]);
+        Emit(roofs, "Roofs", roofMat);
+        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings");
+    }
+
+    // push a circle (the car, at height y) out of the building footprints; the outward normal of
+    // the deepest contact, or zero. Buildings below a bridge or above a tunnel do not count.
+    public Vector2 CollideBuildings(ref Vector2 p, float y, float radius) {
+        Vector2 hitN = Vector2.zero;
+        if (!bldGrid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return hitN;
+        foreach (var i in l) {
+            if (y > bldSpan[i].y - 0.3f || y < bldSpan[i].x - 3f) continue;
+            var poly = blds[i];
+            bool inside = false;
+            for (int a = 0, c = poly.Length - 1; a < poly.Length; c = a++)
+                if ((poly[a].y > p.y) != (poly[c].y > p.y) && p.x < (poly[c].x - poly[a].x) * (p.y - poly[a].y) / (poly[c].y - poly[a].y) + poly[a].x) inside = !inside;
+            float best = float.MaxValue; Vector2 bestQ = p;
+            for (int k = 0, j = poly.Length - 1; k < poly.Length; j = k++) {
+                var a = poly[j]; var ab = poly[k] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                var q = a + ab * t; float dd = (p - q).sqrMagnitude;
+                if (dd < best) { best = dd; bestQ = q; }
+            }
+            if (!inside && best >= radius * radius) continue;
+            var nrm = inside ? bestQ - p : p - bestQ;
+            nrm = nrm.sqrMagnitude > 1e-8f ? nrm.normalized : Vector2.up;
+            p = bestQ + nrm * (radius + 0.01f);
+            hitN = nrm;
+        }
+        return hitN;
+    }
+
+    // a building footprint within r of p (tree and street furniture placement)
+    public bool NearBuilding(Vector2 p, float r) {
+        if (!bldGrid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var poly = blds[i];
+            bool inside = false;
+            for (int a = 0, c = poly.Length - 1; a < poly.Length; c = a++)
+                if ((poly[a].y > p.y) != (poly[c].y > p.y) && p.x < (poly[c].x - poly[a].x) * (p.y - poly[a].y) / (poly[c].y - poly[a].y) + poly[a].x) inside = !inside;
+            if (inside) return true;
+            for (int k = 0, j = poly.Length - 1; k < poly.Length; j = k++) {
+                var a = poly[j]; var ab = poly[k] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                if ((a + ab * t - p).sqrMagnitude < r * r) return true;
+            }
+        }
+        return false;
+    }
+
+    // The verge beside a road on the ground (BuildVerges): from the road edge down or up to the
+    // terrain VergeW further out, for roads within 4 m of height y. False beyond every verge.
+    public bool VergeHeight(Vector2 p, float y, out float h) {
+        h = 0;
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+        float best = float.MaxValue;
+        foreach (var i in l) {
+            var s = segs[i];
+            if (s.flags != 0 || (Roads[s.road].flags & PeakRoadFlag) != 0) continue;   // bridges, tunnels, Peak Road: no verge
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            var c = a + ab * t; float d = Vector2.Distance(p, c);
+            if (d <= s.half || d > s.half + VergeW) continue;
+            float inner = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - 0.03f;
+            if (Mathf.Abs(inner - y) > 4f || d - s.half >= best) continue;
+            var o2 = c + (p - c) / d * (s.half + VergeW);
+            float g = Mathf.Clamp(Ground(o2) - 0.05f, inner - VergeW * 1.5f, inner + VergeW * 1.5f);
+            best = d - s.half;
+            h = Mathf.Lerp(inner, g, best / VergeW);
+        }
+        return best < float.MaxValue;
+    }
+
+    // what the car stands on off the road: the verge next to a road, else the terrain
+    public float OffSurface(Vector2 p, float y) => VergeHeight(p, y, out float h) ? h : Ground(p);
+
     // ------------------------------------------------------------ forest
     // Trees where ESA WorldCover maps tree cover (country parks, hillsides, parks) near the roads,
     // positions from corridor_build.py: "TRE1" | n | (x, z float, height cm uint16, seed, rotation byte)
@@ -490,9 +629,10 @@ public class CorridorWorld : MonoBehaviour {
         int n = BitConverter.ToInt32(b, 4), o = 8;
         var trees = new GameObject("Forest").AddComponent<TreeImpostors>();
         trees.transform.SetParent(transform, false);
-        trees.DrawRadius = 1400f;
+        trees.DrawRadius = 2000f;
         for (int i = 0; i < n; i++, o += 12) {
             float x = BitConverter.ToSingle(b, o), z = BitConverter.ToSingle(b, o + 4);
+            if (NearBuilding(new Vector2(x, z), 1.5f)) continue;
             float h = BitConverter.ToUInt16(b, o + 8) / 100f;
             int seed = b[o + 10], rot = b[o + 11];
             trees.Add(new Vector3(x, Ground(new Vector2(x, z)) - 0.3f, z), h, TreeImpostors.ForHeight(h, seed),

@@ -52,5 +52,13 @@ public class GameMenu : MonoBehaviour {
         if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y, bw, bh), "香港 · 山顶道\n照片级实景 · 3.8 km 计时赛", btn)) Launch("peak");
         if (GUI.Button(new Rect(w / 2 + gap / 2, y, bw, bh), "深圳湾 · 滨海大道\n开放地图 · 7.4 km 计时赛", btn)) Launch("binhai");
         if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y + bh + gap, 2 * bw + gap, bh), "深港全程 · 深圳湾→山顶\n开放地图 · 54 km · 跨海大桥 · 隧道 · 山顶道", btn)) Launch("corridor");
+        // body colour (also changeable while driving, button 车色)
+        float py = y + 2 * (bh + gap), ph = bh * 0.55f, sw = ph * 0.8f;
+        var keep = GUI.color;
+        GUI.color = CarPaint.Color;
+        GUI.DrawTexture(new Rect(w / 2 - bw * 0.6f - sw - 12 * u, py + (ph - sw) / 2, sw, sw), Texture2D.whiteTexture);
+        GUI.color = keep;
+        var small = new GUIStyle(btn) { fontSize = Mathf.RoundToInt(24 * u) };
+        if (GUI.Button(new Rect(w / 2 - bw * 0.6f, py, bw * 1.2f, ph), "车身颜色：" + CarPaint.Name + "（点按切换）", small)) CarPaint.Next();
     }
 }

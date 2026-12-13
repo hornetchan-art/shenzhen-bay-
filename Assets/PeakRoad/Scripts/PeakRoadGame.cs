@@ -70,7 +70,7 @@ public class PeakRoadGame : MonoBehaviour {
         SetupWorld();                                  // camera first, so the loading screen renders
         yield return null;
         if (map.MergedWorld) {
-            loadingTotal = 18;
+            loadingTotal = 20;
             if (!Stage("世界和高度", () => {
                 world = new GameObject("CorridorWorld").AddComponent<CorridorWorld>();
                 world.LoadFrames(); world.LoadHeights();
@@ -94,6 +94,7 @@ public class PeakRoadGame : MonoBehaviour {
             yield return null;
             Stage("海面", world.BuildSea);
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
+            Stage("香港楼宇", world.LoadBuildings); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
             Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
             Stage("路灯", world.BuildLamps); yield return null;
@@ -138,6 +139,11 @@ public class PeakRoadGame : MonoBehaviour {
         if (world != null) world.follow = car;
         engine = car.gameObject.AddComponent<CarAudio>();
         PlaceCar(0, true);
+        Stage("车流", () => {
+            if (world != null) traffic = Traffic.ForWorld(world, car, 110);
+            else if (open == null) traffic = Traffic.ForTrack(track, car, 14);
+            if (traffic != null) traffic.Populate();
+        });
         ready = true;
     }
 
@@ -427,12 +433,16 @@ public class PeakRoadGame : MonoBehaviour {
                 holder.localPosition = new Vector3(-bb.center.x, -bb.min.y, -bb.center.z);
             }
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+            paintMats = CarPaint.Find(inst);
+            CarPaint.Apply(paintMats);
             AddBlobShadow(root);
-            Debug.Log("PeakRoad: using U9X model");
+            Debug.Log($"PeakRoad: using U9X model, {paintMats.Count} paint materials, colour {CarPaint.Name}");
             return root;
         }
         const float W = 2.029f;
         var paint = MeshKit.Lit(new Color(0.05f, 0.06f, 0.07f), 0.55f, 0.82f);
+        paintMats = new List<Material> { paint };
+        CarPaint.Apply(paintMats);
         var accent = MeshKit.Lit(new Color(1f, 0.42f, 0.07f), 0.3f, 0.6f);
         var carbon = MeshKit.Lit(new Color(0.11f, 0.12f, 0.13f), 0.2f, 0.45f);
         var glass = MeshKit.Lit(new Color(0.04f, 0.07f, 0.09f), 0.9f, 0.95f);
@@ -526,6 +536,7 @@ public class PeakRoadGame : MonoBehaviour {
         if (tiles.follow != null) tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
         if (near != null) near.Prewarm(track.P[track.IndexAt(atS)], 180f);
         PlaceCar(0, true);
+        if (traffic != null) traffic.Populate();
     }
 
     void Step(float dt) {
@@ -562,10 +573,15 @@ public class PeakRoadGame : MonoBehaviour {
                 float impact = Mathf.Abs(Mathf.Sin(rel));
                 v *= 1 - Mathf.Min(0.65f, impact * 1.4f);
                 rel *= 0.3f; yaw = tanYaw + rel;
-                if (impact > 0.08f) shake = Mathf.Min(1, 0.2f + impact * 2);
+                if (impact * Mathf.Abs(v) > 3f) shake = Mathf.Max(shake, Mathf.Min(0.6f, impact * Mathf.Abs(v) * 0.04f));
             }
             v *= 1 - 0.6f * dt; // scraping
             q = track.Find(x, z, idx);
+        }
+        if (traffic != null) {                                   // traffic on Peak Road
+            var np = new Vector2(x, z); var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+            var nt = traffic.CollidePlayer(ref np, q.y + PeakTrack.RoadLift, fwd2, v, out float impact);
+            if (nt != Vector2.zero) { x = np.x; z = np.y; SolidHit(nt, fwd2, impact); q = track.Find(x, z, idx); }
         }
         if (q.s <= 0.5f && v < 0) v = 0;
         if (q.s >= track.Length - 1 && v > 0) v = Mathf.Min(v, 2);
@@ -660,11 +676,16 @@ public class PeakRoadGame : MonoBehaviour {
         float ys = y + PeakTrack.RoadLift;                       // tyre contact height
         var here = world.Query(p, ys, onStruct, 2.5f, curRoad);
         onRoadNow = here.ok;
-        float vmax = here.ok ? VMax : 17f;                        // ~60 km/h off the road
+        // Off the road the car slows to ~60 km/h. offF eases between road and off-road over
+        // ~0.25 s, and above that speed the engine only stops pulling: before, the car centre
+        // crossing the road edge switched between full power and ~3 g of braking every few
+        // centimetres, which shook the car along every road edge.
+        offF = Mathf.MoveTowards(offF, here.ok ? 0f : 1f, dt * 4f);
+        float vTop = Mathf.Lerp(VMax, 17f, offF);
         float acc = 0;
-        if (inGas) acc += v < 0 ? 16 : 13f * (1 - Mathf.Max(0, v) / vmax) + (v < vmax ? 2.5f : 0);
+        if (inGas) acc += v < 0 ? 16 : (v < vTop ? 13f * (1 - Mathf.Max(0, v) / VMax) + 2.5f : 0);
         if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
-        acc -= Mathf.Sign(v) * (0.3f + 0.0016f * v * v + (here.ok ? 0 : 1.5f));
+        acc -= Mathf.Sign(v) * (0.3f + 0.0016f * v * v + offF * (1.5f + 0.12f * Mathf.Abs(v)));
         acc -= 9.81f * Mathf.Clamp(grade, -0.3f, 0.3f) * 0.55f;
         v += acc * dt;
         if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
@@ -677,17 +698,22 @@ public class PeakRoadGame : MonoBehaviour {
         // OSM junctions where a structure ends a few metres off the level of the road it meets
         if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad);
         if (!hit.ok) {
-            if (here.ok && (here.structure || world.IsPhoto(p))) {          // walled road: stay on it
+            // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
+            // the ground beside it is water, a steep cut slope (> 37 degrees) or the map edge
+            bool walled = here.ok && (here.structure || world.IsPhoto(p));
+            if (!walled) {
+                float stepLen = Vector2.Distance(p, np);
+                float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
+                bool cliff = stepLen > 0.01f && (s1 - s0) / stepLen > 0.75f;
+                walled = world.IsWater(np) || world.IsPhoto(np) || !world.InBounds(np) || cliff;
+            }
+            if (walled && here.ok) {
                 np = world.ClampToSegment(here.seg, np, CarHalfW + 0.05f, out var inward);
                 WallHit(inward, world.SegmentDir(here.seg), dt);
                 hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
-            } else {                                                        // off-road
-                float g0 = world.Ground(p), g1 = world.Ground(np), stepLen = Vector2.Distance(p, np);
-                bool cliff = g1 - g0 > 0.85f * stepLen + 0.02f && g1 > ys + 0.5f;
-                if (world.IsWater(np) || world.IsPhoto(np) || !world.InBounds(np) || cliff) {
-                    np = p; v *= 0.3f; shake = Mathf.Max(shake, 0.4f);
-                    hit = here;
-                }
+            } else if (walled) {
+                if (Mathf.Abs(v) > 4f) shake = Mathf.Max(shake, 0.3f);
+                np = p; v *= 0.3f; hit = here;
             }
         }
         if (szCity != null) {                                               // lan's buildings
@@ -698,26 +724,25 @@ public class PeakRoadGame : MonoBehaviour {
             if (n != Vector2.zero) {
                 var w3 = f.TransformPoint(new Vector3(lp.x, l3.y, lp.y)); np = new Vector2(w3.x, w3.z);
                 var nw = f.TransformDirection(new Vector3(n.x, 0, n.y));
-                var n2 = new Vector2(nw.x, nw.z).normalized;
-                float into = -Vector2.Dot(fwd2 * Mathf.Sign(v), n2);
-                if (into > 0) {
-                    v *= 1 - Mathf.Min(0.7f, into * 1.2f);
-                    var slide = fwd2 - n2 * Vector2.Dot(fwd2, n2);
-                    if (slide.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(slide.x, slide.y);
-                    if (into > 0.15f) shake = Mathf.Min(1, 0.2f + into);
-                }
+                SolidHit(new Vector2(nw.x, nw.z).normalized, fwd2, Mathf.Abs(v));
                 hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
             }
         }
+        var nb = world.CollideBuildings(ref np, ys, CarHalfW + 0.2f);        // Hong Kong buildings
+        if (nb != Vector2.zero) { SolidHit(nb, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad); }
+        if (traffic != null) {                                              // traffic
+            var nt = traffic.CollidePlayer(ref np, ys, fwd2, v, out float impact);
+            if (nt != Vector2.zero) { SolidHit(nt, fwd2, impact); hit = world.Query(np, ys, onStruct, 2.5f, curRoad); }
+        }
         x = np.x; z = np.y;
-        float ty = hit.ok ? hit.h : world.Ground(np);
+        float ty = hit.ok ? hit.h : world.OffSurface(np, ys);
+        bool switched = (hit.ok ? hit.road : -1) != curRoad;
         onStruct = hit.ok && hit.structure;
         curRoad = hit.ok ? hit.road : -1;
-        // follow the road exactly; steps (junction data, kerbs onto the terrain) are eased
-        float ny = hit.ok && Mathf.Abs(ty - ys) < 0.6f ? ty : Mathf.Lerp(ys, ty, 1 - Mathf.Exp(-dt * 12));
-        float moved = v * dt;
-        float gNow = Mathf.Abs(moved) > 1e-3f ? (ny - ys) / moved : grade;
-        grade = Mathf.Lerp(grade, Mathf.Clamp(gNow, -0.6f, 0.6f), 1 - Mathf.Exp(-dt * 8));
+        // follow the surface exactly; big steps (junction data) are eased, and when the car moves
+        // onto another road the body eases over the small step between their levels (stepOff)
+        float ny = Mathf.Abs(ty - ys) < 0.6f ? ty : Mathf.Lerp(ys, ty, 1 - Mathf.Exp(-dt * 12));
+        if (switched) stepOff = Mathf.Clamp(stepOff + ys - ny, -0.8f, 0.8f);
         y = ny - PeakTrack.RoadLift;
         RouteProgress();
     }
@@ -730,11 +755,23 @@ public class PeakRoadGame : MonoBehaviour {
             if (Vector2.Dot(dir, fwd2) < 0) dir = -dir;
             float tanYaw = Mathf.Atan2(dir.x, dir.y);
             float rel = Mathf.Atan2(Mathf.Sin(yaw - tanYaw), Mathf.Cos(yaw - tanYaw));
+            float hitSpeed = Mathf.Abs(v) * into;
             v *= 1 - Mathf.Min(0.65f, into * 1.4f);
             yaw = tanYaw + rel * 0.3f;
-            if (into > 0.08f) shake = Mathf.Min(1, 0.2f + into * 2);
+            if (hitSpeed > 3f) shake = Mathf.Max(shake, Mathf.Min(0.6f, hitSpeed * 0.04f));   // impacts only, not scraping
         }
         v *= 1 - 0.6f * dt;
+    }
+
+    // a solid obstacle (building, traffic car) with outward normal n: lose the speed into it and
+    // slide along it; impact = closing speed (m/s)
+    void SolidHit(Vector2 n, Vector2 fwd2, float impact) {
+        float into = -Vector2.Dot(fwd2 * Mathf.Sign(v), n);
+        if (into <= 0) return;
+        v *= 1 - Mathf.Min(0.75f, into * 1.2f);
+        var slide = fwd2 - n * Vector2.Dot(fwd2, n);
+        if (slide.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(slide.x, slide.y);
+        if (impact * into > 3f) shake = Mathf.Max(shake, Mathf.Min(0.6f, impact * into * 0.04f));
     }
 
     // progress along the route (counts only within 25 m of it), checkpoints, finish
@@ -762,6 +799,11 @@ public class PeakRoadGame : MonoBehaviour {
     }
     float lastDt;
     bool onRoadNow = true;
+    float offF;                // 0 on the road .. 1 off it, eased
+    float stepOff;             // body offset easing out a step between road levels
+    float pitch1, pitch2, roll1;   // body pitch/roll filters (suspension feel)
+    Traffic traffic;
+    List<Material> paintMats;
     int curRoad = -1;          // the road the car is on (level lookups prefer it)
 
     TreeImpostors forestTrees;
@@ -890,7 +932,7 @@ public class PeakRoadGame : MonoBehaviour {
     // smaller streets), off roads, water and buildings
     void PlantCorridorTrees() {
         var trees = new GameObject("StreetTrees").AddComponent<TreeImpostors>();
-        trees.DrawRadius = 1800f;
+        trees.DrawRadius = 2400f;
         var rnd = new System.Random(5);
         Rect cityRect = new Rect();
         if (city != null && city.data != null && city.data.bbox != null && city.data.bbox.Count >= 4)
@@ -915,7 +957,7 @@ public class PeakRoadGame : MonoBehaviour {
                     next += inCity ? 18f : 26f;
                     foreach (var side in new[] { -1f, 1f }) {
                         var tp = c + nrm * side * (r.width / 2f + 3.5f + (float)rnd.NextDouble());
-                        if (world.NearAnyRoad(tp, 1.5f) || world.IsWater(tp) || world.IsPhoto(tp) || !world.InBounds(tp)) continue;
+                        if (world.NearAnyRoad(tp, 1.5f) || world.IsWater(tp) || world.IsPhoto(tp) || !world.InBounds(tp) || world.NearBuilding(tp, 2.5f)) continue;
                         if (inCity && szCity != null) {
                             var l3 = world.ShenzhenRoot.InverseTransformPoint(new Vector3(tp.x, 0, tp.y));
                             var lp = new Vector2(l3.x, l3.z);
@@ -966,18 +1008,47 @@ public class PeakRoadGame : MonoBehaviour {
     float camYaw, camY, lookY;
     int view;                                   // 0 near chase, 1 far chase, 2 bonnet
     static readonly string[] ViewNames = { "近", "远", "车头" };
+    // surface height under q near the car's level (front/rear wheels, camera)
+    float SurfaceAt(Vector2 q, float yref) {
+        if (world != null) {
+            var hq = world.Query(q, yref, onStruct, 2.5f, curRoad);
+            if (hq.ok) return hq.h;
+            return onStruct ? yref : world.OffSurface(q, yref);
+        }
+        if (open != null) return open.Height(q.x, q.y);
+        return track.Find(q.x, q.y, idx).y + PeakTrack.RoadLift;
+    }
+
     void PlaceCar(float dt, bool snap) {
-        car.position = new Vector3(x, y + PeakTrack.RoadLift + 0.02f, z);
-        float roll = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 3f;
-        car.rotation = Quaternion.Euler(-Mathf.Atan(grade) * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, roll);
+        // Body like a car on springs: pitch from the surface under the front and rear axles
+        // (2.9 m apart) through a critically damped filter, a little roll in turns, and steps
+        // between road levels eased out (stepOff). The slope also drives the hill force.
+        var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+        float yc = y + PeakTrack.RoadLift;
+        float hF = SurfaceAt(new Vector2(x + fwd.x * 1.45f, z + fwd.z * 1.45f), yc);
+        float hR = SurfaceAt(new Vector2(x - fwd.x * 1.45f, z - fwd.z * 1.45f), yc);
+        float slope = Mathf.Clamp((hF - hR) / 2.9f, -0.6f, 0.6f);
+        if (world != null) grade = slope;
+        float pitchT = -Mathf.Atan(slope) * Mathf.Rad2Deg;
+        float rollT = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 2f;
+        if (snap) { pitch1 = pitch2 = pitchT; roll1 = rollT; stepOff = 0; }
+        else {
+            float k = 1 - Mathf.Exp(-dt * 12f);
+            pitch1 += (pitchT - pitch1) * k; pitch2 += (pitch1 - pitch2) * k;
+            roll1 += (rollT - roll1) * (1 - Mathf.Exp(-dt * 6f));
+            stepOff *= Mathf.Exp(-dt * 7f);
+        }
+        car.position = new Vector3(x, yc + 0.02f + stepOff, z);
+        car.rotation = Quaternion.Euler(pitch2, yaw * Mathf.Rad2Deg, roll1);
         foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
+        if (engine != null) { engine.Speed = Mathf.Abs(v) / VMax; engine.Throttle = inGas ? 1f : 0f; engine.OffRoad = world != null && offF > 0.5f; }
+        if (traffic != null) traffic.PlayerVel = new Vector2(fwd.x, fwd.z) * v;
 
         // The camera is placed relative to the car every frame; only its heading is smoothed.
         // (Smoothing the world position made the camera trail further behind the faster the
         // car went: about v / 6 metres, ~12 m at 250 km/h.)
         if (snap) camYaw = yaw;
         else camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, 1 - Mathf.Exp(-dt * 5f)) * Mathf.Deg2Rad;
-        var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
         var cfwd = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
         float sp = Mathf.Max(0, v);
         Vector3 want, look; float fov;
@@ -994,21 +1065,22 @@ public class PeakRoadGame : MonoBehaviour {
             look = car.position + cfwd * 7f + Vector3.up * 0.9f;
             fov = 58f + Mathf.Min(12f, sp * 0.16f); // wider view conveys speed instead of distance
         }
-        // heights are eased (road steps at junctions, kerbs onto the terrain), the rest is rigid
+        // Keep the camera above the ground under it (road at the car's level, verge, terrain; in
+        // tunnels and on bridges the car's level), then ease its height: the ground clamp used to
+        // be applied after the easing, so the camera jumped whenever it swung over a verge.
+        float groundY = SurfaceAt(new Vector2(want.x, want.z), yc) - PeakTrack.RoadLift;
+        want.y = Mathf.Max(want.y, groundY + (view == 2 ? 0.9f : 1.3f));
         if (snap) { camY = want.y; lookY = look.y; }
         else { float k = 1 - Mathf.Exp(-dt * 10f); camY = Mathf.Lerp(camY, want.y, k); lookY = Mathf.Lerp(lookY, look.y, k); }
-        want.y = camY; look.y = lookY;
+        want.y = Mathf.Max(camY, groundY + 0.4f); look.y = lookY;
         camPos = want;
         camLook = look; // also rigid: a lagging aim point drifts behind the car at speed
-        float groundY;
-        if (world != null) {   // the road under the camera at the car's level, else the terrain (not in tunnels)
-            var cxz = new Vector2(camPos.x, camPos.z);
-            var rq = world.Query(cxz, y + PeakTrack.RoadLift, onStruct, 2.5f, curRoad);
-            groundY = rq.ok ? rq.h - PeakTrack.RoadLift : onStruct ? y : world.Ground(cxz) - PeakTrack.RoadLift;
-        } else groundY = open != null ? open.Height(camPos.x, camPos.z) - PeakTrack.RoadLift : track.Find(camPos.x, camPos.z, idx).y;
-        camPos.y = Mathf.Max(camPos.y, groundY + (view == 2 ? 0.9f : 1.3f));
         var p = camPos;
-        if (shake > 0) { p += new Vector3(Random.value - 0.5f, Random.value - 0.5f, 0) * shake * 0.25f; shake = Mathf.Max(0, shake - dt * 2.5f); }
+        if (shake > 0) {   // smooth noise, impacts only (scraping a wall no longer shakes the view)
+            float t = Time.time * 22f;
+            p += new Vector3(Mathf.PerlinNoise(t, 0.37f) - 0.5f, Mathf.PerlinNoise(0.71f, t) - 0.5f, 0) * shake * 0.16f;
+            shake = Mathf.Max(0, shake - dt * 3f);
+        }
         cam.transform.position = p;
         cam.transform.LookAt(camLook);
         cam.fieldOfView = fov;
@@ -1022,16 +1094,18 @@ public class PeakRoadGame : MonoBehaviour {
         int sub = Mathf.CeilToInt(dt / 0.012f);
         lastDt = dt / sub;
         for (int i = 0; i < sub; i++) Step(dt / sub);
-        if (flashT > 0 && (flashT -= dt) <= 0 && (state == State.Run || state == State.Free)) msg = null;
+        if (flashT > 0 && (flashT -= dt) <= 0) {
+            if (state == State.Run || state == State.Free) msg = null;
+            else if (state == State.Ready) msg = "踩油门出发";
+        }
         PlaceCar(dt, false);
-        if (engine != null) { engine.Speed = Mathf.Abs(v) / VMax; engine.Throttle = inGas ? 1f : 0f; engine.OffRoad = world != null && !onRoadNow; }
         AutoShot.phase = "update done";
     }
 
     void LateUpdate() { AutoShot.phase = "render"; }
 
     // ------------------------------------------------------------ input + HUD (multi-touch)
-    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump, bSound;
+    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump, bSound, bPaint, bTraffic;
     void Layout() {
         float h = Screen.height, w = Screen.width, b = Mathf.Max(90, h * 0.2f), m = b * 0.18f;
         bLeft = new Rect(m, h - b - m, b, b);
@@ -1041,8 +1115,11 @@ public class PeakRoadGame : MonoBehaviour {
         bReset = new Rect(w - b * 0.9f - m, m + b * 0.45f, b * 0.9f, b * 0.38f);
         bMenu = new Rect(w - b * 0.9f - m, m + b * 0.9f, b * 0.9f, b * 0.38f);
         bView = new Rect(w - b * 0.9f - m, m + b * 1.35f, b * 0.9f, b * 0.38f);
-        bJump = new Rect(w - b * 0.9f - m, m + b * 1.8f, b * 0.9f, b * 0.38f);
-        bSound = new Rect(w - b * 0.9f - m, m + b * (world != null ? 2.25f : 1.8f), b * 0.9f, b * 0.38f);
+        bSound = new Rect(w - b * 0.9f - m, m + b * 1.8f, b * 0.9f, b * 0.38f);
+        float x2 = w - b * 1.8f - m * 1.5f;                           // second column
+        bJump = new Rect(x2, m + b * 0.45f, b * 0.9f, b * 0.38f);
+        bPaint = new Rect(x2, m + b * (world != null ? 0.9f : 0.45f), b * 0.9f, b * 0.38f);
+        bTraffic = new Rect(x2, m + b * (world != null ? 1.35f : 0.9f), b * 0.9f, b * 0.38f);
     }
 
     void ReadInput() {
@@ -1071,14 +1148,17 @@ public class PeakRoadGame : MonoBehaviour {
         if (Input.GetKeyDown(KeyCode.R)) { ResetRace(8f); PlaceCar(0, true); }
         if (Input.GetKeyDown(KeyCode.C)) { view = (view + 1) % 3; PlaceCar(0, true); }
         if (Input.GetKeyDown(KeyCode.N) && world != null) JumpNext();
+        if (Input.GetKeyDown(KeyCode.P)) { CarPaint.Next(); CarPaint.Apply(paintMats); Flash("车身颜色：" + CarPaint.Name); }
     }
 
     void Tap(Vector2 p) {
-        if (bReset.Contains(p)) { ResetRace(8f); tiles.Preload(car.position, 500f); PlaceCar(0, true); }
+        if (bReset.Contains(p)) { ResetRace(8f); tiles.Preload(car.position, 500f); PlaceCar(0, true); if (traffic != null) traffic.Populate(); }
         else if (bMenu.Contains(p)) GameMenu.BackToMenu();
         else if (bView.Contains(p)) { view = (view + 1) % 3; PlaceCar(0, true); }
         else if (world != null && bJump.Contains(p)) JumpNext();
         else if (bSound.Contains(p)) CarAudio.Muted = !CarAudio.Muted;
+        else if (bPaint.Contains(p)) { CarPaint.Next(); CarPaint.Apply(paintMats); Flash("车身颜色：" + CarPaint.Name); }
+        else if (traffic != null && bTraffic.Contains(p)) { Traffic.On = !Traffic.On; traffic.SetVisible(Traffic.On); }
     }
 
     void OnGUI() {
@@ -1125,6 +1205,8 @@ public class PeakRoadGame : MonoBehaviour {
         GUI.Box(bView, "视角 " + ViewNames[view], small);
         if (world != null) GUI.Box(bJump, "跳到下一段", small);
         GUI.Box(bSound, CarAudio.Muted ? "声音 关" : "声音 开", small);
+        GUI.Box(bPaint, "车色 " + CarPaint.Name, small);
+        if (traffic != null) GUI.Box(bTraffic, Traffic.On ? "车流 开" : "车流 关", small);
         GUI.Label(new Rect(0, h - 22 * u, Screen.width, 22 * u),
             world != null
             ? "地形 Copernicus DEM © DLR/Airbus · 香港地形/实景三维 © 地政總署 (CSDI) · 道路/路线 © OpenStreetMap contributors, OSRM · 车模 Ddiaz Design (CC BY-NC-SA)"
@@ -1146,7 +1228,8 @@ public class PeakRoadGame : MonoBehaviour {
 
     // debug info for automated runs
     public string Status() => !ready ? "loading " + loadingStep : $"s={s:0.0} v={v:0.0} d={d:0.00} y={y:0.0} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}"
-        + (world != null ? $" onStruct={onStruct} routeOff={routeOff:0} road={RoadNameAt(s)}" : "");
+        + (world != null ? $" onStruct={onStruct} routeOff={routeOff:0} road={RoadNameAt(s)}" : "")
+        + (traffic != null ? $" traffic={traffic.Live} crashes={traffic.Crashes}" : "");
 
     // points along the route ~150 m ahead (or back to the nearest route point when off it)
     void DirectionArrow(float u) {

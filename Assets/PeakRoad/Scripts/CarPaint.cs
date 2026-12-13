@@ -1,0 +1,47 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Body colours for the player's car (menu and in-game "车色" button), saved in PlayerPrefs.
+// Applied to the car-paint materials of the U9X model ("...Carpaint...") or the stand-in car.
+public static class CarPaint {
+    public static readonly string[] Names = { "原厂紫灰", "珍珠白", "曜石黑", "赛道红", "天际蓝", "竞速黄", "极光绿", "熔岩橙", "钛银" };
+    public static readonly Color[] Colors = {
+        new Color(0.2195f, 0.1989f, 0.2483f),   // the model's own paint
+        new Color(0.90f, 0.90f, 0.88f),
+        new Color(0.025f, 0.025f, 0.03f),
+        new Color(0.68f, 0.04f, 0.05f),
+        new Color(0.08f, 0.28f, 0.68f),
+        new Color(0.95f, 0.70f, 0.04f),
+        new Color(0.06f, 0.50f, 0.32f),
+        new Color(0.95f, 0.36f, 0.04f),
+        new Color(0.60f, 0.62f, 0.65f),
+    };
+
+    public static int Index {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("car.paint", 0), 0, Names.Length - 1);
+        set { PlayerPrefs.SetInt("car.paint", ((value % Names.Length) + Names.Length) % Names.Length); PlayerPrefs.Save(); }
+    }
+    public static string Name => Names[Index];
+    public static Color Color => Colors[Index];
+    public static void Next() => Index = Index + 1;
+
+    // the paint materials of a car: instances, so recolouring one car leaves the model asset alone
+    public static List<Material> Find(GameObject car) {
+        var list = new List<Material>();
+        foreach (var r in car.GetComponentsInChildren<Renderer>()) {
+            var shared = r.sharedMaterials;
+            bool any = false;
+            foreach (var m in shared) if (m != null && m.name.IndexOf("paint", System.StringComparison.OrdinalIgnoreCase) >= 0) any = true;
+            if (!any) continue;
+            var inst = r.materials;
+            for (int i = 0; i < inst.Length; i++)
+                if (shared[i] != null && shared[i].name.IndexOf("paint", System.StringComparison.OrdinalIgnoreCase) >= 0) list.Add(inst[i]);
+        }
+        return list;
+    }
+
+    public static void Apply(List<Material> mats) {
+        if (mats == null) return;
+        foreach (var m in mats) if (m != null) m.color = Color;
+    }
+}

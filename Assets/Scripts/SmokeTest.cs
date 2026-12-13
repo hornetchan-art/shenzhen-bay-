@@ -38,6 +38,7 @@ public class SmokeTest : MonoBehaviour {
             }
             bool ready = game != null && game.Ready;
             Debug.Log($"SMOKE {map} ready={ready} in {Time.realtimeSinceStartup - t:0.0}s new errors={errors - before} status={(game != null ? game.Status() : "no game")}");
+            if (ready) Debug.Log($"SMOKE {map} memory: {MemoryReport()}");
             ok &= ready && errors == before;
             if (ready) {   // drive a little
                 game.autoGas = true; game.autoSteer = true;
@@ -66,4 +67,19 @@ public class SmokeTest : MonoBehaviour {
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
+
+    // mesh sizes in the scene (vertex/index buffers, estimated) and the engine's own counters
+    static string MemoryReport() {
+        long verts = 0, idx = 0; int meshes = 0;
+        foreach (var mf in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)) {
+            var m = mf.sharedMesh; if (m == null) continue;
+            meshes++; verts += m.vertexCount;
+            for (int i = 0; i < m.subMeshCount; i++) idx += m.GetIndexCount(i);
+        }
+        long est = verts * 40 + idx * 4;   // position, normal, uv, colour + 32-bit indices
+        const float MB = 1024f * 1024f;
+        return $"{meshes} meshes, {verts / 1e6f:0.00} M vertices, {idx / 3e6f:0.00} M triangles, mesh data ~{est / MB:0} MB; " +
+               $"allocated {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / MB:0} MB, reserved {UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / MB:0} MB, " +
+               $"managed {UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / MB:0} MB";
+    }
 }

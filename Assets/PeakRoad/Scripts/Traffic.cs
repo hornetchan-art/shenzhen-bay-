@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// Traffic (open world: every OSM way of the corridor; Peak Road map: Peak Road). Cars follow their
+// road in a lane at a speed for its class - on the right in Shenzhen, on the left in Hong Kong -,
+// turn onto a connected road at its end, keep their distance to the car ahead (traffic or the
+// player), stop for a while after being hit, and are moved ahead of the player again once they
+// are far away. Kinematic on the road polylines, no physics. Each car is one small mesh with
+// vertex colours (ShenzhenBay/FacadeVertexColor on a white texture): one draw call per car.
+public class Traffic : MonoBehaviour {
+    public class Net {
+        public List<CorridorWorld.RoadInfo> Roads;
+        public Func<int, int, float> Lift;          // drawn road surface above the polyline point
+        public Func<int, int, Vector3> Right;       // horizontal right vector at the point
+        public Func<Vector3, int> Region;           // 0 Shenzhen (keep right), 1 HK urban, 2 New Territories
+    }
+
+    enum Kind { Sedan, Suv, Taxi, Van, Minibus, DoubleDecker, Bus, Truck }
+    // vertex parts: 0 paint, 1 accent, 2 glass, 3 tyres, 4 head lights, 5 tail lights, 6 trim
+    class Template { public Vector3[] v, n; public int[] t; public byte[] part; public float halfLen, halfW; }
+
+    class Car {
+        public GameObject go; public Mesh mesh; public Color32[] col;
+        public Kind kind;
+        public int road, seg, dir;
+        public float u;                     // metres along the current segment from its first point
+        public float lat, latWant;          // lateral offset, + = right of the direction of travel
+        public float v, vWant, stopT, halfLen, halfW;
+        public Vector3 pos; public Vector2 fwd;
+        public bool live;
+    }
+
+    public static bool On {
+        get => PlayerPrefs.GetInt("traffic.on", 1) == 1;
+        set { PlayerPrefs.SetInt("traffic.on", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public int Live { get; private set; }
+    public int Crashes { get; private set; }
+    public Vector2 PlayerVel;                // set by the game every frame
+
+    Net net;
+    Transform player;
+    int count;
+    readonly List<Car> cars = new List<Car>();
+    readonly Dictionary<Kind, Template> templates = new Dictionary<Kind, Template>();
+    readonly Dictionary<long, List<long>> junctions = new Dictionary<long, List<long>>();
+    readonly List<long> spawnPts = new List<long>();
+    readonly Dictionary<long, List<int>> spawnGrid = new Dictionary<long, List<int>>();
+    readonly List<(int road, int idx, int dir, float w)> options = new List<(int, int, int, float)>();
+    readonly System.Random rnd = new System.Random(11);
+    Material mat;
+    const float SpawnCell = 128f;
+
+    static long Pack(int road, int idx) => ((long)road << 32) | (uint)idx;
+    static long PointKey(Vector3 p) => ((long)Mathf.RoundToInt(p.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(p.z * 20f);
+    static long CellKey(Vector2 p) => ((long)Mathf.FloorToInt(p.x / SpawnCell) << 32) ^ (uint)Mathf.FloorToInt(p.y / SpawnCell);
+    static Vector2 Flat(Vector3 v) { var f = new Vector2(v.x, v.z); return f.sqrMagnitude > 1e-8f ? f.normalized : Vector2.up; }
+    static float SegLen(CorridorWorld.RoadInfo r, int i) {
+        float dx = r.pts[i + 1].x - r.pts[i].x, dz = r.pts[i + 1].z - r.pts[i].z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+    static bool Eligible(CorridorWorld.RoadInfo r) => r.pts != null && r.pts.Length >= 2 && r.cls <= 5 && r.width >= 5f;
+
+    // ------------------------------------------------------------ setup
+    public static Traffic ForWorld(CorridorWorld world, Transform player, int count) {
+        var net = new Net {
+            Roads = world.Roads, Lift = world.LiftAt, Right = world.RightAt,
+            Region = p => CorridorWorld.InShenzhen(p) ? 0 : (p.z < -8500f ? 1 : 2),
+        };
+        var t = new GameObject("Traffic").AddComponent<Traffic>();
+        t.Init(net, player, count);
+        return t;
+    }
+
+    public static Traffic ForTrack(PeakTrack track, Transform player, int count) {
+        var pts = (Vector3[])track.P.Clone();
+        var roads = new List<CorridorWorld.RoadInfo> {
+            new CorridorWorld.RoadInfo { cls = 3, lanes = 2, flags = 0, width = 2 * track.RoadHalf, pts = pts } };
+        var net = new Net { Roads = roads, Lift = (r, i) => PeakTrack.RoadLift + 0.03f, Right = (r, i) => track.Right[i], Region = p => 1 };
+        var t = new GameObject("Traffic").AddComponent<Traffic>();
+        t.Init(net, player, count);
+        return t;
+    }
+
+    void Init(Net n, Transform p, int c) {
+        net = n; player = p; count = c;
+        mat = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
+        foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
+        // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
+        var seen = new Dictionary<long, long>();
+        for (int r = 0; r < net.Roads.Count; r++) {
+            var road = net.Roads[r];
+            if (!Eligible(road)) continue;
+            float run = 0, next = 0;
+            for (int i = 0; i < road.pts.Length; i++) {
+                long key = PointKey(road.pts[i]);
+                if (seen.TryGetValue(key, out long first)) {
+                    if (!junctions.TryGetValue(key, out var l)) { junctions[key] = l = new List<long>(); if (first != long.MinValue) l.Add(first); }
+                    l.Add(Pack(r, i));
+                } else seen[key] = Pack(r, i);
+                if (i > 0) run += SegLen(road, i - 1);
+                if (run >= next && i < road.pts.Length - 1) {
+                    next = run + 25f;
+                    var ck = CellKey(new Vector2(road.pts[i].x, road.pts[i].z));
+                    if (!spawnGrid.TryGetValue(ck, out var sl)) spawnGrid[ck] = sl = new List<int>();
+                    sl.Add(spawnPts.Count); spawnPts.Add(Pack(r, i));
+                }
+            }
+        }
+        for (int i = 0; i < count; i++) {
+            var car = new Car { go = new GameObject("car"), mesh = new Mesh { name = "traffic car" } };
+            car.go.transform.SetParent(transform, false);
+            car.go.AddComponent<MeshFilter>().sharedMesh = car.mesh;
+            car.go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            car.go.SetActive(false);
+            cars.Add(car);
+        }
+        Debug.Log($"Traffic: {count} cars, {spawnPts.Count} spawn points, {junctions.Count} junction points");
+    }
+
+    // fill the roads around the player (start of a race, teleport)
+    public void Populate() {
+        if (player == null) return;
+        var p2 = new Vector2(player.position.x, player.position.z);
+        var f = new Vector2(player.forward.x, player.forward.z);
+        foreach (var c in cars) { c.live = false; c.go.SetActive(false); }
+        Live = 0;
+        foreach (var c in cars) if (Spawn(c, p2, f, 60f, 1500f)) Live++;
+        SetVisible(On);
+    }
+
+    public void SetVisible(bool on) { foreach (var c in cars) c.go.SetActive(on && c.live); }
+
+    // ------------------------------------------------------------ vehicles
+    Template BuildTemplate(Kind k) {
+        var kits = new MeshKit[7];
+        for (int i = 0; i < kits.Length; i++) kits[i] = new MeshKit();
+        var id = Quaternion.identity;
+        void B(int part, float x, float y, float z, float sx, float sy, float sz) => kits[part].Box(new Vector3(x, y, z), new Vector3(sx, sy, sz), id);
+        void Wheels(float x, float r, params float[] zs) { foreach (var z in zs) foreach (var sd in new[] { -1f, 1f }) B(3, sd * x, r, z, 0.26f, 2 * r, 2 * r); }
+        void Lights(float x, float y, float hl) {
+            foreach (var sd in new[] { -1f, 1f }) { B(4, sd * x, y, hl - 0.01f, 0.36f, 0.12f, 0.05f); B(5, sd * x, y + 0.02f, -hl + 0.01f, 0.34f, 0.12f, 0.05f); }
+        }
+        float L, W;
+        switch (k) {
+            default:   // sedan, taxi
+                L = 4.7f; W = 1.8f;
+                B(0, 0, 0.58f, 0, W, 0.56f, L);
+                B(k == Kind.Taxi ? 1 : 0, 0, 1.39f, -0.25f, 1.50f, 0.06f, 1.90f);
+                B(2, 0, 1.10f, -0.25f, 1.56f, 0.52f, 2.30f);
+                B(6, 0, 0.40f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.40f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
+                if (k == Kind.Taxi) B(1, 0, 1.50f, -0.1f, 0.55f, 0.16f, 0.25f);   // roof sign
+                Wheels(0.80f, 0.33f, 1.42f, -1.42f); Lights(0.62f, 0.70f, L / 2);
+                break;
+            case Kind.Suv:
+                L = 4.8f; W = 1.9f;
+                B(0, 0, 0.68f, 0, W, 0.76f, L);
+                B(0, 0, 1.69f, -0.15f, 1.72f, 0.06f, 3.0f);
+                B(2, 0, 1.36f, -0.15f, 1.76f, 0.60f, 3.10f);
+                B(6, 0, 0.45f, L / 2 - 0.02f, W - 0.04f, 0.24f, 0.06f); B(6, 0, 0.45f, -L / 2 + 0.02f, W - 0.04f, 0.24f, 0.06f);
+                Wheels(0.84f, 0.37f, 1.45f, -1.45f); Lights(0.64f, 0.86f, L / 2);
+                break;
+            case Kind.Van:
+                L = 5.0f; W = 1.9f;
+                B(0, 0, 1.12f, 0, W, 1.64f, L);
+                B(2, 0, 1.55f, 0.3f, W + 0.02f, 0.55f, 4.0f);
+                Wheels(0.84f, 0.34f, 1.65f, -1.65f); Lights(0.66f, 0.80f, L / 2);
+                break;
+            case Kind.Minibus:   // Hong Kong public light bus: cream body, green or red roof
+                L = 7.0f; W = 2.1f;
+                B(1, 0, 1.20f, 0, W, 1.80f, L);
+                B(2, 0, 1.80f, 0.2f, W + 0.02f, 0.62f, 6.2f);
+                B(0, 0, 2.38f, 0, W - 0.05f, 0.36f, L - 0.2f);
+                Wheels(0.92f, 0.38f, 2.4f, -2.3f); Lights(0.78f, 0.80f, L / 2);
+                break;
+            case Kind.DoubleDecker:
+                L = 12.0f; W = 2.55f;
+                B(0, 0, 2.35f, 0, W, 4.10f, L);
+                B(2, 0, 1.75f, 0.3f, W + 0.02f, 0.95f, 10.8f);
+                B(2, 0, 3.55f, 0.0f, W + 0.02f, 0.95f, 11.2f);
+                B(1, 0, 2.65f, 0, W + 0.03f, 0.28f, L - 0.1f);
+                Wheels(1.12f, 0.5f, 3.6f, -2.6f); Lights(0.95f, 0.85f, L / 2);
+                break;
+            case Kind.Bus:
+                L = 12.0f; W = 2.5f;
+                B(0, 0, 1.75f, 0, W, 2.90f, L);
+                B(2, 0, 2.15f, 0.2f, W + 0.02f, 1.10f, 11.2f);
+                B(1, 0, 0.95f, 0, W + 0.03f, 0.30f, L - 0.1f);
+                Wheels(1.1f, 0.5f, 3.8f, -2.8f); Lights(0.95f, 0.85f, L / 2);
+                break;
+            case Kind.Truck:
+                L = 8.5f; W = 2.45f;
+                B(0, 0, 1.55f, 3.25f, W, 2.30f, 2.0f);
+                B(2, 0, 2.05f, 4.0f, W - 0.15f, 0.80f, 0.55f);
+                B(1, 0, 1.95f, -1.0f, W, 2.90f, 6.3f);
+                B(6, 0, 0.55f, -0.5f, 1.2f, 0.3f, L - 0.4f);
+                Wheels(1.05f, 0.5f, 3.3f, -2.0f, -3.3f); Lights(0.9f, 0.8f, L / 2);
+                break;
+        }
+        var t = new Template { halfLen = L / 2, halfW = W / 2 };
+        var v = new List<Vector3>(); var nrm = new List<Vector3>(); var tri = new List<int>(); var part = new List<byte>();
+        for (int i = 0; i < kits.Length; i++) {
+            if (kits[i].VertexCount == 0) continue;
+            var m = kits[i].Build("part");
+            int b0 = v.Count;
+            v.AddRange(m.vertices); nrm.AddRange(m.normals);
+            foreach (var ix in m.triangles) tri.Add(b0 + ix);
+            for (int j = 0; j < m.vertexCount; j++) part.Add((byte)i);
+            Destroy(m);
+        }
+        t.v = v.ToArray(); t.n = nrm.ToArray(); t.t = tri.ToArray(); t.part = part.ToArray();
+        return t;
+    }
+
+    static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
+    static readonly Color32[] PrivatePaint = {
+        C(236, 236, 232), C(236, 236, 232), C(236, 236, 232), C(236, 236, 232), C(236, 236, 232), C(236, 236, 232),
+        C(176, 180, 184), C(176, 180, 184), C(176, 180, 184), C(176, 180, 184),
+        C(22, 22, 24), C(22, 22, 24), C(22, 22, 24), C(22, 22, 24),
+        C(100, 104, 108), C(100, 104, 108), C(100, 104, 108),
+        C(30, 45, 85), C(150, 20, 22), C(196, 180, 150), C(40, 90, 170), C(30, 70, 45) };
+
+    Kind PickKind(int region, int cls) {
+        double x = rnd.NextDouble();
+        if (region == 0)
+            return x < 0.50 ? Kind.Sedan : x < 0.70 ? Kind.Suv : x < 0.82 ? Kind.Taxi : x < 0.88 ? Kind.Van : x < 0.94 ? Kind.Bus : Kind.Truck;
+        if (cls <= 1)
+            return x < 0.38 ? Kind.Sedan : x < 0.50 ? Kind.Suv : x < 0.62 ? Kind.Taxi : x < 0.72 ? Kind.Van : x < 0.76 ? Kind.Minibus : x < 0.84 ? Kind.DoubleDecker : Kind.Truck;
+        return x < 0.40 ? Kind.Sedan : x < 0.52 ? Kind.Suv : x < 0.72 ? Kind.Taxi : x < 0.80 ? Kind.Van : x < 0.88 ? Kind.Minibus : x < 0.96 ? Kind.DoubleDecker : Kind.Truck;
+    }
+
+    void Dress(Car c, int region, int cls) {
+        c.kind = PickKind(region, cls);
+        var t = templates[c.kind];
+        Color32 paint = PrivatePaint[rnd.Next(PrivatePaint.Length)], accent = C(236, 236, 232);
+        switch (c.kind) {
+            case Kind.Taxi:
+                if (region == 0) { paint = C(25, 110, 190); accent = C(236, 236, 232); }
+                else if (region == 1) { paint = C(190, 25, 25); accent = C(190, 192, 196); }
+                else { paint = C(30, 140, 70); accent = C(236, 236, 232); }
+                break;
+            case Kind.Minibus: paint = rnd.NextDouble() < 0.6 ? C(20, 120, 60) : C(180, 25, 25); accent = C(236, 228, 200); break;
+            case Kind.DoubleDecker:
+                switch (rnd.Next(3)) {
+                    case 0: paint = C(196, 30, 34); accent = C(236, 228, 200); break;   // red and cream
+                    case 1: paint = C(242, 190, 30); accent = C(240, 240, 236); break;  // yellow
+                    default: paint = C(236, 236, 232); accent = C(230, 110, 20); break; // white, orange band
+                }
+                break;
+            case Kind.Bus: paint = rnd.NextDouble() < 0.6 ? C(30, 140, 80) : C(30, 90, 170); accent = C(236, 236, 232); break;
+            case Kind.Truck:
+                paint = new[] { C(236, 236, 232), C(30, 70, 150), C(170, 30, 30), C(40, 110, 60) }[rnd.Next(4)];
+                accent = new[] { C(220, 220, 216), C(170, 172, 176), C(220, 120, 40) }[rnd.Next(3)];
+                break;
+        }
+        var cols = new Color32[t.v.Length];
+        for (int i = 0; i < cols.Length; i++)
+            switch (t.part[i]) {
+                case 0: cols[i] = paint; break;
+                case 1: cols[i] = accent; break;
+                case 2: cols[i] = C(26, 32, 38); break;
+                case 3: cols[i] = C(18, 18, 18); break;
+                case 4: cols[i] = C(255, 246, 220); break;
+                case 5: cols[i] = C(200, 20, 20); break;
+                default: cols[i] = C(60, 62, 64); break;
+            }
+        c.mesh.Clear();
+        c.mesh.vertices = t.v; c.mesh.normals = t.n; c.mesh.colors32 = cols; c.mesh.triangles = t.t;
+        c.mesh.RecalculateBounds();
+        c.halfLen = t.halfLen; c.halfW = t.halfW;
+    }
+
+    float WantSpeed(Car c) {
+        var r = net.Roads[c.road];
+        float v = (r.flags & CorridorWorld.LinkFlag) != 0 ? 14f : r.cls switch { 0 => 25f, 1 => 21f, 2 => 15f, 3 => 13f, 4 => 11f, _ => 9f };
+        if (c.kind == Kind.DoubleDecker || c.kind == Kind.Bus || c.kind == Kind.Truck || c.kind == Kind.Minibus) v *= 0.82f;
+        return v * (0.88f + 0.24f * (float)rnd.NextDouble());
+    }
+
+    void SetLane(Car c) {
+        var r = net.Roads[c.road];
+        int lanes = Mathf.Max(1, (int)r.lanes);
+        float half = r.width / 2f;
+        if ((r.flags & CorridorWorld.OneWayFlag) != 0) {
+            float w = (r.width - 0.8f) / lanes;
+            c.latWant = -half + 0.4f + w * (rnd.Next(lanes) + 0.5f);      // dir is +1 on one-way roads
+        } else {
+            int per = Mathf.Max(1, lanes / 2);
+            float w = Mathf.Min(3.4f, (half - 0.4f) / per);
+            float dist = w * (rnd.Next(per) + 0.5f);
+            c.latWant = net.Region(r.pts[c.seg]) == 0 ? dist : -dist;       // Shenzhen keeps right, Hong Kong left
+        }
+    }
+
+    bool Spawn(Car c, Vector2 around, Vector2 bias, float rMin, float rMax) {
+        for (int attempt = 0; attempt < 40; attempt++) {
+            float ang = (float)(rnd.NextDouble() * Math.PI * 2);
+            var dir = new Vector2(Mathf.Sin(ang), Mathf.Cos(ang));
+            if (bias.sqrMagnitude > 0.01f && rnd.NextDouble() < 0.65) dir = (bias.normalized * 1.5f + dir).normalized;
+            var q = around + dir * (rMin + (float)rnd.NextDouble() * (rMax - rMin));
+            if (!spawnGrid.TryGetValue(CellKey(q), out var l)) continue;
+            long packed = spawnPts[l[rnd.Next(l.Count)]];
+            int road = (int)(packed >> 32), idx = (int)(packed & 0xffffffff);
+            var r = net.Roads[road];
+            if (r.cls >= 5 && rnd.NextDouble() < 0.6) continue;              // fewer cars in small streets
+            var at = r.pts[idx];
+            if (Vector2.Distance(new Vector2(at.x, at.z), around) < rMin * 0.8f) continue;
+            bool clash = false;
+            foreach (var o in cars) if (o.live && o != c && (o.pos - at).sqrMagnitude < 900f) { clash = true; break; }
+            if (clash) continue;
+            c.road = road;
+            c.dir = (r.flags & CorridorWorld.OneWayFlag) != 0 || rnd.NextDouble() < 0.5 ? 1 : -1;
+            c.seg = c.dir > 0 ? Mathf.Min(idx, r.pts.Length - 2) : Mathf.Max(0, idx - 1);
+            c.u = c.dir > 0 ? 0 : SegLen(r, c.seg);
+            Dress(c, net.Region(at), r.cls);
+            SetLane(c); c.lat = c.latWant;
+            c.vWant = WantSpeed(c); c.v = c.vWant * 0.8f; c.stopT = 0;
+            c.live = true;
+            c.go.SetActive(On);
+            Place(c, 0, true);
+            return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------ driving
+    // a road joining at the end of the car's road, mostly straight on; false: none (recycle)
+    bool Turn(Car c) {
+        var r = net.Roads[c.road];
+        int e = c.dir > 0 ? r.pts.Length - 1 : 0;
+        var hin = Flat(r.pts[e] - r.pts[e - c.dir]);
+        if (!junctions.TryGetValue(PointKey(r.pts[e]), out var list)) return false;
+        options.Clear(); float total = 0;
+        foreach (var packed in list) {
+            int rb = (int)(packed >> 32), ib = (int)(packed & 0xffffffff);
+            if (rb == c.road) continue;
+            var b = net.Roads[rb];
+            bool oneway = (b.flags & CorridorWorld.OneWayFlag) != 0;
+            for (int d = -1; d <= 1; d += 2) {
+                if (d > 0 && ib >= b.pts.Length - 1) continue;
+                if (d < 0 && (ib <= 0 || oneway)) continue;
+                float cos = Vector2.Dot(hin, Flat(b.pts[ib + d] - b.pts[ib]));
+                if (cos < -0.5f) continue;                                   // no U-turns
+                float w = 0.3f + Mathf.Max(0, cos) * 3f;
+                options.Add((rb, ib, d, w)); total += w;
+            }
+        }
+        if (options.Count == 0) return false;
+        float pick = (float)rnd.NextDouble() * total;
+        var o = options[options.Count - 1];
+        foreach (var opt in options) { if ((pick -= opt.w) <= 0) { o = opt; break; } }
+        var nb = net.Roads[o.road];
+        c.road = o.road; c.dir = o.dir;
+        if (o.dir > 0) { c.seg = o.idx; c.u = 0; } else { c.seg = o.idx - 1; c.u = SegLen(nb, c.seg); }
+        SetLane(c);
+        c.vWant = WantSpeed(c);
+        return true;
+    }
+
+    // move ds metres in the direction of travel; false when the road ends with nowhere to go
+    bool Advance(Car c, float ds) {
+        var r = net.Roads[c.road];
+        for (int guard = 0; guard < 64; guard++) {
+            float len = SegLen(r, c.seg);
+            if (c.dir > 0) {
+                if (c.u + ds <= len) { c.u += ds; return true; }
+                ds -= len - c.u;
+                if (c.seg + 1 < r.pts.Length - 1) { c.seg++; c.u = 0; continue; }
+            } else {
+                if (c.u - ds >= 0) { c.u -= ds; return true; }
+                ds -= c.u;
+                if (c.seg > 0) { c.seg--; c.u = SegLen(r, c.seg); continue; }
+            }
+            if (!Turn(c)) return false;
+            r = net.Roads[c.road];
+        }
+        return true;
+    }
+
+    void Place(Car c, float dt, bool snap) {
+        var r = net.Roads[c.road];
+        int i = c.seg; float len = SegLen(r, i), f = len > 1e-4f ? Mathf.Clamp01(c.u / len) : 0;
+        Vector3 a = r.pts[i], b = r.pts[i + 1];
+        var right = Vector3.Lerp(net.Right(c.road, i), net.Right(c.road, i + 1), f); right.y = 0;
+        right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
+        c.lat = snap ? c.latWant : Mathf.MoveTowards(c.lat, c.latWant, dt * 1.2f);
+        float lift = Mathf.Lerp(net.Lift(c.road, i), net.Lift(c.road, i + 1), f);
+        c.pos = Vector3.Lerp(a, b, f) + right * (c.lat * c.dir) + Vector3.up * lift;
+        var fwd3 = new Vector3(-right.z, 0, right.x) * c.dir;
+        c.fwd = new Vector2(fwd3.x, fwd3.z);
+        float slope = (b.y - a.y) / Mathf.Max(0.1f, len) * c.dir;
+        var target = Quaternion.LookRotation(new Vector3(fwd3.x, slope, fwd3.z));
+        var t = c.go.transform;
+        t.position = c.pos;
+        t.rotation = snap ? target : Quaternion.Slerp(t.rotation, target, 1 - Mathf.Exp(-dt * 10f));
+    }
+
+    // nearest vehicle ahead in the lane (within 60 m, beside by < 1.9 m, about the same level)
+    static void Ahead(Car c, Vector3 opos, Vector2 ovel, float oHalfLen, ref float gap, ref float aheadV) {
+        float dy = opos.y - c.pos.y; if (dy > 2.5f || dy < -2.5f) return;
+        var rel = new Vector2(opos.x - c.pos.x, opos.z - c.pos.z);
+        float along = Vector2.Dot(rel, c.fwd); if (along <= 0 || along > 60f) return;
+        if (Mathf.Abs(rel.x * c.fwd.y - rel.y * c.fwd.x) > 1.9f) return;
+        float g = along - c.halfLen - oHalfLen;
+        if (g < gap) { gap = g; aheadV = Vector2.Dot(ovel, c.fwd); }
+    }
+
+    void Update() {
+        if (net == null || player == null || !On) return;
+        float dt = Mathf.Min(0.1f, Time.deltaTime);
+        var pp = player.position; var p2 = new Vector2(pp.x, pp.z);
+        var pf = new Vector2(player.forward.x, player.forward.z);
+        for (int i = 0; i < cars.Count; i++) {
+            var c = cars[i]; if (!c.live) continue;
+            float gap = float.MaxValue, aheadV = 0;
+            for (int j = 0; j < cars.Count; j++) {
+                var o = cars[j];
+                if (j != i && o.live) Ahead(c, o.pos, o.fwd * o.v, o.halfLen, ref gap, ref aheadV);
+            }
+            Ahead(c, pp, PlayerVel, 2.5f, ref gap, ref aheadV);
+            float vt = c.stopT > 0 ? 0 : c.vWant;
+            if (gap < float.MaxValue) vt = Mathf.Min(vt, Mathf.Max(0, (gap - 3f) * 0.8f) + Mathf.Max(0, aheadV));
+            c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : 2.5f) * dt);
+            c.stopT -= dt;
+        }
+        int live = 0;
+        foreach (var c in cars) {
+            if (!c.live) { if (Spawn(c, p2, pf, 500f, 1500f)) live++; continue; }
+            bool ok = Advance(c, c.v * dt);
+            if (ok) Place(c, dt, false);
+            if (!ok || Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2) > 1700f) {
+                c.live = false; c.go.SetActive(false);
+                if (Spawn(c, p2, pf, 500f, 1500f)) live++;
+                continue;
+            }
+            live++;
+        }
+        Live = live;
+    }
+
+    // ------------------------------------------------------------ the player
+    // Push the player's car (three circles along it, at height y) out of the traffic cars;
+    // returns the outward normal of the deepest contact (zero if none) and the closing speed.
+    public Vector2 CollidePlayer(ref Vector2 p, float y, Vector2 fwd, float v, out float impact) {
+        impact = 0;
+        if (!On) return Vector2.zero;
+        Vector2 hitN = Vector2.zero; float bestPen = 0; Car hitCar = null;
+        const float R = 1.05f;
+        foreach (var c in cars) {
+            if (!c.live) continue;
+            var cp = new Vector2(c.pos.x, c.pos.z);
+            if ((cp - p).sqrMagnitude > 14f * 14f || Mathf.Abs(c.pos.y - y) > 2.2f) continue;
+            var cf = c.fwd; var cr = new Vector2(cf.y, -cf.x);
+            foreach (var off in new[] { -1.5f, 0f, 1.5f }) {
+                var q = p + fwd * off; var d = q - cp;
+                float lx = Vector2.Dot(d, cr), lz = Vector2.Dot(d, cf);
+                float cx = Mathf.Clamp(lx, -c.halfW, c.halfW), cz = Mathf.Clamp(lz, -c.halfLen, c.halfLen);
+                Vector2 nLocal; float pen;
+                if (cx == lx && cz == lz) {   // circle centre inside the box: out along the shallow axis
+                    float px = c.halfW - Mathf.Abs(lx), pz = c.halfLen - Mathf.Abs(lz);
+                    if (px < pz) { nLocal = new Vector2(Mathf.Sign(lx), 0); pen = px + R; }
+                    else { nLocal = new Vector2(0, Mathf.Sign(lz)); pen = pz + R; }
+                } else {
+                    var diff = new Vector2(lx - cx, lz - cz); float dist = diff.magnitude;
+                    if (dist >= R) continue;
+                    nLocal = diff / dist; pen = R - dist;
+                }
+                if (pen > bestPen) { bestPen = pen; hitN = cr * nLocal.x + cf * nLocal.y; hitCar = c; }
+            }
+        }
+        if (hitCar == null) return Vector2.zero;
+        p += hitN * (bestPen + 0.01f);
+        var rel = fwd * v - hitCar.fwd * hitCar.v;
+        impact = Mathf.Max(0, -Vector2.Dot(rel, hitN));
+        if (hitCar.stopT <= 0 && impact > 2f) Crashes++;
+        hitCar.v = Mathf.Min(hitCar.v, 2f); hitCar.stopT = 3f;
+        return hitN;
+    }
+}

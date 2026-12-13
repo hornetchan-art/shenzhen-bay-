@@ -356,6 +356,21 @@ h = np.where(free, hs, h)
 for _ in range(10):   # soften the kinks where the profile meets a clearance
     h = np.where(free, 0.5 * h + 0.5 * neighbour_mean(h, solve_e), h)
     h = np.clip(h, lb, ub)
+# 3. the whole network together (ground roads, ramps, bridges, tunnels): no kinks where a bridge
+#    meets its road or where ways join; clearances kept. Then limit the change of grade per
+#    10 m (vertical curves), which takes out the remaining short bumps the car felt.
+alle = np.ones(len(E), bool)
+for _ in range(40):
+    h = np.where(near_peak, h, 0.5 * h + 0.5 * neighbour_mean(h, alle))
+    h = np.clip(h, lb, ub)
+for _ in range(60):
+    # along each road a point may not stick out of the line through its neighbours by more than
+    # 6 cm (grade change <= ~2.4 % per 10 m); pull such points back half way
+    m2 = neighbour_mean(h, alle)
+    dev = h - m2
+    lim = 0.06
+    h = np.where(near_peak, h, np.where(np.abs(dev) > lim, h - 0.5 * (dev - np.sign(dev) * lim), h))
+    h = np.clip(h, lb, ub)
 Z = h + up0                                           # world up coordinate of the road surface
 gr = np.abs(Z[E[:, 1]] - Z[E[:, 0]]) / Lm
 print('grade p50/p99/max: roads', np.percentile(gr[~is_struct], [50, 99]).round(3), gr[~is_struct].max().round(2),
@@ -597,6 +612,88 @@ def lc_at(lat, lon):
     r = np.clip(((LC_T - np.asarray(lat)) * LC_PX).astype(int), 0, LC.shape[0] - 1)
     c = np.clip(((np.asarray(lon) - LC_L) * LC_PX).astype(int), 0, LC.shape[1] - 1)
     return LC[r, c]
+
+# ---------------------------------------------------------------- Hong Kong buildings (OSM footprints)
+# hk_buildings_osm.json: Overpass way["building"](around:320, <route points south of the Shenzhen
+# Bay Bridge mid-span>); out geom. Heights from height / building:levels (x 3.2 m + 1.5); untagged
+# ones by type and footprint, from the medians of the tagged buildings here (houses 3 levels,
+# apartments 20, 250-1000 m2 footprints ~20). (The Copernicus surface model gave ~11 m for
+# 60-200 m towers, so it is not used.) The Peak photomesh zone and Shenzhen (lan's city) are skipped.
+def bld_levels(t, area, rnd):
+    bt = t.get('building', 'yes')
+    if bt == 'house' or bt == 'detached': return 3
+    if bt in ('apartments',): return 20 if area >= 250 else 8
+    if bt == 'residential': return 15 if area >= 250 else 5
+    if bt in ('industrial', 'warehouse'): return 8
+    if bt in ('commercial', 'retail', 'office'): return 13
+    if bt in ('school', 'college', 'university', 'hospital'): return 6
+    if area < 120: return 3
+    if area < 250: return 8
+    if area < 1000: return 15
+    if area < 2000: return 8
+    return 4
+nbld = 0
+if os.path.exists('hk_buildings_osm.json'):
+    rngb = np.random.default_rng(7)
+    out_b = []
+    for w in json.load(open('hk_buildings_osm.json'))['elements']:
+        t = w.get('tags', {}); g = w.get('geometry')
+        if not g or len(g) < 4 or t.get('building') in ('roof', 'no', 'construction'): continue
+        llb = np.array([[p['lat'], p['lon']] for p in g])
+        if np.allclose(llb[0], llb[-1]): llb = llb[:-1]
+        if len(llb) < 3: continue
+        xy = to_world(llb[:, 0], llb[:, 1], 0.0)[:, :2]
+        c = xy.mean(0)
+        if c[1] > 12500 or (c[0] < -6000 and c[1] > 7800): continue          # Shenzhen side: lan's city
+        ci_, ri_ = int(round((c[0] - X0) / STEPM)), int(round((c[1] - Z0) / STEPM))
+        if not (0 <= ci_ < cols and 0 <= ri_ < rows): continue
+        if photo_zone[ri_ * cols + ci_] or sea_f[ri_ * cols + ci_]: continue
+        area = abs(np.dot(xy[:, 0], np.roll(xy[:, 1], -1)) - np.dot(xy[:, 1], np.roll(xy[:, 0], -1))) / 2
+        if area < 15 or len(xy) > 400: continue
+        hgt_ = None
+        try: hgt_ = float(str(t.get('height', '')).replace('m', '').split(';')[0])
+        except ValueError: pass
+        if not hgt_:
+            try: lv = float(str(t.get('building:levels', '')).split(';')[0])
+            except ValueError: lv = 0
+            if not lv: lv = bld_levels(t, area, rngb) * rngb.uniform(0.8, 1.25)
+            hgt_ = max(1.0, lv) * 3.2 + 1.5
+        hgt_ = float(np.clip(hgt_, 3.0, 320.0))
+        bt = t.get('building', 'yes')
+        kind = 1 if hgt_ < 14 else (2 if bt in ('industrial', 'warehouse', 'commercial', 'retail', 'office') else (3 if hgt_ > 90 and rngb.random() < 0.25 else 0))
+        out_b.append((xy.astype(np.float32), hgt_, kind))
+    # buildings a road runs through (podiums over roads, elevated walkways, OSM errors) are dropped:
+    # the car would hit them while on the road
+    def pip(poly, P):
+        x_, y_ = P[:, 0], P[:, 1]; ins = np.zeros(len(P), bool); j = len(poly) - 1
+        for i in range(len(poly)):
+            xi, yi = poly[i]; xj, yj = poly[j]
+            ins ^= ((yi > y_) != (yj > y_)) & (x_ < (xj - xi) * (y_ - yi) / (yj - yi + 1e-12) + xi)
+            j = i
+        return ins
+    rs = []
+    for r in road_list:
+        if r['tunnel']: continue
+        q = XY[r['nodes']]
+        if q[:, 1].max() > 12500: continue
+        for a_, b_ in zip(q[:-1], q[1:]):
+            k = max(1, int(np.linalg.norm(b_ - a_) / 2.0))
+            rs.append(a_ + (b_ - a_) * np.linspace(0, 1, k + 1)[:-1, None])
+    rs = np.vstack(rs); rtree = cKDTree(rs)
+    kept = []
+    for xy, hgt_, kind in out_b:
+        c = xy.mean(0); rad = float(np.max(np.linalg.norm(xy - c, axis=1)))
+        idx = rtree.query_ball_point(c, rad + 0.5)
+        if idx and pip(xy, rs[idx]).any(): continue
+        kept.append((xy, hgt_, kind))
+    print('Hong Kong buildings crossed by a road (dropped):', len(out_b) - len(kept))
+    out_b = kept
+    with open(f'{OUT}/buildings.bytes', 'wb') as f:
+        f.write(struct.pack('<4sI', b'BLD1', len(out_b)))
+        for xy, hgt_, kind in out_b:
+            f.write(struct.pack('<HBBf', len(xy), kind, 0, hgt_)); f.write(xy.tobytes())
+    nbld = len(out_b)
+    print('Hong Kong buildings', nbld, 'kinds', np.bincount([k for _, _, k in out_b]).tolist())
 
 # ---------------------------------------------------------------- terrain chunks + height grid
 Ug = U.reshape(rows, cols)

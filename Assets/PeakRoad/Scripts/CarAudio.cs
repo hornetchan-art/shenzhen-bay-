@@ -1,8 +1,9 @@
 using UnityEngine;
 
-// Procedural car sound, no recorded samples: the high whine of an electric drive motor and its
-// inverter rising with speed and load, plus filtered white noise for wind and tyres (rougher and
-// louder off the road). Generated on the audio thread into a streamed mono clip.
+// Procedural car sound, no recorded samples: the whine of an electric drive motor and its
+// inverter, its pitch proportional to the speed (single-speed drive: motor revs are linear in
+// road speed) and silent below ~20 km/h like a real EV, plus filtered white noise for wind and
+// tyres (rougher and louder off the road). Generated on the audio thread into a streamed clip.
 public class CarAudio : MonoBehaviour {
     static bool muted, loaded;
     public static bool Muted {
@@ -43,7 +44,7 @@ public class CarAudio : MonoBehaviour {
         for (int i = 0; i < data.Length; i++) {
             sSpeed += (tSpeed - sSpeed) * k; sThrottle += (tThrottle - sThrottle) * k;
             sRough += (tRough - sRough) * k; sVol += (tVolume - sVol) * k;
-            if ((count++ & 63) == 0) f0 = 70f + 1500f * Mathf.Pow(sSpeed, 0.85f);   // motor pitch
+            if ((count++ & 63) == 0) f0 = 1700f * sSpeed;                      // motor pitch: linear in speed
             ph1 += f0 * dt; ph2 += f0 * 2.02f * dt; ph3 += f0 * 4.7f * dt; ph4 += f0 * 9.3f * dt;
             if (ph1 > 1) ph1 -= System.Math.Floor(ph1);
             if (ph2 > 1) ph2 -= System.Math.Floor(ph2);
@@ -54,13 +55,15 @@ public class CarAudio : MonoBehaviour {
             float motor = (0.35f * Mathf.Sin(Tau * (float)ph1) + 0.2f * Mathf.Sin(Tau * (float)ph2)) * load
                         + (0.12f + 0.18f * sThrottle) * (0.4f + 0.6f * sSpeed) * Mathf.Sin(Tau * (float)ph3)
                         + 0.05f * sSpeed * Mathf.Sin(Tau * (float)ph4);
-            float gain = 0.08f + 0.5f * Mathf.Sqrt(sSpeed);
+            // silent at low speed: fades in between ~20 and ~45 km/h (0.075 .. 0.17 of top speed)
+            float fade = Mathf.Clamp01((sSpeed - 0.075f) / 0.095f);
+            float gain = fade * fade * (0.15f + 0.45f * sSpeed);
             // wind and tyres: white noise through two one-pole low-passes, brighter with speed
             float white = (float)rnd.NextDouble() * 2f - 1f;
             float fc = 300f + 5000f * sSpeed + 1500f * sRough;
             float a = 1f - Mathf.Exp(-Tau * fc * dt);
             lp1 += a * (white - lp1); lp2 += a * (lp1 - lp2);
-            float wind = lp2 * (0.03f + 0.55f * sSpeed * sSpeed) * (1f + 1.5f * sRough);
+            float wind = lp2 * (0.25f * sSpeed + 0.45f * sSpeed * sSpeed) * (1f + 1.5f * sRough);   // nothing at standstill
             float x = (motor * gain + wind) * sVol;
             data[i] = x * (27f + x * x) / (27f + 9f * x * x);   // soft clip
         }
