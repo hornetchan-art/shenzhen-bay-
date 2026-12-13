@@ -58,12 +58,15 @@ python corridor_check.py out        # drive the route with the game's road-level
 Heights: Hong Kong land from the LandsD DTM (ellipsoidal = DTM − 4.1 m, calibrated on the Peak Road photomesh;
 the DTM is 0 over the sea and over Shenzhen, so only cells > 0.5 m are used); elsewhere Copernicus with a
 150 m grey opening restricted to land (removes buildings, keeps coastlines) + geoid −3.0 m. Roads are sampled
-every ≤ 10 m and smoothed along the network; bridges and tunnels are interpolated between their ground anchors
-(sparse harmonic solve) with clearances as obstacles: 5.5 m over crossing roads of a lower OSM layer, 12 m over
-the sea, tunnels 7.5 m under crossing roads and 12 m under the sea, all reached at ≤ 6 % grade. Ways with
-`layer ≥ 1` count as bridges. The 60 m terrain is cut under every road (vertices above a road sample take the
-drop in proportion to their height above it), tunnel portals are opened once, and the terrain is sunk 8 m under
-the Peak photomesh bands 0–1 (no off-road driving there).
+every ≤ 10 m and smoothed along the network (σ ≈ 65 m); bridges and tunnels are interpolated between their ground
+anchors (sparse harmonic solve) with clearances as obstacles: bridges 5.5 m over crossing roads of a lower OSM
+layer and 12 m over the sea; tunnels 7.5 m under the ground and the roads above them, 12 m under the sea; spread
+at ≤ 6 % and never steeper than 12 % from the nearest anchor. Ways with `layer ≥ 1` count as bridges; the last
+≤ 80 m of road before a land tunnel (to the first junction) descends with it, because OSM tags only the covered
+part. The 60 m terrain is cut under every road (vertices above a road sample take the drop in proportion to
+their height above it) and where the ground would show inside a tunnel (portal mouths; the game draws tunnels
+from the inside only), and it is sunk 8 m under the Peak photomesh bands 0–1 (no off-road driving there).
+Water is drawn only over sea cells, so road cuttings below sea level stay dry.
 
 Data: © OpenStreetMap contributors (ODbL), route by OSRM; Copernicus DEM © DLR e.V. 2010–2014 and © Airbus
 Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; LandsD DTM and
