@@ -43,6 +43,7 @@ jobs:
           chmod +x Build/Linux/ShenzhenBay
           mkdir -p shots
           export LIBGL_ALWAYS_SOFTWARE=1
+          export vblank_mode=0   # Mesa: never block on vsync (Xvfb reports 0 Hz)
           run() { # name, seconds, extra player args...
             local name=$1 secs=$2; shift 2
             mkdir -p "shots/$name"
@@ -52,9 +53,8 @@ jobs:
             grep -E "AUTOSHOT|PeakRoad|Exception" "shots/$name/player.log" | head -20 || true
             ls "shots/$name"
           }
-          run A_nophoto_gl 240 -force-glcore -nophoto
-          run B_gl_singlethread 300 -force-glcore -force-gfx-direct
-          run C_vulkan 300 -force-vulkan
+          run A_nophoto 240 -force-glcore -nophoto
+          run B_full 1500 -force-glcore
       - name: Publish screenshots to the autoshot branch
         if: always()
         run: |
