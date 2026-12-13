@@ -1,0 +1,55 @@
+name: Publish IPA release
+
+# Copies the unsigned IPA from an "iOS Build (unsigned IPA)" run to the GitHub Release
+# "ios-latest" (replacing the previous file) and publishes its SHA-256, so the app can be
+# downloaded without signing in to GitHub and checked before installing.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run ID of the iOS Build run (default: latest successful)'
+        required: false
+  workflow_run:
+    workflows: ['iOS Build (unsigned IPA)']
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pick the build run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN="${{ github.event.inputs.run_id || github.event.workflow_run.id }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ios-build.yml --status success -L 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          SHA=$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"; echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ShenzhenBay-unsigned-ipa
+          run-id: ${{ steps.run.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Update the ios-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l ShenzhenBay-unsigned.ipa
+          sha256sum ShenzhenBay-unsigned.ipa | tee ShenzhenBay-unsigned.ipa.sha256
+          NOTES="Unsigned iPhone build of commit ${{ steps.run.outputs.sha }} (CI run ${{ steps.run.outputs.run }}).
+          Install with Sideloadly using your Apple ID. SHA-256: $(cut -d' ' -f1 ShenzhenBay-unsigned.ipa.sha256)"
+          if gh release view ios-latest -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload ios-latest ShenzhenBay-unsigned.ipa ShenzhenBay-unsigned.ipa.sha256 --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit ios-latest --notes "$NOTES" --target "${{ steps.run.outputs.sha }}" -R "$GITHUB_REPOSITORY"
+          else
+            gh release create ios-latest ShenzhenBay-unsigned.ipa ShenzhenBay-unsigned.ipa.sha256 --prerelease \
+              --title "iPhone 测试包 (latest)" --notes "$NOTES" --target "${{ steps.run.outputs.sha }}" -R "$GITHUB_REPOSITORY"
+          fi
