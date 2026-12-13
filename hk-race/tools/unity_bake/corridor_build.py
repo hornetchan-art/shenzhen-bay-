@@ -234,10 +234,10 @@ d60, i60 = peak_tree.query(XY, distance_upper_bound=60.0)
 f60 = np.clip(np.where(np.isfinite(d60), d60, 60.0) / 60.0, 0, 1)
 h = h + pk_off[np.minimum(i60, len(peak) - 1)] * (1 - f60 * f60 * (3 - 2 * f60)) * np.isfinite(d60)
 h = np.where(near_peak, h_peak, h)
-# 1. ordinary roads: smooth the DEM noise along the roads (sigma ~45 m; hillside roads pick up
+# 1. ordinary roads: smooth the DEM noise along the roads (sigma ~65 m; hillside roads pick up
 #    several metres of slope from the DTM where the OSM line is off the road bench)
 fixed_g = near_peak | (in_struct & ~in_ground)
-for _ in range(40):
+for _ in range(80):
     h = np.where(fixed_g, h, 0.5 * h + 0.5 * neighbour_mean(h, ~is_struct))
 # 2. bridges and tunnels: harmonic interpolation between their ground anchors along the
 #    structure graph, with clearances as obstacles: bridges at least 5 m over the ground or
@@ -293,11 +293,9 @@ def bounds(hcur):
     lb = np.where(free & bridge_n, np.maximum(lb, lbc), -np.inf)
     ub = np.where(free & tunnel_n & water, GEOID_N - 12.0, np.inf)
     ub = np.where(free & tunnel_n, np.minimum(ub, ubc), np.inf)
-    # reachable from the nearest anchor at <= 6 %, then grade-limited envelopes (cliffs and
-    # shorelines under a structure would otherwise make its profile jump)
-    ha = np.where(src >= 0, hcur[np.maximum(src, 0)], 0.0)
-    lb = np.where(np.isfinite(dist), np.minimum(lb, ha + 0.06 * dist + 0.5), lb)
-    ub = np.where(np.isfinite(dist), np.maximum(ub, ha - 0.06 * dist - 0.5), ub)
+    # grade-limited envelopes (cliffs and shorelines under a structure would otherwise make its
+    # profile jump), then never more than a 12 % ramp from the nearest anchor (tight urban
+    # interchanges: OSM can ask for a clearance right next to the junction a ramp starts at)
     for arr, sgn in ((lb, 1.0), (ub, -1.0)):
         env = sgn * arr
         for it in range(600):
@@ -308,6 +306,9 @@ def bounds(hcur):
             if np.array_equal(new, env): break
             env = new
         arr[:] = sgn * env
+    ha = np.where(src >= 0, hcur[np.maximum(src, 0)], 0.0)
+    lb = np.where(np.isfinite(dist), np.minimum(lb, ha + 0.12 * dist + 0.3), lb)
+    ub = np.where(np.isfinite(dist), np.maximum(ub, ha - 0.12 * dist - 0.3), ub)
     return lb, ub
 eps = np.full(N, 1e-9)          # straight between anchors; only keeps unanchored pieces solvable
 def solve(hcur, fix, h0):

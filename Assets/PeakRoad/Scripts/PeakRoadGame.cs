@@ -787,8 +787,10 @@ public class PeakRoadGame : MonoBehaviour {
                 if (json[j] == '\\' && j + 1 < json.Length) { j++; sb.Append(json[j] == 'n' ? ' ' : json[j]); }
                 else sb.Append(json[j]);
             }
+            string nm = sb.ToString();
+            if (nm.Length > 0 && nm.Length <= 2 && char.IsDigit(nm[0])) nm = $"{nm}号干线 Route {nm}";   // only a route number
             if (float.TryParse(json.Substring(i + 1, comma - i - 1), System.Globalization.NumberStyles.Float, ci, out float at))
-                routeNames.Add((at, sb.ToString()));
+                routeNames.Add((at, nm));
             i = json.IndexOf(']', j) + 1;
             if (i < json.Length && json[i] == ',') i++;
         }
@@ -844,7 +846,8 @@ public class PeakRoadGame : MonoBehaviour {
         Debug.Log($"Corridor: Peak Road built, {gaps} guardrail openings at junctions");
     }
 
-    // impostor trees along the main streets (primary to tertiary), off roads, water and buildings
+    // impostor trees along streets of two lanes or more (primary to tertiary; in lan's city also the
+    // smaller streets), off roads, water and buildings
     void PlantCorridorTrees() {
         var trees = new GameObject("StreetTrees").AddComponent<TreeImpostors>();
         trees.DrawRadius = 1800f;
@@ -853,8 +856,12 @@ public class PeakRoadGame : MonoBehaviour {
         if (city != null && city.data != null && city.data.bbox != null && city.data.bbox.Count >= 4)
             cityRect = Rect.MinMaxRect(city.data.bbox[0], city.data.bbox[1], city.data.bbox[2], city.data.bbox[3]);
         foreach (var r in world.Roads) {
-            if (r.cls < 2 || r.cls > 4 || (r.flags & (CorridorWorld.BridgeFlag | CorridorWorld.TunnelFlag | CorridorWorld.LinkFlag | CorridorWorld.PeakRoadFlag)) != 0 || r.width < 9f) continue;
+            if (r.cls < 2 || r.cls > 5 || (r.flags & (CorridorWorld.BridgeFlag | CorridorWorld.TunnelFlag | CorridorWorld.LinkFlag | CorridorWorld.PeakRoadFlag)) != 0 || r.width < 7f) continue;
             var pts = r.pts;
+            if (r.cls == 5) {   // small streets: only inside lan's city
+                var l0 = world.ShenzhenRoot.InverseTransformPoint(pts[0]);
+                if (!cityRect.Contains(new Vector2(l0.x, l0.z))) continue;
+            }
             float run = 0, next = (float)rnd.NextDouble() * 18f;
             for (int i = 0; i + 1 < pts.Length; i++) {
                 var a = new Vector2(pts[i].x, pts[i].z); var b = new Vector2(pts[i + 1].x, pts[i + 1].z);
