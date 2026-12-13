@@ -24,9 +24,9 @@ new THREE.TextureLoader(manager).load('Assets/Resources/sky.jpg',t=>{t.mapping=T
 scene.fog=new THREE.Fog(0xbcd3e6,1500,9000);
 const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.5,20000);
 const ren=new THREE.WebGLRenderer({antialias:true}); ren.setSize(innerWidth,innerHeight);
-ren.setPixelRatio(Math.min(devicePixelRatio,2)); document.body.appendChild(ren.domElement);
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap; document.body.appendChild(ren.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x557755,1.1));
-const sun=new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(800,1200,400); scene.add(sun);
+const sun=new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(800,1200,400);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-600;sun.shadow.camera.right=600;sun.shadow.camera.top=600;sun.shadow.camera.bottom=-600;scene.add(sun);scene.add(sun.target);
 const data=await (await fetch('Assets/Resources/game_data.json')).json();
 const [x0,y0,x1,y1]=data.bbox, dem=data.dem;
 function H(x,y){const u=Math.max(0,Math.min(1,(x-x0)/(x1-x0)))*(dem.nx-1),v=Math.max(0,Math.min(1,(y-y0)/(y1-y0)))*(dem.ny-1);
@@ -71,7 +71,7 @@ g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
 g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
 g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
 g.setIndex(idx);g.computeVertexNormals();
-scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex(texture),vertexColors:true,side:THREE.DoubleSide})));}
+const bm=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex(texture),vertexColors:true}));bm.castShadow=true;bm.receiveShadow=true;scene.add(bm);}
 // multiple facades, assigned by satellite roof colour + height:
 // warm roofs -> warm residential, cool/blue roofs -> cool, grey -> grey,
 // tall -> office glass, tallest glass -> blue glass
@@ -195,7 +195,7 @@ if(racing){raceT+=dt;const [tx,ty]=CPS[cpIdx];const dd=Math.hypot(px-tx,py-ty);
 if(dd<25){cpIdx++;if(cpIdx>=CPS.length){racing=false;const pb=!best||raceT<best;if(pb){best=raceT;localStorage.setItem('binhai.best',best);}
 document.getElementById('race').textContent='完赛 '+raceT.toFixed(1)+'s'+(pb?' 新纪录!':' 最佳 '+best.toFixed(1)+'s');}}
 else document.getElementById('race').textContent='计时 '+raceT.toFixed(1)+'s · 检查点 '+cpIdx+'/4 · 距离 '+Math.round(dd)+'m';}
-drawMini();ren.render(scene,cam);}
+sun.position.set(px+800,1200,-py+400);sun.target.position.set(px,0,-py);drawMini();ren.render(scene,cam);}
 requestAnimationFrame(tick);
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);});
 </script></body></html>
