@@ -142,7 +142,7 @@ for(const [id,k] of [['gas','ArrowUp'],['brake','ArrowDown'],['left','ArrowLeft'
 const el=document.getElementById(id);
 el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});
 el.addEventListener('pointerup',()=>keys[k]=false);el.addEventListener('pointerleave',()=>keys[k]=false);}
-document.getElementById('hud').textContent='真实深圳湾 · 9561栋楼 · 真实地形/贴图/路面 — 油门开车';
+document.getElementById('hud').textContent='加载中… 春笋/仰望模型加载完自动开车';setTimeout(()=>document.getElementById('hud').textContent='真实深圳湾 · 9561栋楼 · 油门开车',4000);
 let last=performance.now();
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)/1000);last=now;
 if(keys.ArrowUp||keys.w)speed+=28*dt; if(keys.ArrowDown||keys.s)speed-=40*dt;
