@@ -8,7 +8,7 @@
 #speed{position:fixed;right:14px;top:10px;font-size:30px;color:#123;background:rgba(255,255,255,.8);padding:4px 12px;border-radius:10px}</style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
-<div id="hud">加载真实深圳湾数据…</div><div id="speed">0 km/h</div>
+<div id="race" style="position:fixed;top:54px;left:10px;color:#123;background:rgba(255,255,255,.8);padding:6px 12px;border-radius:10px;font-size:14px">滨海大道计时赛 · 油门出发</div><div id="hud">加载真实深圳湾数据…</div><div id="speed">0 km/h</div>
 <button class="btn" id="left">◀</button><button class="btn" id="right">▶</button>
 <button class="btn" id="brake">刹车</button><button class="btn" id="gas">油门</button>
 <script type="module">
@@ -132,6 +132,15 @@ e.set((rnd()-0.5)*0.5,rnd()*6.28,(rnd()-0.5)*0.5);q.setFromEuler(e);
 const s=0.8+rnd()*1.4;m4.compose(new THREE.Vector3(x,H(x,y)+0.5*s,-y),q,new THREE.Vector3(s,s,s));
 gm.setMatrixAt(placed++,m4);}
 scene.add(gm);}
+
+// checkpoint gates Binhai Ave eastbound
+const CPS=[[200,-68],[900,-40],[1600,0],[2300,60],[3000,120]];
+for(const [cx,cy] of CPS){const g=new THREE.Group();
+const mat=new THREE.MeshLambertMaterial({color:0xffd23f});
+for(const dx of [-14,14]){const post=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,9),mat);post.position.set(dx,4.5,0);g.add(post);}
+const bar=new THREE.Mesh(new THREE.BoxGeometry(29,1.2,0.6),mat);bar.position.y=9;g.add(bar);
+g.position.set(cx,H(cx,cy),-cy);scene.add(g);}
+let raceT=0,cpIdx=0,racing=false,best=+localStorage.getItem('binhai.best')||0;
 // car
 const car=new THREE.Group();
 const body=new THREE.Mesh(new THREE.BoxGeometry(2,0.7,4.6),new THREE.MeshLambertMaterial({color:0xd01020}));
@@ -168,6 +177,11 @@ car.rotation.y=Math.PI-ang;
 cam.position.set(px-Math.sin(ang)*16,gy+8,-py+Math.cos(ang)*16);
 cam.lookAt(px+Math.sin(ang)*20,gy+2,-py-Math.cos(ang)*20);
 document.getElementById('speed').textContent=Math.round(Math.abs(speed)*3.6)+' km/h';
+if(!racing&&speed>2){racing=true;raceT=0;cpIdx=1;}
+if(racing){raceT+=dt;const [tx,ty]=CPS[cpIdx];const dd=Math.hypot(px-tx,py-ty);
+if(dd<25){cpIdx++;if(cpIdx>=CPS.length){racing=false;const pb=!best||raceT<best;if(pb){best=raceT;localStorage.setItem('binhai.best',best);}
+document.getElementById('race').textContent='完赛 '+raceT.toFixed(1)+'s'+(pb?' 新纪录!':' 最佳 '+best.toFixed(1)+'s');}}
+else document.getElementById('race').textContent='计时 '+raceT.toFixed(1)+'s · 检查点 '+cpIdx+'/4 · 距离 '+Math.round(dd)+'m';}
 ren.render(scene,cam);}
 requestAnimationFrame(tick);
 addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);});
