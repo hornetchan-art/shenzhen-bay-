@@ -6,7 +6,7 @@ using UnityEngine;
 
 // Streams the baked LandsD photomesh around the car.
 // Data: Resources/PeakRoad/tileindex.json + tiles/<id>.bytes (gzip) + tiles/<id>c.jpg,
-// produced by hk-race/tools/unity_bake (road strip already carved out, simplified).
+// produced by hk-race/tools/unity_bake (see its README) (road strip already carved out, simplified).
 // Near bands (0-1) load within LoadRadius of the car and unload beyond UnloadRadius;
 // far bands (2-3) are small and stay loaded.
 public class PhotoTiles : MonoBehaviour {
