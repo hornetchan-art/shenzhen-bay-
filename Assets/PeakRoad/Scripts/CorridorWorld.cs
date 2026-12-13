@@ -95,8 +95,25 @@ public class CorridorWorld : MonoBehaviour {
 
     public bool InBounds(Vector2 p) =>
         p.x > gX0 + 200 && p.y > gZ0 + 200 && p.x < gX0 + (gCols - 1) * gStep - 200 && p.y < gZ0 + (gRows - 1) * gStep - 200;
-    // below the drawn water line
-    public bool IsWater(Vector2 p) => Ground(p) < SeaLevel(p) + 0.25f;
+    // in a water cell (see BuildSea) and below the drawn water line
+    public bool IsWater(Vector2 p) {
+        int c = Mathf.FloorToInt((p.x - gX0) / gStep), r = Mathf.FloorToInt((p.y - gZ0) / gStep);
+        if (c < 0 || r < 0 || c >= gCols - 1 || r >= gRows - 1) return true;
+        return WaterCell(r, c) && Ground(p) < SeaLevel(p) + 0.25f;
+    }
+
+    // a height grid cell with a sea corner, unless the terrain there was cut below the water line
+    // for a road (tunnel approaches, low coastal roads): no water may flood those cuttings
+    bool WaterCell(int r, int c) {
+        int a = r * gCols + c;
+        return CornerWater(a) && CornerWater(a + 1) && CornerWater(a + gCols) && CornerWater(a + gCols + 1)
+            && (mask[a] == 1 || mask[a + 1] == 1 || mask[a + gCols] == 1 || mask[a + gCols + 1] == 1);
+    }
+    bool CornerWater(int k) {
+        if (mask[k] == 1) return true;
+        var p = new Vector2(gX0 + (k % gCols) * gStep, gZ0 + (k / gCols) * gStep);
+        return hgt[k] >= SeaLevel(p) + 0.3f;   // land above the water line: the water runs under it
+    }
     // around The Peak the photomesh shows the ground: no driving off the roads there
     public bool IsPhoto(Vector2 p) => MaskAt(p) == 2;
     // sea surface in this tangent-plane world: geoid height minus the curvature drop
@@ -116,7 +133,9 @@ public class CorridorWorld : MonoBehaviour {
         var asphalt = MeshKit.Lit(new Color(0.55f, 0.55f, 0.56f), 0f, 0.12f);
         asphalt.mainTexture = RoadTex();
         var concrete = MeshKit.Lit(new Color(0.7f, 0.69f, 0.66f), 0f, 0.1f);
+        var tunnelMat = MeshKit.Lit(new Color(0.46f, 0.46f, 0.44f), 0f, 0.25f);
         var kits = new Dictionary<Vector2Int, MeshKit>(); var walls = new Dictionary<Vector2Int, MeshKit>();
+        var tubes = new Dictionary<Vector2Int, MeshKit>(); var lamps = new Dictionary<Vector2Int, MeshKit>();
         MeshKit Kit(Dictionary<Vector2Int, MeshKit> d, Vector3 p) {
             var k = new Vector2Int(Mathf.FloorToInt(p.x / 1024f), Mathf.FloorToInt(p.z / 1024f));
             if (!d.TryGetValue(k, out var m)) d[k] = m = new MeshKit();
@@ -167,26 +186,41 @@ public class CorridorWorld : MonoBehaviour {
                 prevL = l; prevR = r;
             }
             if ((flags & 3) == 0) continue;
-            // bridges: parapets, deck edge and underside, piers; tunnels: walls and a roof
-            var wk = Kit(walls, pts[0]);
+            // bridges: parapets, deck edge and underside, piers. Tunnels: walls, roof and lights,
+            // drawn from the inside only, so from outside a tube near the surface does not show
+            // and the road simply runs into the ground at the portal.
             bool tunnel = (flags & TunnelFlag) != 0;
+            var wk = Kit(tunnel ? tubes : walls, pts[0]);
             float wallH = tunnel ? 6.2f : 1.1f, edge = half + 0.25f;
+            float lampRun = 6f;
             for (int i = 0; i + 1 < np; i++) {
                 Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
                 Vector3 r0 = rights[i], r1 = rights[i + 1];
                 foreach (var side in new[] { -1f, 1f }) {
                     var a0 = p0 + r0 * side * edge; var a1 = p1 + r1 * side * edge;
                     int q0 = wk.Vertex(a0), q1 = wk.Vertex(a1), u0 = wk.Vertex(a0 + Vector3.up * wallH), u1 = wk.Vertex(a1 + Vector3.up * wallH);
-                    wk.Quad(q0, q1, u0, u1); wk.Quad(q1, q0, u1, u0);   // both faces
-                    if (!tunnel) {   // deck edge, 1.1 m deep, both faces
+                    if (!tunnel) {
+                        wk.Quad(q0, q1, u0, u1); wk.Quad(q1, q0, u1, u0);   // parapet, both faces
                         int d0 = wk.Vertex(a0 - Vector3.up * 1.1f), d1 = wk.Vertex(a1 - Vector3.up * 1.1f);
-                        wk.Quad(d0, d1, q0, q1); wk.Quad(d1, d0, q1, q0);
+                        wk.Quad(d0, d1, q0, q1); wk.Quad(d1, d0, q1, q0);   // deck edge, 1.1 m deep
                     }
+                    // Quad(q0, q1, u0, u1) faces Cross(forward, up) = left: the inside of the right wall
+                    else if (side > 0) wk.Quad(q0, q1, u0, u1);
+                    else wk.Quad(q1, q0, u1, u0);
                 }
-                if (tunnel) {
+                if (tunnel) {        // roof facing down, and a light strip every 12 m
                     var c0 = p0 + Vector3.up * wallH; var c1 = p1 + Vector3.up * wallH;
                     int a = wk.Vertex(c0 - r0 * edge), bb = wk.Vertex(c0 + r0 * edge), c = wk.Vertex(c1 - r1 * edge), d = wk.Vertex(c1 + r1 * edge);
-                    wk.Quad(a, c, bb, d); wk.Quad(c, a, d, bb);
+                    wk.Quad(bb, d, a, c);
+                    float len = Vector3.Distance(p0, p1);
+                    var lk = Kit(lamps, pts[0]);
+                    for (; lampRun < len; lampRun += 12f) {
+                        var m = Vector3.Lerp(c0, c1, lampRun / len) - Vector3.up * 0.05f;
+                        var f = (p1 - p0).normalized * 0.9f; var rr = r0 * 0.25f;
+                        int la = lk.Vertex(m - f - rr), lb = lk.Vertex(m - f + rr), lc = lk.Vertex(m + f - rr), ld = lk.Vertex(m + f + rr);
+                        lk.Quad(lb, ld, la, lc);   // facing down
+                    }
+                    lampRun -= len;
                 } else {             // underside, facing down: Cross(forward, left)
                     var e0 = p0 - Vector3.up * 1.1f; var e1 = p1 - Vector3.up * 1.1f;
                     int a = wk.Vertex(e0 - r0 * edge), bb = wk.Vertex(e0 + r0 * edge), c = wk.Vertex(e1 - r1 * edge), d = wk.Vertex(e1 + r1 * edge);
@@ -212,6 +246,9 @@ public class CorridorWorld : MonoBehaviour {
         }
         foreach (var kv in kits) MeshKit.Object($"Roads {kv.Key.x},{kv.Key.y}", kv.Value.Build("roads"), asphalt, transform);
         foreach (var kv in walls) MeshKit.Object($"Structures {kv.Key.x},{kv.Key.y}", kv.Value.Build("walls"), concrete, transform);
+        foreach (var kv in tubes) MeshKit.Object($"Tunnels {kv.Key.x},{kv.Key.y}", kv.Value.Build("tunnels"), tunnelMat, transform);
+        var lampMat = MeshKit.Glow(new Color(1f, 0.9f, 0.7f));
+        foreach (var kv in lamps) MeshKit.Object($"TunnelLights {kv.Key.x},{kv.Key.y}", kv.Value.Build("tunnel lights", false), lampMat, transform);
         Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks");
     }
 
@@ -363,16 +400,32 @@ public class CorridorWorld : MonoBehaviour {
         Debug.Log($"CorridorWorld: {chunks} terrain chunks, {satTris} triangles with the Shenzhen satellite image");
     }
 
+    // Water over the sea cells of the height grid (the curved sea surface), in strips of up to
+    // 16 cells (~1 km, so the strips follow the earth's curvature), plus open sea beyond the grid.
     public void BuildSea() {
-        // a curved sheet (1 km cells) following the sea surface over the whole world
-        var mk = new MeshKit(); int n = 44; float size = 44000f, x0 = -24000f, z0 = -20000f;
-        var ids = new int[n + 1, n + 1];
-        for (int j = 0; j <= n; j++) for (int i = 0; i <= n; i++) {
-            var p = new Vector2(x0 + size * i / n, z0 + size * j / n);
-            ids[i, j] = mk.Vertex(new Vector3(p.x, SeaLevel(p) + 0.3f, p.y));
+        var mk = new MeshKit(); int strips = 0;
+        Vector3 V(float x, float z) => new Vector3(x, SeaLevel(new Vector2(x, z)) + 0.3f, z);
+        void Strip(float x0, float x1, float z0, float z1) {
+            int a = mk.Vertex(V(x0, z0)), nn = mk.Vertex(V(x0, z1)), e = mk.Vertex(V(x1, z0)), ne = mk.Vertex(V(x1, z1));
+            mk.Quad(a, nn, e, ne);   // Cross(north, east) = up
+            strips++;
         }
-        // Cross(north, east) = up
-        for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) mk.Quad(ids[i, j], ids[i, j + 1], ids[i + 1, j], ids[i + 1, j + 1]);
+        for (int r = 0; r + 1 < gRows; r++) {
+            int c = 0;
+            while (c + 1 < gCols) {
+                if (!WaterCell(r, c)) { c++; continue; }
+                int c0 = c;
+                while (c + 1 < gCols && c - c0 < 16 && WaterCell(r, c)) c++;
+                Strip(gX0 + c0 * gStep, gX0 + c * gStep, gZ0 + r * gStep, gZ0 + (r + 1) * gStep);
+            }
+        }
+        // beyond the grid to the west (Pearl River estuary) and south (south of Hong Kong Island):
+        // open sea in 1 km tiles out to 8 km; north and east of the grid is land, left empty
+        float gx1 = gX0 + (gCols - 1) * gStep, gz1 = gZ0 + (gRows - 1) * gStep;
+        for (float z = gZ0 - 8000f; z + 1000f <= gz1 + 0.5f; z += 1000f)
+            for (float x = gX0 - 8000f; x + 1000f <= gx1 + 0.5f; x += 1000f)
+                if (x + 1000f <= gX0 + 0.5f || z + 1000f <= gZ0 + 0.5f) Strip(x, x + 1000f, z, z + 1000f);
         MeshKit.Object("Sea", mk.Build("sea", false), MeshKit.Glow(new Color(0.17f, 0.34f, 0.4f)), transform);
+        Debug.Log($"CorridorWorld: sea in {strips} strips");
     }
 }

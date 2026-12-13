@@ -244,15 +244,34 @@ for _ in range(80):
 #    12 m over the sea, sub-sea tunnels at least 12 m below it (roof under the water), each
 #    reached at <= 6 % from the anchors (graph distance d)
 #    Clearances: bridges 5.5 m over the roads they cross (lower OSM layer, not merging) and
-#    12 m over the sea; tunnels 7.5 m under the roads above them and sub-sea tunnels 12 m below
-#    the water (roof under the sea). No ground clearance on land: the DTM under viaducts that
+#    12 m over the sea; tunnels 7.5 m under the ground and the roads above them, sub-sea
+#    tunnels 12 m below the water (roof under the sea). No ground clearance on land: the DTM under viaducts that
 #    run along hillsides is the slope above the road, and the terrain is cut under every road.
 free = in_struct & ~in_ground & ~near_peak
-sw = 1.0 / Lm[is_struct]; si, sj = E[is_struct, 0], E[is_struct, 1]
+# open approaches: OSM tags only the covered part of a tunnel, so the last <= 80 m of a road
+# leading into a land tunnel (up to the first junction) descend with it in a cutting; otherwise
+# shallow city tunnels stayed at street level and their tube stood above the ground
+approach = np.zeros(N, bool)
+for r in road_list:
+    if r['bridge'] or r['tunnel']: continue
+    nd = r['nodes']
+    for seq in (nd, nd[::-1]):
+        if not (tunnel_n[seq[0]] and cnt[seq[0]] == 2 and not water[seq[0]]): continue
+        run = 0.0
+        for a_, b_ in zip(seq[:-1], seq[1:]):
+            approach[a_] = True
+            run += float(np.linalg.norm(XY[b_] - XY[a_]))
+            if run > 80.0 or cnt[b_] > 1: break
+approach &= ~near_peak
+free |= approach
+print('tunnel approach nodes', int(approach.sum()))
+solve_e = is_struct | approach[E[:, 0]] | approach[E[:, 1]]          # edges of the structure graph
+sw = 1.0 / Lm[solve_e]; si, sj = E[solve_e, 0], E[solve_e, 1]
 W = sparse.coo_matrix((np.r_[sw, sw], (np.r_[si, sj], np.r_[sj, si])), shape=(N, N)).tocsr()
 deg = np.asarray(W.sum(axis=1)).ravel()
-G_len = sparse.coo_matrix((np.r_[Lm[is_struct], Lm[is_struct]], (np.r_[si, sj], np.r_[sj, si])), shape=(N, N)).tocsr()
-anchors = np.nonzero(in_struct & ~free)[0]
+G_len = sparse.coo_matrix((np.r_[Lm[solve_e], Lm[solve_e]], (np.r_[si, sj], np.r_[sj, si])), shape=(N, N)).tocsr()
+touched = np.zeros(N, bool); touched[E[solve_e].ravel()] = True
+anchors = np.nonzero(touched & ~free)[0]        # fixed nodes where the structure graph meets the ground
 if len(anchors):
     dist, _, src = dijkstra(G_len, directed=False, indices=anchors, min_only=True, return_predecessors=True)
 else:
@@ -286,12 +305,12 @@ def crossing_bounds(hcur):
         if bridge_n[i] and below.any(): lbc[i] = max(lbc[i], zj[below].max() + 5.5)
         if tunnel_n[i] and above.any(): ubc[i] = min(ubc[i], zj[above].min() - 7.5)
     return lbc, ubc
-se, sl = E[is_struct], Lm[is_struct]
+se, sl = E[solve_e], Lm[solve_e]
 def bounds(hcur):
     lbc, ubc = crossing_bounds(hcur)
     lb = np.where(free & bridge_n & water, GEOID_N + 12.0, -np.inf)
     lb = np.where(free & bridge_n, np.maximum(lb, lbc), -np.inf)
-    ub = np.where(free & tunnel_n & water, GEOID_N - 12.0, np.inf)
+    ub = np.where(free & tunnel_n & water, GEOID_N - 12.0, ground - 7.5)   # roof under the sea / the ground
     ub = np.where(free & tunnel_n, np.minimum(ub, ubc), np.inf)
     # grade-limited envelopes (cliffs and shorelines under a structure would otherwise make its
     # profile jump), then never more than a 12 % ramp from the nearest anchor (tight urban
@@ -333,7 +352,7 @@ for rnd in range(3):            # crossing clearances depend on the solved heigh
     print(f'structure solve round {rnd}: {int(np.isfinite(lb).sum())} bridge and {int(np.isfinite(ub).sum())} tunnel nodes with a clearance, {it + 1} passes')
 h = np.where(free, hs, h)
 for _ in range(10):   # soften the kinks where the profile meets a clearance
-    h = np.where(free, 0.5 * h + 0.5 * neighbour_mean(h, is_struct), h)
+    h = np.where(free, 0.5 * h + 0.5 * neighbour_mean(h, solve_e), h)
     h = np.clip(h, lb, ub)
 Z = h + up0                                           # world up coordinate of the road surface
 gr = np.abs(Z[E[:, 1]] - Z[E[:, 0]]) / Lm
@@ -435,12 +454,11 @@ def lower_to(px, pz, target, band_top=None, cap=None):
     print(f'  lowered {int((drop > 0).sum())} terrain vertices: >5 m {int((drop > 5).sum())}, >15 m {int((drop > 15).sum())}, max {drop.max():.1f} m')
 P, Zs = road_samples(~is_tunnel)
 lower_to(P[:, 0], P[:, 1], Zs - 0.35)
-# Tunnels: open the tube where the terrain cuts through it (between road and roof, 6.2 m), once;
-# repeating that would dig the portal cut deeper and deeper into the hill. Then twice more only
-# where the ground would still show inside the tube (below camera height).
+# Tunnels are drawn from the inside only (the game), so terrain above camera height inside the
+# tube is invisible from there; only where the ground would show inside the tube (below 3.5 m
+# over the road: portal mouths) is it cut down, twice at most (repeating digs deeper into the hill)
 P, Zs = road_samples(is_tunnel)
-lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 6.4, cap=12.0)
-for _ in range(2): lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 3.5, cap=8.0)
+for cap in (12.0, 8.0): lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 3.5, cap=cap)
 
 # ---------------------------------------------------------------- write roads.bytes
 with open(f'{OUT}/roads.bytes', 'wb') as f:
