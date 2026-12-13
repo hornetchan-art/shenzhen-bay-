@@ -13,6 +13,7 @@
 <button class="btn" id="brake">刹车</button><button class="btn" id="gas">油门</button>
 <script type="module">
 import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0xbcd3e6);
 scene.fog=new THREE.Fog(0xbcd3e6,1500,9000);
 const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.5,20000);
@@ -89,10 +90,9 @@ g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
 g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
 g.setIndex(idx);g.computeVertexNormals();
 scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex('road.jpg'),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2})));}
-// Chunsun
-{const pts=[];for(let j=0;j<=40;j++){const t=j/40;pts.push(new THREE.Vector2(40*Math.pow(1-Math.pow(t,1.65),0.62)+1.2,t*392.5));}
-const m=new THREE.Mesh(new THREE.LatheGeometry(pts,48),new THREE.MeshLambertMaterial({map:tex('chunsun.jpg')}));
-m.position.set(data.chunsun[0],H(data.chunsun[0],data.chunsun[1]),-data.chunsun[1]);scene.add(m);}
+// Chunsun (Hunyuan GLB from official elevation)
+new GLTFLoader().load('chunsun_web.glb',g=>{const m=g.scene;const s=392.5/1.188;
+m.scale.set(s,s,s);m.position.set(data.chunsun[0],H(data.chunsun[0],data.chunsun[1]),-data.chunsun[1]);scene.add(m);});
 // stadium
 {const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,20),new THREE.MeshLambertMaterial({map:tex('stadium.jpg')}));
 m.scale.set(265,58,135);m.position.set(data.stadium.cx+30,0,-(data.stadium.cy-10));scene.add(m);}
