@@ -246,6 +246,11 @@ public class CityBuilder : MonoBehaviour {
         var chun = new GameObject("Chunsun");
         chun.AddComponent<MeshFilter>().mesh = mesh;
         chun.AddComponent<MeshRenderer>().material = Mat("chunsun", Color.white, 0.7f);
+        var chunFbx = Resources.Load<GameObject>("chunsun");
+        if (chunFbx != null) { chun.SetActive(false);
+            var inst = Instantiate(chunFbx);
+            inst.transform.position = new Vector3(cx, 0, -cy);
+            float sc = 392.5f / 1.188f; inst.transform.localScale = Vector3.one * sc; }
 
         // Stadium dome (Shenzhen Bay Sports Center)
         var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -378,6 +383,9 @@ public class CityBuilder : MonoBehaviour {
         // The previous offset from Chunsun landed inside a building.
         car.transform.position = new Vector3(200, 1.2f, -68);
         car.transform.rotation = Quaternion.Euler(0, 91, 0);
+        var u9x = Resources.Load<GameObject>("u9x");
+        if (u9x != null) { var inst = Instantiate(u9x); inst.transform.SetParent(car.transform, false);
+            inst.transform.localScale = Vector3.one * 1.0f; inst.transform.localPosition = Vector3.zero; }
         var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         body.transform.SetParent(car.transform, false);
         body.transform.localScale = new Vector3(1.9f, 0.55f, 4.6f);
