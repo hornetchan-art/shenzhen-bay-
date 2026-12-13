@@ -282,6 +282,11 @@ public class CorridorWorld : MonoBehaviour {
                 if (len < 0.01f) continue;
                 foreach (var side in new[] { -1f, 1f }) {
                     var a0 = p0 + r0 * side * edge; var a1 = p1 + r1 * side * edge;
+                    // the strip between the carriageway edge and the wall/parapet, facing up
+                    // (otherwise a gap shows the sky inside tunnels and the ground through bridges)
+                    var k0 = p0 + r0 * side * half + Vector3.up * 0.01f; var k1 = p1 + r1 * side * half + Vector3.up * 0.01f;
+                    if (side > 0) wk.Quad(wk.Vertex(k0), wk.Vertex(k1), wk.Vertex(a0), wk.Vertex(a1));
+                    else wk.Quad(wk.Vertex(a0), wk.Vertex(a1), wk.Vertex(k0), wk.Vertex(k1));
                     if (!tunnel) {
                         TwoSided(wk, a0, a1, 0f, 0.55f);                                   // concrete parapet
                         TwoSided(wk, a0, a1, -1.1f, 0f);                                   // deck edge
