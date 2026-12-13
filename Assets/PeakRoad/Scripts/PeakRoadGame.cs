@@ -298,7 +298,12 @@ public class PeakRoadGame : MonoBehaviour {
         if (u9x != null) {
             var inst = Instantiate(u9x);
             CityBuilder.NormalizeCarModel(inst, 4.97f);
-            inst.transform.SetParent(root.transform, false);
+            // NormalizeCarModel's nose detection leaves this model facing backwards (seen in
+            // both maps on device), so turn it around inside a holder; it stays centred.
+            var holder = new GameObject("u9x").transform;
+            holder.SetParent(root.transform, false);
+            holder.localRotation = Quaternion.Euler(0, 180f, 0);
+            inst.transform.SetParent(holder, false);
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
             AddBlobShadow(root);
             Debug.Log("PeakRoad: using U9X model");
@@ -460,6 +465,7 @@ public class PeakRoadGame : MonoBehaviour {
 
     // ------------------------------------------------------------ camera + loop
     Vector3 camPos, camLook;
+    float camYaw;
     int view;                                   // 0 near chase, 1 far chase, 2 bonnet
     static readonly string[] ViewNames = { "近", "远", "车头" };
     void PlaceCar(float dt, bool snap) {
@@ -468,27 +474,30 @@ public class PeakRoadGame : MonoBehaviour {
         car.rotation = Quaternion.Euler(-Mathf.Atan(grade) * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, roll);
         foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
 
+        // The camera is placed relative to the car every frame; only its heading is smoothed.
+        // (Smoothing the world position made the camera trail further behind the faster the
+        // car went: about v / 6 metres, ~12 m at 250 km/h.)
+        if (snap) camYaw = yaw;
+        else camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, 1 - Mathf.Exp(-dt * 5f)) * Mathf.Deg2Rad;
         var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+        var cfwd = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
+        float sp = Mathf.Max(0, v);
         Vector3 want, look; float fov;
         if (view == 2) {                         // bonnet camera
             want = car.position + fwd * 0.6f + Vector3.up * 1.15f;
             look = car.position + fwd * 25f + Vector3.up * 1.0f;
-            fov = 66f + Mathf.Max(0, v) * 0.12f;
-            snap = true;
-        } else if (view == 1) {                  // far chase (previous default)
-            want = car.position - fwd * (7.2f + Mathf.Abs(v) * 0.05f) + Vector3.up * 2.9f;
-            look = car.position + fwd * 6f + Vector3.up * 1.1f;
-            fov = 60f + Mathf.Max(0, v) * 0.25f;
-        } else {                                 // near chase (default)
-            want = car.position - fwd * (5.4f + Mathf.Abs(v) * 0.025f) + Vector3.up * 1.7f;
-            look = car.position + fwd * 7f + Vector3.up * 0.9f;
-            fov = 58f + Mathf.Min(16f, Mathf.Max(0, v) * 0.18f);
+            fov = 66f + Mathf.Min(10f, sp * 0.12f);
+        } else if (view == 1) {                  // far chase
+            want = car.position - cfwd * 7.5f + Vector3.up * 2.8f;
+            look = car.position + cfwd * 6f + Vector3.up * 1.1f;
+            fov = 60f + Mathf.Min(14f, sp * 0.2f);
+        } else {                                 // near chase (default): fixed distance at any speed
+            want = car.position - cfwd * 5.2f + Vector3.up * 1.65f;
+            look = car.position + cfwd * 7f + Vector3.up * 0.9f;
+            fov = 58f + Mathf.Min(12f, sp * 0.16f); // wider view conveys speed instead of distance
         }
-        if (snap) { camPos = want; camLook = look; }
-        else {
-            camPos = Vector3.Lerp(camPos, want, 1 - Mathf.Exp(-dt * 6));
-            camLook = Vector3.Lerp(camLook, look, 1 - Mathf.Exp(-dt * 10));
-        }
+        camPos = want;
+        camLook = look; // also rigid: a lagging aim point drifts behind the car at speed
         var cq = track.Find(camPos.x, camPos.z, idx);
         camPos.y = Mathf.Max(camPos.y, cq.y + (view == 2 ? 0.9f : 1.3f));
         var p = camPos;
