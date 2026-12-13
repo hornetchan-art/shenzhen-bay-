@@ -42,7 +42,10 @@ public class AutoShot : MonoBehaviour {
 
     IEnumerator Shot(string dir, string name, PeakRoadGame game, StringWriter log) {
         yield return new WaitForEndOfFrame();
-        var tex = ScreenCapture.CaptureScreenshotAsTexture();
+        // read the back buffer (the ScreenCapture module is not in this project's packages)
+        var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+        tex.Apply();
         File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(80));
         Destroy(tex);
         string line = $"{name}: {game.Status()} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):0}";
