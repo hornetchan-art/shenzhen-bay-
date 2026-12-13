@@ -38,6 +38,10 @@ p.setXYZ(k,x,H(x,-z),z);}
 g.computeVertexNormals();
 const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex('satellite.jpg')}));
 scene.add(m);}
+// sea surround beyond satellite bbox: tileable sea material
+{const st=tex('sat_sea.jpg');st.repeat.set(80,80);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(30000,30000),new THREE.MeshLambertMaterial({map:st}));
+sea.rotation.x=-Math.PI/2;sea.position.set((x0+x1)/2,-3,-(y0+y1)/2);scene.add(sea);}
 // buildings: residential <60m, office glass above; roof satellite color via vertex color
 function buildSet(list,texture,roofsOnly=false,wallsOnly=false){
 const pos=[],uv=[],col=[],idx=[];let base=0;
@@ -64,7 +68,6 @@ scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex(texture),verte
 // multiple facades, assigned by satellite roof colour + height:
 // warm roofs -> warm residential, cool/blue roofs -> cool, grey -> grey,
 // tall -> office glass, tallest glass -> blue glass
-const warm=b=>b.c&&b.c[0]>b.c[2]+0.08, cool=b=>b.c&&b.c[2]>b.c[0]+0.05;
 const warm=b=>b.c&&b.c[0]>b.c[2]+0.08, cool=b=>b.c&&b.c[2]>b.c[0]+0.05;
 buildSet(data.buildings.filter(b=>b.h<60&&warm(b)),'facade_warm.jpg',false,true);
 buildSet(data.buildings.filter(b=>b.h<60&&cool(b)),'facade_cool.jpg',false,true);

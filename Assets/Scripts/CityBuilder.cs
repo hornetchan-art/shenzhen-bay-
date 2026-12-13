@@ -75,8 +75,8 @@ public class CityBuilder : MonoBehaviour {
         var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
         sea.name = "Sea"; sea.transform.position = new Vector3(-1500, -3, 0);
         sea.transform.localScale = new Vector3(2200, 1, 1800);
-        var sm = new Material(Shader.Find("Standard"));
-        sm.color = new Color(0.13f, 0.35f, 0.52f); sm.SetFloat("_Glossiness", 0.85f);
+        var sm = Mat("sat_sea", Color.white, 0.85f);
+        sm.mainTextureScale = new Vector2(80, 80);
         sea.GetComponent<Renderer>().material = sm;
     }
 
