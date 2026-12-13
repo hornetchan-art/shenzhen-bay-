@@ -1,0 +1,56 @@
+using System.Collections;
+using UnityEngine;
+
+// Headless start-up test for CI (no GPU needed):
+//   ShenzhenBay -batchmode -nographics -smoketest -logFile -
+// Checks that the menu comes up, then loads each map until it is ready, logging
+// "SMOKE ..." lines and every error/exception, and quits with code 0 (ok) or 1.
+public class SmokeTest : MonoBehaviour {
+    static int errors;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Install() {
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-smoketest") < 0) return;
+        Application.logMessageReceived += (msg, stack, type) => {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
+        };
+        var go = new GameObject("SmokeTest");
+        DontDestroyOnLoad(go);
+        go.AddComponent<SmokeTest>();
+    }
+
+    IEnumerator Start() {
+        var t0 = Time.realtimeSinceStartup;
+        yield return Frames(5);
+        var menu = FindAnyObjectByType<GameMenu>();
+        Debug.Log($"SMOKE menu {(menu != null ? "ok" : "MISSING")} after {Time.realtimeSinceStartup - t0:0.0}s errors={errors}");
+        bool ok = menu != null;
+        foreach (var map in new[] { "peak", "binhai" }) {
+            menu = FindAnyObjectByType<GameMenu>();
+            if (menu == null) { Debug.Log("SMOKE no menu to launch " + map); ok = false; break; }
+            int before = errors; float t = Time.realtimeSinceStartup;
+            menu.Launch(map);
+            PeakRoadGame game = null;
+            while (Time.realtimeSinceStartup - t < 180f) {
+                yield return null;
+                game = FindAnyObjectByType<PeakRoadGame>();
+                if (game != null && game.Ready) break;
+            }
+            bool ready = game != null && game.Ready;
+            Debug.Log($"SMOKE {map} ready={ready} in {Time.realtimeSinceStartup - t:0.0}s new errors={errors - before} status={(game != null ? game.Status() : "no game")}");
+            ok &= ready && errors == before;
+            if (ready) {   // drive a little
+                game.autoGas = true; game.autoSteer = true;
+                yield return Frames(120);
+                game.autoGas = false;
+                Debug.Log($"SMOKE {map} after driving: {game.Status()} errors={errors}");
+            }
+            GameMenu.BackToMenu();
+            yield return Frames(10);
+        }
+        Debug.Log($"SMOKE done ok={ok} errors={errors} total {Time.realtimeSinceStartup - t0:0.0}s");
+        Application.Quit(ok ? 0 : 1);
+    }
+
+    static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
+}

@@ -16,7 +16,7 @@ public class GameMenu : MonoBehaviour {
         if (choice != null) Launch(choice);
     }
 
-    void Launch(string map) {
+    public void Launch(string map) {
         // Both maps run the same track game; Shenzhen adds lan's OSM city as scenery.
         var go = new GameObject("TrackGame");
         go.SetActive(false);                       // set the map before Start runs

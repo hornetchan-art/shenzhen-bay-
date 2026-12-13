@@ -1,0 +1,39 @@
+name: Smoke test (headless start-up)
+
+# Builds the Linux player and runs it with -batchmode -nographics -smoketest: the menu must
+# appear and both maps must load without errors. Catches start-up crashes, exceptions and
+# hangs that would show as a black screen on the phone (GPU-only problems are not covered).
+on: [workflow_dispatch]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Linux-
+      - name: Build Linux player
+        uses: game-ci/unity-builder@v5
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneLinux64
+          containerRegistryImageVersion: '4'
+          buildMethod: BuildScript.BuildLinux
+      - name: Run start-up smoke test
+        run: |
+          sudo chown -R "$USER" Build
+          chmod +x Build/Linux/ShenzhenBay
+          set +e
+          timeout 900 Build/Linux/ShenzhenBay -batchmode -nographics -smoketest -logFile smoke.log
+          code=$?
+          set -e
+          grep -E "SMOKE|Exception|Error|error" smoke.log | grep -v "ALSA\|FMOD\|xkb" | head -80
+          echo "player exit code $code"
+          grep -q "SMOKE done ok=True" smoke.log

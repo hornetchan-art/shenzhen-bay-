@@ -40,7 +40,9 @@ public class NearScenery : MonoBehaviour {
 
     // ------------------------------------------------------------ terrain
     void BuildTerrain() {
-        var mat = new Material(Shader.Find("PeakRoad/TerrainBlend"));
+        // materials come from Resources assets (that is what puts the shaders in the build);
+        // the shaders are not force-included, which loads every variant at app start
+        var mat = new Material(Resources.Load<Material>("PeakRoad/materials/TerrainBlend"));
         mat.SetTexture("_Ground", Resources.Load<Texture2D>("PeakRoad/textures/ground_forest"));
         mat.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
         mat.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
@@ -65,7 +67,7 @@ public class NearScenery : MonoBehaviour {
 
     // ------------------------------------------------------------ trees
     void LoadTrees() {
-        foliage = new Material(Shader.Find("PeakRoad/Foliage")) { mainTexture = Resources.Load<Texture2D>("PeakRoad/textures/leaves") };
+        foliage = new Material(Resources.Load<Material>("PeakRoad/materials/Foliage")) { mainTexture = Resources.Load<Texture2D>("PeakRoad/textures/leaves") };
         foliage.SetFloat("_Cutoff", 0.45f);
         var asset = Resources.Load<TextAsset>("PeakRoad/scene/trees");
         if (asset == null) return;

@@ -44,6 +44,7 @@ public class PeakRoadGame : MonoBehaviour {
     // Loading runs over several frames behind a loading screen; each stage is guarded so one
     // failure is reported on screen (ErrorOverlay) instead of leaving a black screen.
     bool ready;
+    public bool Ready => ready;
     string loadingStep = "准备";
     int loadingIndex, loadingTotal = 9;
 
