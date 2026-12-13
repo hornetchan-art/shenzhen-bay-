@@ -1,0 +1,12 @@
+<!-- Keep engine types that are only created at runtime (GameObject.CreatePrimitive adds
+     colliders; nothing in the scene references them, so the iOS build stripped them and
+     logged "Can't add component because class 'CapsuleCollider' doesn't exist!"). -->
+<linker>
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.BoxCollider" preserve="all"/>
+    <type fullname="UnityEngine.SphereCollider" preserve="all"/>
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all"/>
+    <type fullname="UnityEngine.MeshCollider" preserve="all"/>
+    <type fullname="UnityEngine.Rigidbody" preserve="all"/>
+  </assembly>
+</linker>

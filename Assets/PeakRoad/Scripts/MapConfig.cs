@@ -12,6 +12,8 @@ public class MapConfig {
     public bool CentreDoubleLine;     // two-way road (double white) vs one-way (dashed lanes)
     public bool Photomesh;            // stream the baked LandsD photomesh
     public bool ShenzhenCity;         // lan's OSM city (buildings, landmarks, streets) + DEM ground
+    public bool OpenNetwork;          // drive anywhere on the road network (no guardrails); the
+                                      // track only provides the start and the checkpoint gates
     public float[] CheckpointFractions;
     public float FogStart, FogEnd;
     public double OriginLat, OriginLon;
@@ -29,7 +31,7 @@ public class MapConfig {
         Id = "binhai", Title = "深圳湾 · 滨海大道", TrackResource = "Shenzhen/binhai_track", BestKey = "binhai.best",
         StartLabel = "START  BINHAI AVE", FinishLabel = "FINISH  FUTIAN",
         RoadHalf = 7.4f, Kerb = 0.6f, Lanes = 4, CentreDoubleLine = false,
-        ShenzhenCity = true, CheckpointFractions = new[] { 0.2f, 0.4f, 0.6f, 0.8f },
+        ShenzhenCity = true, OpenNetwork = true, CheckpointFractions = new[] { 0.2f, 0.4f, 0.6f, 0.8f },
         FogStart = 1500f, FogEnd = 9000f, OriginLat = 22.525, OriginLon = 113.935,
     };
 

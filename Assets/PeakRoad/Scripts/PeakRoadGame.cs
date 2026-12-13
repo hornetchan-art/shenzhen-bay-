@@ -17,6 +17,8 @@ public class PeakRoadGame : MonoBehaviour {
     PeakTrack track;
     PhotoTiles tiles;
     NearScenery near;
+    OpenRoads open;          // Shenzhen: free driving on the whole road network
+    CityBuilder city;
     Transform car;
     readonly List<Transform> wheels = new List<Transform>();
     Camera cam;
@@ -69,8 +71,11 @@ public class PeakRoadGame : MonoBehaviour {
         })) yield break;
         yield return null;
         if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
-        Stage("路面", BuildRoad); yield return null;
-        Stage("护栏", BuildRails); Stage("路灯", BuildLamps); Stage("拱门", BuildGates); yield return null;
+        if (!map.OpenNetwork) {
+            Stage("路面", BuildRoad); yield return null;
+            Stage("护栏", BuildRails); Stage("路灯", BuildLamps);
+        } else Stage("路网", () => { open = new OpenRoads(city); Debug.Log($"OpenRoads: {open.Roads} road segments, {open.Buildings} buildings"); });
+        Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => car = BuildHypercar().transform)) yield break;
         yield return null;
         Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
@@ -133,7 +138,7 @@ public class PeakRoadGame : MonoBehaviour {
     // the DEM ground with the satellite image. Coordinates: x east, z north, same as the track.
     void BuildShenzhenScenery() {
         CityBuilder.SceneryOnly = true;
-        var city = new GameObject("ShenzhenCity").AddComponent<CityBuilder>();
+        city = new GameObject("ShenzhenCity").AddComponent<CityBuilder>();
         var data = city.data;
         int nx = data.dem.nx, ny = data.dem.ny;
         var mk = new MeshKit();
@@ -290,6 +295,7 @@ public class PeakRoadGame : MonoBehaviour {
         var root = new GameObject("Gate " + text).transform;
         root.SetParent(transform, false);
         root.position = track.P[i] + Vector3.up * PeakTrack.RoadLift;
+        if (open != null) root.position = new Vector3(track.P[i].x, open.Height(track.P[i].x, track.P[i].z), track.P[i].z);
         root.rotation = Quaternion.LookRotation(track.Tan[i]);
         float w = 2 * track.RailOff + 0.6f, h = 5.2f;
         var mk = new MeshKit();
@@ -321,12 +327,18 @@ public class PeakRoadGame : MonoBehaviour {
         if (u9x != null) {
             var inst = Instantiate(u9x);
             CityBuilder.NormalizeCarModel(inst, 4.97f);
-            // NormalizeCarModel's nose detection leaves this model facing backwards (seen in
-            // both maps on device), so turn it around inside a holder; it stays centred.
+            // After NormalizeCarModel the model sat upside down and nose-backwards (seen on device):
+            // that is a 180 degree flip about the car's side axis, so flip it back about X and
+            // stand it on the road again (wheels at y = 0, centred on the car root).
             var holder = new GameObject("u9x").transform;
             holder.SetParent(root.transform, false);
-            holder.localRotation = Quaternion.Euler(0, 180f, 0);
+            holder.localRotation = Quaternion.Euler(180f, 0, 0);
             inst.transform.SetParent(holder, false);
+            var rends = inst.GetComponentsInChildren<Renderer>();
+            if (rends.Length > 0) {
+                var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds);
+                holder.localPosition = new Vector3(-bb.center.x, -bb.min.y, -bb.center.z);
+            }
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
             AddBlobShadow(root);
             Debug.Log("PeakRoad: using U9X model");
@@ -413,6 +425,7 @@ public class PeakRoadGame : MonoBehaviour {
         yaw = Mathf.Atan2(track.Tan[i].x, track.Tan[i].z);
         state = State.Ready; raceTime = 0; cp = 0; msg = "踩油门出发";
         var q = track.Find(x, z, idx); s = q.s; d = q.d; y = q.y; grade = 0;
+        if (open != null) y = open.Height(x, z) - PeakTrack.RoadLift;
     }
 
     public void Teleport(float atS) {
@@ -424,6 +437,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void Step(float dt) {
+        if (open != null) { StepOpen(dt); return; }
         float target = (inRight ? 1 : 0) - (inLeft ? 1 : 0);   // + = right
         steer += (target - steer) * Mathf.Min(1, dt * (target != 0 ? 5 : 8));
         var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
@@ -484,6 +498,63 @@ public class PeakRoadGame : MonoBehaviour {
         }
     }
 
+    // Free driving: same engine/brake/steering model, height from the ground, buildings and
+    // water are walls, off-road is slower. Race progress = projection on the Binhai track,
+    // checkpoints count only when passed near the track (within 25 m).
+    void StepOpen(float dt) {
+        float target = (inRight ? 1 : 0) - (inLeft ? 1 : 0);
+        steer += (target - steer) * Mathf.Min(1, dt * (target != 0 ? 5 : 8));
+        var p = new Vector2(x, z);
+        bool onRoad = open.OnRoad(p) || Mathf.Abs(d) < map.RoadHalf + 1f;
+        float vmax = onRoad ? VMax : 17f;              // ~60 km/h on grass / dirt
+        float acc = 0;
+        if (inGas) acc += v < 0 ? 16 : 13f * (1 - Mathf.Max(0, v) / vmax) + (v < vmax ? 2.5f : 0);
+        if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
+        acc -= Mathf.Sign(v) * (0.3f + 0.0016f * v * v + (onRoad ? 0 : 1.5f));
+        v += acc * dt;
+        if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
+        float maxSteer = 0.55f / (1 + Mathf.Abs(v) / 14f);
+        yaw += v * Mathf.Tan(steer * maxSteer) / 2.7f * dt;
+        var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+        var np = p + fwd2 * v * dt;
+        // water and map edge: stop at the shore
+        // (the Binhai track corridor always counts as road: its OSM snapshot may sit a few
+        // metres off lan's road ribbons near the bridge interchange, which is reclaimed land)
+        bool nearTrack = Mathf.Abs(d) < PeakTrack.RoadLift + map.RoadHalf + 6f;
+        if ((!nearTrack && open.IsWater(np)) || !open.Bounds.Contains(np)) { np = p; v *= 0.3f; shake = Mathf.Max(shake, 0.4f); }
+        var n = open.Collide(ref np, CarHalfW + 0.2f);
+        if (n != Vector2.zero) {
+            float into = -Vector2.Dot(fwd2 * Mathf.Sign(v), n);   // > 0 when driving into the wall
+            if (into > 0) {
+                v *= 1 - Mathf.Min(0.7f, into * 1.2f);
+                var slide = fwd2 - n * Vector2.Dot(fwd2, n);          // turn along the wall
+                if (slide.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(slide.x, slide.y);
+                if (into > 0.15f) shake = Mathf.Min(1, 0.2f + into);
+            }
+        }
+        float h0 = open.Height(x, z);
+        x = np.x; z = np.y;
+        float h1 = open.Height(x, z);
+        y = Mathf.Lerp(y, h1 - PeakTrack.RoadLift, 1 - Mathf.Exp(-dt * 20));
+        grade = Mathf.Abs(v * dt) > 1e-3f ? (h1 - h0) / (v * dt) : 0;
+
+        // race progress along the Binhai track
+        var q = track.Find(x, z, idx, 60);
+        if (Mathf.Abs(q.d) < 25f) { idx = q.idx; s = q.s; d = q.d; }
+        else { var g = track.Find(x, z, track.Count / 2, track.Count); if (Mathf.Abs(g.d) < 25f) { idx = g.idx; s = g.s; d = g.d; } }
+        if (state == State.Ready && s > StartS && s < StartS + 60 && Mathf.Abs(d) < 25f) { state = State.Run; raceTime = 0; msg = null; }
+        if (state == State.Run) {
+            raceTime += dt;
+            if (cp < checkpoints.Length && s > checkpoints[cp] && Mathf.Abs(d) < 25f) { cp++; Flash($"检查点 {cp} · {Fmt(raceTime)}"); }
+            if (s > finishS && cp == checkpoints.Length && Mathf.Abs(d) < 25f) {
+                state = State.Done;
+                bool pb = best <= 0 || raceTime < best;
+                if (pb) { best = raceTime; PlayerPrefs.SetFloat(map.BestKey, best); PlayerPrefs.Save(); }
+                msg = "完赛！ " + Fmt(raceTime) + (pb ? "  新纪录" : "") + "\n可以继续自由驾驶，点「重来」再跑一次";
+            }
+        }
+    }
+
     void Flash(string t) { msg = t; flashT = 1.8f; }
     static string Fmt(float t) => $"{(int)(t / 60)}:{t % 60:00.00}";
 
@@ -522,8 +593,8 @@ public class PeakRoadGame : MonoBehaviour {
         }
         camPos = want;
         camLook = look; // also rigid: a lagging aim point drifts behind the car at speed
-        var cq = track.Find(camPos.x, camPos.z, idx);
-        camPos.y = Mathf.Max(camPos.y, cq.y + (view == 2 ? 0.9f : 1.3f));
+        float groundY = open != null ? open.Height(camPos.x, camPos.z) - PeakTrack.RoadLift : track.Find(camPos.x, camPos.z, idx).y;
+        camPos.y = Mathf.Max(camPos.y, groundY + (view == 2 ? 0.9f : 1.3f));
         var p = camPos;
         if (shake > 0) { p += new Vector3(Random.value - 0.5f, Random.value - 0.5f, 0) * shake * 0.25f; shake = Mathf.Max(0, shake - dt * 2.5f); }
         cam.transform.position = p;
@@ -605,7 +676,9 @@ public class PeakRoadGame : MonoBehaviour {
         GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
         if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
         GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
-        GUI.Box(new Rect(12 * u, 12 * u, 330 * u, 30 * u), $"{s / 1000f:0.00} / {track.Length / 1000f:0.00} km · 检查点 {cp}/{checkpoints.Length}", small);
+        GUI.Box(new Rect(12 * u, 12 * u, 330 * u, 30 * u), open != null
+            ? $"自由驾驶 · 滨海大道计时 {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}"
+            : $"{s / 1000f:0.00} / {track.Length / 1000f:0.00} km · 检查点 {cp}/{checkpoints.Length}", small);
         if (tiles != null && tiles.Pending > 30) GUI.Box(new Rect(12 * u, 46 * u, 330 * u, 28 * u), $"加载实景 {tiles.Loaded}/{tiles.Total}", small);
         if (!string.IsNullOrEmpty(msg)) GUI.Box(new Rect(Screen.width / 2 - 220 * u, h * 0.3f, 440 * u, 90 * u), msg, panel);
 
