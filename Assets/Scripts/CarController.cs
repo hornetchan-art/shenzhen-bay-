@@ -45,6 +45,7 @@ public class CarController : MonoBehaviour {
     }
 
     void OnGUI() {
+        UiFont.Apply();
         var style = new GUIStyle(GUI.skin.button) { fontSize = 28 };
         float w = Screen.width, h = Screen.height;
         GUI.Label(new Rect(24, 18, 320, 50),

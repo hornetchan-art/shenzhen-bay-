@@ -104,6 +104,7 @@ public class RaceManager : MonoBehaviour {
     static string Fmt(float t) => $"{(int)t / 60:00}:{t % 60:00.0}";
 
     void OnGUI() {
+        UiFont.Apply();
         float w = Screen.width;
         var big = new GUIStyle(GUI.skin.label) { fontSize = 34, alignment = TextAnchor.MiddleCenter };
         var mid = new GUIStyle(GUI.skin.label) { fontSize = 24, alignment = TextAnchor.MiddleCenter };
