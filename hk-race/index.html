@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>山顶道计时赛 · 港岛实景</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd2e3; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+  canvas { display: block; }
+  .panel { position: fixed; background: rgba(255,255,255,.82); color: #123; border-radius: 10px; padding: 6px 10px; }
+  #time { top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #speed { top: max(10px, env(safe-area-inset-top)); right: 10px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #cp { top: max(10px, env(safe-area-inset-top)); left: 10px; font-size: 12px; max-width: 34vw; }
+  #best { top: calc(max(10px, env(safe-area-inset-top)) + 46px); left: 50%; transform: translateX(-50%); font-size: 12px; padding: 3px 8px; }
+  #best:empty { display: none; }
+  #msg { top: 38%; left: 50%; transform: translate(-50%,-50%); font-size: 22px; font-weight: 700; text-align: center; padding: 12px 18px; display: none; }
+  #msg small { font-size: 14px; font-weight: 400; }
+  #load { bottom: 120px; left: 50%; transform: translateX(-50%); font-size: 12px; display: none; }
+  #reset { top: calc(max(10px, env(safe-area-inset-top)) + 46px); right: 10px; border: 0; font-size: 13px; }
+  .btn { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); width: 78px; height: 78px; border-radius: 50%;
+    border: 0; color: #fff; font-size: 16px; font-weight: 700; background: rgba(20,40,60,.5); touch-action: none; }
+  .btn.on { filter: brightness(1.5); transform: scale(.96); }
+  #bl { left: 14px; } #br { left: 104px; }
+  #bg { right: 14px; background: rgba(0,140,70,.62); width: 88px; height: 88px; }
+  #bb { right: 112px; background: rgba(200,40,40,.6); }
+  .credit { position: fixed; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 9px; color: #fff;
+    text-shadow: 0 0 3px #000; pointer-events: none; }
+  @media (pointer: fine) { .btn { opacity: .55; } }
+</style>
+</head>
+<body>
+<div id="time" class="panel">0:00.00</div>
+<div id="speed" class="panel">0 km/h</div>
+<div id="cp" class="panel">加载中…</div>
+<div id="best" class="panel"></div>
+<div id="msg" class="panel"></div>
+<div id="load" class="panel">正在加载实景三维…</div>
+<button id="reset" class="panel">重来</button>
+<button class="btn" id="bl">◀</button>
+<button class="btn" id="br">▶</button>
+<button class="btn" id="bb">刹车</button>
+<button class="btn" id="bg">油门</button>
+<div class="credit">实景三维 © 香港特別行政區政府地政總署 · 來源 CSDI (portal.csdi.gov.hk) · 道路走向 © OpenStreetMap contributors</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

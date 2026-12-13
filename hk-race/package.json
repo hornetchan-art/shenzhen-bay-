@@ -1,0 +1,15 @@
+{
+  "name": "peak-road-race",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --target=es2022 --minify --outfile=main.js && cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.* basis/"
+  },
+  "dependencies": {
+    "3d-tiles-renderer": "0.5.4",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
