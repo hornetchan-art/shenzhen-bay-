@@ -42,7 +42,7 @@ jobs:
           restore-keys: Library-iOS-
 
       - name: Build Xcode project
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -50,7 +50,7 @@ jobs:
         with:
           targetPlatform: iOS
           # 6000.3.30f1 images exist only as generation 4 (ubuntu-6000.3.30f1-ios-4);
-          # v4 of the action defaults to generation 3, which does not exist.
+          # the action still defaults to generation 3, which does not exist.
           containerRegistryImageVersion: '4'
           buildMethod: BuildScript.BuildIOS
 
