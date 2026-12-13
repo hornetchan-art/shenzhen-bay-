@@ -384,8 +384,12 @@ public class CityBuilder : MonoBehaviour {
         car.transform.position = new Vector3(200, 1.2f, -68);
         car.transform.rotation = Quaternion.Euler(0, 91, 0);
         var u9x = Resources.Load<GameObject>("u9x");
-        if (u9x != null) { var inst = Instantiate(u9x); inst.transform.SetParent(car.transform, false);
-            inst.transform.localScale = Vector3.one * 1.0f; inst.transform.localPosition = Vector3.zero; }
+        if (u9x != null) {
+            var inst = Instantiate(u9x);
+            NormalizeCarModel(inst, 4.97f); // real U9X length, metres
+            inst.transform.SetParent(car.transform, false);
+        }
+        if (u9x == null) { // fallback box car only when no model
         var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         body.transform.SetParent(car.transform, false);
         body.transform.localScale = new Vector3(1.9f, 0.55f, 4.6f);
@@ -427,6 +431,7 @@ public class CityBuilder : MonoBehaviour {
             wheel.GetComponent<Renderer>().material = carbon;
             Destroy(wheel.GetComponent<Collider>());
         }
+        } // end fallback box car
         var rb = car.AddComponent<Rigidbody>();
         rb.mass = 1800; rb.linearDamping = 0.4f; rb.angularDamping = 2.5f;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
@@ -440,6 +445,41 @@ public class CityBuilder : MonoBehaviour {
         }
         cam.farClipPlane = 12000;
         cam.gameObject.AddComponent<CameraFollow>().target = car.transform;
+    }
+
+    // Scale/centre/ground a car model to a real length and point its nose
+    // along +Z, whatever units/axis the source file used. The Sketchfab
+    // U9X FBX imports ~4.5cm long in Unity (cm units), so a fixed scale
+    // of 1 left it invisible inside the fallback box. Nose direction is
+    // read from the front/rear brake part names when present.
+    static void NormalizeCarModel(GameObject inst, float targetLength) {
+        inst.transform.position = Vector3.zero;
+        inst.transform.rotation = Quaternion.identity;
+        inst.transform.localScale = Vector3.one;
+        Bounds Measure() {
+            var rends = inst.GetComponentsInChildren<Renderer>();
+            var b = rends.Length > 0 ? rends[0].bounds : new Bounds();
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            return b;
+        }
+        var b1 = Measure();
+        float len = Mathf.Max(b1.size.x, b1.size.z);
+        if (len > 0.0001f) inst.transform.localScale = Vector3.one * (targetLength / len);
+        Vector3 front = Vector3.zero, rear = Vector3.zero; bool haveF = false, haveR = false;
+        foreach (var t in inst.GetComponentsInChildren<Transform>()) {
+            if (!haveF && (t.name.Contains("Brake_FL") || t.name.Contains("FrontKit"))) { front = t.position; haveF = true; }
+            if (!haveR && (t.name.Contains("Brake_RL") || t.name.Contains("RearKit"))) { rear = t.position; haveR = true; }
+        }
+        if (haveF && haveR) {
+            Vector3 nose = front - rear; nose.y = 0;
+            if (nose.sqrMagnitude > 0.0001f) {
+                float yaw = Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg;
+                inst.transform.localRotation = Quaternion.Euler(0, -yaw, 0);
+            }
+        }
+        var b2 = Measure();
+        inst.transform.localPosition = new Vector3(-b2.center.x, -b2.min.y, -b2.center.z);
+        Debug.Log($"Car model normalized: rawSize={b1.size} scale={inst.transform.localScale.x:F1} finalSize={b2.size}");
     }
 
     void BuildLight() {
