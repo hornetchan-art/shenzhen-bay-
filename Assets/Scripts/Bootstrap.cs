@@ -1,8 +1,17 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
+
 public static class Bootstrap {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Init() {
-        if (Object.FindAnyObjectByType<CityBuilder>() == null)
-            new GameObject("City").AddComponent<CityBuilder>();
+        EnsureMenu();
+        // GameMenu.BackToMenu reloads the scene; put the menu back each time
+        SceneManager.sceneLoaded += (scene, mode) => EnsureMenu();
+    }
+
+    static void EnsureMenu() {
+        if (Object.FindAnyObjectByType<GameMenu>() == null && Object.FindAnyObjectByType<CityBuilder>() == null
+            && Object.FindAnyObjectByType<PeakRoadGame>() == null)
+            new GameObject("Menu").AddComponent<GameMenu>();
     }
 }

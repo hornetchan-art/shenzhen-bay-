@@ -1,0 +1,132 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Small procedural mesh helpers. Unity is left-handed with clockwise front faces:
+// triangle (a, b, c) faces the side Vector3.Cross(b - a, c - a) points to.
+public class MeshKit {
+    readonly List<Vector3> v = new List<Vector3>();
+    readonly List<Vector2> uv = new List<Vector2>();
+    readonly List<int> t = new List<int>();
+
+    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); return v.Count - 1; }
+    public void Tri(int a, int b, int c) { t.Add(a); t.Add(b); t.Add(c); }
+    // a = bottom-left, b = bottom-right, c = top-left, d = top-right; faces Cross(b - a, c - a)
+    public void Quad(int a, int b, int c, int d) { Tri(a, b, c); Tri(b, d, c); }
+
+    public void Box(Vector3 centre, Vector3 size, Quaternion rot) {
+        var h = size * 0.5f;
+        Vector3 P(float x, float y, float z) => centre + rot * new Vector3(x * h.x, y * h.y, z * h.z);
+        // each face: four corners, outward normal via winding
+        Face(P(-1, -1, 1), P(1, -1, 1), P(-1, 1, 1), P(1, 1, 1));    // +z
+        Face(P(1, -1, -1), P(-1, -1, -1), P(1, 1, -1), P(-1, 1, -1)); // -z
+        Face(P(1, -1, 1), P(1, -1, -1), P(1, 1, 1), P(1, 1, -1));    // +x
+        Face(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, -1), P(-1, 1, 1)); // -x
+        Face(P(-1, 1, 1), P(1, 1, 1), P(-1, 1, -1), P(1, 1, -1));    // +y
+        Face(P(-1, -1, -1), P(1, -1, -1), P(-1, -1, 1), P(1, -1, 1)); // -y
+    }
+
+    // quad facing Cross(br - bl, tl - bl)
+    public void Face(Vector3 bl, Vector3 br, Vector3 tl, Vector3 tr) {
+        int a = Vertex(bl, new Vector2(0, 0)), b = Vertex(br, new Vector2(1, 0));
+        int c = Vertex(tl, new Vector2(0, 1)), d = Vertex(tr, new Vector2(1, 1));
+        Quad(a, b, c, d);
+    }
+
+    public void Cylinder(Vector3 centre, float radius, float length, Quaternion rot, int seg = 16) {
+        // axis along local x
+        for (int i = 0; i < seg; i++) {
+            float a0 = Mathf.PI * 2 * i / seg, a1 = Mathf.PI * 2 * (i + 1) / seg;
+            Vector3 R(float a, float x) => centre + rot * new Vector3(x, Mathf.Cos(a) * radius, Mathf.Sin(a) * radius);
+            Face(R(a1, -length / 2), R(a1, length / 2), R(a0, -length / 2), R(a0, length / 2)); // outward
+            foreach (var x in new[] { -length / 2, length / 2 }) {
+                int c = Vertex(centre + rot * new Vector3(x, 0, 0)), p = Vertex(R(a0, x)), q = Vertex(R(a1, x));
+                if (x > 0) Tri(c, p, q); else Tri(c, q, p);
+            }
+        }
+    }
+
+    // Extrude a simple polygon (in the local z/y plane) across local x from -w/2 to +w/2.
+    public void Extrude(IList<Vector2> poly, float w) {
+        int n = poly.Count;
+        var tris = EarClip(poly);
+        // side walls below assume a counter-clockwise outline
+        float area = 0; for (int i = 0; i < n; i++) { var p0 = poly[i]; var p1 = poly[(i + 1) % n]; area += p0.x * p1.y - p1.x * p0.y; }
+        if (area < 0) { var rev = new List<Vector2>(poly); rev.Reverse(); poly = rev; tris = EarClip(poly); }
+        foreach (var side in new[] { -1f, 1f }) {
+            int baseIdx = v.Count;
+            foreach (var p in poly) Vertex(new Vector3(side * w / 2, p.y, p.x));
+            // EarClip returns caps facing +x (outline made counter-clockwise in (z, y))
+            for (int i = 0; i < tris.Count; i += 3) {
+                if (side > 0) Tri(baseIdx + tris[i], baseIdx + tris[i + 1], baseIdx + tris[i + 2]);
+                else Tri(baseIdx + tris[i], baseIdx + tris[i + 2], baseIdx + tris[i + 1]);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            var a = poly[i]; var b = poly[(i + 1) % n];
+            int p0 = Vertex(new Vector3(-w / 2, a.y, a.x)), p1 = Vertex(new Vector3(w / 2, a.y, a.x));
+            int q0 = Vertex(new Vector3(-w / 2, b.y, b.x)), q1 = Vertex(new Vector3(w / 2, b.y, b.x));
+            Tri(p0, p1, q0); Tri(p1, q1, q0); // outward for a counter-clockwise outline
+        }
+    }
+
+    // ear clipping; returns indices with a consistent orientation for a +x facing cap
+    static List<int> EarClip(IList<Vector2> poly) {
+        var idx = new List<int>(); for (int i = 0; i < poly.Count; i++) idx.Add(i);
+        float area = 0; for (int i = 0; i < poly.Count; i++) { var a = poly[i]; var b = poly[(i + 1) % poly.Count]; area += a.x * b.y - b.x * a.y; }
+        if (area < 0) idx.Reverse();
+        var outT = new List<int>(); int guard = 0;
+        while (idx.Count > 3 && guard++ < 1000) {
+            bool cut = false;
+            for (int i = 0; i < idx.Count; i++) {
+                int i0 = idx[(i + idx.Count - 1) % idx.Count], i1 = idx[i], i2 = idx[(i + 1) % idx.Count];
+                Vector2 a = poly[i0], b = poly[i1], c = poly[i2];
+                if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) <= 0) continue; // reflex
+                bool inside = false;
+                foreach (var j in idx) {
+                    if (j == i0 || j == i1 || j == i2) continue;
+                    if (InTri(poly[j], a, b, c)) { inside = true; break; }
+                }
+                if (inside) continue;
+                outT.Add(i0); outT.Add(i2); outT.Add(i1);
+                idx.RemoveAt(i); cut = true; break;
+            }
+            if (!cut) break;
+        }
+        if (idx.Count == 3) { outT.Add(idx[0]); outT.Add(idx[2]); outT.Add(idx[1]); }
+        return outT;
+    }
+    static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c) {
+        float d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+        float d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
+        float d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
+        bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+        return !(neg && pos);
+    }
+
+    public Mesh Build(string name, bool normals = true) {
+        var m = new Mesh { name = name };
+        if (v.Count > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0);
+        if (normals) m.RecalculateNormals();
+        m.RecalculateBounds();
+        return m;
+    }
+
+    public static GameObject Object(string name, Mesh mesh, Material mat, Transform parent) {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        return go;
+    }
+
+    public static Material Lit(Color c, float metallic = 0, float smooth = 0.3f) {
+        var m = new Material(Shader.Find("Standard")) { color = c };
+        m.SetFloat("_Metallic", metallic); m.SetFloat("_Glossiness", smooth);
+        return m;
+    }
+    public static Material Glow(Color c) {
+        var m = new Material(Shader.Find("Unlit/Color")) { color = c };
+        return m;
+    }
+}

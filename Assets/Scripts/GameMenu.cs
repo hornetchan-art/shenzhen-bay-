@@ -1,0 +1,49 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// Start screen: pick a map. Command line: -peakroad / -shenzhen skip the menu,
+// -autoshot <dir> runs the automated screenshot pass (see AutoShot).
+public class GameMenu : MonoBehaviour {
+    static string pending; // map to start after a scene reload
+
+    void Start() {
+        var args = System.Environment.GetCommandLineArgs();
+        string choice = pending; pending = null;
+        foreach (var a in args) {
+            if (a == "-peakroad" || a == "-autoshot") choice = choice ?? "peak";
+            if (a == "-shenzhen") choice = choice ?? "shenzhen";
+        }
+        if (choice != null) Launch(choice);
+    }
+
+    void Launch(string map) {
+        if (map == "peak") {
+            var game = new GameObject("PeakRoad").AddComponent<PeakRoadGame>();
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot") >= 0)
+                game.gameObject.AddComponent<AutoShot>();
+        } else {
+            new GameObject("City").AddComponent<CityBuilder>();
+        }
+        Destroy(this);
+    }
+
+    public static void BackToMenu() {
+        pending = null;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    void OnGUI() {
+        UiFont.Apply();
+        float w = Screen.width, h = Screen.height, u = h / 720f;
+        GUI.color = Color.white;
+        var title = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(48 * u), alignment = TextAnchor.MiddleCenter };
+        var sub = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20 * u), alignment = TextAnchor.MiddleCenter };
+        var btn = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(30 * u) };
+        GUI.Box(new Rect(0, 0, w, h), GUIContent.none);
+        GUI.Label(new Rect(0, h * 0.12f, w, 70 * u), "港深实景驾驶", title);
+        GUI.Label(new Rect(0, h * 0.12f + 70 * u, w, 30 * u), "选择地图", sub);
+        float bw = Mathf.Min(w * 0.4f, 520 * u), bh = 120 * u, gap = 30 * u, y = h * 0.42f;
+        if (GUI.Button(new Rect(w / 2 - bw - gap / 2, y, bw, bh), "香港 · 山顶道\n照片级实景 · 3.8 km 计时赛", btn)) Launch("peak");
+        if (GUI.Button(new Rect(w / 2 + gap / 2, y, bw, bh), "深圳湾 · 滨海大道\nOSM 城市 · 计时赛", btn)) Launch("shenzhen");
+    }
+}

@@ -1,0 +1,502 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Peak Road time trial (Hong Kong Island), Unity port of hk-race:
+//   1. a clean, freshly laid road mesh (drivable surface + collision reference)
+//   2. the LandsD photomesh on both sides (PhotoTiles), road strip carved out offline
+//   3. guardrails as hard walls
+//   4. detail: markings, kerbs, posts, street lamps, gates, a stylised hypercar
+// Driving uses hk-race's arcade model relative to the track centreline, so it behaves
+// the same as the web version and never falls through the photomesh.
+public class PeakRoadGame : MonoBehaviour {
+    const float StartS = 24f;
+    const float CarHalfW = 1.02f;
+    const float VMax = 72f, VRev = 7f;
+
+    PeakTrack track;
+    PhotoTiles tiles;
+    Transform car;
+    readonly List<Transform> wheels = new List<Transform>();
+    Camera cam;
+    float finishS;
+    float[] checkpoints;
+
+    // physics state (hk-race step())
+    float x, z, yaw, v, steer, y, grade, shake;
+    int idx;
+    float s, d;
+
+    // race
+    enum State { Ready, Run, Done, Free }
+    State state = State.Ready;
+    float raceTime, best, flashT;
+    int cp;
+    string msg = "踩油门出发";
+
+    // input
+    bool inGas, inBrake, inLeft, inRight;
+    public bool autoGas, autoSteer;   // used by the automated screenshot run
+
+    void Start() {
+        Application.targetFrameRate = 60;
+        track = new PeakTrack(Resources.Load<TextAsset>("PeakRoad/track").text);
+        finishS = track.Length - 24f;
+        var cps = new List<float>();
+        foreach (var c in new[] { 1000f, 2000f, 3000f }) if (c < finishS - 200f) cps.Add(c);
+        checkpoints = cps.ToArray();
+        best = PlayerPrefs.GetFloat("peakroad.best", 0f);
+
+        SetupWorld();
+        BuildRoad();
+        BuildRails();
+        BuildLamps();
+        BuildGates();
+        car = BuildHypercar().transform;
+
+        tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
+        tiles.follow = car;
+        ResetRace(8f);
+        tiles.Preload(car.position, 700f);
+        PlaceCar(0, true);
+    }
+
+    // ------------------------------------------------------------ world
+    void SetupWorld() {
+        var sky = new Color(0.74f, 0.82f, 0.89f);
+        cam = Camera.main;
+        if (cam == null) {
+            var go = new GameObject("Main Camera") { tag = "MainCamera" };
+            cam = go.AddComponent<Camera>();
+            go.AddComponent<AudioListener>();
+        }
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = sky;
+        cam.nearClipPlane = 0.3f; cam.farClipPlane = 9000f;
+        cam.fieldOfView = 60f;
+
+        var sun = new GameObject("Sun").AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.intensity = 1.1f;
+        sun.color = new Color(1f, 0.96f, 0.88f);
+        sun.transform.rotation = Quaternion.Euler(48f, 135f, 0f);
+        sun.shadows = LightShadows.Soft;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.78f, 0.84f, 0.92f);
+        RenderSettings.ambientEquatorColor = new Color(0.62f, 0.66f, 0.66f);
+        RenderSettings.ambientGroundColor = new Color(0.36f, 0.4f, 0.32f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = sky;
+        RenderSettings.fogStartDistance = 400f;
+        RenderSettings.fogEndDistance = 4200f;
+        QualitySettings.shadowDistance = 60f;
+    }
+
+    // ------------------------------------------------------------ 1. road
+    static Texture2D RoadTexture() {
+        const int W = 256, H = 512;
+        var tex = new Texture2D(W, H, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+        var px = new Color32[W * H];
+        var rng = new System.Random(7);
+        float half = PeakTrack.RoadHalf, k = PeakTrack.Kerb, total = 2 * (half + k);
+        int X(float m) => Mathf.RoundToInt((m + half + k) / total * W);
+        for (int yy = 0; yy < H; yy++)
+            for (int xx = 0; xx < W; xx++) {
+                int n = (int)((rng.NextDouble() - 0.5) * 34) + (rng.NextDouble() < 0.02 ? 25 : 0);
+                byte g = (byte)Mathf.Clamp(74 + n, 0, 255);
+                px[yy * W + xx] = new Color32(g, g, (byte)Mathf.Clamp(g + 2, 0, 255), 255);
+            }
+        void Fill(int x0, int x1, Color32 c, int y0 = 0, int y1 = H) {
+            for (int yy = y0; yy < y1; yy++) for (int xx = Mathf.Max(0, x0); xx < Mathf.Min(W, x1); xx++) px[yy * W + xx] = c;
+        }
+        void Dark(int x0, int x1) { // tyre tracks
+            for (int yy = 0; yy < H; yy++) for (int xx = x0; xx < x1; xx++) {
+                var c = px[yy * W + xx]; px[yy * W + xx] = new Color32((byte)(c.r * 0.85f), (byte)(c.g * 0.85f), (byte)(c.b * 0.85f), 255);
+            }
+        }
+        foreach (var cx in new[] { 48, 88, 168, 208 }) Dark(cx - 10, cx + 10);
+        var kerb = new Color32(154, 152, 144, 255);
+        Fill(0, X(-half) - 5, kerb); Fill(X(half) + 5, W, kerb);
+        for (int yy = 0; yy < H; yy += 32) { var seam = new Color32(125, 123, 116, 255); Fill(0, X(-half) - 5, seam, yy, yy + 2); Fill(X(half) + 5, W, seam, yy, yy + 2); }
+        var yellow = new Color32(216, 178, 58, 255); var white = new Color32(233, 233, 230, 255);
+        Fill(X(-half) - 4, X(-half) - 1, yellow); Fill(X(half) + 1, X(half) + 4, yellow);   // no-stopping kerb lines
+        Fill(X(-half) + 2, X(-half) + 6, white); Fill(X(half) - 6, X(half) - 2, white);     // edge lines
+        Fill(X(0) - 6, X(0) - 2, white); Fill(X(0) + 2, X(0) + 6, white);                  // double white centre line
+        tex.SetPixels32(px); tex.Apply(true);
+        return tex;
+    }
+
+    // ribbon along the track: offsets/dys across, normal up (or outward for vertical strips)
+    Mesh Ribbon(float[] offs, float[] dys, float vScale, bool uvByOffset) {
+        var mk = new MeshKit();
+        int cols = offs.Length;
+        float total = offs[cols - 1] - offs[0];
+        var ids = new int[track.Count, cols];
+        for (int i = 0; i < track.Count; i++)
+            for (int k = 0; k < cols; k++) {
+                float u = uvByOffset ? (offs[k] - offs[0]) / Mathf.Max(1e-3f, total) : k / (float)(cols - 1);
+                ids[i, k] = mk.Vertex(track.Edge(i, offs[k], dys[k]), new Vector2(u, track.S[i] / vScale));
+            }
+        for (int i = 0; i < track.Count - 1; i++)
+            for (int k = 0; k < cols - 1; k++)
+                mk.Quad(ids[i, k], ids[i + 1, k], ids[i, k + 1], ids[i + 1, k + 1]); // Cross(forward, right) = up
+        return mk.Build("ribbon");
+    }
+
+    void BuildRoad() {
+        float h = PeakTrack.RoadHalf, k = PeakTrack.Kerb, L = PeakTrack.RoadLift;
+        var roadMat = MeshKit.Lit(new Color(0.85f, 0.85f, 0.85f), 0f, 0.15f);
+        roadMat.mainTexture = RoadTexture();
+        MeshKit.Object("Road", Ribbon(new[] { -(h + k), -h, 0, h, h + k }, new[] { L + 0.12f, L, L + 0.06f, L, L + 0.12f }, 9f, true), roadMat, transform);
+        // skirts hide gaps between the new road and the photomesh below
+        var skirtMat = MeshKit.Lit(new Color(0.44f, 0.43f, 0.4f));
+        var skirts = new MeshKit();
+        foreach (var side in new[] { -1f, 1f }) Wall(skirts, side * (h + k), -4f, L + 0.12f, side);
+        MeshKit.Object("Skirts", skirts.Build("skirts"), skirtMat, transform);
+    }
+
+    // vertical strip along the track at a lateral offset, facing `facing` (+1 right, -1 left)
+    void Wall(MeshKit mk, float off, float y0, float y1, float facing) {
+        int n = track.Count;
+        var lo = new int[n]; var hi = new int[n];
+        for (int i = 0; i < n; i++) {
+            lo[i] = mk.Vertex(track.Edge(i, off, y0), new Vector2(0, track.S[i] / 4f));
+            hi[i] = mk.Vertex(track.Edge(i, off, y1), new Vector2(1, track.S[i] / 4f));
+        }
+        // Cross(up, forward) points right, Cross(forward, up) points left
+        for (int i = 0; i < n - 1; i++) {
+            if (facing > 0) mk.Quad(lo[i], hi[i], lo[i + 1], hi[i + 1]);
+            else mk.Quad(lo[i], lo[i + 1], hi[i], hi[i + 1]);
+        }
+    }
+
+    // ------------------------------------------------------------ 3. guardrails (+ posts)
+    void BuildRails() {
+        var railMat = MeshKit.Lit(new Color(0.79f, 0.8f, 0.82f), 0.6f, 0.45f);
+        var mk = new MeshKit();
+        int n = track.Count;
+        foreach (var side in new[] { -1f, 1f }) {
+            float o = side * PeakTrack.RailOff;
+            Wall(mk, o, 0.45f, 0.85f, 1f);   // both faces: rails are seen from the road and from outside
+            Wall(mk, o, 0.45f, 0.85f, -1f);
+        }
+        MeshKit.Object("Guardrails", mk.Build("rails"), railMat, transform);
+
+        var posts = new MeshKit();
+        for (int i = 0; i < n; i += 2)
+            foreach (var side in new[] { -1f, 1f }) {
+                var p = track.Edge(i, side * (PeakTrack.RailOff + 0.08f), 0.47f);
+                posts.Box(p, new Vector3(0.12f, 0.95f, 0.12f), Quaternion.LookRotation(track.Tan[i]));
+            }
+        MeshKit.Object("RailPosts", posts.Build("posts"), MeshKit.Lit(new Color(0.55f, 0.56f, 0.58f), 0.5f, 0.4f), transform);
+    }
+
+    // ------------------------------------------------------------ 4. lamps, gates
+    void BuildLamps() {
+        var pole = new MeshKit(); var head = new MeshKit();
+        for (int i = 9, k = 0; i < track.Count - 9; i += 18, k++) {
+            float side = k % 2 == 1 ? 1f : -1f;
+            var p = track.Edge(i, side * (PeakTrack.RailOff + 0.6f));
+            var toRoad = -track.Right[i] * side;
+            var rot = Quaternion.LookRotation(toRoad);
+            pole.Box(p + Vector3.up * 3.75f, new Vector3(0.18f, 7.5f, 0.18f), rot);
+            pole.Box(p + Vector3.up * 7.4f + toRoad * 0.8f, new Vector3(0.1f, 0.1f, 1.6f), rot);
+            head.Box(p + Vector3.up * 7.3f + toRoad * 1.55f, new Vector3(0.35f, 0.16f, 0.6f), rot);
+        }
+        MeshKit.Object("LampPoles", pole.Build("poles"), MeshKit.Lit(new Color(0.43f, 0.45f, 0.47f), 0.4f, 0.4f), transform);
+        MeshKit.Object("LampHeads", head.Build("heads"), MeshKit.Glow(new Color(1f, 0.95f, 0.75f)), transform);
+    }
+
+    void BuildGates() {
+        Gate(StartS, "起点 START · 山顶道", new Color(0.11f, 0.31f, 0.48f));
+        for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"检查点 {i + 1}", new Color(0.06f, 0.54f, 0.45f));
+        Gate(finishS, "终点 FINISH · 山顶", new Color(0.7f, 0.15f, 0.17f));
+    }
+
+    void Gate(float atS, string text, Color color) {
+        int i = track.IndexAt(atS);
+        var root = new GameObject("Gate " + text).transform;
+        root.SetParent(transform, false);
+        root.position = track.P[i] + Vector3.up * PeakTrack.RoadLift;
+        root.rotation = Quaternion.LookRotation(track.Tan[i]);
+        float w = 2 * PeakTrack.RailOff + 0.6f, h = 5.2f;
+        var mk = new MeshKit();
+        foreach (var side in new[] { -1f, 1f }) mk.Box(new Vector3(side * w / 2, h / 2, 0), new Vector3(0.4f, h, 0.4f), Quaternion.identity);
+        mk.Box(new Vector3(0, h - 0.3f, 0), new Vector3(w + 0.4f, 1.1f, 0.25f), Quaternion.identity);
+        MeshKit.Object("frame", mk.Build("gate"), MeshKit.Lit(color, 0.1f, 0.4f), root);
+        foreach (var dir in new[] { 1f, -1f }) {
+            var label = new GameObject("label").AddComponent<TextMesh>();
+            label.transform.SetParent(root, false);
+            label.transform.localPosition = new Vector3(0, h - 0.3f, 0.14f * -dir);
+            label.transform.localRotation = Quaternion.Euler(0, dir > 0 ? 0 : 180, 0);
+            label.text = text; label.anchor = TextAnchor.MiddleCenter; label.alignment = TextAlignment.Center;
+            label.characterSize = 0.06f; label.fontSize = 64; label.color = Color.white;
+            var f = UiFont.Get();
+            if (f != null) { label.font = f; label.GetComponent<MeshRenderer>().sharedMaterial = f.material; }
+        }
+    }
+
+    // ------------------------------------------------------------ car (stylised U9 Xtreme-like hypercar)
+    // Built from public dimensions (L 4966 / W 2029 / H 1295 mm, wheelbase 2900 mm, 20" wheels);
+    // no manufacturer meshes or logos.
+    GameObject BuildHypercar() {
+        var root = new GameObject("PlayerHypercar");
+        const float W = 2.029f;
+        var paint = MeshKit.Lit(new Color(0.05f, 0.06f, 0.07f), 0.55f, 0.82f);
+        var accent = MeshKit.Lit(new Color(1f, 0.42f, 0.07f), 0.3f, 0.6f);
+        var carbon = MeshKit.Lit(new Color(0.11f, 0.12f, 0.13f), 0.2f, 0.45f);
+        var glass = MeshKit.Lit(new Color(0.04f, 0.07f, 0.09f), 0.9f, 0.95f);
+
+        // side silhouette (x = along the car, front at -2.5; y = height); forward is +z, so z = -x
+        Vector2 Pt(float px, float py) => new Vector2(-px, py);
+        var body = new List<Vector2> {
+            Pt(-2.48f, 0.16f), Pt(-2.50f, 0.36f), Pt(-2.42f, 0.47f), Pt(-1.95f, 0.60f), Pt(-1.30f, 0.74f), Pt(-0.95f, 0.80f),
+            Pt(-0.15f, 1.10f), Pt(0.55f, 1.12f), Pt(1.35f, 1.00f), Pt(2.05f, 0.93f), Pt(2.48f, 0.90f), Pt(2.50f, 0.55f),
+            Pt(2.40f, 0.30f), Pt(2.05f, 0.16f) };
+        var mk = new MeshKit(); mk.Extrude(body, W - 0.04f);
+        MeshKit.Object("body", mk.Build("body"), paint, root.transform);
+        var cano = new List<Vector2> { Pt(-0.98f, 0.79f), Pt(-0.15f, 1.15f), Pt(0.55f, 1.17f), Pt(1.30f, 1.01f), Pt(1.30f, 0.92f), Pt(-0.98f, 0.76f) };
+        mk = new MeshKit(); mk.Extrude(cano, 1.48f);
+        MeshKit.Object("canopy", mk.Build("canopy"), glass, root.transform);
+
+        var c = new MeshKit(); var a = new MeshKit();
+        var id = Quaternion.identity;
+        foreach (var sd in new[] { -1f, 1f }) {
+            c.Box(new Vector3(sd * (W / 2 + 0.005f), 0.52f, -0.55f), new Vector3(0.06f, 0.28f, 0.9f), Quaternion.Euler(-10f, 0, 0)); // side intake
+            a.Box(new Vector3(sd * (W / 2 + 0.01f), 0.34f, -0.1f), new Vector3(0.02f, 0.04f, 3.4f), id);                        // accent stripe
+            a.Box(new Vector3(sd * (W / 2 + 0.05f), 1.38f, -2.18f), new Vector3(0.03f, 0.26f, 0.5f), id);                       // wing end plates
+            c.Box(new Vector3(sd * 0.45f, 1.16f, -2.05f), new Vector3(0.05f, 0.5f, 0.08f), Quaternion.Euler(-20f, 0, 0));        // wing struts
+        }
+        c.Box(new Vector3(0, 0.14f, 2.42f), new Vector3(W + 0.04f, 0.04f, 0.35f), id);        // splitter
+        c.Box(new Vector3(0, 0.2f, -2.42f), new Vector3(W - 0.3f, 0.12f, 0.5f), id);          // diffuser
+        for (int k = -3; k <= 3; k++) c.Box(new Vector3(k * 0.24f, 0.24f, -2.5f), new Vector3(0.025f, 0.16f, 0.4f), id);
+        c.Box(new Vector3(0, 1.42f, -2.18f), new Vector3(W + 0.08f, 0.05f, 0.42f), Quaternion.Euler(-7f, 0, 0)); // rear wing
+        MeshKit.Object("carbon", c.Build("carbon"), carbon, root.transform);
+        MeshKit.Object("accent", a.Build("accent"), accent, root.transform);
+
+        var lights = new MeshKit(); var tail = new MeshKit();
+        foreach (var sd in new[] { -1f, 1f }) foreach (var ang in new[] { 26f, -26f })
+            lights.Box(new Vector3(sd * 0.68f, 0.5f, 2.38f), new Vector3(0.42f, 0.03f, 0.03f), Quaternion.Euler(0, 0, ang)); // X-shaped DRLs
+        tail.Box(new Vector3(0, 0.78f, -2.62f), new Vector3(W - 0.1f, 0.07f, 0.03f), id);
+        MeshKit.Object("drl", lights.Build("drl"), MeshKit.Glow(new Color(0.92f, 0.96f, 1f)), root.transform);
+        MeshKit.Object("tail", tail.Build("tail"), MeshKit.Glow(new Color(1f, 0.16f, 0.16f)), root.transform);
+        var plate = new MeshKit(); plate.Box(new Vector3(0, 0.45f, -2.62f), new Vector3(0.44f, 0.12f, 0.02f), id); // HK rear plates are yellow
+        MeshKit.Object("plate", plate.Build("plate"), MeshKit.Glow(new Color(1f, 0.83f, 0f)), root.transform);
+
+        var tyre = MeshKit.Lit(new Color(0.07f, 0.07f, 0.07f), 0f, 0.1f);
+        var rim = MeshKit.Lit(new Color(0.6f, 0.63f, 0.65f), 0.85f, 0.7f);
+        foreach (var wz in new[] { 1.45f, -1.45f }) foreach (var sd in new[] { -1f, 1f }) {
+            var wgo = new GameObject("wheel"); wgo.transform.SetParent(root.transform, false);
+            wgo.transform.localPosition = new Vector3(sd * (W / 2 - 0.17f), 0.355f, wz);
+            var t = new MeshKit(); t.Cylinder(Vector3.zero, 0.355f, 0.32f, id, 20);
+            MeshKit.Object("tyre", t.Build("tyre"), tyre, wgo.transform);
+            var r = new MeshKit(); r.Cylinder(Vector3.zero, 0.26f, 0.33f, id, 10);
+            for (int k = 0; k < 5; k++) r.Box(Vector3.zero, new Vector3(0.34f, 0.06f, 0.5f), Quaternion.Euler(k * 36f, 0, 0)); // spokes show rotation
+            MeshKit.Object("rim", r.Build("rim"), rim, wgo.transform);
+            var cal = new MeshKit(); cal.Box(new Vector3(-sd * 0.05f, 0.08f, 0.12f), new Vector3(0.06f, 0.2f, 0.16f), id);
+            MeshKit.Object("caliper", cal.Build("cal"), accent, wgo.transform);
+            wheels.Add(wgo.transform);
+        }
+        // soft blob shadow keeps the car visually on the road
+        var shadowTex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+        for (int yy = 0; yy < 64; yy++) for (int xx = 0; xx < 64; xx++) {
+            float r = Mathf.Clamp01(Vector2.Distance(new Vector2(xx, yy), new Vector2(31.5f, 31.5f)) / 32f);
+            shadowTex.SetPixel(xx, yy, new Color(0, 0, 0, 0.55f * (1 - r) * (1 - r)));
+        }
+        shadowTex.Apply();
+        var sm = new Material(Shader.Find("Unlit/Transparent")) { mainTexture = shadowTex };
+        // Face normal = Cross(br - bl, tl - bl) = Cross(+z, +x) = up
+        var q = new MeshKit(); q.Face(new Vector3(-1.3f, 0.03f, -2.8f), new Vector3(-1.3f, 0.03f, 2.8f), new Vector3(1.3f, 0.03f, -2.8f), new Vector3(1.3f, 0.03f, 2.8f));
+        MeshKit.Object("blobShadow", q.Build("shadow", false), sm, root.transform);
+        return root;
+    }
+
+    // ------------------------------------------------------------ physics (arcade, as hk-race)
+    public void ResetRace(float atS) {
+        int i = track.IndexAt(atS);
+        x = track.P[i].x; z = track.P[i].z; idx = i; v = 0; steer = 0;
+        yaw = Mathf.Atan2(track.Tan[i].x, track.Tan[i].z);
+        state = State.Ready; raceTime = 0; cp = 0; msg = "踩油门出发";
+        var q = track.Find(x, z, idx); s = q.s; d = q.d; y = q.y; grade = 0;
+    }
+
+    public void Teleport(float atS) {
+        ResetRace(atS); state = State.Free; msg = null;
+        tiles.Preload(track.P[track.IndexAt(atS)], 700f);
+        PlaceCar(0, true);
+    }
+
+    void Step(float dt) {
+        float target = (inRight ? 1 : 0) - (inLeft ? 1 : 0);   // + = right
+        steer += (target - steer) * Mathf.Min(1, dt * (target != 0 ? 5 : 8));
+        var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+        var q0 = track.Find(x, z, idx);
+        float slope = q0.grade * Vector3.Dot(fwd, q0.tan);
+
+        float acc = 0;
+        if (inGas) acc += v < 0 ? 16 : 13f * (1 - Mathf.Max(0, v) / VMax) + 2.5f;
+        if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
+        acc -= Mathf.Sign(v) * (0.3f + 0.0016f * v * v);
+        acc -= 9.81f * slope * 0.55f;
+        v += acc * dt;
+        if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
+
+        float maxSteer = 0.55f / (1 + Mathf.Abs(v) / 14f);
+        yaw += v * Mathf.Tan(steer * maxSteer) / 2.7f * dt;
+        x += Mathf.Sin(yaw) * v * dt;
+        z += Mathf.Cos(yaw) * v * dt;
+
+        var q = track.Find(x, z, idx);
+        float lim = PeakTrack.RailOff - CarHalfW - 0.05f;
+        if (Mathf.Abs(q.d) > lim) {
+            var r = track.Right[q.idx]; float sgn = Mathf.Sign(q.d), over = Mathf.Abs(q.d) - lim;
+            x -= r.x * sgn * over; z -= r.z * sgn * over;
+            float tanYaw = Mathf.Atan2(q.tan.x, q.tan.z);
+            float rel = Mathf.Atan2(Mathf.Sin(yaw - tanYaw), Mathf.Cos(yaw - tanYaw));
+            float into = Mathf.Sin(rel) * Mathf.Sign(v) * sgn; // > 0 when heading into this rail
+            if (into > 0) {
+                float impact = Mathf.Abs(Mathf.Sin(rel));
+                v *= 1 - Mathf.Min(0.65f, impact * 1.4f);
+                rel *= 0.3f; yaw = tanYaw + rel;
+                if (impact > 0.08f) shake = Mathf.Min(1, 0.2f + impact * 2);
+            }
+            v *= 1 - 0.6f * dt; // scraping
+            q = track.Find(x, z, idx);
+        }
+        if (q.s <= 0.5f && v < 0) v = 0;
+        if (q.s >= track.Length - 1 && v > 0) v = Mathf.Min(v, 2);
+        idx = q.idx; s = q.s; d = q.d; y = q.y; grade = slope;
+
+        // race
+        float ty = Mathf.Atan2(q.tan.x, q.tan.z);
+        bool wrongWay = Mathf.Cos(yaw - ty) < -0.3f && v > 3;
+        if (state == State.Ready && s > StartS && s < StartS + 30) { state = State.Run; raceTime = 0; msg = null; }
+        if (state == State.Run) {
+            raceTime += dt;
+            if (cp < checkpoints.Length && s > checkpoints[cp]) { cp++; Flash($"检查点 {cp} · {Fmt(raceTime)}"); }
+            if (s > finishS && cp == checkpoints.Length) {
+                state = State.Done;
+                bool pb = best <= 0 || raceTime < best;
+                if (pb) { best = raceTime; PlayerPrefs.SetFloat("peakroad.best", best); PlayerPrefs.Save(); }
+                msg = $"到达山顶！ {Fmt(raceTime)}" + (pb ? "  新纪录" : "") + "\n点「重来」再跑一次";
+            }
+        }
+        if (state != State.Done && flashT <= 0) {
+            if (wrongWay) msg = "逆行！掉头";
+            else if (msg == "逆行！掉头") msg = state == State.Ready ? "踩油门出发" : null;
+        }
+    }
+
+    void Flash(string t) { msg = t; flashT = 1.8f; }
+    static string Fmt(float t) => $"{(int)(t / 60)}:{t % 60:00.00}";
+
+    // ------------------------------------------------------------ camera + loop
+    Vector3 camPos, camLook;
+    void PlaceCar(float dt, bool snap) {
+        car.position = new Vector3(x, y + PeakTrack.RoadLift + 0.02f, z);
+        float roll = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 3f;
+        car.rotation = Quaternion.Euler(-Mathf.Atan(grade) * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, roll);
+        foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
+
+        var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+        float back = 7.2f + Mathf.Abs(v) * 0.05f;
+        var want = car.position - fwd * back + Vector3.up * 2.9f;
+        var look = car.position + fwd * 6f + Vector3.up * 1.1f;
+        if (snap) { camPos = want; camLook = look; }
+        else {
+            camPos = Vector3.Lerp(camPos, want, 1 - Mathf.Exp(-dt * 6));
+            camLook = Vector3.Lerp(camLook, look, 1 - Mathf.Exp(-dt * 10));
+        }
+        var cq = track.Find(camPos.x, camPos.z, idx);
+        camPos.y = Mathf.Max(camPos.y, cq.y + 1.6f);
+        var p = camPos;
+        if (shake > 0) { p += new Vector3(Random.value - 0.5f, Random.value - 0.5f, 0) * shake * 0.25f; shake = Mathf.Max(0, shake - dt * 2.5f); }
+        cam.transform.position = p;
+        cam.transform.LookAt(camLook);
+        cam.fieldOfView = 60f + Mathf.Max(0, v) * 0.25f;
+    }
+
+    void Update() {
+        ReadInput();
+        float dt = Mathf.Min(0.1f, Time.deltaTime);
+        int sub = Mathf.CeilToInt(dt / 0.012f);
+        for (int i = 0; i < sub; i++) Step(dt / sub);
+        if (flashT > 0 && (flashT -= dt) <= 0 && state == State.Run) msg = null;
+        PlaceCar(dt, false);
+    }
+
+    // ------------------------------------------------------------ input + HUD (multi-touch)
+    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu;
+    void Layout() {
+        float h = Screen.height, w = Screen.width, b = Mathf.Max(90, h * 0.2f), m = b * 0.18f;
+        bLeft = new Rect(m, h - b - m, b, b);
+        bRight = new Rect(m * 2 + b, h - b - m, b, b);
+        bGas = new Rect(w - b * 1.15f - m, h - b * 1.15f - m, b * 1.15f, b * 1.15f);
+        bBrake = new Rect(w - b * 2.15f - m * 2, h - b - m, b, b);
+        bReset = new Rect(w - b * 0.9f - m, m + b * 0.45f, b * 0.9f, b * 0.38f);
+        bMenu = new Rect(w - b * 0.9f - m, m + b * 0.9f, b * 0.9f, b * 0.38f);
+    }
+
+    void ReadInput() {
+        Layout();
+        bool g = false, br = false, l = false, r = false;
+        var points = new List<Vector2>();
+        for (int i = 0; i < Input.touchCount; i++) {
+            var t = Input.GetTouch(i);
+            var p = new Vector2(t.position.x, Screen.height - t.position.y);
+            if (t.phase == TouchPhase.Began) Tap(p);
+            if (t.phase != TouchPhase.Ended && t.phase != TouchPhase.Canceled) points.Add(p);
+        }
+        if (Input.touchCount == 0 && Input.GetMouseButton(0)) {
+            var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            if (Input.GetMouseButtonDown(0)) Tap(p);
+            points.Add(p);
+        }
+        foreach (var p in points) {
+            g |= bGas.Contains(p); br |= bBrake.Contains(p); l |= bLeft.Contains(p); r |= bRight.Contains(p);
+        }
+        inGas = g || autoGas || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
+        inBrake = br || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.Space);
+        inLeft = l || Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow);
+        inRight = r || Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow);
+        if (autoSteer) { inLeft = d > 0.8f; inRight = d < -0.8f; }
+        if (Input.GetKeyDown(KeyCode.R)) { ResetRace(8f); PlaceCar(0, true); }
+    }
+
+    void Tap(Vector2 p) {
+        if (bReset.Contains(p)) { ResetRace(8f); tiles.Preload(car.position, 500f); PlaceCar(0, true); }
+        else if (bMenu.Contains(p)) GameMenu.BackToMenu();
+    }
+
+    void OnGUI() {
+        UiFont.Apply();
+        Layout();
+        float h = Screen.height, u = h / 720f;
+        var panel = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
+        panel.normal.textColor = Color.white;
+        var small = new GUIStyle(panel) { fontSize = Mathf.RoundToInt(18 * u) };
+        string time = state == State.Ready ? "0:00.00" : Fmt(raceTime);
+        GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
+        if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
+        GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
+        GUI.Box(new Rect(12 * u, 12 * u, 330 * u, 30 * u), $"{s / 1000f:0.00} / {track.Length / 1000f:0.00} km · 检查点 {cp}/{checkpoints.Length}", small);
+        if (tiles != null && tiles.Pending > 30) GUI.Box(new Rect(12 * u, 46 * u, 330 * u, 28 * u), $"加载实景 {tiles.Loaded}/{tiles.Total}", small);
+        if (!string.IsNullOrEmpty(msg)) GUI.Box(new Rect(Screen.width / 2 - 220 * u, h * 0.3f, 440 * u, 90 * u), msg, panel);
+
+        var btn = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
+        btn.normal.textColor = Color.white;
+        GUI.color = new Color(1, 1, 1, inLeft ? 0.95f : 0.6f); GUI.Box(bLeft, "◀", btn);
+        GUI.color = new Color(1, 1, 1, inRight ? 0.95f : 0.6f); GUI.Box(bRight, "▶", btn);
+        GUI.color = new Color(1, 0.6f, 0.6f, inBrake ? 0.95f : 0.6f); GUI.Box(bBrake, "刹车", btn);
+        GUI.color = new Color(0.6f, 1, 0.7f, inGas ? 0.95f : 0.6f); GUI.Box(bGas, "油门", btn);
+        GUI.color = Color.white;
+        GUI.Box(bReset, "重来", small);
+        GUI.Box(bMenu, "菜单", small);
+        GUI.Label(new Rect(0, h - 22 * u, Screen.width, 22 * u),
+            "实景三维 © 香港特別行政區政府地政總署 · 來源 CSDI · 道路走向 © OpenStreetMap contributors",
+            new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12 * u), alignment = TextAnchor.MiddleCenter });
+    }
+
+    // debug info for automated runs
+    public string Status() => $"s={s:0.0} v={v:0.0} d={d:0.00} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending}";
+}

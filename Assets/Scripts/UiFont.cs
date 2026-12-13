@@ -9,7 +9,8 @@ public static class UiFont {
     static Font font;
     static bool tried;
 
-    public static void Apply() {
+    // the CJK-capable font (also usable for TextMesh), or null if none was found
+    public static Font Get() {
         if (!tried) {
             tried = true;
             font = Font.CreateDynamicFontFromOSFont(new[] {
@@ -17,6 +18,11 @@ public static class UiFont {
                 "Source Han Sans SC", "Microsoft YaHei", "Arial Unicode MS",
             }, 32);
         }
-        if (font != null && GUI.skin.font != font) GUI.skin.font = font;
+        return font;
+    }
+
+    public static void Apply() {
+        var f = Get();
+        if (f != null && GUI.skin.font != f) GUI.skin.font = f;
     }
 }

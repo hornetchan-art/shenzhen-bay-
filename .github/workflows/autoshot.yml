@@ -1,0 +1,62 @@
+name: Autoshot (Linux visual check)
+
+# Builds the Linux player, runs Peak Road headless under Xvfb with -autoshot, and
+# publishes the screenshots + status log to the `autoshot` branch (single commit,
+# replaced on every run) so they can be reviewed without downloading artifacts.
+on: [workflow_dispatch]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autoshot
+  cancel-in-progress: true
+
+jobs:
+  autoshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Linux-
+
+      - name: Build Linux player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneLinux64
+          containerRegistryImageVersion: '4'
+          buildMethod: BuildScript.BuildLinux
+
+      - name: Run Peak Road autoshot under Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa mesa-utils fonts-noto-cjk > /dev/null
+          sudo chown -R "$USER" Build
+          chmod +x Build/Linux/ShenzhenBay
+          mkdir -p shots
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 1200 xvfb-run -a -s "-screen 0 1280x720x24" \
+            Build/Linux/ShenzhenBay -force-glcore -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+            -logFile "$PWD/shots/player.log" -autoshot "$PWD/shots" || echo "player exit code $?"
+          grep -E "AUTOSHOT|Exception|error" shots/player.log | head -60 || true
+          ls -la shots
+
+      - name: Publish screenshots to the autoshot branch
+        if: always()
+        run: |
+          cd shots
+          git init -q -b autoshot
+          git config user.name "autoshot-bot"
+          git config user.email "autoshot-bot@users.noreply.github.com"
+          echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
+          git add -A
+          git commit -q -m "autoshot ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" autoshot

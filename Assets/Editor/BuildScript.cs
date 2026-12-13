@@ -10,7 +10,9 @@ public static class BuildScript {
         var gs = AssetDatabase.LoadAssetAtPath<Object>("ProjectSettings/GraphicsSettings.asset");
         var so = new SerializedObject(gs);
         var list = so.FindProperty("m_AlwaysIncludedShaders");
-        foreach (var name in new[] { "Standard", "ShenzhenBay/FacadeVertexColor" }) {
+        foreach (var name in new[] { "Standard", "ShenzhenBay/FacadeVertexColor",
+                                     // Peak Road: photomesh, lights, blob shadow, gate labels
+                                     "Unlit/Texture", "Unlit/Color", "Unlit/Transparent", "GUI/Text Shader" }) {
             var shader = Shader.Find(name);
             if (shader == null) { Debug.LogError("Shader not found in editor: " + name); continue; }
             bool present = false;
