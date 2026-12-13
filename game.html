@@ -14,7 +14,13 @@
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-const scene=new THREE.Scene(); new THREE.TextureLoader().load('Assets/Resources/sky.jpg',t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;scene.background=t;});
+const scene=new THREE.Scene();
+const hud=document.getElementById('hud');
+const manager=new THREE.LoadingManager();
+manager.onProgress=(url,loaded,total)=>{hud.textContent='加载中… '+Math.round(loaded/total*100)+'%（天空/春笋/仰望 '+loaded+'/'+total+'）';};
+manager.onLoad=()=>{hud.textContent='真实深圳湾 · 9561栋楼 · 油门开车';};
+manager.onError=url=>{hud.textContent='加载失败：'+url+'，刷新重试';};
+new THREE.TextureLoader(manager).load('Assets/Resources/sky.jpg',t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;scene.background=t;});
 scene.fog=new THREE.Fog(0xbcd3e6,1500,9000);
 const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.5,20000);
 const ren=new THREE.WebGLRenderer({antialias:true}); ren.setSize(innerWidth,innerHeight);
@@ -91,7 +97,7 @@ g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
 g.setIndex(idx);g.computeVertexNormals();
 scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex('road.jpg'),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2})));}
 // Chunsun (Hunyuan GLB from official elevation)
-new GLTFLoader().load('chunsun_web.glb',g=>{const m=g.scene;const s=392.5/1.188;
+new GLTFLoader(manager).load('chunsun_web.glb',g=>{const m=g.scene;const s=392.5/1.188;
 m.scale.set(s,s,s);m.position.set(data.chunsun[0],H(data.chunsun[0],data.chunsun[1]),-data.chunsun[1]);scene.add(m);});
 // stadium
 {const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,20),new THREE.MeshLambertMaterial({map:tex('stadium.jpg')}));
@@ -132,17 +138,20 @@ const body=new THREE.Mesh(new THREE.BoxGeometry(2,0.7,4.6),new THREE.MeshLambert
 body.position.y=0.55;car.add(body);
 const cab=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.6,2.2),new THREE.MeshLambertMaterial({color:0x182838}));
 cab.position.set(0,1.15,-0.2);car.add(cab);scene.add(car);
-new GLTFLoader().load('u9x.glb',g=>{const m=g.scene;const bb=new THREE.Box3().setFromObject(m);
+new GLTFLoader(manager).load('u9x.glb',g=>{const m=g.scene;const bb=new THREE.Box3().setFromObject(m);
 const sz=bb.getSize(new THREE.Vector3());const s=4.97/Math.max(sz.x,sz.z);
 m.scale.set(s,s,s);const bb2=new THREE.Box3().setFromObject(m);
-m.position.y=-bb2.min.y;m.rotation.y=Math.PI;car.clear();car.add(m);});
+const ctr=bb2.getCenter(new THREE.Vector3());
+// GLB nose is +Z (verified: front brakes z=+0.0146, rear brakes/RearKit z<0).
+// Do not flip the model; the group rotation below maps +Z onto the heading.
+m.position.set(-ctr.x,-bb2.min.y,-ctr.z);car.clear();car.add(m);});
 let px=200,py=-68,ang=Math.PI/2,speed=0;const keys={};
 addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
 for(const [id,k] of [['gas','ArrowUp'],['brake','ArrowDown'],['left','ArrowLeft'],['right','ArrowRight']]){
 const el=document.getElementById(id);
 el.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});
 el.addEventListener('pointerup',()=>keys[k]=false);el.addEventListener('pointerleave',()=>keys[k]=false);}
-document.getElementById('hud').textContent='加载中… 春笋/仰望模型加载完自动开车';setTimeout(()=>document.getElementById('hud').textContent='真实深圳湾 · 9561栋楼 · 油门开车',4000);
+hud.textContent='加载中… 天空/春笋/仰望模型';
 let last=performance.now();
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)/1000);last=now;
 if(keys.ArrowUp||keys.w)speed+=28*dt; if(keys.ArrowDown||keys.s)speed-=40*dt;
@@ -151,7 +160,11 @@ if(keys.ArrowLeft||keys.a)ang-=1.6*dt*Math.sign(speed||1);
 if(keys.ArrowRight||keys.d)ang+=1.6*dt*Math.sign(speed||1);
 px+=Math.sin(ang)*speed*dt; py+=Math.cos(ang)*speed*dt;
 const gy=H(px,py);
-car.position.set(px,gy+0.2,-py); car.rotation.y=ang;
+car.position.set(px,gy+0.2,-py);
+// World z=-py mirrors the map, so heading (sin ang,-cos ang) needs
+// rotation.y=PI-ang to point the model's +Z nose along it. rotation.y=ang
+// only lined up at spawn and turned the nose opposite the steering.
+car.rotation.y=Math.PI-ang;
 cam.position.set(px-Math.sin(ang)*16,gy+8,-py+Math.cos(ang)*16);
 cam.lookAt(px+Math.sin(ang)*20,gy+2,-py-Math.cos(ang)*20);
 document.getElementById('speed').textContent=Math.round(Math.abs(speed)*3.6)+' km/h';
