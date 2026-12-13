@@ -1,0 +1,4 @@
+ground_grass.jpg   ambientCG Ground037 (1K Color)  CC0 1.0  https://ambientcg.com/a/Ground037
+ground_forest.jpg  ambientCG Ground106 (1K Color)  CC0 1.0  https://ambientcg.com/a/Ground106
+rock.jpg           ambientCG Rock063 (1K Color)    CC0 1.0  https://ambientcg.com/a/Rock063
+leaves.png         ambientCG LeafSet010 (1K Color + Opacity merged into RGBA)  CC0 1.0  https://ambientcg.com/a/LeafSet010

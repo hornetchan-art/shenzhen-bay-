@@ -14,7 +14,8 @@ public static class BuildScript {
                                      // Peak Road: photomesh, lights, blob shadow. (Not "GUI/Text Shader":
                                      // it lives in the default resources and listing it breaks writing
                                      // unity_builtin_extra; dynamic fonts bring their own material.)
-                                     "Unlit/Texture", "Unlit/Color", "Unlit/Transparent" }) {
+                                     "Unlit/Texture", "Unlit/Color", "Unlit/Transparent",
+                                     "PeakRoad/TerrainBlend", "PeakRoad/Foliage" }) {
             var shader = Shader.Find(name);
             if (shader == null) { Debug.LogError("Shader not found in editor: " + name); continue; }
             bool present = false;

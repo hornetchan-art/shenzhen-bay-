@@ -69,6 +69,14 @@ public class MeshKit {
         }
     }
 
+    // flat roof over a footprint given in (x, z); faces up
+    public void Roof(IList<Vector2> poly, float y) {
+        int baseIdx = v.Count;
+        foreach (var p in poly) Vertex(new Vector3(p.x, y, p.y), new Vector2(p.x / 8f, p.y / 8f));
+        var tris = EarClip(poly); // CCW ear (a, b, c) emitted as (a, c, b): Cross(c - a, b - a) = +y
+        for (int i = 0; i < tris.Count; i += 3) Tri(baseIdx + tris[i], baseIdx + tris[i + 1], baseIdx + tris[i + 2]);
+    }
+
     // ear clipping; returns indices with a consistent orientation for a +x facing cap
     static List<int> EarClip(IList<Vector2> poly) {
         var idx = new List<int>(); for (int i = 0; i < poly.Count; i++) idx.Add(i);

@@ -9,6 +9,10 @@ export const CACHE = process.env.TILE_CACHE || '../cache';
 export const TRACK = JSON.parse(fs.readFileSync(process.env.TRACK || '../track.json', 'utf8'));
 const CARVE_HALF = 4.4 - 0.3;  // hk-race RAIL_OFF minus margin
 const CARVE_UP = 16.0;
+// CARVE_RADIUS > 0: drop everything within this distance of the centreline (the near-road
+// scenery is rebuilt from models: terrain, trees, buildings). 0: only the carriageway.
+const CARVE_RADIUS = +(process.env.CARVE_RADIUS || 0);
+const PADDING = Math.max(30, CARVE_RADIUS + 8);
 
 const A = 6378137, F = 1 / 298.257223563, E2 = F * (2 - F);
 const la = TRACK.origin.lat * Math.PI / 180, lo = TRACK.origin.lon * Math.PI / 180;
@@ -21,8 +25,8 @@ const RU = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(l
 const P = TRACK.points; // [east, north, up]
 const CELL = 20, segGrid = new Map();
 for (let i = 0; i < P.length - 1; i++) {
-  const x0 = Math.min(P[i][0], P[i + 1][0]) - 30, x1 = Math.max(P[i][0], P[i + 1][0]) + 30;
-  const z0 = Math.min(P[i][1], P[i + 1][1]) - 30, z1 = Math.max(P[i][1], P[i + 1][1]) + 30;
+  const x0 = Math.min(P[i][0], P[i + 1][0]) - PADDING, x1 = Math.max(P[i][0], P[i + 1][0]) + PADDING;
+  const z0 = Math.min(P[i][1], P[i + 1][1]) - PADDING, z1 = Math.max(P[i][1], P[i + 1][1]) + PADDING;
   for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++)
     for (let gz = Math.floor(z0 / CELL); gz <= Math.floor(z1 / CELL); gz++) {
       const k = gx + ',' + gz; if (!segGrid.has(k)) segGrid.set(k, []); segGrid.get(k).push(i);
@@ -93,7 +97,7 @@ export function decodeTile(t) {
     const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
     const cx = (pos[a] + pos[b] + pos[c]) / 3, cy = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, cz = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
     const r = roadAt(cx, cz);
-    if (r && r[0] < CARVE_HALF && cy < r[1] + CARVE_UP) continue;
+    if (r && (r[0] < CARVE_RADIUS || (r[0] < CARVE_HALF && cy < r[1] + CARVE_UP))) continue;
     kept.push(idx[k], idx[k + 1], idx[k + 2]);
   }
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];

@@ -16,6 +16,7 @@ public class PeakRoadGame : MonoBehaviour {
     public MapConfig map = MapConfig.PeakRoad;
     PeakTrack track;
     PhotoTiles tiles;
+    NearScenery near;
     Transform car;
     readonly List<Transform> wheels = new List<Transform>();
     Camera cam;
@@ -59,12 +60,17 @@ public class PeakRoadGame : MonoBehaviour {
         car = BuildHypercar().transform;
         Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
 
+        if (map.Photomesh) {   // near-road terrain, trees and buildings rebuilt from models
+            near = new GameObject("NearScenery").AddComponent<NearScenery>();
+            near.follow = car;
+        }
         tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
         tiles.enabled = map.Photomesh;
         tiles.follow = !map.Photomesh || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
         ResetRace(8f);
         sw.Restart();
         if (tiles.follow != null) tiles.Preload(car.position, 700f);
+        if (near != null) near.Prewarm(car.position);
         Debug.Log($"PeakRoad: preloaded {tiles.Loaded}/{tiles.Total} photomesh tiles in {sw.ElapsedMilliseconds} ms");
         PlaceCar(0, true);
     }
@@ -384,6 +390,7 @@ public class PeakRoadGame : MonoBehaviour {
     public void Teleport(float atS) {
         ResetRace(atS); state = State.Free; msg = null;
         if (tiles.follow != null) tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
+        if (near != null) near.Prewarm(track.P[track.IndexAt(atS)]);
         PlaceCar(0, true);
     }
 
@@ -583,5 +590,5 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     // debug info for automated runs
-    public string Status() => $"s={s:0.0} v={v:0.0} d={d:0.00} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending}";
+    public string Status() => $"s={s:0.0} v={v:0.0} d={d:0.00} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}";
 }
