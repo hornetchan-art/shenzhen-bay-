@@ -1,30 +1,37 @@
-# 真实深圳湾 Unity iPhone 游戏
+# 真实深圳湾驾驶 · Shenzhen Bay Driving
 
-真实地图驾驶：卫星地面 + 9,561 栋 OSM 真实建筑（照片玻璃幕墙立面、屋顶按高度分色）
-+ 真实路网 + 春笋/春茧/湾区之光摩天轮/深圳湾大桥。
+真实地图驾驶游戏：深圳湾卫星地面 + 9,561 栋 OSM 真实建筑 + 真实路网，
+春笋 / 春茧 / 湾区之光摩天轮 / 深圳湾大桥地标，滨海大道计时赛。
 
-## 打开方式（Mac）
-1. Unity Hub 安装 Unity 6 (6000.0.x)，iOS Build Support 模块
-2. Unity Hub -> Add -> 选这个文件夹
-3. 打开任意空场景，按 Play 即可（Bootstrap 自动建城，不用摆物体）
-4. 操作：WASD/方向键，空格刹车；手机触屏按钮在屏幕上
+## 在线玩（网页版）
 
-## 出 iPhone 包
-1. File -> Build Settings -> iOS -> Switch Platform
-2. Player Settings: Bundle Identifier 改成自己的，如 com.yourname.shenzhenbay
-3. Build 出 Xcode 工程，Xcode 打开，选自己的 Apple ID 签名
-4. 连 iPhone 运行；真机调试免费 Apple ID 即可（7 天过期），
-   TestFlight/上架需要 Apple Developer 个人账号 $99/年（游戏不需要组织账号）
+**https://hornetchan-art.github.io/shenzhen-bay-/game.html**
+
+虚拟按键（◀ ▶ 刹车 油门）+ WASD/方向键。手机浏览器直接打开。
+
+## 内容
+
+| 路径 | 说明 |
+|---|---|
+| `game.html` | 网页版驾驶预览（three.js，卫星地面、DEM 地形、混合贴图建筑） |
+| `Assets/` `Packages/` `ProjectSettings/` | Unity 6 iPhone 工程（真实地图、计时赛、26 辆交通车、建筑碰撞） |
+| `chunsun.glb` | 春笋模型（混元3D 由官方立面图生成，减面至 4 万面） |
+| `shenzhen_bay_preview.blend` | Blender 场景（卫星地面 + DEM + 9,561 栋建筑） |
+| `hk/` | 香港岛实景三维地图（地政总署 LandsD 经 CSDI） |
+| `hk-race/` | 山顶道计时赛（LandsD 实景网格） |
+
+## Unity 版运行
+
+1. Unity Hub 安装 Unity 6（6000.3.30f1）+ iOS Build Support
+2. Add 本仓库为项目，打开 `Assets/Main.unity`，Play 即可驾驶
+3. 打包 iPhone：Build Settings 切 iOS → Build 出 Xcode 工程 → 签名运行
 
 ## 数据
-- Assets/Resources/game_data.json: OSM 建筑/道路/地标坐标（米，东=x，北=z；p 为扁平 [x0,y0,x1,y1,...]，JsonUtility 不支持嵌套 List）
-- Assets/Resources/satellite.jpg: 卫星地面
-- Assets/Resources/facade.jpg: 照片级玻璃幕墙立面
 
-出生点：滨海大道东向（200,-68），春笋/春茧在右前方。
+- 建筑/路网：OpenStreetMap（9,561 栋 h≥12m 建筑，2,382 条道路）
+- 地面：Esri World Imagery z16 卫星图（6059×4037）
+- 地形：AWS terrarium DEM（129×97 网格，最高 323m）
+- 贴图：ambientCG CC0 + 中国住宅/玻璃幕墙生成贴图 + 卫星图屋顶投影
+- 春笋：KPF 官方立面轮廓 + 混元3D 生成
 
-## 赛车模式（滨海大道计时赛）
-- 踩油门自动开始计时，依次穿过 5 个青色检查点光柱（滨海大道向东约 2.7km），
-  屏幕上方箭头指方向、显示距离；完赛记最佳成绩（本机保存）
-- 路上有 26 辆交通车在真实主干道上行驶（靠右），可以撞（建筑也有碰撞）
-- 「重新开始」按钮回到出生点重跑
+个人项目，贴图/模型仅供个人游玩，商用需替换授权素材。
