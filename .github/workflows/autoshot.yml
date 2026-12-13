@@ -38,17 +38,23 @@ jobs:
       - name: Run Peak Road autoshot under Xvfb
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa mesa-utils > /dev/null
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa mesa-utils mesa-vulkan-drivers > /dev/null
           sudo chown -R "$USER" Build
           chmod +x Build/Linux/ShenzhenBay
           mkdir -p shots
           export LIBGL_ALWAYS_SOFTWARE=1
-          timeout 420 xvfb-run -a -s "-screen 0 960x540x24" \
-            Build/Linux/ShenzhenBay -force-glcore -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
-            -logFile "$PWD/shots/player.log" -autoshot "$PWD/shots" || echo "player exit code $?"
-          grep -E "AUTOSHOT|Exception|error" shots/player.log | head -60 || true
-          ls -la shots
-
+          run() { # name, seconds, extra player args...
+            local name=$1 secs=$2; shift 2
+            mkdir -p "shots/$name"
+            timeout "$secs" xvfb-run -a -s "-screen 0 960x540x24" \
+              Build/Linux/ShenzhenBay -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
+              -logFile "$PWD/shots/$name/player.log" -autoshot "$PWD/shots/$name" "$@" || echo "$name exit $?"
+            grep -E "AUTOSHOT|PeakRoad|Exception" "shots/$name/player.log" | head -20 || true
+            ls "shots/$name"
+          }
+          run A_nophoto_gl 240 -force-glcore -nophoto
+          run B_gl_singlethread 300 -force-glcore -force-gfx-direct
+          run C_vulkan 300 -force-vulkan
       - name: Publish screenshots to the autoshot branch
         if: always()
         run: |

@@ -58,10 +58,10 @@ public class PeakRoadGame : MonoBehaviour {
         Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
 
         tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
-        tiles.follow = car;
+        tiles.follow = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
         ResetRace(8f);
         sw.Restart();
-        tiles.Preload(car.position, 700f);
+        if (tiles.follow != null) tiles.Preload(car.position, 700f);
         Debug.Log($"PeakRoad: preloaded {tiles.Loaded}/{tiles.Total} photomesh tiles in {sw.ElapsedMilliseconds} ms");
         PlaceCar(0, true);
     }
@@ -330,7 +330,7 @@ public class PeakRoadGame : MonoBehaviour {
 
     public void Teleport(float atS) {
         ResetRace(atS); state = State.Free; msg = null;
-        tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
+        if (tiles.follow != null) tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
         PlaceCar(0, true);
     }
 
