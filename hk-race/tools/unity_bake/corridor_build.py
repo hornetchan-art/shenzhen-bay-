@@ -4,6 +4,7 @@ Run in the folder holding the downloaded inputs (see README.md, "Corridor world"
   route.json                    OSRM driving route Shenzhen Bay -> The Peak (with steps)
   corridor_osm.json             OSM highways within 150 m of the route (Overpass, out geom)
   sz_osm.json                   OSM highways over lan's Shenzhen Bay city area
+  sz_east_osm.json              OSM highways over Futian (22.495-22.575 N, 113.96-114.035 E)
   dem_N22_00_E113_00.tif, dem_N22_00_E114_00.tif   Copernicus GLO-30 DEM tiles
   hk_dtm/Digital Terrain Model.tif                 LandsD 5 m DTM (CSDI), metres above HKPD
   hk_track.json                 our Peak Road track (hk-race/track.json, Hong Kong frame)
@@ -120,7 +121,8 @@ peak_tree = cKDTree(peak[:, :2])
 
 # ---------------------------------------------------------------- roads (densified)
 ways = {}
-for f in ('corridor_osm.json', 'sz_osm.json'):
+for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json'):   # route corridor, lan's city, Futian
+    if not os.path.exists(f): continue
     for w in json.load(open(f))['elements']: ways[w['id']] = w
 CLASS = {'motorway': 0, 'trunk': 1, 'primary': 2, 'secondary': 3, 'tertiary': 4, 'unclassified': 5, 'residential': 5}
 def klass(hw): return CLASS.get(hw.replace('_link', ''), 5)

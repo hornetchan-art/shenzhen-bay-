@@ -516,7 +516,7 @@ public class PeakRoadGame : MonoBehaviour {
         if (world != null) {
             var hit = world.Query(new Vector2(x, z), track.P[i].y, false, 4f);
             y = (hit.ok ? hit.h : track.P[i].y) - PeakTrack.RoadLift;
-            onStruct = hit.ok && hit.structure; routeOff = 0; routeNearest = i;
+            onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; routeOff = 0; routeNearest = i;
         }
     }
 
@@ -658,7 +658,7 @@ public class PeakRoadGame : MonoBehaviour {
         steer += (target - steer) * Mathf.Min(1, dt * (target != 0 ? 5 : 8));
         var p = new Vector2(x, z);
         float ys = y + PeakTrack.RoadLift;                       // tyre contact height
-        var here = world.Query(p, ys, onStruct);
+        var here = world.Query(p, ys, onStruct, 2.5f, curRoad);
         onRoadNow = here.ok;
         float vmax = here.ok ? VMax : 17f;                        // ~60 km/h off the road
         float acc = 0;
@@ -673,14 +673,14 @@ public class PeakRoadGame : MonoBehaviour {
         var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
         var np = p + fwd2 * v * dt;
 
-        var hit = world.Query(np, ys, onStruct);
-        // OSM junctions where a structure meets the next road a few metres off its level
-        if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 4.5f);
+        var hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
+        // OSM junctions where a structure ends a few metres off the level of the road it meets
+        if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad);
         if (!hit.ok) {
             if (here.ok && (here.structure || world.IsPhoto(p))) {          // walled road: stay on it
                 np = world.ClampToSegment(here.seg, np, CarHalfW + 0.05f, out var inward);
                 WallHit(inward, world.SegmentDir(here.seg), dt);
-                hit = world.Query(np, ys, onStruct);
+                hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
             } else {                                                        // off-road
                 float g0 = world.Ground(p), g1 = world.Ground(np), stepLen = Vector2.Distance(p, np);
                 bool cliff = g1 - g0 > 0.85f * stepLen + 0.02f && g1 > ys + 0.5f;
@@ -706,12 +706,13 @@ public class PeakRoadGame : MonoBehaviour {
                     if (slide.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(slide.x, slide.y);
                     if (into > 0.15f) shake = Mathf.Min(1, 0.2f + into);
                 }
-                hit = world.Query(np, ys, onStruct);
+                hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
             }
         }
         x = np.x; z = np.y;
         float ty = hit.ok ? hit.h : world.Ground(np);
         onStruct = hit.ok && hit.structure;
+        curRoad = hit.ok ? hit.road : -1;
         // follow the road exactly; steps (junction data, kerbs onto the terrain) are eased
         float ny = hit.ok && Mathf.Abs(ty - ys) < 0.6f ? ty : Mathf.Lerp(ys, ty, 1 - Mathf.Exp(-dt * 12));
         float moved = v * dt;
@@ -761,6 +762,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
     float lastDt;
     bool onRoadNow = true;
+    int curRoad = -1;          // the road the car is on (level lookups prefer it)
 
     TreeImpostors forestTrees;
     CarAudio engine;
@@ -783,14 +785,14 @@ public class PeakRoadGame : MonoBehaviour {
     // a track from lan's city carries lan's DEM heights: take the heights of the corridor road it
     // runs on (following the level through interchanges)
     void FitTrackToRoads() {
-        float yy = track.P[0].y; bool st = false; int fit = 0;
+        float yy = track.P[0].y; bool st = false; int fit = 0, road = -1;
         var first = world.Query(new Vector2(track.P[0].x, track.P[0].z), yy, false, 8f);
-        if (first.ok) yy = first.h;
+        if (first.ok) { yy = first.h; road = first.road; }
         for (int i = 0; i < track.Count; i++) {
             var p = track.P[i]; var xz = new Vector2(p.x, p.z);
-            var hq = world.Query(xz, yy, st);
-            if (!hq.ok && st) hq = world.Query(xz, yy, true, 4.5f);
-            if (hq.ok) { yy = hq.h; st = hq.structure; fit++; }
+            var hq = world.Query(xz, yy, st, 2.5f, road);
+            if (!hq.ok) hq = world.Query(xz, yy, true, 8f, road);      // a gap or step in the data: take the nearest level
+            if (hq.ok) { yy = hq.h; st = hq.structure; road = hq.road; fit++; }
             track.P[i] = new Vector3(p.x, yy, p.z);
         }
         Debug.Log($"Track fitted to the corridor roads: {fit}/{track.Count} points on a road");
@@ -944,13 +946,13 @@ public class PeakRoadGame : MonoBehaviour {
             hits++; if (hq.structure) structs++;
             maxDy = Mathf.Max(maxDy, Mathf.Abs(hq.h - track.P[i].y));
         }
-        int miss = 0, lost = 0; bool st = false; float yy = track.P[0].y, worst = 0;
+        int miss = 0, lost = 0, road = -1; bool st = false; float yy = track.P[0].y, worst = 0;
         for (int i = 0; i < track.Count; i++) {
             var pp = new Vector2(track.P[i].x, track.P[i].z);
-            var hq = world.Query(pp, yy, st);
-            if (!hq.ok && st) hq = world.Query(pp, yy, true, 4.5f);
+            var hq = world.Query(pp, yy, st, 2.5f, road);
+            if (!hq.ok && st) hq = world.Query(pp, yy, true, 6.5f, road);
             if (!hq.ok) { miss++; if (++lost > 25) { yy = track.P[i].y; lost = 0; } continue; }
-            lost = 0; worst = Mathf.Max(worst, Mathf.Abs(hq.h - yy)); yy = hq.h; st = hq.structure;
+            lost = 0; worst = Mathf.Max(worst, Mathf.Abs(hq.h - yy)); yy = hq.h; st = hq.structure; road = hq.road;
         }
         return $"probe {n} route points: on a road {hits}, on structures {structs}, max |road - route| {maxDy:0.0} m; " +
                $"drive along {track.Count} points: no road at the car's level {miss}, largest step {worst:0.00} m";
@@ -1001,7 +1003,7 @@ public class PeakRoadGame : MonoBehaviour {
         float groundY;
         if (world != null) {   // the road under the camera at the car's level, else the terrain (not in tunnels)
             var cxz = new Vector2(camPos.x, camPos.z);
-            var rq = world.Query(cxz, y + PeakTrack.RoadLift, onStruct);
+            var rq = world.Query(cxz, y + PeakTrack.RoadLift, onStruct, 2.5f, curRoad);
             groundY = rq.ok ? rq.h - PeakTrack.RoadLift : onStruct ? y : world.Ground(cxz) - PeakTrack.RoadLift;
         } else groundY = open != null ? open.Height(camPos.x, camPos.z) - PeakTrack.RoadLift : track.Find(camPos.x, camPos.z, idx).y;
         camPos.y = Mathf.Max(camPos.y, groundY + (view == 2 ? 0.9f : 1.3f));

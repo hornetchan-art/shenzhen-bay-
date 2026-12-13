@@ -1,6 +1,6 @@
 """Drive the corridor route on the baked data with the game's road-level rules (mirror of
-CorridorWorld.Query and PeakRoadGame.ProbeRoute, ribbon lifts included): lists route points with
-no road at the car's level and height steps over 1 m.
+CorridorWorld.Query and PeakRoadGame.ProbeRoute, ribbon lifts and the current-road preference
+included): lists route points with no road at the car's level and height steps over 1 m.
     python corridor_check.py OUT   (OUT = corridor_build.py output folder, before gzip)
 """
 import json, struct, sys, numpy as np
@@ -28,7 +28,7 @@ mn = np.minimum(SA[:, [0, 2]], SB[:, [0, 2]]) - SH[:, None]; mx = np.maximum(SA[
 for i in range(len(SA)):
     for gx in range(int(np.floor(mn[i, 0] / CELL)), int(np.floor(mx[i, 0] / CELL)) + 1):
         for gy in range(int(np.floor(mn[i, 1] / CELL)), int(np.floor(mx[i, 1] / CELL)) + 1): grid[(gx, gy)].append(i)
-def query(p, y, from_struct, tol=2.5):
+def query(p, y, from_struct, tol=2.5, prefer=-1):
     l = grid.get((int(np.floor(p[0] / CELL)), int(np.floor(p[1] / CELL))))
     if not l: return None
     l = np.array(l); a = SA[l][:, [0, 2]]; ab = SB[l][:, [0, 2]] - a
@@ -38,8 +38,9 @@ def query(p, y, from_struct, tol=2.5):
     dy = hy - y; st = SF[l] != 0
     ok = (dd <= SH[l] ** 2) & np.where(from_struct | st, np.abs(dy) < tol, (dy > -tol) & (dy < tol + 3.5))
     if not ok.any(): return None
-    k = np.argmin(np.where(ok, np.abs(dy), np.inf))
-    return hy[k], bool(st[k]), int(l[k])
+    score = np.abs(dy) - np.where(SR[l] == prefer, 0.3, 0.0)
+    k = np.argmin(np.where(ok, score, np.inf))
+    return hy[k], bool(st[k]), int(SR[l[k]])
 if __name__ == '__main__':
     r = json.load(open(f'{OUT}/route_track.json', encoding='utf-8')); P = np.array(r['points']); steps = r['steps']
     def name_at(x):
@@ -47,18 +48,18 @@ if __name__ == '__main__':
         for s0, n0 in steps:
             if s0 <= x: nm = n0
         return nm
-    yy = P[0, 2]; st = False; lost = 0; miss = []; big = []
+    yy = P[0, 2]; st = False; lost = 0; miss = []; big = []; road = -1
     for i in range(len(P)):
         pp = P[i, :2]
-        q = query(pp, yy, st)
-        if q is None and st: q = query(pp, yy, True, 4.5)
+        q = query(pp, yy, st, 2.5, road)
+        if q is None and st: q = query(pp, yy, True, 6.5, road)
         if q is None:
             miss.append(i); lost += 1
             if lost > 25: yy = P[i, 2]; lost = 0
             continue
         lost = 0
         if abs(q[0] - yy) > 1.0: big.append((i, q[0] - yy))
-        yy, st = q[0], q[1]
+        yy, st, road = q[0], q[1], q[2]
     print('misses', len(miss), 'steps > 1 m', len(big))
     groups = []
     for k in miss:

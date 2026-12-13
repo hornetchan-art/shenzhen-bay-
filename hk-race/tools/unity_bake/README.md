@@ -44,14 +44,17 @@ Inputs, in the working folder:
 | `route.json` | OSRM `route/v1/driving` Shenzhen Bay → The Peak, `steps=true&geometries=geojson&overview=full` |
 | `corridor_osm.json` | Overpass: `way["highway"~"^(motorway\|trunk\|primary\|secondary\|tertiary\|unclassified\|residential)(_link)?$"](around:150, <route points>); out geom;` (chunked; mirror maps.mail.ru) |
 | `sz_osm.json` | the same highway classes over lan's city bbox (22.47–22.58 N, 113.84–114.00 E) |
+| `sz_east_osm.json` | the same over Futian (22.495–22.575 N, 113.96–114.035 E), so the Binhai Ave run reaches its finish |
+| `worldcover/WC_N21E111.tif`, `worldcover/WC_N21E114.tif` | ESA WorldCover 2021 v200 10 m land cover (AWS `esa-worldcover`, CC BY 4.0) |
 | `dem_N22_00_E113_00.tif`, `dem_N22_00_E114_00.tif` | Copernicus GLO-30 DEM (AWS open data `copernicus-dem-30m`) |
 | `hk_dtm/Digital Terrain Model.tif` | LandsD 5 m DTM from CSDI (static.csdi.gov.hk) |
 | `hk_track.json` | `hk-race/track.json` |
 
 ```bash
-PHOTO_TILES=../../../Assets/PeakRoad/Resources/PeakRoad python corridor_build.py out
+PHOTO_TILES=../../../Assets/PeakRoad/Resources/PeakRoad LAN_GAME_DATA=../../../Assets/Resources/game_data.json \
+  WORLDCOVER=worldcover python corridor_build.py out
 python corridor_check.py out        # drive the route with the game's road-level rules
-# gzip -9 -n out/roads.bytes out/heightgrid.bytes out/terrain_*.bytes into Resources/Corridor/ (same names),
+# gzip -9 -n out/roads.bytes out/heightgrid.bytes out/trees.bytes out/terrain_*.bytes into Resources/Corridor/ (same names),
 # copy out/world.json and out/route_track.json
 ```
 

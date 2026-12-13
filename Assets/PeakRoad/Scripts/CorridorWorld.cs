@@ -498,9 +498,11 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     // The road surface under p at the car's level y. Stacked roads at interchanges: the one
-    // closest to y. From a structure (bridge/tunnel) or onto one, only within `tolerance`;
-    // ground roads may also be up to 3.5 m higher (climbing back onto an embankment).
-    public RoadHit Query(Vector2 p, float y, bool fromStructure, float tolerance = 2.5f) {
+    // closest to y, with a 0.3 m preference for preferRoad (the road the car is on), so where a
+    // ramp starts beside its road at the same height the car stays on its own carriageway until
+    // it really drives onto the ramp. From a structure (bridge/tunnel) or onto one, only within
+    // `tolerance`; ground roads may also be up to 3.5 m higher (climbing back onto an embankment).
+    public RoadHit Query(Vector2 p, float y, bool fromStructure, float tolerance = 2.5f, int preferRoad = -1) {
         var best = new RoadHit();
         if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return best;
         float bestScore = float.MaxValue;
@@ -512,8 +514,9 @@ public class CorridorWorld : MonoBehaviour {
             float hy = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift, dy = hy - y;
             bool st = s.flags != 0;
             bool ok = fromStructure || st ? Mathf.Abs(dy) < tolerance : dy > -tolerance && dy < tolerance + 3.5f;
-            if (!ok || Mathf.Abs(dy) >= bestScore) continue;
-            bestScore = Mathf.Abs(dy);
+            float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f);
+            if (!ok || score >= bestScore) continue;
+            bestScore = score;
             best = new RoadHit { ok = true, structure = st, h = hy, half = s.half, seg = i, road = s.road };
         }
         return best;
