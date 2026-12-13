@@ -36,6 +36,7 @@ public class PeakRoadGame : MonoBehaviour {
     // input
     bool inGas, inBrake, inLeft, inRight;
     public bool autoGas, autoSteer;   // used by the automated screenshot run
+    public float fixedStep;            // > 0: advance exactly this much per frame (automated run)
 
     void Start() {
         Application.targetFrameRate = 60;
@@ -322,7 +323,7 @@ public class PeakRoadGame : MonoBehaviour {
 
     public void Teleport(float atS) {
         ResetRace(atS); state = State.Free; msg = null;
-        tiles.Preload(track.P[track.IndexAt(atS)], 700f);
+        tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
         PlaceCar(0, true);
     }
 
@@ -418,7 +419,7 @@ public class PeakRoadGame : MonoBehaviour {
 
     void Update() {
         ReadInput();
-        float dt = Mathf.Min(0.1f, Time.deltaTime);
+        float dt = fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);
         int sub = Mathf.CeilToInt(dt / 0.012f);
         for (int i = 0; i < sub; i++) Step(dt / sub);
         if (flashT > 0 && (flashT -= dt) <= 0 && state == State.Run) msg = null;

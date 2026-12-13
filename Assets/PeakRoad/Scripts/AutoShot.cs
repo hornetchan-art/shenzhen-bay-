@@ -1,31 +1,40 @@
 using System.Collections;
+using System.Diagnostics;
 using System.IO;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 // Automated visual check for CI (no device needed):
 //   ShenzhenBay -autoshot <dir>
-// Visits a few points on Peak Road, drives a short stretch, writes PNG screenshots and
-// a status log into <dir>, then quits.
+// Visits a few points on Peak Road, drives a short stretch, writes JPG screenshots and a
+// status log into <dir>, then quits. CI renders in software (llvmpipe), where a frame can
+// take seconds, so waits count frames and the simulation runs at a fixed step.
 public class AutoShot : MonoBehaviour {
     IEnumerator Start() {
         var args = System.Environment.GetCommandLineArgs();
         string dir = "autoshot";
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-autoshot") dir = args[i + 1];
         Directory.CreateDirectory(dir);
+        QualitySettings.shadows = ShadowQuality.Disable;
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = -1;
         var game = GetComponent<PeakRoadGame>();
+        game.fixedStep = 1f / 30f; // deterministic: every frame advances 1/30 s
         var log = new StringWriter();
-        yield return new WaitForSeconds(2f);
+        var clock = Stopwatch.StartNew();
+        Debug.Log("AUTOSHOT start");
+        yield return Frames(3);
 
         float[] stops = { 8f, 620f, 1650f, 2700f, 3600f };
         for (int k = 0; k < stops.Length; k++) {
             game.Teleport(stops[k]);
-            yield return WaitTiles(12f);
-            yield return Shot(dir, $"{k:00}_s{stops[k]:0000}_parked", game, log);
+            yield return Frames(3);
+            yield return Shot(dir, $"{k:00}_s{stops[k]:0000}_parked", game, log, clock);
             game.autoGas = true; game.autoSteer = true;
-            yield return new WaitForSeconds(4f);
+            yield return Frames(90);      // 3 s of driving
             game.autoGas = false;
-            yield return WaitTiles(6f);
-            yield return Shot(dir, $"{k:00}_s{stops[k]:0000}_driving", game, log);
+            yield return Frames(2);
+            yield return Shot(dir, $"{k:00}_s{stops[k]:0000}_driving", game, log, clock);
             game.autoSteer = false;
         }
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
@@ -33,22 +42,17 @@ public class AutoShot : MonoBehaviour {
         Application.Quit(0);
     }
 
-    IEnumerator WaitTiles(float maxSeconds) {
-        var tiles = FindAnyObjectByType<PhotoTiles>();
-        float t = 0;
-        while (t < maxSeconds && tiles != null && tiles.Pending > 0) { t += Time.unscaledDeltaTime; yield return null; }
-        yield return new WaitForSeconds(0.5f);
-    }
+    static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
 
-    IEnumerator Shot(string dir, string name, PeakRoadGame game, StringWriter log) {
+    IEnumerator Shot(string dir, string name, PeakRoadGame game, StringWriter log, Stopwatch clock) {
         yield return new WaitForEndOfFrame();
         // read the back buffer (the ScreenCapture module is not in this project's packages)
         var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
         tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
         tex.Apply();
-        File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(80));
+        File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(82));
         Destroy(tex);
-        string line = $"{name}: {game.Status()} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):0}";
+        string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s";
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
     }
