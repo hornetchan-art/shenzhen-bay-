@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/plugins';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const TILESET = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json';
 const API_KEY = '3967f8f365694e0798af3e7678509421'; // public example key from the CSDI API page
@@ -20,7 +21,7 @@ const API_KEY = '3967f8f365694e0798af3e7678509421'; // public example key from t
 const ROAD_HALF = 3.8;        // carriageway half width (m)
 const KERB = 0.45;            // kerb strip outside the edge line
 const RAIL_OFF = ROAD_HALF + KERB + 0.15;
-const CAR_HALF_W = 0.9;
+const CAR_HALF_W = 1.02;
 const START_S = 24;
 const isPhone = matchMedia('(pointer: coarse)').matches || innerWidth < 820;
 
@@ -41,6 +42,18 @@ scene.add(new THREE.HemisphereLight(0xeef4ff, 0x5d6b52, 2.2));
 const sun = new THREE.DirectionalLight(0xfff3e0, 1.6);
 sun.position.set(-300, 500, 200);
 scene.add(sun);
+
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; // reflections for the car paint
+}
+
+// Cache every 3D tile on the phone (Service Worker + Cache Storage): the first drive
+// downloads, later drives load from local storage.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+  navigator.storage?.persist?.();
+}
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 12000);
 addEventListener('resize', () => {
@@ -302,6 +315,20 @@ class KTX2MimeTexture {
   }
 }
 tiles.registerPlugin(new GLTFExtensionsPlugin({ ktxLoader: ktx, plugins: [p => new KTX2MimeTexture(p)] }));
+// Some mid-level LandsD tiles are enormous (6-96 MB, up to 2.5 M triangles each) and were
+// the main reason the road took so long to appear. heavy.json lists the ones along Peak Road;
+// we drop their content so the renderer goes straight to their (small) children.
+const HEAVY = new Set(await (await fetch('heavy.json')).json());
+tiles.registerPlugin({ name: 'SKIP_HEAVY', preprocessNode(tile) {
+  const uri = tile.content?.uri;
+  if (!uri || !tile.children?.length) return;
+  const abs = new URL(uri, tile.internal.basePath + '/').toString().split('?')[0];
+  const rel = abs.split('/3dtiles/f2/')[1];
+  if (rel && HEAVY.has(rel)) {
+    delete tile.content;
+    Object.assign(tile.internal, { hasContent: false, hasRenderableContent: false, hasUnrenderableContent: false });
+  }
+} });
 tiles.errorTarget = isPhone ? 14 : 8;
 tiles.lruCache.maxBytesSize = (isPhone ? 260 : 600) * 1024 * 1024;
 tiles.lruCache.minBytesSize = (isPhone ? 160 : 400) * 1024 * 1024;
@@ -320,30 +347,96 @@ tiles.addEventListener('load-model', ({ scene: s }) => {
 });
 scene.add(tiles.group);
 
-// ---------------------------------------------------------------- car (Hong Kong urban taxi)
-function makeTaxi() {
+// ---------------------------------------------------------------- car: U9 Xtreme-style hypercar
+// Hand-built stylised model from public dimensions (L 4966 / W 2029 / H 1295 mm, wheelbase
+// 2900 mm, 20" wheels). No manufacturer meshes or logos are used.
+function makeHypercar() {
   const g = new THREE.Group();
-  const red = new THREE.MeshLambertMaterial({ color: 0xc8102e });
-  const silver = new THREE.MeshLambertMaterial({ color: 0xd9dcdf });
-  const glass = new THREE.MeshLambertMaterial({ color: 0x1b2630 });
-  const tyre = new THREE.MeshLambertMaterial({ color: 0x151515 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.62, 4.5), red); body.position.y = 0.62; g.add(body);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.55, 2.3), silver); cab.position.set(0, 1.2, 0.2); g.add(cab);
-  const win = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.36, 2.0), glass); win.position.set(0, 1.22, 0.2); g.add(win);
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.3), new THREE.MeshLambertMaterial({ color: 0xfff6d0, emissive: 0x665a20 }));
-  sign.position.set(0, 1.56, 0.4); g.add(sign);
-  const wg = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14); wg.rotateZ(Math.PI / 2);
-  for (const [x, z] of [[-0.82, -1.45], [0.82, -1.45], [-0.82, 1.45], [0.82, 1.45]]) {
-    const w = new THREE.Mesh(wg, tyre); w.position.set(x, 0.33, z); g.add(w);
+  const paint = new THREE.MeshStandardMaterial({ color: 0x0d0f12, metalness: 0.6, roughness: 0.28 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xff6a13, metalness: 0.3, roughness: 0.35 });
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1e22, metalness: 0.2, roughness: 0.55 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x0a1218, metalness: 0.9, roughness: 0.08 });
+  const tyre = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+  const rim = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.85, roughness: 0.3 });
+  const L = 4.966, W = 2.029;
+
+  // body: side silhouette extruded across the width (built along +x = rear, then rotated)
+  const side = new THREE.Shape([
+    [-2.48, 0.16], [-2.50, 0.36], [-2.42, 0.47], [-1.95, 0.60], [-1.30, 0.74], [-0.95, 0.80],
+    [-0.15, 1.10], [0.55, 1.12], [1.35, 1.00], [2.05, 0.93], [2.48, 0.90], [2.50, 0.55],
+    [2.40, 0.30], [2.05, 0.16],
+  ].map(([x, y]) => new THREE.Vector2(x, y)));
+  const bodyGeo = new THREE.ExtrudeGeometry(side, { depth: W - 0.24, bevelEnabled: true, bevelThickness: 0.12,
+    bevelSize: 0.1, bevelSegments: 3, curveSegments: 4 });
+  bodyGeo.translate(0, 0, -(W - 0.24) / 2);
+  const body = new THREE.Mesh(bodyGeo, paint); g.add(body);
+
+  // glass canopy (narrower, sits on the body)
+  const cano = new THREE.Shape([[-0.98, 0.79], [-0.15, 1.15], [0.55, 1.17], [1.30, 1.01], [1.30, 0.92], [-0.98, 0.74]]
+    .map(([x, y]) => new THREE.Vector2(x, y)));
+  const canoGeo = new THREE.ExtrudeGeometry(cano, { depth: 1.42, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 2 });
+  canoGeo.translate(0, 0.02, -0.71);
+  g.add(new THREE.Mesh(canoGeo, glass));
+
+  // side intakes, splitter, diffuser
+  for (const s of [-1, 1]) {
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.06), carbon);
+    intake.position.set(0.55, 0.52, s * (W / 2 + 0.005)); intake.rotation.z = -0.18; g.add(intake);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.04, 0.02), accent);
+    stripe.position.set(0.1, 0.34, s * (W / 2 + 0.01)); g.add(stripe);
   }
-  const lights = new THREE.MeshLambertMaterial({ color: 0xff3030, emissive: 0x550000 });
-  for (const x of [-0.65, 0.65]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.05), lights); l.position.set(x, 0.75, 2.26); g.add(l); }
-  const fl = new THREE.MeshLambertMaterial({ color: 0xffffee, emissive: 0x666655 });
-  for (const x of [-0.6, 0.6]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.05), fl); l.position.set(x, 0.72, -2.26); g.add(l); }
-  return g; // local -z is forward
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, W + 0.04), carbon); splitter.position.set(-2.42, 0.14, 0); g.add(splitter);
+  const diff = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, W - 0.3), carbon); diff.position.set(2.42, 0.2, 0); g.add(diff);
+  for (let k = -3; k <= 3; k++) { // diffuser fins
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.025), carbon); fin.position.set(2.5, 0.24, k * 0.24); g.add(fin);
+  }
+
+  // Xtreme rear wing on swan-neck struts
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, W + 0.08), carbon);
+  wing.position.set(2.18, 1.42, 0); wing.rotation.z = 0.12; g.add(wing);
+  for (const s of [-1, 1]) {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.26, 0.03), accent); plate.position.set(2.18, 1.38, s * (W / 2 + 0.05)); g.add(plate);
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.05), carbon); strut.position.set(2.05, 1.16, s * 0.45); strut.rotation.z = 0.35; g.add(strut);
+  }
+
+  // lights: thin X-shaped daytime running lights at the front, full-width bar at the rear
+  const drl = new THREE.MeshBasicMaterial({ color: 0xeaf6ff });
+  for (const s of [-1, 1]) for (const a of [0.45, -0.45]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.42), drl);
+    l.position.set(-2.38, 0.5, s * 0.68); l.rotation.x = a; g.add(l);
+  }
+  // the extrude bevel pushes the tail out to x ~= 2.6, so the light bar sits just behind it
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, W - 0.1), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+  tail.position.set(2.63, 0.78, 0); g.add(tail);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.44), new THREE.MeshBasicMaterial({ color: 0xffd400 }));
+  plate.position.set(2.63, 0.45, 0); g.add(plate); // HK rear plates are yellow
+
+  // 20" wheels, wide tyres, orange calipers
+  const tg = new THREE.CylinderGeometry(0.355, 0.355, 0.32, 20); tg.rotateX(Math.PI / 2);
+  const rg = new THREE.CylinderGeometry(0.26, 0.26, 0.33, 10); rg.rotateX(Math.PI / 2);
+  const cg = new THREE.BoxGeometry(0.16, 0.2, 0.06);
+  g.userData.wheels = [];
+  for (const [x, s] of [[-1.45, -1], [-1.45, 1], [1.45, -1], [1.45, 1]]) {
+    const wgp = new THREE.Group(); wgp.position.set(x, 0.355, s * (W / 2 - 0.17));
+    wgp.add(new THREE.Mesh(tg, tyre), new THREE.Mesh(rg, rim));
+    const cal = new THREE.Mesh(cg, accent); cal.position.set(0.12, 0.08, -s * 0.05); wgp.add(cal);
+    g.add(wgp); g.userData.wheels.push(wgp);
+  }
+  // model is built nose toward -x; the game uses local -z as forward
+  const root = new THREE.Group(); g.rotation.y = -Math.PI / 2; root.add(g);
+  root.userData.wheels = g.userData.wheels;
+  return root;
 }
-const car = makeTaxi();
+const car = makeHypercar();
 scene.add(car);
+// a soft blob shadow keeps the car visually on the road
+{
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; car.add(sh);
+}
 
 // ---------------------------------------------------------------- physics (arcade)
 const st = { x: 0, z: 0, yaw: 0, v: 0, steer: 0, idx: 0, s: 0, d: 0, y: 0, grade: 0, shake: 0 };
@@ -393,7 +486,8 @@ const race = { state: 'ready', t: 0, cp: 0, best: +localStorage.getItem('peakroa
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 if (race.best) hud.best.textContent = '最佳 ' + fmt(race.best);
 
-const VMAX = 36, VREV = 7;
+// hypercar on a mountain road: ~2.4 s to 100 km/h, limited to ~250 km/h by drag
+const VMAX = 72, VREV = 7;
 function step(dt) {
   // steering: smoothed, less lock at speed
   const target = (input.left ? 1 : 0) - (input.right ? 1 : 0);
@@ -403,9 +497,9 @@ function step(dt) {
   const slope = q0.grade * fwd.dot(q0.tan); // + when climbing in the driving direction
 
   let a = 0;
-  if (input.gas) a += st.v < 0 ? 16 : 9.5 * (1 - Math.max(0, st.v) / VMAX) + 1.2;
-  if (input.brake) a -= st.v > 0.5 ? 15 : (st.v > -VREV ? 4 : 0);
-  a -= Math.sign(st.v) * (0.35 + 0.0028 * st.v * st.v);
+  if (input.gas) a += st.v < 0 ? 16 : 13 * (1 - Math.max(0, st.v) / VMAX) + 2.5;
+  if (input.brake) a -= st.v > 0.5 ? 19 : (st.v > -VREV ? 4 : 0);
+  a -= Math.sign(st.v) * (0.3 + 0.0016 * st.v * st.v);
   a -= 9.81 * slope * 0.55; // the climb is felt but softened for fun
   st.v += a * dt;
   if (!input.gas && !input.brake && Math.abs(st.v) < 0.25) st.v = 0;
@@ -472,7 +566,8 @@ function placeCar(dt, snap) {
   car.rotation.set(0, 0, 0); car.rotateY(st.yaw); car.rotateX(pitch);
   car.rotateZ(-st.steer * Math.min(1, Math.abs(st.v) / 25) * 0.05);
   const fwd = new THREE.Vector3(-Math.sin(st.yaw), 0, -Math.cos(st.yaw));
-  const back = 7.5 + Math.abs(st.v) * 0.06;
+  const back = 7.2 + Math.abs(st.v) * 0.05;
+  for (const w of car.userData.wheels) w.children[1].rotation.z -= st.v * dt / 0.355; // spin rims
   const want = car.position.clone().addScaledVector(fwd, -back); want.y += 2.9;
   const look = car.position.clone().addScaledVector(fwd, 6); look.y += 1.1;
   const k = snap ? 1 : 1 - Math.exp(-dt * 6);
