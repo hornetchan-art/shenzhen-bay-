@@ -1,0 +1,16 @@
+00_001_parked: loading 地面和路面 frame=6 wall=4s
+00_001_driving: s=8.0 v=0.4 d=0.00 y=-20.4 state=Ready cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 frame=19 wall=8s
+01_012_parked: s=6502.8 v=0.0 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=101 crashes=0 buildings=0/1542 frame=21 wall=8s
+01_012_driving: s=6503.9 v=4.7 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 frame=34 wall=9s
+02_039_parked: s=21135.4 v=0.0 d=0.00 y=10.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=109 crashes=0 buildings=34/1542 frame=36 wall=9s
+02_039_driving: s=21136.5 v=4.7 d=0.00 y=10.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=110 crashes=0 buildings=46/1542 frame=49 wall=10s
+03_056_parked: s=30350.1 v=0.0 d=0.00 y=75.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=汀九橋 Ting Kau Bridge traffic=107 crashes=0 buildings=26/1542 frame=51 wall=11s
+03_056_driving: s=30351.2 v=4.7 d=0.00 y=75.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=汀九橋 Ting Kau Bridge traffic=110 crashes=0 buildings=30/1542 frame=64 wall=12s
+04_074_parked: s=40105.9 v=0.0 d=0.00 y=11.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=64/1542 frame=66 wall=12s
+04_074_driving: s=40107.0 v=4.5 d=0.00 y=11.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=79/1542 frame=79 wall=13s
+05_087_parked: s=47152.1 v=0.0 d=0.00 y=-18.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=126/1542 frame=81 wall=14s
+05_087_driving: s=47153.2 v=4.8 d=0.00 y=-18.8 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=144/1542 frame=94 wall=16s
+06_091_parked: s=49318.2 v=0.0 d=0.00 y=79.8 state=Free cp=0 tiles=68/575 pending=0 trees=10039 onStruct=True routeOff=0 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=230/1542 frame=96 wall=16s
+06_091_driving: s=49319.3 v=4.9 d=0.04 y=79.7 state=Free cp=0 tiles=68/575 pending=0 trees=10039 onStruct=True routeOff=0 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=248/1542 frame=109 wall=18s
+07_097_parked: s=52569.3 v=0.0 d=0.00 y=333.7 state=Free cp=0 tiles=253/575 pending=0 trees=10039 onStruct=False routeOff=0 road=山頂道 Peak Road traffic=109 crashes=0 buildings=96/1542 frame=111 wall=18s
+07_097_driving: s=52570.4 v=4.5 d=-0.07 y=333.8 state=Free cp=0 tiles=253/575 pending=0 trees=10039 onStruct=False routeOff=0 road=山頂道 Peak Road traffic=110 crashes=0 buildings=95/1542 frame=124 wall=20s
