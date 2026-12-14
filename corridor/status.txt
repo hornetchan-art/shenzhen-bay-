@@ -1,0 +1,27 @@
+00 full view: 0 draw calls, 0.00M triangles, 0 MB
+00_001_parked: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 frame=21 wall=438s · 0 绘制 · 0.00M 三角 · 0 MB
+00_001_driving: s=597.1 v=4.6 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 frame=34 wall=614s · 639 绘制 · 0.96M 三角 · 1728 MB
+01 full view: 1029 draw calls, 0.78M triangles, 1732 MB
+01_012_parked: s=6502.8 v=0.0 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=82 crashes=0 buildings=0/1542 frame=38 wall=638s · 1029 绘制 · 0.78M 三角 · 1732 MB
+01_012_driving: s=6503.9 v=4.7 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=99 crashes=0 buildings=0/1542 frame=51 wall=682s · 394 绘制 · 0.53M 三角 · 1736 MB
+02 full view: 790 draw calls, 0.64M triangles, 1756 MB
+02_039_parked: s=21135.4 v=0.0 d=0.00 y=10.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=110 crashes=0 buildings=42/1542 frame=55 wall=707s · 790 绘制 · 0.64M 三角 · 1756 MB
+02_039_driving: s=21136.5 v=4.7 d=0.00 y=10.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=110 crashes=0 buildings=59/1542 frame=68 wall=766s · 839 绘制 · 0.70M 三角 · 1757 MB
+03 full view: 275 draw calls, 0.35M triangles, 1767 MB
+03_056_parked: s=30350.1 v=0.0 d=0.00 y=75.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=汀九橋 Ting Kau Bridge traffic=103 crashes=0 buildings=30/1542 frame=72 wall=833s · 275 绘制 · 0.35M 三角 · 1767 MB
+03_056_driving: s=30351.2 v=4.7 d=0.00 y=75.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=汀九橋 Ting Kau Bridge traffic=110 crashes=0 buildings=30/1542 frame=85 wall=907s · 371 绘制 · 0.32M 三角 · 1771 MB
+04 full view: 869 draw calls, 1.30M triangles, 1776 MB
+04_074_parked: s=40105.9 v=0.0 d=0.00 y=11.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=81/1542 frame=89 wall=996s · 869 绘制 · 1.30M 三角 · 1776 MB
+04_074_driving: s=40107.0 v=4.5 d=0.00 y=11.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=122/1542 frame=102 wall=1140s · 1084 绘制 · 1.12M 三角 · 1781 MB
+05 full view: 818 draw calls, 1.19M triangles, 1807 MB
+05_087_parked: s=47152.1 v=0.0 d=0.00 y=-18.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=140/1542 frame=106 wall=1197s · 818 绘制 · 1.19M 三角 · 1807 MB
+05_087_driving: s=47153.2 v=4.8 d=0.00 y=-18.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=182/1542 frame=119 wall=1322s · 380 绘制 · 0.83M 三角 · 1811 MB
+06 full view: 745 draw calls, 1.32M triangles, 1855 MB
+06_091_parked: s=49318.2 v=0.0 d=0.00 y=79.8 state=Free cp=0 tiles=68/575 pending=0 trees=10039 onStruct=True routeOff=0 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=281/1542 frame=123 wall=1383s · 745 绘制 · 1.32M 三角 · 1855 MB
+06_091_driving: s=49319.3 v=4.9 d=0.04 y=79.7 state=Free cp=0 tiles=68/575 pending=0 trees=10039 onStruct=True routeOff=0 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=304/1542 frame=136 wall=1511s · 832 绘制 · 1.59M 三角 · 1860 MB
+07 full view: 373 draw calls, 0.81M triangles, 1927 MB
+07_097_parked: s=52569.3 v=0.0 d=0.00 y=333.7 state=Free cp=0 tiles=253/575 pending=0 trees=10039 onStruct=False routeOff=0 road=山頂道 Peak Road traffic=110 crashes=0 buildings=103/1542 frame=140 wall=1567s · 373 绘制 · 0.81M 三角 · 1927 MB
+07_097_driving: s=52570.4 v=4.5 d=-0.07 y=333.8 state=Free cp=0 tiles=253/575 pending=0 trees=10039 onStruct=False routeOff=0 road=山頂道 Peak Road traffic=110 crashes=0 buildings=102/1542 frame=153 wall=1703s · 632 绘制 · 1.27M 三角 · 1911 MB
+90_showroom_front: s=6502.8 v=0.0 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=89 crashes=0 buildings=0/1542 frame=158 wall=1721s · 232 绘制 · 0.16M 三角 · 1883 MB
+91_showroom_rear: s=6502.8 v=0.0 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=93 crashes=0 buildings=0/1542 frame=161 wall=1732s · 73 绘制 · 0.20M 三角 · 1884 MB
+92_showroom_close: s=6502.8 v=0.0 d=0.00 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=99 crashes=0 buildings=0/1542 frame=164 wall=1749s · 73 绘制 · 0.20M 三角 · 1887 MB
