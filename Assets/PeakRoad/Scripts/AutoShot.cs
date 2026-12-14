@@ -49,6 +49,10 @@ public class AutoShot : MonoBehaviour {
         var clock = Stopwatch.StartNew();
         Debug.Log("AUTOSHOT start");
         yield return Frames(3);
+        phase = "loading";
+        float waitFrom = Time.realtimeSinceStartup;      // the first shot showed the loading scene
+        while (!game.Ready && Time.realtimeSinceStartup - waitFrom < 600f) yield return null;
+        Debug.Log($"AUTOSHOT ready after {clock.Elapsed.TotalSeconds:0} s, frame {Time.frameCount}");
 
         // Peak Road: metres along the track; merged world: points along the route (Binhai start,
         // Shenzhen Bay Bridge, Tsing Long Hwy, Ting Kau, West Kowloon, Sai Ying Pun, Mid-Levels, Peak Road)
