@@ -76,6 +76,8 @@ public class SmokeTest : MonoBehaviour {
     // differences of its height, pitch and roll, and of its position seen from the camera. Shake
     // from the road data or the physics shows here; float32 rendering precision does not.
     static IEnumerator Smoothness(PeakRoadGame game, (float at, float speed)[] stops) {
+        bool trafficWas = Traffic.On;
+        Traffic.On = false;                // collisions with traffic made the numbers random
         foreach (var (f, target) in stops) {
             game.TeleportForTest(f * game.RouteLength);
             game.fixedStep = 1f / 60f;
@@ -98,6 +100,7 @@ public class SmokeTest : MonoBehaviour {
             float rj = (float)System.Math.Sqrt(rs / System.Math.Max(1, rel.Count - 2));
             Debug.Log($"SMOKE smooth at {f:0.00}: {vmax * 3.6f:0} km/h, frame-to-frame jerk (RMS of 2nd differences): height {J(hy) * 1000:0.00} mm, pitch {J(pi):0.000} deg, roll {J(ro):0.000} deg, car seen from the camera {rj * 1000:0.00} mm; {game.Status()}");
         }
+        Traffic.On = trafficWas;
     }
 
     // mesh sizes in the scene (vertex/index buffers, estimated) and the engine's own counters
