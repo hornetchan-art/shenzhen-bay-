@@ -1,0 +1,5 @@
+Textures in this folder (CC0, public domain) from ambientCG, https://ambientcg.com
+  asphalt_*  Asphalt023S  https://ambientcg.com/view?id=Asphalt023S
+  paving_*   PavingStones128  https://ambientcg.com/view?id=PavingStones128
+  concrete_* Concrete030  https://ambientcg.com/view?id=Concrete030
+_color = albedo (sRGB), _normal = normal map (OpenGL convention), _mask = R ambient occlusion, G roughness (linear).

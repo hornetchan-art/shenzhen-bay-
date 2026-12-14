@@ -909,9 +909,10 @@ public class CorridorWorld : MonoBehaviour {
         var idx = JsonUtility.FromJson<SurfaceIndex>(json);
         var ground = TerrainMaterial();
         Material sat = satTex != null && satFrame != null && satRect.width > 0 ? Urp.Unlit(Color.white, satTex) : ground;
-        var asphalt = MeshKit.Lit(new Color(0.88f, 0.88f, 0.9f), 0f, 0.12f); asphalt.mainTexture = NoiseTex(256, 92, 34, 5);
-        var paving = MeshKit.Lit(new Color(0.86f, 0.85f, 0.82f), 0f, 0.08f); paving.mainTexture = NoiseTex(256, 172, 22, 9, 64, 3);
-        var concrete = MeshKit.Lit(new Color(0.66f, 0.65f, 0.62f), 0f, 0.1f);
+        // CC0 PBR texture sets (ambientCG): asphalt, paving blocks, concrete (kerbs, headwalls)
+        var asphalt = Urp.PbrSurface("asphalt", new Color(0.74f, 0.74f, 0.76f), 3.0f, 0.05f, 0.55f);
+        var paving = Urp.PbrSurface("paving", new Color(0.86f, 0.86f, 0.86f), 1.6f, 0.05f, 0.5f);
+        var concrete = Urp.PbrSurface("concrete", new Color(1.5f, 1.5f, 1.45f), 2.5f, 0.05f, 0.4f);
         var marks = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
         var steel = MeshKit.Lit(new Color(0.80f, 0.81f, 0.84f), 0.6f, 0.5f);
         int tris = 0, verts = 0;

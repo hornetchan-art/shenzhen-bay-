@@ -141,7 +141,7 @@ public class PeakRoadGame : MonoBehaviour {
             Stage("行道树", PlantStreetTrees);
         }
         Stage("拱门", BuildGates); yield return null;
-        if (!Stage("赛车", () => car = BuildHypercar().transform)) yield break;
+        if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); })) yield break;
         // lan's city (and anything else) still on the built-in Standard shader: URP Lit
         int urpConverted = 0;
         foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) urpConverted += Urp.ConvertStandard(go);
@@ -493,12 +493,13 @@ public class PeakRoadGame : MonoBehaviour {
                     if (ms[i] == null) continue;
                     if (ms[i].name.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0) {
                         ms[i] = glassMat = glassMat != null ? glassMat : Urp.CarGlass(); changed = true;
+                    } else if (ms[i].name.IndexOf("paint", System.StringComparison.OrdinalIgnoreCase) >= 0) {
+                        ms[i] = Urp.CarPaint(CarPaint.Color, ms[i].name); changed = true;   // clear coat
                     } else if (Urp.IsStandard(ms[i])) { ms[i] = Urp.FromStandard(ms[i]); changed = true; }
                 }
                 if (changed) r.sharedMaterials = ms;
             }
             paintMats = CarPaint.Find(inst);
-            foreach (var m in paintMats) Urp.SetSurface(m, 0.45f, 0.86f);   // metallic paint under a glossy coat
             CarPaint.Apply(paintMats);
             // The model's carbon and detail materials lose their textures on import and showed as
             // 80 % grey (white on screen): everything except paint, glass and lights is gloss black.
@@ -521,7 +522,7 @@ public class PeakRoadGame : MonoBehaviour {
             return root;
         }
         const float W = 2.029f;
-        var paint = MeshKit.Lit(new Color(0.05f, 0.06f, 0.07f), 0.55f, 0.82f);
+        var paint = Urp.CarPaint(new Color(0.05f, 0.06f, 0.07f));
         paintMats = new List<Material> { paint };
         CarPaint.Apply(paintMats);
         var accent = MeshKit.Lit(new Color(1f, 0.42f, 0.07f), 0.3f, 0.6f);
@@ -1185,6 +1186,7 @@ public class PeakRoadGame : MonoBehaviour {
     void Update() {
         if (!ready) return;
         if (Time.unscaledDeltaTime > 0) fps = Mathf.Lerp(fps, 1f / Time.unscaledDeltaTime, 0.05f);
+        if (fixedStep <= 0) Urp.UpdateFrameGuard();        // lower the render scale if frames drop
         AutoShot.phase = "update";
         ReadInput();
         float dt = fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);
@@ -1203,7 +1205,7 @@ public class PeakRoadGame : MonoBehaviour {
     void LateUpdate() { AutoShot.phase = "render"; }
 
     // ------------------------------------------------------------ input + HUD (multi-touch)
-    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump, bSound, bPaint, bTraffic;
+    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump, bSound, bPaint, bTraffic, bHdr;
     void Layout() {
         float h = Screen.height, w = Screen.width, b = Mathf.Max(90, h * 0.2f), m = b * 0.18f;
         bLeft = new Rect(m, h - b - m, b, b);
@@ -1218,6 +1220,7 @@ public class PeakRoadGame : MonoBehaviour {
         bJump = new Rect(x2, m + b * 0.45f, b * 0.9f, b * 0.38f);
         bPaint = new Rect(x2, m + b * (world != null ? 0.9f : 0.45f), b * 0.9f, b * 0.38f);
         bTraffic = new Rect(x2, m + b * (world != null ? 1.35f : 0.9f), b * 0.9f, b * 0.38f);
+        bHdr = new Rect(x2, m + b * (world != null ? 1.8f : 1.35f), b * 0.9f, b * 0.38f);
     }
 
     void ReadInput() {
@@ -1257,6 +1260,7 @@ public class PeakRoadGame : MonoBehaviour {
         else if (bSound.Contains(p)) CarAudio.Muted = !CarAudio.Muted;
         else if (bPaint.Contains(p)) { CarPaint.Next(); CarPaint.Apply(paintMats); Flash("车身颜色：" + CarPaint.Name); }
         else if (traffic != null && bTraffic.Contains(p)) { Traffic.On = !Traffic.On; traffic.SetVisible(Traffic.On); }
+        else if (Urp.HdrSwitchable && bHdr.Contains(p)) { Urp.HdrWanted = !Urp.HdrWanted; Flash(Urp.HdrWanted ? "HDR 显示 开" : "HDR 显示 关"); }
     }
 
     void OnGUI() {
@@ -1272,7 +1276,7 @@ public class PeakRoadGame : MonoBehaviour {
         var small = new GUIStyle(panel) { fontSize = Mathf.RoundToInt(18 * u) };
         string time = state == State.Ready ? "0:00.00" : Fmt(raceTime);
         GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
-        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 14 * u, 90 * u, 24 * u), $"{fps:0} fps", new GUIStyle(small) { alignment = TextAnchor.MiddleLeft });
+        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 14 * u, 220 * u, 24 * u), $"{fps:0} fps{Urp.QualityTag}", new GUIStyle(small) { alignment = TextAnchor.MiddleLeft });
         if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
         GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
         // boxes as wide as their text (the bundled font is wider than the old fixed boxes allowed)
@@ -1307,6 +1311,7 @@ public class PeakRoadGame : MonoBehaviour {
         GUI.Box(bSound, CarAudio.Muted ? "声音 关" : "声音 开", small);
         GUI.Box(bPaint, "车色 " + CarPaint.Name, small);
         if (traffic != null) GUI.Box(bTraffic, Traffic.On ? "车流 开" : "车流 关", small);
+        if (Urp.HdrAvailable) GUI.Box(bHdr, Urp.HdrActive ? "HDR 开" : "HDR 关", small);
         GUI.Label(new Rect(0, h - 22 * u, Screen.width, 22 * u),
             world != null
             ? "地形 Copernicus DEM © DLR/Airbus · 香港地形/实景三维 © 地政總署 (CSDI) · 道路/路线 © OpenStreetMap contributors, OSRM · 车模 Ddiaz Design (CC BY-NC-SA)"
