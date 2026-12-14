@@ -910,7 +910,7 @@ public class CorridorWorld : MonoBehaviour {
         var ground = TerrainMaterial();
         Material sat = satTex != null && satFrame != null && satRect.width > 0 ? Urp.Unlit(Color.white, satTex) : ground;
         // CC0 PBR texture sets (ambientCG): asphalt, paving blocks, concrete (kerbs, headwalls)
-        var asphalt = Urp.PbrSurface("asphalt", new Color(0.74f, 0.74f, 0.76f), 3.0f, 0.05f, 0.55f);
+        var asphalt = Urp.PbrSurface("asphalt", new Color(0.6f, 0.6f, 0.62f), 3.0f, 0.05f, 0.55f);
         var paving = Urp.PbrSurface("paving", new Color(0.86f, 0.86f, 0.86f), 1.6f, 0.05f, 0.5f);
         var concrete = Urp.PbrSurface("concrete", new Color(1.5f, 1.5f, 1.45f), 2.5f, 0.05f, 0.4f);
         var marks = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };

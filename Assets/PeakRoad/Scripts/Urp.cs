@@ -147,8 +147,8 @@ public static class Urp {
     }
 
     // Reflections of the sky and the surroundings (roads, buildings, trees, traffic) in a cube
-    // map around the car, which every lit material samples. Updated about once a second, one
-    // cube face per frame (no shadows, nothing beyond 1.5 km), so it costs little per frame.
+    // map around the car, which every lit material samples. Updated every 1.5 s, one cube face per
+    // frame (no shadows, nothing beyond 1 km), so it costs little per frame.
     public static ReflectionProbe FollowReflections(Transform car) {
         foreach (var t in car.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = CarLayer;
         var probe = new GameObject("CarReflections").AddComponent<ReflectionProbe>();
@@ -161,7 +161,7 @@ public static class Urp {
         probe.hdr = true;
         probe.shadowDistance = 0f;
         probe.nearClipPlane = 0.5f;
-        probe.farClipPlane = 1500f;
+        probe.farClipPlane = 1000f;
         probe.size = new Vector3(200000f, 200000f, 200000f);
         probe.gameObject.AddComponent<ReflectionFollow>().Init(probe, car);
         return probe;
@@ -174,7 +174,7 @@ public static class Urp {
             if (car == null) return;
             if (id >= 0 && !probe.IsFinishedRendering(id)) return;     // keep the position while rendering
             probe.transform.position = car.position + Vector3.up * 1.2f;
-            if (Time.unscaledTime >= next) { id = probe.RenderProbe(); next = Time.unscaledTime + 1f; }
+            if (Time.unscaledTime >= next) { id = probe.RenderProbe(); next = Time.unscaledTime + 1.5f; }
         }
     }
 
