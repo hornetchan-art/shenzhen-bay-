@@ -13,12 +13,28 @@ public class AutoShot : MonoBehaviour {
     // watchdog: a background thread reports progress even if the main thread stalls
     public static volatile int frames;
     public static volatile string phase = "init";
+    // IMGUI (loading screen, HUD) stalled the first frame forever under Xvfb with both software
+    // renderers (llvmpipe GL and lavapipe Vulkan), so automated runs draw no GUI
+    // (-autoshot-gui draws it anyway, to test that).
+    public static bool NoGui;
     System.Threading.Timer watchdog;
     void Update() { frames++; }
-    void OnDestroy() { watchdog?.Dispose(); }
+    void OnDestroy() {
+        watchdog?.Dispose();
+        Camera.onPreCull -= PreCull; Camera.onPostRender -= PostRender;
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= BeginCamera;
+        UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= EndCamera;
+    }
+    static void PreCull(Camera c) => phase = "render camera " + c.name;
+    static void PostRender(Camera c) => phase = "rendered camera " + c.name;
+    static void BeginCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c) => phase = "render camera " + c.name;
+    static void EndCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c) => phase = "rendered camera " + c.name;
 
     IEnumerator Start() {
         watchdog = new System.Threading.Timer(_ => Debug.Log($"AUTOSHOT watchdog frames={frames} phase={phase}"), null, 15000, 30000);
+        Camera.onPreCull += PreCull; Camera.onPostRender += PostRender;   // where a stalled frame stops
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeginCamera;
+        UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += EndCamera;
         var args = System.Environment.GetCommandLineArgs();
         string dir = "autoshot";
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-autoshot") dir = args[i + 1];

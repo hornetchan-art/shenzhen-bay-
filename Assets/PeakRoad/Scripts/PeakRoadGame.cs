@@ -1241,6 +1241,7 @@ public class PeakRoadGame : MonoBehaviour {
     }
 
     void OnGUI() {
+        if (AutoShot.NoGui) return;
         if (!ready) { LoadingScreen(); return; }
         if (!hud) return;
         AutoShot.phase = "gui " + Event.current.type;

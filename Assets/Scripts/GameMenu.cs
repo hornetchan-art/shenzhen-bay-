@@ -38,7 +38,7 @@ public class GameMenu : MonoBehaviour {
 
     bool launched;
     void OnGUI() {
-        if (launched) return;
+        if (launched || AutoShot.NoGui) return;
         UiFont.Apply();
         float w = Screen.width, h = Screen.height, u = h / 720f;
         GUI.color = Color.white;

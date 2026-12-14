@@ -6,9 +6,11 @@ public static class Bootstrap {
     // never returns, so turn it off before the first frame.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Early() {
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot") >= 0) {
+        var args = System.Environment.GetCommandLineArgs();
+        if (System.Array.IndexOf(args, "-autoshot") >= 0) {
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
+            AutoShot.NoGui = System.Array.IndexOf(args, "-autoshot-gui") < 0;
         }
     }
 

@@ -23,6 +23,7 @@ public class ErrorOverlay : MonoBehaviour {
     }
 
     void OnGUI() {
+        if (AutoShot.NoGui) return;
         GUI.depth = -1000;
         string text;
         lock (lines) { if (lines.Count == 0) return; text = string.Join("\n", lines); }
