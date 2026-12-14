@@ -17,7 +17,9 @@ public class CorridorWorld : MonoBehaviour {
     [Serializable] public class Frame { public float[] pos, fwd, up, scale; }
     [Serializable] class WorldJson { public Frame peak, shenzhen; public float geoid; }
 
-    public const byte BridgeFlag = 1, TunnelFlag = 2, OneWayFlag = 4, LinkFlag = 8, PeakRoadFlag = 16;
+    public const byte BridgeFlag = 1, TunnelFlag = 2, OneWayFlag = 4, LinkFlag = 8, PeakRoadFlag = 16, ExpresswayFlag = 32;
+    // ground roads lie on the baked road surface (road_surface.py: LIFT, PHOTO_LIFT)
+    public const float SurfaceLift = 0.04f, PhotoLift = 0.3f;
 
     public Transform PeakRoot { get; private set; }      // HK frame (PhotoTiles, NearScenery, Peak Road)
     public Transform ShenzhenRoot { get; private set; }  // lan's city frame
@@ -40,6 +42,10 @@ public class CorridorWorld : MonoBehaviour {
     // height grid: regular in world metres, rows south -> north; mask 0 land, 1 sea, 2 photomesh zone
     int gRows, gCols; float gX0, gZ0, gStep; float[] hgt; byte[] mask;
     public bool HasHeights => hgt != null;
+    // baked ground + road surface (Corridor/surface_*, details_*, ground20): replaces the terrain
+    // chunks, the ground-road ribbons and the verges
+    public bool HasSurface { get; private set; }
+    int rRows, rCols; float rX0, rZ0, rStep; float[] g20;
 
     public static byte[] Gunzip(byte[] gz) {
         using (var ms = new MemoryStream(gz))
@@ -75,11 +81,30 @@ public class CorridorWorld : MonoBehaviour {
         mask = new byte[n];
         Buffer.BlockCopy(b, 24 + n * 4, mask, 0, n);
         Debug.Log($"CorridorWorld: height grid {gRows} x {gCols} at {gStep} m");
+        // "GRD1" | rows | cols | x0 | z0 | step | int16 (h + 120) / 0.04: the ground of the baked surface
+        var ga = Resources.Load<TextAsset>("Corridor/ground20");
+        HasSurface = ga != null && Resources.Load<TextAsset>("Corridor/surface_index") != null;
+        if (ga != null) {
+            var gb = Gunzip(ga.bytes); Resources.UnloadAsset(ga);
+            rRows = BitConverter.ToInt32(gb, 4); rCols = BitConverter.ToInt32(gb, 8);
+            rX0 = BitConverter.ToSingle(gb, 12); rZ0 = BitConverter.ToSingle(gb, 16); rStep = BitConverter.ToSingle(gb, 20);
+            g20 = new float[rRows * rCols];
+            for (int i = 0; i < g20.Length; i++) g20[i] = BitConverter.ToInt16(gb, 24 + 2 * i) * 0.04f - 120f;
+            Debug.Log($"CorridorWorld: ground raster {rRows} x {rCols} at {rStep} m, surface {HasSurface}");
+        }
     }
 
     // terrain height under p, interpolated on the same triangles as the terrain mesh
     // (cells split along the north-west -> south-east diagonal)
     public float Ground(Vector2 p) {
+        if (g20 != null) {   // baked surface: bilinear on the 20 m raster
+            float ru = (p.x - rX0) / rStep, rv = (p.y - rZ0) / rStep;
+            if (ru >= 0 && rv >= 0 && ru <= rCols - 1 && rv <= rRows - 1) {
+                int rc = Mathf.Min((int)ru, rCols - 2), rr = Mathf.Min((int)rv, rRows - 2);
+                float fu0 = ru - rc, fv0 = rv - rr; int i0 = rr * rCols + rc;
+                return Mathf.Lerp(Mathf.Lerp(g20[i0], g20[i0 + 1], fu0), Mathf.Lerp(g20[i0 + rCols], g20[i0 + rCols + 1], fu0), fv0);
+            }
+        }
         float u = (p.x - gX0) / gStep, v = (p.y - gZ0) / gStep;
         if (u < 0 || v < 0 || u > gCols - 1 || v > gRows - 1) return SeaLevel(p) - 6f;
         int c = Mathf.Min((int)u, gCols - 2), r = Mathf.Min((int)v, gRows - 2);
@@ -235,15 +260,17 @@ public class CorridorWorld : MonoBehaviour {
             // zone a little more, so the new road shows above the photomesh road surface
             var lift0 = new float[np0]; var rights0 = new Vector3[np0]; var sc0 = new float[np0];
             for (int i = 0; i < np0; i++) {
-                lift0[i] = (flags0 & PeakRoadFlag) != 0 ? 0.15f : 0.05f + (5 - Mathf.Min(5, (int)cls0)) * 0.012f + ((flags0 & LinkFlag) != 0 ? 0.006f : 0)
-                                     + (IsPhoto(new Vector2(pts0[i].x, pts0[i].z)) ? 0.3f : 0f);
+                bool photo = IsPhoto(new Vector2(pts0[i].x, pts0[i].z));
+                if ((flags0 & PeakRoadFlag) != 0) lift0[i] = 0.15f;
+                else if (HasSurface && (flags0 & 3) == 0) lift0[i] = SurfaceLift + (photo ? PhotoLift : 0f);   // on the baked surface
+                else lift0[i] = 0.05f + (5 - Mathf.Min(5, (int)cls0)) * 0.012f + ((flags0 & LinkFlag) != 0 ? 0.006f : 0) + (photo ? PhotoLift : 0f);
                 var t = pts0[Mathf.Min(np0 - 1, i + 1)] - pts0[Mathf.Max(0, i - 1)]; t.y = 0;
                 t = t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.forward;
                 rights0[i] = new Vector3(t.z, 0, -t.x); sc0[i] = 1f;
             }
             roadLift[w] = lift0; roadRight[w] = rights0; edgeScale[w] = sc0;
         }
-        JoinContinuations(edgeScale);
+        if (!HasSurface) JoinContinuations(edgeScale);
         for (int w = 0; w < n; w++) {
             var info = Roads[w];
             byte cls = info.cls, lanes = info.lanes, flags = info.flags; float width = info.width;
@@ -265,6 +292,7 @@ public class CorridorWorld : MonoBehaviour {
                     }
             }
             if (peak || np < 2) continue;          // the game draws our Peak Road itself
+            if (HasSurface && (flags & 3) == 0) continue;   // ground roads: part of the baked surface
 
             // ribbon, with the lane-marking template for its lanes and direction
             var kit = Kit(kits, pts[0]);
@@ -536,6 +564,7 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     void LateUpdate() {
+        CullDetails();
         if (!lampsOn || follow == null) return;
         var c = follow.position;
         int cx = Mathf.FloorToInt(c.x / LampCell), cz = Mathf.FloorToInt(c.z / LampCell), n = 0;
@@ -573,47 +602,87 @@ public class CorridorWorld : MonoBehaviour {
         if (asset == null) return;
         var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
         int n = BitConverter.ToInt32(b, 4), o = 8;
-        var shader = Shader.Find("ShenzhenBay/FacadeVertexColor");
+        bool v2 = b[3] == (byte)'2';
+        // BLD2: clean boxes for every building, coloured with the wall and roof colours measured on
+        // the photomesh, a shop-front ground floor in town. Buildings with a photomesh model swap to
+        // it between 190 m and 1 km from the camera (PeakRoad/BuildingNear / BuildingFar).
         string[] tex = { "residential", "facade_warm", "facade_grey", "blueglass" };
-        var mats = new Material[tex.Length];
-        for (int i = 0; i < tex.Length; i++) mats[i] = new Material(shader) { mainTexture = Resources.Load<Texture2D>(tex[i]) };
-        var roofMat = MeshKit.Lit(new Color(0.58f, 0.57f, 0.55f), 0f, 0.1f);
-        var walls = new Dictionary<Vector2Int, MeshKit>[tex.Length];
-        for (int i = 0; i < tex.Length; i++) walls[i] = new Dictionary<Vector2Int, MeshKit>();
-        var roofs = new Dictionary<Vector2Int, MeshKit>();
+        var nearTemplate = Resources.Load<Material>("PeakRoad/materials/BuildingNear");
+        Material Mat(string t, bool fade) {
+            var m = nearTemplate != null ? new Material(nearTemplate) : new Material(Shader.Find("ShenzhenBay/FacadeVertexColor"));
+            m.mainTexture = t != null ? Resources.Load<Texture2D>(t) : Texture2D.whiteTexture;
+            if (m.HasProperty("_Fade")) m.SetFloat("_Fade", fade ? 1f : 0f);
+            return m;
+        }
+        // kits: [fade][facade 0..3, shopfront 4, roof 5]
+        var kits = new Dictionary<Vector2Int, MeshKit>[2, 6];
+        var mats = new Material[2, 6];
+        for (int f = 0; f < 2; f++) {
+            for (int i = 0; i < 6; i++) kits[f, i] = new Dictionary<Vector2Int, MeshKit>();
+            for (int i = 0; i < 4; i++) mats[f, i] = Mat(tex[i], f == 1);
+            mats[f, 4] = Mat("shopfront", f == 1); mats[f, 5] = Mat(null, f == 1);
+        }
         var tints = new[] { new Color32(255, 255, 255, 255), new Color32(214, 230, 255, 255), new Color32(255, 240, 216, 255), new Color32(230, 235, 230, 255) };
+        int measured = 0;
         for (int k = 0; k < n; k++) {
             int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); bool photo = b[o + 3] == 1;
             float h = BitConverter.ToSingle(b, o + 4); o += 8;
+            Color32 wallC = default, roofC = default; bool hasWall = false, hasRoof = false;
+            if (v2) {
+                wallC = new Color32(b[o], b[o + 1], b[o + 2], 255); roofC = new Color32(b[o + 3], b[o + 4], b[o + 5], 255); o += 8;
+                hasWall = wallC.r + wallC.g + wallC.b > 0; hasRoof = roofC.r + roofC.g + roofC.b > 0;
+            }
             var pts = new List<Vector2>(np);
             for (int i = 0; i < np; i++, o += 8) pts.Add(new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)));
-            float area = 0; for (int i = 0; i < np; i++) { var a = pts[i]; var c = pts[(i + 1) % np]; area += a.x * c.y - c.x * a.y; }
+            float area = 0; for (int i = 0; i < np; i++) { var a0 = pts[i]; var c0 = pts[(i + 1) % np]; area += a0.x * c0.y - c0.x * a0.y; }
             if (area < 0) pts.Reverse();                               // counter-clockwise, as the walls below expect
             float g = float.MaxValue; foreach (var q in pts) g = Mathf.Min(g, Ground(q));
             float baseY = g - 1.5f, top = g + h;
-            if (photo) { PhotoBuildings++; AddCollider(pts, baseY, top); continue; }
+            var centre = Vector2.zero; foreach (var q in pts) centre += q; centre /= np;
+            if (photo) PhotoBuildings++;
+            if (hasWall) measured++;
+            // the facade textures are mid-grey photos: twice the measured colour brings them to it
+            var tint = hasWall ? new Color32((byte)Mathf.Min(255, wallC.r * 2), (byte)Mathf.Min(255, wallC.g * 2), (byte)Mathf.Min(255, wallC.b * 2), 255)
+                               : tints[(int)(Mathf.Abs(pts[0].x * 0.37f + pts[0].y * 0.73f)) % tints.Length];
+            var roofTint = hasRoof ? new Color32((byte)Mathf.Min(255, roofC.r * 1.2f), (byte)Mathf.Min(255, roofC.g * 1.2f), (byte)Mathf.Min(255, roofC.b * 1.2f), 255)
+                                   : new Color32(150, 148, 142, 255);
+            bool shop = h > 12f && kind != 1 && !InShenzhen(new Vector3(centre.x, 0, centre.y));
+            float shopTop = shop ? g + 4.2f : baseY;
+            int fi = photo ? 1 : 0;
             var key = new Vector2Int(Mathf.FloorToInt(pts[0].x / 1024f), Mathf.FloorToInt(pts[0].y / 1024f));
-            if (!walls[kind].TryGetValue(key, out var mk)) walls[kind][key] = mk = new MeshKit();
-            var tint = tints[(int)(Mathf.Abs(pts[0].x * 0.37f + pts[0].y * 0.73f)) % tints.Length];
+            MeshKit Get(int which) { var d = kits[fi, which]; if (!d.TryGetValue(key, out var mk)) d[key] = mk = new MeshKit(); return mk; }
+            var facade = Get(kind); var shopK = shop ? Get(4) : null;
             float run = 0;
             for (int i = 0; i < np; i++) {
-                var a = pts[i]; var c = pts[(i + 1) % np];
-                float len = Vector2.Distance(a, c); if (len < 0.05f) continue;
-                // outward wall of a counter-clockwise footprint (36 m = 12 floors per texture tile)
-                int i0 = mk.Vertex(new Vector3(a.x, baseY, a.y), new Vector2(run / 36f, 0), tint);
-                int i1 = mk.Vertex(new Vector3(c.x, baseY, c.y), new Vector2((run + len) / 36f, 0), tint);
-                int i2 = mk.Vertex(new Vector3(a.x, top, a.y), new Vector2(run / 36f, (top - baseY) / 36f), tint);
-                int i3 = mk.Vertex(new Vector3(c.x, top, c.y), new Vector2((run + len) / 36f, (top - baseY) / 36f), tint);
-                mk.Quad(i1, i0, i3, i2);
+                var a0 = pts[i]; var c0 = pts[(i + 1) % np];
+                float len = Vector2.Distance(a0, c0); if (len < 0.05f) continue;
+                // outward wall of a counter-clockwise footprint (36 m = 12 floors per facade tile;
+                // shop fronts 4.2 m high, one tile per 8 m)
+                if (shop) {
+                    int s0 = shopK.Vertex(new Vector3(a0.x, baseY, a0.y), new Vector2(run / 8f, -0.36f), tint, centre);
+                    int s1 = shopK.Vertex(new Vector3(c0.x, baseY, c0.y), new Vector2((run + len) / 8f, -0.36f), tint, centre);
+                    int s2 = shopK.Vertex(new Vector3(a0.x, shopTop, a0.y), new Vector2(run / 8f, 1f), tint, centre);
+                    int s3 = shopK.Vertex(new Vector3(c0.x, shopTop, c0.y), new Vector2((run + len) / 8f, 1f), tint, centre);
+                    shopK.Quad(s1, s0, s3, s2);
+                }
+                float y0 = shop ? shopTop : baseY;
+                int i0 = facade.Vertex(new Vector3(a0.x, y0, a0.y), new Vector2(run / 36f, (y0 - baseY) / 36f), tint, centre);
+                int i1 = facade.Vertex(new Vector3(c0.x, y0, c0.y), new Vector2((run + len) / 36f, (y0 - baseY) / 36f), tint, centre);
+                int i2 = facade.Vertex(new Vector3(a0.x, top, a0.y), new Vector2(run / 36f, (top - baseY) / 36f), tint, centre);
+                int i3 = facade.Vertex(new Vector3(c0.x, top, c0.y), new Vector2((run + len) / 36f, (top - baseY) / 36f), tint, centre);
+                facade.Quad(i1, i0, i3, i2);
                 run += len;
             }
-            if (!roofs.TryGetValue(key, out var rk)) roofs[key] = rk = new MeshKit();
+            var rk = Get(5);
+            int r0 = rk.VertexCount;
             rk.Roof(pts, top);
+            rk.SetUv1From(r0, centre);
+            rk.SetColorFrom(r0, roofTint);
             AddCollider(pts, baseY, top);
         }
-        for (int i = 0; i < tex.Length; i++) Emit(walls[i], "Buildings " + tex[i], mats[i]);
-        Emit(roofs, "Roofs", roofMat);
-        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings, {PhotoBuildings} of them from the photomesh");
+        for (int f = 0; f < 2; f++)
+            for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i]);
+        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings, {PhotoBuildings} with a photomesh model (far), {measured} with measured colours");
     }
 
     void AddCollider(List<Vector2> pts, float baseY, float top) {
@@ -697,7 +766,8 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     // what the car stands on off the road: the verge next to a road, else the terrain
-    public float OffSurface(Vector2 p, float y) => VergeHeight(p, y, out float h) ? h : Ground(p);
+    public float OffSurface(Vector2 p, float y) => HasSurface ? Ground(p) : VergeHeight(p, y, out float h) ? h : Ground(p);
+    public bool IsExpressway(int road) => road >= 0 && road < Roads.Count && (Roads[road].flags & ExpresswayFlag) != 0;
 
     // ------------------------------------------------------------ forest
     // Trees where ESA WorldCover maps tree cover (country parks, hillsides, parks) near the roads,
@@ -803,6 +873,98 @@ public class CorridorWorld : MonoBehaviour {
     // ------------------------------------------------------------ terrain and sea
     // satTex (lan's satellite image over satRect in satFrame coordinates) is draped over the
     // terrain inside that rectangle; elsewhere grass/forest ground blending into rock on slopes
+    // ------------------------------------------------------------ baked surface
+    [Serializable] class SurfaceIndex { public float chunk, x0, z0; public int[] surfaceFlat, detailsFlat; }
+    readonly List<(Vector2 c, float r, GameObject go)> culled = new List<(Vector2, float, GameObject)>();
+    float nextCull;
+
+    static Texture2D NoiseTex(int size, int baseGrey, int amp, int seed, int tile = 0, int joint = 0) {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+        var px = new Color32[size * size]; var rnd = new System.Random(seed);
+        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+            int g = baseGrey + (int)((rnd.NextDouble() - 0.5) * amp) + (rnd.NextDouble() < 0.015 ? amp / 2 : 0);
+            if (tile > 0 && (x % tile < joint || y % tile < joint)) g -= 28;          // paving joints
+            byte v = (byte)Mathf.Clamp(g, 0, 255);
+            px[y * size + x] = new Color32(v, v, (byte)Mathf.Clamp(g + 3, 0, 255), 255);
+        }
+        tex.SetPixels32(px); tex.Apply(true);
+        return tex;
+    }
+
+    // "SRF1" chunks (road_surface.py): surface_XX_YY = ground, ground in lan's city, asphalt,
+    // sidewalk, concrete; details_XX_YY = lane markings, guardrails (drawn near the car only)
+    public void LoadSurface(Transform satFrame, Rect satRect, Texture2D satTex) {
+        var ia = Resources.Load<TextAsset>("Corridor/surface_index");
+        var json = ia.text.Replace("\"surface\":", "\"surfaceFlat\":").Replace("\"details\":", "\"detailsFlat\":").Replace("[[", "[").Replace("]]", "]").Replace("],[", ",");
+        var idx = JsonUtility.FromJson<SurfaceIndex>(json);
+        var ground = TerrainMaterial();
+        Material sat = satTex != null && satFrame != null && satRect.width > 0 ? new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex } : ground;
+        var asphalt = MeshKit.Lit(new Color(0.88f, 0.88f, 0.9f), 0f, 0.12f); asphalt.mainTexture = NoiseTex(256, 92, 34, 5);
+        var paving = MeshKit.Lit(new Color(0.86f, 0.85f, 0.82f), 0f, 0.08f); paving.mainTexture = NoiseTex(256, 172, 22, 9, 64, 3);
+        var concrete = MeshKit.Lit(new Color(0.66f, 0.65f, 0.62f), 0f, 0.1f);
+        var marks = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
+        var steel = MeshKit.Lit(new Color(0.80f, 0.81f, 0.84f), 0.6f, 0.5f);
+        int tris = 0, verts = 0;
+        for (int k = 0; k + 1 < idx.surfaceFlat.Length; k += 2)
+            verts += LoadChunk($"Corridor/surface_{idx.surfaceFlat[k]:00}_{idx.surfaceFlat[k + 1]:00}", new[] { ground, sat, asphalt, paving, concrete },
+                               satFrame, satRect, sat != ground, idx.chunk, 0f, ref tris);
+        for (int k = 0; k + 1 < idx.detailsFlat.Length; k += 2)
+            verts += LoadChunk($"Corridor/details_{idx.detailsFlat[k]:00}_{idx.detailsFlat[k + 1]:00}", new[] { marks, steel },
+                               null, new Rect(), false, idx.chunk, 1f, ref tris);
+        Debug.Log($"CorridorWorld: baked surface {idx.surfaceFlat.Length / 2} + {idx.detailsFlat.Length / 2} chunks, {verts} vertices, {tris} triangles");
+    }
+
+    // one chunk -> one object per non-empty submesh (submesh 1 needs satellite UVs);
+    // details: markings shown within 700 m of the car, guardrails within 1.6 km
+    int LoadChunk(string path, Material[] mats, Transform satFrame, Rect satRect, bool satUV, float chunk, float details, ref int tris) {
+        var a = Resources.Load<TextAsset>(path);
+        if (a == null) { Debug.LogWarning("CorridorWorld: missing " + path); return 0; }
+        var b = Gunzip(a.bytes); Resources.UnloadAsset(a);
+        int nsub = BitConverter.ToInt32(b, 4); float ox = BitConverter.ToSingle(b, 8), oz = BitConverter.ToSingle(b, 12);
+        int o = 16, total = 0;
+        for (int q = 0; q < nsub; q++) {
+            int nv = BitConverter.ToInt32(b, o), ni = BitConverter.ToInt32(b, o + 4); bool hc = b[o + 8] != 0, hu = b[o + 9] != 0; o += 12;
+            var v = new Vector3[nv];
+            for (int i = 0; i < nv; i++, o += 12) v[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
+            Color32[] col = null;
+            if (hc) { col = new Color32[nv]; for (int i = 0; i < nv; i++, o += 4) col[i] = new Color32(b[o], b[o + 1], b[o + 2], b[o + 3]); }
+            Vector2[] uv = null;
+            if (hu) { uv = new Vector2[nv]; for (int i = 0; i < nv; i++, o += 8) uv[i] = new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)); }
+            var t = new int[ni];
+            Buffer.BlockCopy(b, o, t, 0, ni * 4); o += ni * 4;
+            if (nv == 0 || ni == 0) continue;
+            if (uv == null) {
+                uv = new Vector2[nv];
+                if (q == 1 && satUV) for (int i = 0; i < nv; i++) {
+                    var lp = satFrame.InverseTransformPoint(v[i]);
+                    uv[i] = new Vector2((lp.x - satRect.xMin) / satRect.width, (lp.z - satRect.yMin) / satRect.height);
+                }
+                else { float sc = q == 3 ? 1f / 2.4f : 1f / 6f; for (int i = 0; i < nv; i++) uv[i] = new Vector2(v[i].x * sc, v[i].z * sc); }
+            }
+            var m = new Mesh { name = path, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.vertices = v; m.uv = uv; if (col != null) m.colors32 = col;
+            m.triangles = t; m.RecalculateNormals(); m.RecalculateBounds();
+            var go = MeshKit.Object(path + "/" + q, m, mats[Mathf.Min(q, mats.Length - 1)], transform);
+            var r = go.GetComponent<MeshRenderer>();
+            var cc = new Vector2(ox + chunk / 2, oz + chunk / 2);
+            if (details > 0) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; culled.Add((cc, (q == 0 ? 700f : 1600f) + chunk * 0.71f, go)); }
+            else {
+                r.receiveShadows = true;
+                if (q >= 3) culled.Add((cc, 2000f + chunk * 0.71f, go));          // sidewalks, kerbs: within 2 km
+            }
+            m.UploadMeshData(true);
+            total += nv; tris += ni / 3;
+        }
+        return total;
+    }
+
+    void CullDetails() {
+        if (follow == null || culled.Count == 0 || Time.time < nextCull) return;
+        nextCull = Time.time + 0.25f;
+        var p = new Vector2(follow.position.x, follow.position.z);
+        foreach (var c in culled) { bool on = (c.c - p).sqrMagnitude < c.r * c.r; if (c.go.activeSelf != on) c.go.SetActive(on); }
+    }
+
     public void BuildTerrain(Transform satFrame, Rect satRect, Texture2D satTex) {
         var mat = TerrainMaterial();
         Material sat = null;

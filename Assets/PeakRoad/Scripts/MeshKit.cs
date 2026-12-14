@@ -7,12 +7,19 @@ public class MeshKit {
     readonly List<Vector3> v = new List<Vector3>();
     readonly List<Vector2> uv = new List<Vector2>();
     readonly List<Color32> col = new List<Color32>();
+    readonly List<Vector2> uv1 = new List<Vector2>();
     readonly List<int> t = new List<int>();
-    bool hasColors;
+    bool hasColors, hasUv1;
     public int VertexCount => v.Count;
 
-    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); col.Add(new Color32(255, 255, 255, 255)); return v.Count - 1; }
-    public int Vertex(Vector3 p, Vector2 u, Color32 c) { v.Add(p); uv.Add(u); col.Add(c); hasColors = true; return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); col.Add(new Color32(255, 255, 255, 255)); uv1.Add(Vector2.zero); return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u, Color32 c) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(Vector2.zero); hasColors = true; return v.Count - 1; }
+    // with a second UV channel (e.g. the building centre for the near/far building shaders)
+    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(u1); hasColors = hasUv1 = true; return v.Count - 1; }
+    // the colour of every vertex added since `from`
+    public void SetColorFrom(int from, Color32 c) { for (int i = from; i < col.Count; i++) col[i] = c; hasColors = true; }
+    // the second UV of every vertex added since `from`
+    public void SetUv1From(int from, Vector2 u1) { for (int i = from; i < uv1.Count; i++) uv1[i] = u1; hasUv1 = true; }
     public void Tri(int a, int b, int c) { t.Add(a); t.Add(b); t.Add(c); }
     // a = bottom-left, b = bottom-right, c = top-left, d = top-right; faces Cross(b - a, c - a)
     public void Quad(int a, int b, int c, int d) { Tri(a, b, c); Tri(b, d, c); }
@@ -120,6 +127,7 @@ public class MeshKit {
         if (v.Count > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0);
         if (hasColors) m.SetColors(col);
+        if (hasUv1) m.SetUVs(1, uv1);
         if (normals) m.RecalculateNormals();
         m.RecalculateBounds();
         return m;

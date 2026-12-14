@@ -18,6 +18,9 @@ public class PhotoTiles : MonoBehaviour {
     // Resources folder with tileindex.json and tiles/ (PeakRoad: the Peak photomesh; Corridor/photo:
     // the Hong Kong buildings along the corridor route). Set right after AddComponent.
     public string Folder = "PeakRoad";
+    // material for the tiles (null: Unlit/Texture); the corridor's photomesh buildings use
+    // PeakRoad/BuildingFar, which needs the building centres of PRT2 tiles (uv2)
+    public Material Template;
     public float LoadRadius = 900f, UnloadRadius = 1150f;
     public int MaxLoadsPerFrame = 3;
     public int MaxBand = 3;           // the corridor map uses the near bands only
@@ -96,7 +99,7 @@ public class PhotoTiles : MonoBehaviour {
         var go = new GameObject(t.id);
         go.transform.SetParent(transform, false);
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var mat = new Material(unlit);
+        var mat = Template != null ? new Material(Template) : new Material(unlit);
         if (t.tex != null) {
             var tex = Resources.Load<Texture2D>(Folder + "/tiles/" + t.tex);
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; mat.mainTexture = tex; textures[i] = tex; }
@@ -116,6 +119,7 @@ public class PhotoTiles : MonoBehaviour {
     }
 
     // "PRT1" | nv | ni | centre xyz | scale xyz | wide | int16 pos * 3nv | uint16 uv * 2nv | indices
+    // "PRT2" = PRT1 + u32 nb after wide, u16 building per vertex after the UVs, f32 (x, z) per building
     static Mesh Decode(byte[] gz, string name) {
         byte[] b;
         using (var ms = new MemoryStream(gz))
@@ -127,16 +131,28 @@ public class PhotoTiles : MonoBehaviour {
         var c = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8)); o += 12;
         var s = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8)); o += 12;
         bool wide = BitConverter.ToInt32(b, o) != 0; o += 4;
+        bool v2 = b[3] == (byte)'2';
+        int nb = 0;
+        if (v2) { nb = BitConverter.ToInt32(b, o); o += 4; }
         var v = new Vector3[nv]; var uv = new Vector2[nv];
         for (int k = 0; k < nv; k++, o += 6)
             v[k] = new Vector3(c.x + BitConverter.ToInt16(b, o) * s.x, c.y + BitConverter.ToInt16(b, o + 2) * s.y, c.z + BitConverter.ToInt16(b, o + 4) * s.z);
         for (int k = 0; k < nv; k++, o += 4)
             uv[k] = new Vector2(BitConverter.ToUInt16(b, o) / 65535f, BitConverter.ToUInt16(b, o + 2) / 65535f);
+        Vector2[] uv2 = null;
+        if (v2) {
+            var bi = new int[nv];
+            for (int k = 0; k < nv; k++, o += 2) bi[k] = BitConverter.ToUInt16(b, o);
+            var cen = new Vector2[nb];
+            for (int k = 0; k < nb; k++, o += 8) cen[k] = new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4));
+            uv2 = new Vector2[nv];
+            for (int k = 0; k < nv; k++) uv2[k] = cen[Mathf.Min(bi[k], nb - 1)];
+        }
         var tri = new int[ni];
         for (int k = 0; k < ni; k++) { tri[k] = wide ? BitConverter.ToInt32(b, o) : BitConverter.ToUInt16(b, o); o += wide ? 4 : 2; }
         var m = new Mesh { name = name };
         if (wide) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-        m.vertices = v; m.uv = uv; m.triangles = tri;
+        m.vertices = v; m.uv = uv; if (uv2 != null) m.uv2 = uv2; m.triangles = tri;
         m.RecalculateBounds();
         return m;
     }

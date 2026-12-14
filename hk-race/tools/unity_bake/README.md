@@ -98,3 +98,25 @@ points south of the Shenzhen Bay Bridge mid-span>); out geom;`), `photo_building
 so it stays on the eastbound carriageway; written as `binhai_track.json`).
 
 Photomesh © 香港特別行政區政府地政總署 via CSDI; footprints © OpenStreetMap contributors (ODbL).
+
+## Corridor ground and road surface (road_surface.py)
+
+`corridor_build.py` calls `road_surface.py` (needs `pip install shapely triangle`), which replaces the 60 m terrain
+chunks, the per-road ribbons and the verges with one seamless surface per 240 m cell: a constrained Delaunay
+triangulation (Shewchuk's Triangle) of the terrain points and the outlines of the asphalt (union of all roads on
+the ground, so junctions are one surface and roads never lie on top of each other), sidewalks (urban roads, 2–3 m,
+15 cm kerb) and tunnel openings. The ground blends to the height of the nearest road within 30 m and covers tunnels
+(no more digging under roads, which left pits). Lane markings are separate strips cut where other roads cross;
+W-beam guardrails follow the outline of expressways (motorway, trunk, links) with gaps where other roads join.
+Output: `surface_XX_YY.bytes`, `details_XX_YY.bytes`, `surface_index.json`, `ground20.bytes` (20 m ground raster
+for the game's physics); gzip the `.bytes` into `Resources/Corridor` like the others.
+
+Hong Kong Island: `hki_roads_osm.json` and `hki_buildings_osm.json` are Overpass `way["highway"~...](poly:"...")` and
+`way["building"](poly:"...")` over a polygon around the island (north edge in the harbour). The terrain grid now
+reaches x 23.4 km, z −24 km (Chai Wan, Stanley), the WorldCover window 22.18 N / 114.28 E.
+
+Buildings: every OSM footprint is a clean box in the game; `bake_buildings.mjs` measures each photomesh building's
+height (97th percentile above the street) and wall/roof colours (median texels) into `photo_buildings.json`, and
+writes PRT2 tiles that carry each vertex's building centre. The game shows the box within 190 m and beyond 1 km and
+the photomesh in between, switching per building with a dithered cross-fade (`PeakRoad/BuildingNear`,
+`PeakRoad/BuildingFar`).

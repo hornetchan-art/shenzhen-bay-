@@ -9,7 +9,10 @@
 //   roads, trees or bridges, which the game draws itself - and move each building vertically so
 //   its street level sits on the game's terrain (base + shift from corridor_build.py)
 //   simplify, write PRT1 tiles + JPEG textures + tiles.json (format as bake.mjs)
-// and photo_buildings.json: the buildings that got a model (the game skips its box for them).
+// and photo_buildings.json: the buildings that got a model, with their height (97th percentile of
+// the model above the street) and wall and roof colours (median texels of vertical and of upward
+// faces near the top); the game draws clean boxes with these near the car and the photomesh
+// further away (per-building cross-fade, PRT2 carries each vertex's building centre).
 //
 // usage: TILE_CACHE=<cache> TRACK=../../track.json node bake_buildings.mjs selection.json buildings_bake.json <outDir>
 import fs from 'node:fs';
@@ -138,12 +141,26 @@ for (const [k, b] of B.entries()) {
 console.log(`street level from the photomesh for ${fromRing} of ${B.length} buildings (${seen} samples)`);
 const stats = { tiles: 0, empty: 0, trisIn: 0, kept: 0, trisOut: 0, geo: 0, tex: 0 };
 const perBuilding = new Map(), index = [], footY = new Map();   // lowest kept vertex per building, vs its base
+const tops = new Map(), walls = new Map(), ups = new Map();     // reservoirs per building: heights, wall texels, upward texels
+function reservoir(map, k, item, cap) {
+  let r = map.get(k); if (!r) map.set(k, r = { a: [], n: 0 });
+  r.n++; if (r.a.length < cap) r.a.push(item); else { const j = Math.floor(Math.random() * r.n); if (j < cap) r.a[j] = item; }
+}
+const centre = B.map(b => { let x = 0, z = 0; for (const [px, pz] of b.p) { x += px; z += pz; } return [x / b.p.length, z / b.p.length]; });
 for (const [ti, t] of sel.entries()) {
   let d;
   try { d = decodeTile(t); } catch (e) { console.log('skip', t.url, e.message); continue; }
   stats.trisIn += d.trisIn;
+  // full-resolution texture for the colour samples
+  let rgba = null;
+  if (d.texImage) { try { rgba = ktx2ToRGBA(d.texImage); } catch (e) { rgba = null; } }
+  const texel = (u, v) => {
+    if (!rgba) return null;
+    const x = Math.min(rgba.w - 1, Math.max(0, Math.floor(u * rgba.w))), y = Math.min(rgba.h - 1, Math.max(0, Math.floor(v * rgba.h)));
+    const o = (y * rgba.w + x) * 4; return [rgba.data[o], rgba.data[o + 1], rgba.data[o + 2]];
+  };
   // triangles of buildings, vertices duplicated per building (each building gets its own shift)
-  const vp = [], vu = [], ii = [], remap = new Map();
+  const vp = [], vu = [], vb = [], ii = [], remap = new Map();
   for (let k = 0; k < d.idx.length; k += 3) {
     const a = d.idx[k], b = d.idx[k + 1], c = d.idx[k + 2];
     const cx = (d.local[a * 3] + d.local[b * 3] + d.local[c * 3]) / 3 + d.ctr[0];
@@ -158,25 +175,42 @@ for (const [ti, t] of sel.entries()) {
       let n = remap.get(key);
       if (n === undefined) {
         n = vp.length / 3; remap.set(key, n);
-        vp.push(d.local[v * 3], d.local[v * 3 + 1] + bd.shift, d.local[v * 3 + 2]); vu.push(d.uv[v * 2], d.uv[v * 2 + 1]);
+        vp.push(d.local[v * 3], d.local[v * 3 + 1] + bd.shift, d.local[v * 3 + 2]); vu.push(d.uv[v * 2], d.uv[v * 2 + 1]); vb.push(bi);
+        reservoir(tops, bi, d.local[v * 3 + 1] + d.ctr[1] - bd.street, 512);
         const yy = d.local[v * 3 + 1] + d.ctr[1] - bd.street;
         if (!footY.has(bi) || yy < footY.get(bi)) footY.set(bi, yy);
       }
       ii.push(n);
     }
     perBuilding.set(bi, (perBuilding.get(bi) || 0) + 1);
+    // face normal (Hong Kong frame, y up) and the texel at the triangle's UV centre
+    const ax = d.local[a * 3], ay = d.local[a * 3 + 1], az = d.local[a * 3 + 2];
+    const ux = d.local[b * 3] - ax, uy = d.local[b * 3 + 1] - ay, uz = d.local[b * 3 + 2] - az;
+    const wx = d.local[c * 3] - ax, wy = d.local[c * 3 + 1] - ay, wz = d.local[c * 3 + 2] - az;
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, nl = Math.hypot(nx, ny, nz) || 1;
+    const t3 = texel((d.uv[a * 2] + d.uv[b * 2] + d.uv[c * 2]) / 3, (d.uv[a * 2 + 1] + d.uv[b * 2 + 1] + d.uv[c * 2 + 1]) / 3);
+    if (t3) {
+      const cosUp = Math.abs(ny / nl);
+      if (cosUp < 0.35) reservoir(walls, bi, t3, 256);
+      else if (cosUp > 0.85) reservoir(ups, bi, [cy - bd.street, ...t3], 256);
+    }
   }
   if (ii.length === 0) { stats.empty++; continue; }
   stats.kept += ii.length / 3;
   const bud = BAND[Math.min(t.band, BAND.length - 1)];
-  const pos = new Float32Array(vp), uv = new Float32Array(vu);
+  const pos = new Float32Array(vp), uv = new Float32Array(vu), vbld = new Int32Array(vb);
   let ind = new Uint32Array(ii);
   if (ind.length / 3 > bud.cap) [ind] = S.simplifyWithAttributes(ind, pos, 3, uv, 2, [1, 1], null, bud.cap * 3, bud.err, ['Permissive']);
   // compact, bounds of what is left, flip winding (ENU (e,u,n) mirrors the right-handed frame)
-  const rm = new Int32Array(pos.length / 3).fill(-1), cp = [], cu = [], ci = new Uint32Array(ind.length);
+  const rm = new Int32Array(pos.length / 3).fill(-1), cp = [], cu = [], cb = [], ci = new Uint32Array(ind.length);
+  const blocal = new Map(), btab = [];
   for (let k = 0; k < ind.length; k++) {
     const v = ind[k];
-    if (rm[v] < 0) { rm[v] = cp.length / 3; cp.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); cu.push(uv[v * 2], uv[v * 2 + 1]); }
+    if (rm[v] < 0) {
+      rm[v] = cp.length / 3; cp.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); cu.push(uv[v * 2], uv[v * 2 + 1]);
+      let li = blocal.get(vbld[v]); if (li === undefined) { li = btab.length; blocal.set(vbld[v], li); btab.push(vbld[v]); }
+      cb.push(li);
+    }
     ci[k] = rm[v];
   }
   for (let k = 0; k < ci.length; k += 3) { const tmp = ci[k + 1]; ci[k + 1] = ci[k + 2]; ci[k + 2] = tmp; }
@@ -185,24 +219,29 @@ for (const [ti, t] of sel.entries()) {
   const mid = [0, 1, 2].map(q => (mn[q] + mx[q]) / 2), ext = [0, 1, 2].map(q => Math.max(1e-3, (mx[q] - mn[q]) / 2));
   const ctr = [0, 1, 2].map(q => d.ctr[q] + mid[q]);
   const nv = cp.length / 3, ni = ci.length, wide = nv > 65535;
-  const buf = Buffer.alloc(4 + 8 + 24 + 4 + nv * 6 + nv * 4 + ni * (wide ? 4 : 2)); let o = 0;
-  o = buf.write('PRT1', o);
+  // PRT2 = PRT1 + u32 nb after 'wide', u16 building per vertex after the UVs, f32 (x, z) centre per building
+  const nb = btab.length;
+  const buf = Buffer.alloc(4 + 8 + 24 + 4 + 4 + nv * 6 + nv * 4 + nv * 2 + nb * 8 + ni * (wide ? 4 : 2)); let o = 0;
+  o = buf.write('PRT2', o);
   o = buf.writeUInt32LE(nv, o); o = buf.writeUInt32LE(ni, o);
   for (let q = 0; q < 3; q++) o = buf.writeFloatLE(ctr[q], o);
   for (let q = 0; q < 3; q++) o = buf.writeFloatLE(ext[q] / 32767, o);
   o = buf.writeUInt32LE(wide ? 1 : 0, o);
+  o = buf.writeUInt32LE(nb, o);
   for (let k = 0; k < cp.length; k++) o = buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round((cp[k] - mid[k % 3]) / ext[k % 3] * 32767))), o);
   for (let k = 0; k < cu.length; k++) {
     const v = k % 2 ? 1 - cu[k] : cu[k];
     o = buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round(v * 65535))), o);
   }
+  for (let k = 0; k < nv; k++) o = buf.writeUInt16LE(cb[k], o);
+  for (const bi of btab) { o = buf.writeFloatLE(centre[bi][0], o); o = buf.writeFloatLE(centre[bi][1], o); }
   for (let k = 0; k < ni; k++) o = wide ? buf.writeUInt32LE(ci[k], o) : buf.writeUInt16LE(ci[k], o);
   const id = 'b' + String(ti).padStart(4, '0');
   fs.writeFileSync(path.join(outDir, id + '.bytes'), buf);
   stats.geo += buf.length; stats.trisOut += ni / 3;
   let tex = null;
-  if (d.texImage) {
-    const img = downscale(ktx2ToRGBA(d.texImage), bud.tex);
+  if (rgba) {
+    const img = downscale(rgba, bud.tex);
     const jpg = jpeg.encode({ width: img.w, height: img.h, data: img.data }, 80).data;
     tex = id + 'c';
     fs.writeFileSync(path.join(outDir, tex + '.jpg'), jpg);
@@ -216,6 +255,18 @@ const covered = [...perBuilding.entries()].filter(([, n]) => n >= MIN_TRIS).map(
 const fy = [...footY.values()].sort((a, b) => a - b), q = f => fy[Math.floor(f * (fy.length - 1))];
 console.log(`lowest model vertex above the street level: p5 ${q(0.05).toFixed(2)} p50 ${q(0.5).toFixed(2)} p95 ${q(0.95).toFixed(2)} m`);
 fs.writeFileSync(path.join(outDir, 'tiles.json'), JSON.stringify({ tiles: index }));
-fs.writeFileSync(path.join(outDir, 'photo_buildings.json'), JSON.stringify({ covered }));
+const med = (arr, k) => { const v = arr.map(x => x[k]).sort((p, q) => p - q); return v[Math.floor(v.length / 2)]; };
+const info = {};
+for (const k of perBuilding.keys()) {
+  if ((perBuilding.get(k) || 0) < MIN_TRIS) continue;
+  const t = (tops.get(k) || { a: [] }).a.slice().sort((p, q) => p - q);
+  if (t.length < 4) continue;
+  const h = Math.max(3, t[Math.floor(0.97 * (t.length - 1))]);
+  const w = (walls.get(k) || { a: [] }).a, u = (ups.get(k) || { a: [] }).a.filter(x => x[0] > 0.7 * h);
+  const wc = w.length >= 4 ? [med(w, 0), med(w, 1), med(w, 2)] : null;
+  const rc = u.length >= 4 ? [med(u, 1), med(u, 2), med(u, 3)] : null;
+  info[B[k].id] = [+h.toFixed(1), ...(wc || [-1, -1, -1]), ...(rc || [-1, -1, -1])];
+}
+fs.writeFileSync(path.join(outDir, 'photo_buildings.json'), JSON.stringify({ covered, info }));
 console.log('done', JSON.stringify(stats), `geo ${(stats.geo / 1e6).toFixed(1)} MB tex ${(stats.tex / 1e6).toFixed(1)} MB`,
             `buildings with a model ${covered.length} of ${B.length}`);

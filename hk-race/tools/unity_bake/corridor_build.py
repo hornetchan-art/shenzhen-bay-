@@ -121,7 +121,7 @@ peak_tree = cKDTree(peak[:, :2])
 
 # ---------------------------------------------------------------- roads (densified)
 ways = {}
-for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json'):   # route corridor, lan's city, Futian
+for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json'):   # route corridor, lan's city, Futian, Hong Kong Island
     if not os.path.exists(f): continue
     for w in json.load(open(f))['elements']: ways[w['id']] = w
 CLASS = {'motorway': 0, 'trunk': 1, 'primary': 2, 'secondary': 3, 'tertiary': 4, 'unclassified': 5, 'residential': 5}
@@ -378,7 +378,7 @@ print('grade p50/p99/max: roads', np.percentile(gr[~is_struct], [50, 99]).round(
 
 # ---------------------------------------------------------------- terrain grid (regular 60 m in world metres)
 STEPM = 60.0
-X0, X1, Z0, Z1 = -20400.0, 16800.0, -17400.0, 20400.0
+X0, X1, Z0, Z1 = -20400.0, 23400.0, -24000.0, 20400.0      # Shenzhen Bay .. Hong Kong Island (Chai Wan, Stanley)
 cols = int(round((X1 - X0) / STEPM)) + 1; rows = int(round((Z1 - Z0) / STEPM)) + 1
 GX, GZ = np.meshgrid(X0 + STEPM * np.arange(cols), Z0 + STEPM * np.arange(rows))   # rows south -> north
 glat, glon = world_to_ll(GX, GZ)
@@ -469,28 +469,17 @@ def lower_to(px, pz, target, band_top=None, cap=None):
     np.maximum.at(drop, Vt.ravel(), dlt.ravel())
     U = U - drop
     print(f'  lowered {int((drop > 0).sum())} terrain vertices: >5 m {int((drop > 5).sum())}, >15 m {int((drop > 15).sum())}, max {drop.max():.1f} m')
+# (the ground is no longer dug out under roads and tunnels: road_surface.py blends it to the
+# roads and opens the tunnel mouths; digging on the 60 m grid left pits beside roads)
+LOWER = os.environ.get('LOWER_TERRAIN') == '1'
 P, Zs = road_samples(~is_tunnel)
-lower_to(P[:, 0], P[:, 1], Zs - 0.35)
+if LOWER: lower_to(P[:, 0], P[:, 1], Zs - 0.35)
 # Tunnels are drawn from the inside only (the game), so terrain above camera height inside the
 # tube is invisible from there; only where the ground would show inside the tube (below 3.5 m
 # over the road: portal mouths) is it cut down, twice at most (repeating digs deeper into the hill)
 P, Zs = road_samples(is_tunnel)
-for cap in (12.0, 8.0): lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 3.5, cap=cap)
-
-# ---------------------------------------------------------------- write roads.bytes
-with open(f'{OUT}/roads.bytes', 'wb') as f:
-    f.write(struct.pack('<4sI', b'RDS1', len(road_list) + 1))
-    for r in road_list:
-        flags = (1 if r['bridge'] else 0) | (2 if r['tunnel'] else 0) | (4 if r['oneway'] else 0) | (8 if r['link'] else 0)
-        pts = r['nodes']
-        f.write(struct.pack('<BBbBfI', r['class'], r['lanes'], r['layer'], flags, r['w'], len(pts)))
-        f.write(np.c_[XY[pts, 0], Z[pts], XY[pts, 1]].astype(np.float32).tobytes())
-    # our Peak Road: 7.6 m two-way + kerbs, heights from the photomesh profile; flag 16: the game
-    # draws it with the Peak Road map's own road, guardrails and lamps
-    pp = peak[::2]
-    f.write(struct.pack('<BBbBfI', 3, 2, 0, 16, 2 * (3.8 + 0.45), len(pp)))
-    f.write(np.c_[pp[:, 0], pp[:, 2], pp[:, 1]].astype(np.float32).tobytes())
-print('roads written')
+if LOWER:
+    for cap in (12.0, 8.0): lower_to(P[:, 0], P[:, 1], Zs - 0.35, band_top=Zs + 3.5, cap=cap)
 
 # ---------------------------------------------------------------- route track (2 m samples, road heights)
 rc = np.array(json.load(open('route.json'))['routes'][0]['geometry']['coordinates'])   # lon, lat
@@ -639,14 +628,111 @@ def wc_window(path, r0, r1, c0, c1):
                 out[ya - r0:yb - r0, xa - c0:xb - c0] = tile[ya - y0:yb - y0, xa - x0:xb - x0]
         return out
 if os.path.exists(f'{WCDIR}/WC_N21E111.tif') and os.path.exists(f'{WCDIR}/WC_N21E114.tif'):
-    r0_, r1_ = int((24 - LC_T) * LC_PX), int((24 - 22.235) * LC_PX)
+    r0_, r1_ = int((24 - LC_T) * LC_PX), int((24 - 22.18) * LC_PX)
     LC = np.hstack([wc_window(f'{WCDIR}/WC_N21E111.tif', r0_, r1_, int((LC_L - 111) * LC_PX), 3 * LC_PX),
-                    wc_window(f'{WCDIR}/WC_N21E114.tif', r0_, r1_, 0, int((114.21 - 114) * LC_PX))])
+                    wc_window(f'{WCDIR}/WC_N21E114.tif', r0_, r1_, 0, int((114.28 - 114) * LC_PX))])
     print('land cover window', LC.shape)
 def lc_at(lat, lon):
     r = np.clip(((LC_T - np.asarray(lat)) * LC_PX).astype(int), 0, LC.shape[0] - 1)
     c = np.clip(((np.asarray(lon) - LC_L) * LC_PX).astype(int), 0, LC.shape[1] - 1)
     return LC[r, c]
+
+# ---------------------------------------------------------------- terrain chunks + height grid
+Ug = U.reshape(rows, cols)
+gz_, gx_ = np.gradient(Ug, STEPM)
+rock = np.clip((np.degrees(np.arctan(np.hypot(gx_, gz_))) - 26) / 14, 0, 1)
+tint = np.clip(0.95 + 0.08 * ndimage.gaussian_filter(np.random.default_rng(1).normal(0, 1, Ug.shape), 2), 0.8, 1.1)
+tint3 = np.repeat(tint[..., None], 3, axis=2)
+if LC is not None:
+    # class shares in a 7 x 7 pixel (~65 m) window around each terrain vertex, water left out
+    TINTS = {10: (0.72, 0.88, 0.68), 95: (0.70, 0.85, 0.66), 20: (0.85, 0.95, 0.75), 30: (1.0, 1.05, 0.88),
+             90: (0.92, 1.0, 0.86), 100: (0.95, 1.0, 0.9), 40: (1.05, 1.02, 0.80), 50: (0.92, 0.90, 0.88), 60: (1.05, 0.98, 0.85)}
+    ROCKS = {50: 0.45, 60: 0.5}
+    acc_t = np.zeros(Ug.shape + (3,)); acc_r = np.zeros(Ug.shape); acc_n = np.zeros(Ug.shape); acc_b = np.zeros(Ug.shape)
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            cl = lc_at(glat + dy / LC_PX, glon + dx / LC_PX)
+            acc_b += cl == 50
+            for k_, col in TINTS.items():
+                m_ = cl == k_
+                acc_t[m_] += col; acc_r[m_] += ROCKS.get(k_, 0.0); acc_n[m_] += 1
+    has = acc_n > 0
+    # vertex colours stop at 1: scale the table so the lightest class (crop, grass) still fits
+    tint3 = np.where(has[..., None], acc_t / np.maximum(acc_n, 1)[..., None] / 1.08 * tint[..., None], tint3)
+    rock = np.clip(rock + np.where(has, acc_r / np.maximum(acc_n, 1), 0), 0, 1)
+
+    # trees on tree-covered land near the roads (not on them, not in the sea or the Peak photomesh zone)
+    hw = np.zeros(N)
+    for r in road_list:
+        if not r['tunnel']: hw[r['nodes']] = np.maximum(hw[r['nodes']], r['w'] / 2)
+    ge = ~is_tunnel
+    mids = (XY[E[ge, 0]] + XY[E[ge, 1]]) / 2
+    samp = np.vstack([XY[hw > 0], mids]); samp_h = np.r_[hw[hw > 0], e_half[ge]]
+    samp_tree = cKDTree(samp)
+    rng = np.random.default_rng(42)
+    PROB = {10: (0.22, 0.09), 95: (0.15, 0.06), 20: (0.05, 0.02), 30: (0.012, 0.005)}   # per 10 m pixel: within / beyond 70 m
+    p_near = np.zeros(256); p_far = np.zeros(256)
+    for k_, (a_, b_) in PROB.items(): p_near[k_] = a_; p_far[k_] = b_
+    rows_lc, cols_lc = LC.shape
+    TX, TZ, TH, TK = [], [], [], []
+    for band in range(0, rows_lc, 512):                  # in bands, to keep memory small
+        sub = LC[band:band + 512]
+        rr, cc = np.nonzero(np.isin(sub, list(PROB)))
+        if not len(rr): continue
+        cls_ = sub[rr, cc]
+        lat_ = LC_T - (band + rr + rng.random(len(rr))) / LC_PX; lon_ = LC_L + (cc + rng.random(len(cc))) / LC_PX
+        w_ = to_world(lat_, lon_, 0.0)[:, :2]
+        dd, ii = samp_tree.query(w_, distance_upper_bound=140.0)
+        ok = np.isfinite(dd)
+        ok[ok] &= dd[ok] > samp_h[ii[ok]] + 3.0
+        near = dd < 70
+        p_ = np.where(near, p_near[cls_], p_far[cls_])
+        ok &= rng.random(len(rr)) < p_
+        if not ok.any(): continue
+        TX.append(w_[ok, 0]); TZ.append(w_[ok, 1]); TK.append(cls_[ok])
+    TX = np.concatenate(TX); TZ = np.concatenate(TZ); TK = np.concatenate(TK)
+    # drop the sea, the Peak photomesh zone (it has its own trees) and anything off the grid
+    ci = np.round((TX - X0) / STEPM).astype(int); ri = np.round((TZ - Z0) / STEPM).astype(int)
+    inside = (ci >= 0) & (ri >= 0) & (ci < cols) & (ri < rows)
+    keep = inside.copy()
+    vk = ri[inside] * cols + ci[inside]
+    keep[inside] = (~sea_f[vk]) & (~photo_zone[vk])
+    TX, TZ, TK = TX[keep], TZ[keep], TK[keep]
+    if len(TX) > 190000:
+        sel = rng.choice(len(TX), 190000, replace=False); TX, TZ, TK = TX[sel], TZ[sel], TK[sel]
+    TH = np.where(TK == 10, rng.uniform(7, 14, len(TK)), np.where(TK == 95, rng.uniform(4, 7, len(TK)),
+                  np.where(TK == 20, rng.uniform(3, 6, len(TK)), rng.uniform(6, 10, len(TK)))))
+    with open(f'{OUT}/trees.bytes', 'wb') as f:
+        f.write(struct.pack('<4sI', b'TRE1', len(TX)))
+        rec = np.zeros(len(TX), dtype=[('x', '<f4'), ('z', '<f4'), ('h', '<u2'), ('seed', 'u1'), ('rot', 'u1')])
+        rec['x'] = TX; rec['z'] = TZ; rec['h'] = np.round(TH * 100).astype(np.uint16)
+        rec['seed'] = rng.integers(0, 256, len(TX)); rec['rot'] = rng.integers(0, 256, len(TX))
+        f.write(rec.tobytes())
+    print('forest trees', len(TX), {int(k): int((TK == k).sum()) for k in np.unique(TK)})
+deep = (sea & (Ug <= (U_ell + GEOID_N - 5.99))).reshape(rows, cols)   # untouched seabed: hidden by the sea
+# ---------------------------------------------------------------- ground + road surface (road_surface.py)
+SURF = None
+if os.environ.get('SURFACE', '1') == '1':
+    import road_surface
+    built_share = (acc_b / 49.0) if LC is not None else np.zeros((rows, cols))
+    fr_ = world['shenzhen']; pos_ = np.array(fr_['pos']); fw_ = np.array(fr_['fwd']); up_ = np.array(fr_['up'])
+    rt_ = np.array([up_[1] * fw_[2] - up_[2] * fw_[1], up_[2] * fw_[0] - up_[0] * fw_[2], up_[0] * fw_[1] - up_[1] * fw_[0]])
+    sc_ = fr_.get('scale', [1, 1, 1])
+    lan_bb = json.load(open(LAN))['bbox'] if LAN else None
+    def in_city(x, z):
+        if lan_bb is None: return np.zeros(np.shape(x), bool)
+        dx = np.asarray(x) - pos_[0]; dz = np.asarray(z) - pos_[2]
+        lx = (dx * rt_[0] + dz * rt_[2]) / sc_[0]; lz = (dx * fw_[0] + dz * fw_[2]) / sc_[2]
+        return (lx > lan_bb[0]) & (lx < lan_bb[2]) & (lz > lan_bb[1]) & (lz < lan_bb[3])
+    def urban_share(x, z):
+        c = np.clip(np.round((np.asarray(x) - X0) / STEPM).astype(int), 0, cols - 1); r = np.clip(np.round((np.asarray(z) - Z0) / STEPM).astype(int), 0, rows - 1)
+        return built_share[r, c]
+    bb_env = os.environ.get('SURFACE_BBOX')
+    SURF = road_surface.build(dict(OUT=OUT, roads=road_list, XY=XY, Z=Z, X0=X0, Z0=Z0, STEPM=STEPM, rows=rows, cols=cols,
+                                   U=U, sea=sea_f, photo_zone=photo_zone, tint3=tint3, rock=rock, geoid=GEOID_N,
+                                   in_city=in_city, urban_share=urban_share,
+                                   in_shenzhen=lambda x, z: z > 12500 or (x < -6000 and z > 7800),
+                                   bbox=[float(v) for v in bb_env.split(',')] if bb_env else None))
 
 # ---------------------------------------------------------------- Hong Kong buildings (OSM footprints)
 # hk_buildings_osm.json: Overpass way["building"](around:320, <route points south of the Shenzhen
@@ -668,10 +754,14 @@ def bld_levels(t, area, rnd):
     if area < 2000: return 8
     return 4
 nbld = 0
-if os.path.exists('hk_buildings_osm.json'):
+bfiles = [f for f in ('hk_buildings_osm.json', 'hki_buildings_osm.json') if os.path.exists(f)]   # route band, Hong Kong Island
+if bfiles:
     rngb = np.random.default_rng(7)
     out_b = []
-    for w in json.load(open('hk_buildings_osm.json'))['elements']:
+    bways = {}
+    for f_ in bfiles:
+        for w in json.load(open(f_))['elements']: bways[w['id']] = w
+    for w in sorted(bways.values(), key=lambda w: w['id']):
         t = w.get('tags', {}); g = w.get('geometry')
         if not g or len(g) < 4 or t.get('building') in ('roof', 'no', 'construction'): continue
         llb = np.array([[p['lat'], p['lon']] for p in g])
@@ -735,8 +825,10 @@ if os.path.exists('hk_buildings_osm.json'):
         return (X - Oh_w) @ Rh_w.T                              # -> HK ENU (e, n, u)
     bb_list = []
     for bi, (xy, hgt_, kind) in enumerate(out_b):
-        ok_, Vt_, Wt_ = tri_of(xy[:, 0].astype(float), xy[:, 1].astype(float))
-        g_ = float(((U[Vt_] * Wt_).sum(-1)).min())                          # game ground, world up
+        if SURF: g_ = float(SURF['ground'](xy[:, 0], xy[:, 1]).min())         # game ground (physics raster), world up
+        else:
+            ok_, Vt_, Wt_ = tri_of(xy[:, 0].astype(float), xy[:, 1].astype(float))
+            g_ = float(((U[Vt_] * Wt_).sum(-1)).min())
         la_, lo_ = world_to_ll(xy[:, 0].astype(float), xy[:, 1].astype(float))
         hb = float(np.nanmin(ground_h(la_, lo_)))                            # photomesh ground, ellipsoidal
         c_ = xy.mean(0); lac, loc_ = world_to_ll(np.array([c_[0]]), np.array([c_[1]]))
@@ -750,91 +842,50 @@ if os.path.exists('hk_buildings_osm.json'):
     print('photomesh -> game ground shift: median %.2f m, p5 %.2f, p95 %.2f' % (np.median(sh), *np.percentile(sh, [5, 95])))
     # buildings the photomesh bake covered (photo_buildings.json from bake_buildings.mjs): flag 1,
     # the game draws only a low plinth for them (the photomesh shows the building)
-    covered = set()
-    if os.path.exists('photo_buildings.json'): covered = set(json.load(open('photo_buildings.json'))['covered'])
+    # photo_buildings.json (bake_buildings.mjs): buildings with a photomesh model, and per building
+    # the height measured on it and the median wall and roof colours of its photo texture
+    covered, binfo = set(), {}
+    if os.path.exists('photo_buildings.json'):
+        pj = json.load(open('photo_buildings.json')); covered = set(pj['covered']); binfo = {int(k): v for k, v in pj.get('info', {}).items()}
+    nmeas = 0
     with open(f'{OUT}/buildings.bytes', 'wb') as f:
-        f.write(struct.pack('<4sI', b'BLD1', len(out_b)))
+        # "BLD2" | n | per building: u16 points, u8 kind, u8 photo, f32 height, u8 wall rgb, u8 roof rgb
+        # (0, 0, 0 = unknown), 2 pad bytes, points x f32 z f32
+        f.write(struct.pack('<4sI', b'BLD2', len(out_b)))
         for bi, (xy, hgt_, kind) in enumerate(out_b):
-            f.write(struct.pack('<HBBf', len(xy), kind, 1 if bi in covered else 0, hgt_)); f.write(xy.tobytes())
-    print('buildings with a photomesh model:', len(covered))
+            wall = roof = (0, 0, 0)
+            if bi in binfo:
+                v_ = binfo[bi]
+                if 3.0 <= v_[0] <= 330.0: hgt_ = v_[0]; nmeas += 1
+                if v_[1] >= 0: wall = tuple(int(max(1, min(255, c))) for c in v_[1:4])
+                if v_[4] >= 0: roof = tuple(int(max(1, min(255, c))) for c in v_[4:7])
+            f.write(struct.pack('<HBBf6B2x', len(xy), kind, 1 if bi in covered else 0, hgt_, *wall, *roof)); f.write(xy.tobytes())
+    print('buildings with a photomesh model:', len(covered), '- measured heights:', nmeas)
     nbld = len(out_b)
     print('Hong Kong buildings', nbld, 'kinds', np.bincount([k for _, _, k in out_b]).tolist())
 
-# ---------------------------------------------------------------- terrain chunks + height grid
-Ug = U.reshape(rows, cols)
-gz_, gx_ = np.gradient(Ug, STEPM)
-rock = np.clip((np.degrees(np.arctan(np.hypot(gx_, gz_))) - 26) / 14, 0, 1)
-tint = np.clip(0.95 + 0.08 * ndimage.gaussian_filter(np.random.default_rng(1).normal(0, 1, Ug.shape), 2), 0.8, 1.1)
-tint3 = np.repeat(tint[..., None], 3, axis=2)
-if LC is not None:
-    # class shares in a 7 x 7 pixel (~65 m) window around each terrain vertex, water left out
-    TINTS = {10: (0.72, 0.88, 0.68), 95: (0.70, 0.85, 0.66), 20: (0.85, 0.95, 0.75), 30: (1.0, 1.05, 0.88),
-             90: (0.92, 1.0, 0.86), 100: (0.95, 1.0, 0.9), 40: (1.05, 1.02, 0.80), 50: (0.92, 0.90, 0.88), 60: (1.05, 0.98, 0.85)}
-    ROCKS = {50: 0.45, 60: 0.5}
-    acc_t = np.zeros(Ug.shape + (3,)); acc_r = np.zeros(Ug.shape); acc_n = np.zeros(Ug.shape)
-    for dy in range(-3, 4):
-        for dx in range(-3, 4):
-            cl = lc_at(glat + dy / LC_PX, glon + dx / LC_PX)
-            for k_, col in TINTS.items():
-                m_ = cl == k_
-                acc_t[m_] += col; acc_r[m_] += ROCKS.get(k_, 0.0); acc_n[m_] += 1
-    has = acc_n > 0
-    # vertex colours stop at 1: scale the table so the lightest class (crop, grass) still fits
-    tint3 = np.where(has[..., None], acc_t / np.maximum(acc_n, 1)[..., None] / 1.08 * tint[..., None], tint3)
-    rock = np.clip(rock + np.where(has, acc_r / np.maximum(acc_n, 1), 0), 0, 1)
+# ---------------------------------------------------------------- write roads.bytes
+with open(f'{OUT}/roads.bytes', 'wb') as f:
+    f.write(struct.pack('<4sI', b'RDS1', len(road_list) + 1))
+    for ri, r in enumerate(road_list):
+        # byte 2 = sidewalk width in decimetres (road_surface.py), flag 32 = expressway (guardrails)
+        flags = (1 if r['bridge'] else 0) | (2 if r['tunnel'] else 0) | (4 if r['oneway'] else 0) | (8 if r['link'] else 0) \
+                | (32 if SURF and SURF['expressway'][ri] else 0)
+        swd = int(round(SURF['sidewalk'][ri] * 10)) if SURF else 0
+        pts = r['nodes']
+        f.write(struct.pack('<BBBBfI', r['class'], r['lanes'], swd, flags, r['w'], len(pts)))
+        f.write(np.c_[XY[pts, 0], Z[pts], XY[pts, 1]].astype(np.float32).tobytes())
+    # our Peak Road: 7.6 m two-way + kerbs, heights from the photomesh profile; flag 16: the game
+    # draws it with the Peak Road map's own road, guardrails and lamps
+    pp = peak[::2]
+    f.write(struct.pack('<BBbBfI', 3, 2, 0, 16, 2 * (3.8 + 0.45), len(pp)))
+    f.write(np.c_[pp[:, 0], pp[:, 2], pp[:, 1]].astype(np.float32).tobytes())
+print('roads written')
 
-    # trees on tree-covered land near the roads (not on them, not in the sea or the Peak photomesh zone)
-    hw = np.zeros(N)
-    for r in road_list:
-        if not r['tunnel']: hw[r['nodes']] = np.maximum(hw[r['nodes']], r['w'] / 2)
-    ge = ~is_tunnel
-    mids = (XY[E[ge, 0]] + XY[E[ge, 1]]) / 2
-    samp = np.vstack([XY[hw > 0], mids]); samp_h = np.r_[hw[hw > 0], e_half[ge]]
-    samp_tree = cKDTree(samp)
-    rng = np.random.default_rng(42)
-    PROB = {10: (0.22, 0.09), 95: (0.15, 0.06), 20: (0.05, 0.02), 30: (0.012, 0.005)}   # per 10 m pixel: within / beyond 70 m
-    p_near = np.zeros(256); p_far = np.zeros(256)
-    for k_, (a_, b_) in PROB.items(): p_near[k_] = a_; p_far[k_] = b_
-    rows_lc, cols_lc = LC.shape
-    TX, TZ, TH, TK = [], [], [], []
-    for band in range(0, rows_lc, 512):                  # in bands, to keep memory small
-        sub = LC[band:band + 512]
-        rr, cc = np.nonzero(np.isin(sub, list(PROB)))
-        if not len(rr): continue
-        cls_ = sub[rr, cc]
-        lat_ = LC_T - (band + rr + rng.random(len(rr))) / LC_PX; lon_ = LC_L + (cc + rng.random(len(cc))) / LC_PX
-        w_ = to_world(lat_, lon_, 0.0)[:, :2]
-        dd, ii = samp_tree.query(w_, distance_upper_bound=140.0)
-        ok = np.isfinite(dd)
-        ok[ok] &= dd[ok] > samp_h[ii[ok]] + 3.0
-        near = dd < 70
-        p_ = np.where(near, p_near[cls_], p_far[cls_])
-        ok &= rng.random(len(rr)) < p_
-        if not ok.any(): continue
-        TX.append(w_[ok, 0]); TZ.append(w_[ok, 1]); TK.append(cls_[ok])
-    TX = np.concatenate(TX); TZ = np.concatenate(TZ); TK = np.concatenate(TK)
-    # drop the sea, the Peak photomesh zone (it has its own trees) and anything off the grid
-    ci = np.round((TX - X0) / STEPM).astype(int); ri = np.round((TZ - Z0) / STEPM).astype(int)
-    inside = (ci >= 0) & (ri >= 0) & (ci < cols) & (ri < rows)
-    keep = inside.copy()
-    vk = ri[inside] * cols + ci[inside]
-    keep[inside] = (~sea_f[vk]) & (~photo_zone[vk])
-    TX, TZ, TK = TX[keep], TZ[keep], TK[keep]
-    if len(TX) > 140000:
-        sel = rng.choice(len(TX), 140000, replace=False); TX, TZ, TK = TX[sel], TZ[sel], TK[sel]
-    TH = np.where(TK == 10, rng.uniform(7, 14, len(TK)), np.where(TK == 95, rng.uniform(4, 7, len(TK)),
-                  np.where(TK == 20, rng.uniform(3, 6, len(TK)), rng.uniform(6, 10, len(TK)))))
-    with open(f'{OUT}/trees.bytes', 'wb') as f:
-        f.write(struct.pack('<4sI', b'TRE1', len(TX)))
-        rec = np.zeros(len(TX), dtype=[('x', '<f4'), ('z', '<f4'), ('h', '<u2'), ('seed', 'u1'), ('rot', 'u1')])
-        rec['x'] = TX; rec['z'] = TZ; rec['h'] = np.round(TH * 100).astype(np.uint16)
-        rec['seed'] = rng.integers(0, 256, len(TX)); rec['rot'] = rng.integers(0, 256, len(TX))
-        f.write(rec.tobytes())
-    print('forest trees', len(TX), {int(k): int((TK == k).sum()) for k in np.unique(TK)})
-deep = (sea & (Ug <= (U_ell + GEOID_N - 5.99))).reshape(rows, cols)   # untouched seabed: hidden by the sea
+
 CH = 96
 k = 0
-for cy in range(0, rows - 1, CH):
+for cy in range(0, rows - 1, CH) if not SURF else []:
     for cx in range(0, cols - 1, CH):
         ys, xs = slice(cy, min(rows, cy + CH + 1)), slice(cx, min(cols, cx + CH + 1))
         dp = deep[ys, xs]; ny, nx = dp.shape

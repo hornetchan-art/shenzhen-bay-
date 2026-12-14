@@ -88,10 +88,15 @@ public class PeakRoadGame : MonoBehaviour {
             bool hasSat = bbox != null && bbox.Count >= 4;
             var satRect = hasSat ? Rect.MinMaxRect(bbox[0], bbox[1], bbox[2], bbox[3]) : new Rect();
             var satTex = hasSat ? Resources.Load<Texture2D>("satellite") : null;
-            Stage("地形", () => world.BuildTerrain(world.ShenzhenRoot, satRect, satTex));
-            yield return null;
-            Stage("路肩", () => world.BuildVerges(world.ShenzhenRoot, satRect, satTex));
-            yield return null;
+            if (world.HasSurface) {   // baked ground + road surface, markings, guardrails
+                Stage("地面和路面", () => world.LoadSurface(world.ShenzhenRoot, satRect, satTex));
+                yield return null;
+            } else {
+                Stage("地形", () => world.BuildTerrain(world.ShenzhenRoot, satRect, satTex));
+                yield return null;
+                Stage("路肩", () => world.BuildVerges(world.ShenzhenRoot, satRect, satTex));
+                yield return null;
+            }
             Stage("海面", world.BuildSea);
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
             Stage("香港楼宇", world.LoadBuildings); yield return null;
@@ -129,6 +134,7 @@ public class PeakRoadGame : MonoBehaviour {
         if (world != null) Stage("实景楼宇", () => {     // Hong Kong buildings from the LandsD photomesh
             photoBld = new GameObject("PhotomeshBuildings").AddComponent<PhotoTiles>();
             photoBld.Folder = "Corridor/photo"; photoBld.MaxBand = 1;
+            photoBld.Template = Resources.Load<Material>("PeakRoad/materials/BuildingFar");   // 190 m .. 1 km, boxes nearer
             photoBld.LoadRadius = 1100f; photoBld.UnloadRadius = 1350f;
             photoBld.transform.SetParent(world.PeakRoot, false);
             photoBld.follow = tiles.follow;
@@ -708,7 +714,7 @@ public class PeakRoadGame : MonoBehaviour {
         if (!hit.ok) {
             // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
             // the ground beside it is water, a steep cut slope (> 37 degrees) or the map edge
-            bool walled = here.ok && (here.structure || world.IsPhoto(p));
+            bool walled = here.ok && (here.structure || world.IsPhoto(p) || world.IsExpressway(here.road));   // expressways: guardrails
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
