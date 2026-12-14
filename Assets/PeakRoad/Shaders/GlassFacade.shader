@@ -1,10 +1,10 @@
 // Glass curtain walls (URP) for the office towers - Hong Kong's glass buildings and lan's tall
 // Shenzhen towers - instead of a photo texture: aluminium mullions every _Panel metres, a spandrel
-// band at each floor slab every _Floor metres, and coated glass whose panels each sit at a
-// slightly different angle (the broken-up reflections of a real curtain wall), with blinds and a
-// dark interior behind it. Lit by URP's physically based lighting in the specular setup: the sky
-// and the surroundings from the reflection probe (Fresnel: mirror-like at grazing angles), the
-// sun's highlight, shadows, fog. Facade coordinates come from the object-space position and the
+// band at each floor slab every _Floor metres, and reflective coated glass whose panels each sit
+// at a slightly different angle (the broken-up reflections of a real curtain wall), with a dark
+// interior behind it. Lit with PR_Reflective: the sky and the surroundings from the reflection
+// probe (Fresnel: mirror-like at grazing angles, never darker than the sky light allows), the
+// sun's highlight and shadows, fog. Facade coordinates come from the object-space position and the
 // face normal (from screen-space derivatives), so no UVs or tangents are needed (lan's walls share
 // their corner vertices, so their vertex normals are bent) and the pattern stays put under the
 // floating origin. The vertex colour (the measured facade colour in Hong Kong, a tint in lan's
@@ -14,10 +14,10 @@
 // photomesh model between _Near and _PR_PhotoFar, as PeakRoad/BuildingNear.
 Shader "PeakRoad/GlassFacade" {
     Properties {
-        _GlassTint ("Glass reflection tint", Color) = (0.62, 0.76, 0.95, 1)
+        _GlassTint ("Glass reflection tint", Color) = (0.55, 0.72, 0.98, 1)
         _TintFromColour ("Tint from the vertex colour", Range(0, 1)) = 0.45
-        _Reflectance ("Glass reflectance head-on", Range(0, 1)) = 0.2
-        _Interior ("Interior behind the glass", Color) = (0.03, 0.045, 0.06, 1)
+        _Reflectance ("Glass reflectance head-on", Range(0, 1)) = 0.38
+        _Interior ("Interior behind the glass", Color) = (0.04, 0.055, 0.075, 1)
         _Frame ("Mullion colour", Color) = (0.5, 0.53, 0.56, 1)
         _Panel ("Panel width (m)", Float) = 1.5
         _Floor ("Floor height (m)", Float) = 3.8
@@ -33,7 +33,6 @@ Shader "PeakRoad/GlassFacade" {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         Cull [_Cull]
         HLSLINCLUDE
-        #define _SPECULAR_SETUP 1
         #include "PeakRoadURP.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _GlassTint, _Interior, _Frame;
@@ -114,45 +113,29 @@ Shader "PeakRoad/GlassFacade" {
                 half spandrel = PR_PulseTrain(cell.y, sp, fw.y) * (1 - frame);
                 half vision = saturate(1 - frame - spandrel);
 
-                // per panel and per floor: tilt, interior brightness, blinds - fading out once a
-                // panel is under ~3 pixels
+                // per panel and per floor: tilt and interior brightness, fading out once a panel is
+                // under ~3 pixels
                 float2 id = floor(cell);
                 float4 r = PR_Hash42(id + 0.5);
                 float4 rf = PR_Hash42(float2(id.y * 1.37 + 0.5, 91.7));
                 half detail = saturate((1 / max(max(fw.x, fw.y), 1e-4) - 1.5) * 0.5);
                 float3 tOS = float3(along.x, 0, along.y);
                 float3 nPanel = normalize(nOS + (tOS * (r.x - 0.5) + float3(0, 1, 0) * (r.y - 0.5)) * (2 * _Wobble * detail));
-                half3 interior = _Interior.rgb * lerp(1, lerp(0.55, 1.7, r.z) * lerp(0.75, 1.3, rf.x), detail);
-                float fy = frac(cell.y);
-                half blinds = (r.w > 0.55 ? step(lerp(0.95, 0.45, rf.y), fy) : 0) * detail;   // lowered from the ceiling
-                interior = lerp(interior, half3(0.16, 0.16, 0.15), blinds * 0.8);
+                half3 interior = _Interior.rgb * lerp(1, lerp(0.75, 1.35, r.z) * lerp(0.85, 1.15, rf.x), detail);
 
                 half3 vc = i.color.rgb;
                 half3 hue = vc / max(max(vc.r, vc.g), max(vc.b, 0.001));
                 half3 tint = lerp(_GlassTint.rgb, hue, _TintFromColour);
                 half3 specGlass = tint * _Reflectance;
 
-                SurfaceData s = (SurfaceData)0;
-                s.albedo = frame * _Frame.rgb * 0.12 + spandrel * interior * 0.5 + vision * interior;
-                s.specular = frame * _Frame.rgb + spandrel * specGlass * 1.2 + vision * specGlass;
-                s.smoothness = frame * 0.55 + spandrel * 0.9 + vision * 0.965;
-                s.normalTS = half3(0, 0, 1);
-                s.occlusion = 1;
-                s.alpha = 1;
-
+                // one lighting evaluation with the parts' surfaces blended by their coverage
+                half3 albedo = frame * _Frame.rgb * 0.12 + spandrel * interior * 0.5 + vision * interior;
+                half3 f0 = frame * _Frame.rgb + spandrel * specGlass * 1.1 + vision * specGlass;
+                half gloss = frame * 0.55 + spandrel * 0.9 + vision * 0.965;
                 half3 n = normalize(TransformObjectToWorldNormal(lerp(nPanel, nOS, frame)));
-                InputData inputData = (InputData)0;
-                inputData.positionWS = i.positionWS;
-                inputData.positionCS = i.positionCS;
-                inputData.normalWS = n;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
-                inputData.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
-                inputData.fogCoord = i.fog;
-                inputData.bakedGI = SampleSH(n);
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
-                inputData.shadowMask = half4(1, 1, 1, 1);
-                half4 c = UniversalFragmentPBR(inputData, s);
-                return half4(MixFog(c.rgb, i.fog), 1);
+                half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                half3 c = PR_Reflective(albedo, f0, gloss, n, v, i.positionWS, 0.45, false);
+                return half4(MixFog(c, i.fog), 1);
             }
             ENDHLSL
         }

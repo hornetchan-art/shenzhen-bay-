@@ -968,6 +968,9 @@ public class CorridorWorld : MonoBehaviour {
                 culled.Add((cc, q == 0 ? 700f : 1600f, go, true));
             } else {
                 r.receiveShadows = true;
+                // the ground, the asphalt and the sidewalks cast no shadows worth drawing (each
+                // 960 m chunk would be drawn into both shadow cascades); kerbs and walls do
+                if (q <= 3) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (q >= 3) culled.Add((cc, 2000f, go, false));          // sidewalks, kerbs: within 2 km
             }
             m.UploadMeshData(true);

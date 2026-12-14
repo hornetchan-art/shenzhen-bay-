@@ -39,6 +39,37 @@ float PR_Dither(float2 pixel)
     return frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
 }
 
+// Lighting of the reflective surfaces (glass curtain walls, sea water): the colour behind or under
+// the surface (albedo, lit by the sky and the sun), the reflection probe weighted by Schlick's
+// Fresnel on f0, and the sun's highlight (URP's mobile GGX, Fresnel on the half vector). The
+// reflections never go darker than skyMin times the sky light in that direction (towers that
+// reflect each other in the probe would turn black), and with keepUp they stay above the horizon
+// (waves tilted towards the camera would mirror the shore and the bridge decks under the probe).
+half3 PR_Reflective(half3 albedo, half3 f0, half smoothness, half3 n, half3 v, float3 positionWS, half skyMin, bool keepUp)
+{
+    half nv = saturate(dot(n, v));
+    half3 fresnel = f0 + (1 - f0) * pow(1 - nv, 5);
+    half perceptual = 1 - smoothness;
+    half3 r = reflect(-v, n);
+    if (keepUp) r.y = max(r.y, 0.03);
+    half3 env = GlossyEnvironmentReflection(normalize(r), perceptual, 1);
+    env = max(env, SampleSH(r) * skyMin);
+
+    Light l = GetMainLight(TransformWorldToShadowCoord(positionWS));
+    half nl = saturate(dot(n, l.direction));
+    half3 radiance = l.color * (l.distanceAttenuation * l.shadowAttenuation * nl);
+    float rough = max(perceptual * perceptual, HALF_MIN_SQRT), rough2 = max(rough * rough, HALF_MIN);
+    float3 h = SafeNormalize(float3(l.direction) + float3(v));
+    float nh = saturate(dot(float3(n), h));
+    half lh = saturate(dot(l.direction, h));
+    float d = nh * nh * (rough2 - 1) + 1.00001;
+    half spec = min(rough2 / ((d * d) * max(0.1h, lh * lh) * (rough * 4 + 2)), 100);
+    half3 fs = f0 + (1 - f0) * pow(1 - lh, 5);
+
+    half3 diffuse = albedo * (SampleSH(n) + radiance);
+    return diffuse * (1 - fresnel) + env * fresnel + spec * fs * radiance;
+}
+
 // pseudo-random numbers in [0, 1) from a 2D cell id (Dave Hoskins' hash without sine)
 float4 PR_Hash42(float2 p)
 {

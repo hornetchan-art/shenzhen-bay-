@@ -1,10 +1,10 @@
 // Sea water (URP): wind waves from a tileable wave normal map (Resources/PeakRoad/pbr/sea_normal,
 // made from a Phillips spectrum, hk-race/tools/unity_bake/ocean_normal.py) sampled three times at
-// different scales, directions and drift speeds so it never visibly repeats, lit by URP's
-// physically based lighting in the specular setup: water's 2 % reflectance head-on rising to a
-// mirror at grazing angles (Fresnel) shows the sky and the surroundings from the reflection probe,
-// the sun leaves a glitter path (HDR, so it blooms), and the water body is a dark green-blue that
-// lightens where the waves face the sun. Far away the waves blur into a rougher surface, so the
+// different scales, directions and drift speeds so it never visibly repeats, lit with
+// PR_Reflective: water's 2 % reflectance head-on rising to a mirror at grazing angles (Fresnel)
+// shows the sky and the surroundings from the reflection probe (kept above the horizon, so the
+// waves do not mirror the shore under the probe), the sun leaves a glitter path (HDR, so it
+// blooms), and the water body is a dark green-blue that lightens where the waves face the sun. Far away the waves blur into a rougher surface, so the
 // glitter widens towards the horizon as on a real sea instead of shimmering. World-space
 // coordinates with the floating origin (_WorldOrigin), so no UVs are needed.
 Shader "PeakRoad/Water" {
@@ -22,7 +22,6 @@ Shader "PeakRoad/Water" {
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         HLSLINCLUDE
-        #define _SPECULAR_SETUP 1
         #include "PeakRoadURP.hlsl"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
         CBUFFER_START(UnityPerMaterial)
@@ -66,10 +65,10 @@ Shader "PeakRoad/Water" {
                 float2 xz = i.positionWS.xz + _WorldOrigin.xz;
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
                 float far = saturate(dist / _FarDistance);
-                // three layers; the large swell matters more far away, the small ripples near
+                // three layers: the small ripples matter near, the large swell everywhere
                 float2 tilt = Waves(xz, _Tile, float2(0.83, 0.56), _Speed, 0.0) * 0.6
                              + Waves(xz, _Tile * 0.37, float2(-0.35, 0.94), _Speed * 0.55, 0.65) * lerp(0.55, 0.2, far)
-                             + Waves(xz, _Tile * 3.9, float2(0.97, -0.24), _Speed * 1.6, -0.4) * lerp(0.25, 0.6, far);
+                             + Waves(xz, _Tile * 3.9, float2(0.97, -0.24), _Speed * 1.6, -0.4) * lerp(0.3, 0.35, far);
                 tilt *= _Strength;
                 half3 n = normalize(half3(tilt.x, 1, tilt.y));
 
@@ -77,26 +76,9 @@ Shader "PeakRoad/Water" {
                 Light sun = GetMainLight();
                 // water body: dark, lighter where the waves face the sun and the viewer
                 half facing = saturate(dot(n, sun.direction)) * saturate(dot(n, v));
-                SurfaceData s = (SurfaceData)0;
-                s.albedo = lerp(_Deep.rgb, _Shallow.rgb, facing);
-                s.specular = half3(0.02, 0.02, 0.02);
-                s.smoothness = lerp(_Smooth, _SmoothFar, far);
-                s.normalTS = half3(0, 0, 1);
-                s.occlusion = 1;
-                s.alpha = 1;
-
-                InputData inputData = (InputData)0;
-                inputData.positionWS = i.positionWS;
-                inputData.positionCS = i.positionCS;
-                inputData.normalWS = n;
-                inputData.viewDirectionWS = v;
-                inputData.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
-                inputData.fogCoord = i.fog;
-                inputData.bakedGI = SampleSH(n);
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
-                inputData.shadowMask = half4(1, 1, 1, 1);
-                half4 c = UniversalFragmentPBR(inputData, s);
-                return half4(MixFog(c.rgb, i.fog), 1);
+                half3 body = lerp(_Deep.rgb, _Shallow.rgb, facing);
+                half3 c = PR_Reflective(body, half3(0.02, 0.02, 0.02), lerp(_Smooth, _SmoothFar, far), n, v, i.positionWS, 0.6, true);
+                return half4(MixFog(c, i.fog), 1);
             }
             ENDHLSL
         }

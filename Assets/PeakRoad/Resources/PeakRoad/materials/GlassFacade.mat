@@ -26,7 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _TintFromColour: 0.45
-    - _Reflectance: 0.2
+    - _Reflectance: 0.38
     - _Panel: 1.5
     - _Floor: 3.8
     - _Mullion: 0.08
@@ -37,8 +37,8 @@ Material:
     - _Band: 25
     - _Fade: 0
     m_Colors:
-    - _GlassTint: {r: 0.62, g: 0.76, b: 0.95, a: 1}
-    - _Interior: {r: 0.03, g: 0.045, b: 0.06, a: 1}
+    - _GlassTint: {r: 0.55, g: 0.72, b: 0.98, a: 1}
+    - _Interior: {r: 0.04, g: 0.055, b: 0.075, a: 1}
     - _Frame: {r: 0.5, g: 0.53, b: 0.56, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
