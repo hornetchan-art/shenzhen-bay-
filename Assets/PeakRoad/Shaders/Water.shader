@@ -1,7 +1,7 @@
 // Sea water (URP): wind waves from a tileable wave normal map (Resources/PeakRoad/pbr/sea_normal,
 // made from a Phillips spectrum, hk-race/tools/unity_bake/ocean_normal.py) sampled three times at
 // different scales, directions and drift speeds so it never visibly repeats, lit with
-// PR_Reflective: water's 2 % reflectance head-on rising to a mirror at grazing angles (Fresnel)
+// PR_Reflective: water's 2 % reflectance head-on rising to 55 % at grazing angles (Fresnel)
 // shows the sky and the surroundings from the reflection probe (kept above the horizon, so the
 // waves do not mirror the shore under the probe), the sun leaves a glitter path (HDR, so it
 // blooms), and the water body is a dark green-blue that lightens where the waves face the sun. Far away the waves blur into a rougher surface, so the
@@ -10,8 +10,9 @@
 Shader "PeakRoad/Water" {
     Properties {
         [Normal][NoScaleOffset] _NormalMap ("Wave normal map", 2D) = "bump" {}
-        _Deep ("Water colour", Color) = (0.025, 0.07, 0.08, 1)
-        _Shallow ("Lit wave colour", Color) = (0.05, 0.13, 0.12, 1)
+        _Deep ("Water colour", Color) = (0.02, 0.075, 0.1, 1)
+        _Shallow ("Lit wave colour", Color) = (0.035, 0.13, 0.15, 1)
+        _FresnelMax ("Reflectance at grazing angles", Range(0, 1)) = 0.55
         _Tile ("Metres per wave tile", Float) = 64
         _Strength ("Wave strength", Float) = 0.7
         _Speed ("Wave drift (m/s)", Float) = 0.6
@@ -26,7 +27,7 @@ Shader "PeakRoad/Water" {
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
         CBUFFER_START(UnityPerMaterial)
             half4 _Deep, _Shallow;
-            float _Tile, _Strength, _Speed, _Smooth, _SmoothFar, _FarDistance;
+            float _Tile, _Strength, _Speed, _Smooth, _SmoothFar, _FarDistance, _FresnelMax;
         CBUFFER_END
         float4 _WorldOrigin;   // floating origin (PeakRoadGame)
         struct Attributes { float4 positionOS : POSITION; };
@@ -77,7 +78,7 @@ Shader "PeakRoad/Water" {
                 // water body: dark, lighter where the waves face the sun and the viewer
                 half facing = saturate(dot(n, sun.direction)) * saturate(dot(n, v));
                 half3 body = lerp(_Deep.rgb, _Shallow.rgb, facing);
-                half3 c = PR_Reflective(body, half3(0.02, 0.02, 0.02), lerp(_Smooth, _SmoothFar, far), n, v, i.positionWS, 0.6, true);
+                half3 c = PR_Reflective(body, half3(0.02, 0.02, 0.02), lerp(_Smooth, _SmoothFar, far), n, v, i.positionWS, 0.3, true, _FresnelMax);
                 return half4(MixFog(c, i.fog), 1);
             }
             ENDHLSL

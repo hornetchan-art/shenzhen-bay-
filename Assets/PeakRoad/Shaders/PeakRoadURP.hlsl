@@ -45,10 +45,12 @@ float PR_Dither(float2 pixel)
 // reflections never go darker than skyMin times the sky light in that direction (towers that
 // reflect each other in the probe would turn black), and with keepUp they stay above the horizon
 // (waves tilted towards the camera would mirror the shore and the bridge decks under the probe).
-half3 PR_Reflective(half3 albedo, half3 f0, half smoothness, half3 n, half3 v, float3 positionWS, half skyMin, bool keepUp)
+// fresnelMax caps the reflectance at grazing angles (water: the waves shadow and hide each other,
+// so a real sea keeps some of its colour towards the horizon).
+half3 PR_Reflective(half3 albedo, half3 f0, half smoothness, half3 n, half3 v, float3 positionWS, half skyMin, bool keepUp, half fresnelMax = 1)
 {
     half nv = saturate(dot(n, v));
-    half3 fresnel = f0 + (1 - f0) * pow(1 - nv, 5);
+    half3 fresnel = min(f0 + (1 - f0) * pow(1 - nv, 5), fresnelMax);
     half perceptual = 1 - smoothness;
     half3 r = reflect(-v, n);
     if (keepUp) r.y = max(r.y, 0.03);
