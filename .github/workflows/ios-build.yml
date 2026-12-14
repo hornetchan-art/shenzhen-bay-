@@ -38,8 +38,10 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: Library
-          key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-iOS-
+          key: Library-iOSURP-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-iOSURP-
+            Library-iOS-
 
       - name: Build Xcode project
         uses: game-ci/unity-builder@v5

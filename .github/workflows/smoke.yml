@@ -14,8 +14,10 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: Library
-          key: Library-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-Linux-
+          key: Library-LinuxURP-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-LinuxURP-
+            Library-Linux-
       - name: Build Linux player
         uses: game-ci/unity-builder@v5
         env:
@@ -37,3 +39,21 @@ jobs:
           echo "player exit code $code"
           grep -v "ALSA\|FMOD\|xkb\|GL_" smoke.log | tail -150
           grep -q "SMOKE done ok=True" smoke.log
+      # files the editor created or changed in the checkout (URP global settings, package lock,
+      # .meta files of new assets): listed here and uploaded, so they can be committed
+      - name: Collect files Unity generated
+        if: always()
+        run: |
+          # (not the .meta files of the data in Resources folders, which are not committed)
+          git status --porcelain -- Assets ProjectSettings Packages | grep -v "/Resources/" | head -80
+          mkdir -p generated
+          git status --porcelain -- Assets ProjectSettings Packages | grep -v "/Resources/" | sed 's/^...//' | while read -r f; do
+            [ -e "$f" ] && sudo cp -r --parents "$f" generated/ || true
+          done
+          sudo chown -R "$USER" generated
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unity-generated
+          path: generated
+          if-no-files-found: ignore

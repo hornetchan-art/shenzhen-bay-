@@ -21,8 +21,10 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: Library
-          key: Library-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-Linux-
+          key: Library-LinuxURP-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-LinuxURP-
+            Library-Linux-
 
       - name: Build Linux player
         uses: game-ci/unity-builder@v5
@@ -49,16 +51,46 @@ jobs:
           cc -shared -fPIC -O2 -fvisibility=hidden -o "$layer/libgpu_layer.so" "$layer/gpu_layer.c"
           export VK_ADD_LAYER_PATH="$layer" VK_INSTANCE_LAYERS=VK_LAYER_CI_report_gpu
           xvfb-run -a -s "-screen 0 960x540x24" vulkaninfo --summary 2>&1 | grep -iE "deviceType|deviceName|apiVersion|driverName|layer|error" | head -12 || true
+          # The first frame never finished presenting (both GL and Vulkan, after the camera had
+          # rendered): Xvfb reports 0 Hz, so waiting for a vertical blank never ends. Present
+          # without waiting (MESA_VK_WSI_PRESENT_MODE); if that still stalls, retry with Xvfb's
+          # Present extension off (XVFB_EXTRA).
+          export MESA_VK_WSI_PRESENT_MODE=immediate vblank_mode=0
+          XVFB_EXTRA=""
           run() { # name, seconds, extra player args...
             local name=$1 secs=$2; shift 2
             mkdir -p "shots/$name"
-            timeout "$secs" xvfb-run -a -s "-screen 0 960x540x24" \
+            local log="$PWD/shots/$name/player.log"
+            xvfb-run -a -s "-screen 0 960x540x24 $XVFB_EXTRA" \
               Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
-              -logFile "$PWD/shots/$name/player.log" -autoshot "$PWD/shots/$name" || echo "$name exit $?"
-            grep -E "AUTOSHOT|GfxDevice|Vulkan|Exception|renderer" "shots/$name/player.log" | grep -v "extensions: name" | head -60 || true
+              -logFile "$log" -autoshot "$PWD/shots/$name" &
+            local pid=$! t0=$SECONDS shown=0 frames=-1 since=$SECONDS
+            # progress as it happens; stop when the player is done, after $secs, or when no
+            # frame has been drawn for 8 minutes (a stalled frame)
+            while kill -0 $pid 2>/dev/null; do
+              sleep 20
+              [ -f "$log" ] || continue
+              local n=$(grep -c "" "$log")
+              if [ "$n" -gt "$shown" ]; then
+                sed -n "$((shown + 1)),${n}p" "$log" | grep -E "AUTOSHOT|Exception|URP" | grep -v "AUTOSHOT watchdog" | sed "s/^/[$((SECONDS - t0))s] /" || true
+                shown=$n
+              fi
+              local f=$(grep -o "AUTOSHOT watchdog frames=[0-9]*" "$log" | tail -1 | grep -o "[0-9]*$" || echo -1)
+              [ "$f" != "$frames" ] && { frames=$f; since=$SECONDS; }
+              if [ $((SECONDS - since)) -gt 480 ] || [ $((SECONDS - t0)) -gt "$secs" ]; then
+                echo "$name: stopped after $((SECONDS - t0)) s ($(grep "AUTOSHOT watchdog" "$log" | tail -1))"
+                pkill -f "Build/Linux/ShenzhenBay" || true; sleep 5; break
+              fi
+            done
+            wait $pid || echo "$name exit $?"
+            grep -E "GfxDevice|Vulkan (renderer|API)|AUTOSHOT (start|DONE)|Exception" "$log" | head -20 || true
             ls "shots/$name"
           }
           run corridor 3000 -corridor -force-vulkan
+          if ! grep -q "AUTOSHOT DONE" shots/corridor/player.log; then
+            XVFB_EXTRA="-extension Present"
+            run corridor-nopresent 3000 -corridor -force-vulkan
+          fi
       - name: Publish screenshots to the autoshot branch
         if: always()
         run: |
@@ -69,4 +101,6 @@ jobs:
           echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" autoshot
+          # main publishes to `autoshot`, other branches to `autoshot-<branch>`
+          dest=autoshot; [ "${{ github.ref_name }}" != main ] && dest="autoshot-${{ github.ref_name }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"

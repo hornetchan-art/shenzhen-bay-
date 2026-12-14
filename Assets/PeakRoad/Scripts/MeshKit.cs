@@ -141,13 +141,6 @@ public class MeshKit {
         return go;
     }
 
-    public static Material Lit(Color c, float metallic = 0, float smooth = 0.3f) {
-        var m = new Material(Shader.Find("Standard")) { color = c };
-        m.SetFloat("_Metallic", metallic); m.SetFloat("_Glossiness", smooth);
-        return m;
-    }
-    public static Material Glow(Color c) {
-        var m = new Material(Shader.Find("Unlit/Color")) { color = c };
-        return m;
-    }
+    public static Material Lit(Color c, float metallic = 0, float smooth = 0.3f) => Urp.Lit(c, metallic, smooth);
+    public static Material Glow(Color c) => Urp.Unlit(c);
 }

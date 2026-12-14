@@ -18,7 +18,7 @@ public class PhotoTiles : MonoBehaviour {
     // Resources folder with tileindex.json and tiles/ (PeakRoad: the Peak photomesh; Corridor/photo:
     // the Hong Kong buildings along the corridor route). Set right after AddComponent.
     public string Folder = "PeakRoad";
-    // material for the tiles (null: Unlit/Texture); the corridor's photomesh buildings use
+    // material for the tiles (null: URP Unlit, textured); the corridor's photomesh buildings use
     // PeakRoad/BuildingFar, which needs the building centres of PRT2 tiles (uv2)
     public Material Template;
     public float LoadRadius = 900f, UnloadRadius = 1150f;
@@ -41,10 +41,7 @@ public class PhotoTiles : MonoBehaviour {
     }
     readonly Dictionary<int, GameObject> live = new Dictionary<int, GameObject>();
     readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
-    Shader unlit;
     float nextScan;
-
-    void Awake() { unlit = Shader.Find("Unlit/Texture"); }
 
     void Update() {
         if (follow == null || Time.time < nextScan) return;
@@ -99,7 +96,7 @@ public class PhotoTiles : MonoBehaviour {
         var go = new GameObject(t.id);
         go.transform.SetParent(transform, false);
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var mat = Template != null ? new Material(Template) : new Material(unlit);
+        var mat = Template != null ? new Material(Template) : Urp.Unlit(Color.white);   // the photo already contains the light
         if (t.tex != null) {
             var tex = Resources.Load<Texture2D>(Folder + "/tiles/" + t.tex);
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; mat.mainTexture = tex; textures[i] = tex; }
