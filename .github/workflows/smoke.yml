@@ -44,9 +44,10 @@ jobs:
       - name: Collect files Unity generated
         if: always()
         run: |
-          git status --porcelain -- Assets ProjectSettings Packages | head -80
+          # (not the .meta files of the data in Resources folders, which are not committed)
+          git status --porcelain -- Assets ProjectSettings Packages | grep -v "/Resources/" | head -80
           mkdir -p generated
-          git status --porcelain -- Assets ProjectSettings Packages | sed 's/^...//' | while read -r f; do
+          git status --porcelain -- Assets ProjectSettings Packages | grep -v "/Resources/" | sed 's/^...//' | while read -r f; do
             [ -e "$f" ] && sudo cp -r --parents "$f" generated/ || true
           done
           sudo chown -R "$USER" generated

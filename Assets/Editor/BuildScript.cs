@@ -44,8 +44,10 @@ public static class BuildScript {
             rp = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.RenderPipelineAsset>("Assets/Settings/URP.asset");
             if (rp != null) UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = rp;
         }
-        var gsType = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineGlobalSettings);
-        var ensure = gsType.GetMethod("Ensure", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        // (internal class: by name)
+        var gsType = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset).Assembly
+            .GetType("UnityEngine.Rendering.Universal.UniversalRenderPipelineGlobalSettings");
+        var ensure = gsType?.GetMethod("Ensure", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
         Object gs = null;
         try { gs = ensure?.Invoke(null, new object[] { true }) as Object; }
         catch (System.Exception e) { Debug.LogWarning("URP global settings: " + e.Message); }
