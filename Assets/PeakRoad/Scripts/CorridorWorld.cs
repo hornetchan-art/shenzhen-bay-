@@ -573,7 +573,7 @@ public class CorridorWorld : MonoBehaviour {
         var c = transform.InverseTransformPoint(follow.position);
         var toRender = transform.localToWorldMatrix;
         int cx = Mathf.FloorToInt(c.x / LampCell), cz = Mathf.FloorToInt(c.z / LampCell), n = 0;
-        const int R = 8;   // cells: ~2 km
+        int R = Mathf.RoundToInt(8 * Urp.DetailScale);   // cells: ~2 km (less on the frame guard's lower rungs)
         for (int dz = -R; dz <= R; dz++)
             for (int dx = -R; dx <= R; dx++) {
                 if (!lampCells.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
@@ -586,8 +586,8 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     void DrawLamps(int n) {
-        Graphics.DrawMeshInstanced(lampPole, 0, lampPoleMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
-        Graphics.DrawMeshInstanced(lampHead, 0, lampHeadMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+        Graphics.DrawMeshInstanced(lampPole, 0, lampPoleMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
+        Graphics.DrawMeshInstanced(lampHead, 0, lampHeadMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
     }
 
     // ------------------------------------------------------------ Hong Kong buildings
@@ -609,14 +609,17 @@ public class CorridorWorld : MonoBehaviour {
         int n = BitConverter.ToInt32(b, 4), o = 8;
         bool v2 = b[3] == (byte)'2';
         // BLD2: clean boxes for every building, coloured with the wall and roof colours measured on
-        // the photomesh, a shop-front ground floor in town. Buildings with a photomesh model swap to
+        // the photomesh, a shop-front ground floor in town; glass towers (kind 3) with glass curtain
+        // walls (PeakRoad/GlassFacade). Buildings with a photomesh model swap to
         // it between 190 m and 1 km from the camera (PeakRoad/BuildingNear / BuildingFar).
         string[] tex = { "residential", "facade_warm", "facade_grey", "blueglass" };
         var nearTemplate = Resources.Load<Material>("PeakRoad/materials/BuildingNear");
         Material Mat(string t, bool fade) {
+            if (t == "blueglass") return Urp.GlassFacade(fade);   // glass towers: procedural curtain walls
             var m = nearTemplate != null ? new Material(nearTemplate) : new Material(Shader.Find("ShenzhenBay/FacadeVertexColor"));
             m.mainTexture = t != null ? Resources.Load<Texture2D>(t) : Texture2D.whiteTexture;
             if (m.HasProperty("_Fade")) m.SetFloat("_Fade", fade ? 1f : 0f);
+            if (fade) m.EnableKeyword("PR_FADE"); else m.DisableKeyword("PR_FADE");   // no clip() without a photomesh model
             return m;
         }
         // kits: [fade][facade 0..3, shopfront 4, roof 5]
@@ -885,8 +888,9 @@ public class CorridorWorld : MonoBehaviour {
     // terrain inside that rectangle; elsewhere grass/forest ground blending into rock on slopes
     // ------------------------------------------------------------ baked surface
     [Serializable] class SurfaceIndex { public float chunk, x0, z0; public int[] surfaceFlat, detailsFlat; }
-    readonly List<(Vector2 c, float r, GameObject go)> culled = new List<(Vector2, float, GameObject)>();
-    float nextCull;
+    // objects shown near the car only: centre, radius, object, radius follows the quality level (Urp.DetailScale)
+    readonly List<(Vector2 c, float r, GameObject go, bool detail)> culled = new List<(Vector2, float, GameObject, bool)>();
+    float nextCull, idxChunk = 960f;
 
     static Texture2D NoiseTex(int size, int baseGrey, int amp, int seed, int tile = 0, int joint = 0) {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
@@ -907,6 +911,7 @@ public class CorridorWorld : MonoBehaviour {
         var ia = Resources.Load<TextAsset>("Corridor/surface_index");
         var json = ia.text.Replace("\"surface\":", "\"surfaceFlat\":").Replace("\"details\":", "\"detailsFlat\":").Replace("[[", "[").Replace("]]", "]").Replace("],[", ",");
         var idx = JsonUtility.FromJson<SurfaceIndex>(json);
+        idxChunk = idx.chunk;
         var ground = TerrainMaterial();
         Material sat = satTex != null && satFrame != null && satRect.width > 0 ? Urp.Unlit(Color.white, satTex) : ground;
         // CC0 PBR texture sets (ambientCG): asphalt, paving blocks, concrete (kerbs, headwalls)
@@ -958,10 +963,12 @@ public class CorridorWorld : MonoBehaviour {
             var go = MeshKit.Object(path + "/" + q, m, mats[Mathf.Min(q, mats.Length - 1)], transform);
             var r = go.GetComponent<MeshRenderer>();
             var cc = new Vector2(ox + chunk / 2, oz + chunk / 2);
-            if (details > 0) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; culled.Add((cc, (q == 0 ? 700f : 1600f) + chunk * 0.71f, go)); }
-            else {
+            if (details > 0) {   // markings and guardrails: not in the car's reflections either
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; go.layer = Urp.NoReflectLayer;
+                culled.Add((cc, q == 0 ? 700f : 1600f, go, true));
+            } else {
                 r.receiveShadows = true;
-                if (q >= 3) culled.Add((cc, 2000f + chunk * 0.71f, go));          // sidewalks, kerbs: within 2 km
+                if (q >= 3) culled.Add((cc, 2000f, go, false));          // sidewalks, kerbs: within 2 km
             }
             m.UploadMeshData(true);
             total += nv; tris += ni / 3;
@@ -974,7 +981,12 @@ public class CorridorWorld : MonoBehaviour {
         nextCull = Time.time + 0.25f;
         var lp = transform.InverseTransformPoint(follow.position);   // world coordinates (floating origin)
         var p = new Vector2(lp.x, lp.z);
-        foreach (var c in culled) { bool on = (c.c - p).sqrMagnitude < c.r * c.r; if (c.go.activeSelf != on) c.go.SetActive(on); }
+        float scale = Urp.DetailScale, half = idxChunk * 0.71f;
+        foreach (var c in culled) {
+            float r = (c.detail ? c.r * scale : c.r) + half;
+            bool on = (c.c - p).sqrMagnitude < r * r;
+            if (c.go.activeSelf != on) c.go.SetActive(on);
+        }
     }
 
     public void BuildTerrain(Transform satFrame, Rect satRect, Texture2D satTex) {
@@ -1030,7 +1042,8 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     // Water over the sea cells of the height grid (the curved sea surface), in strips of up to
-    // 16 cells (~1 km, so the strips follow the earth's curvature), plus open sea beyond the grid.
+    // 16 cells (~1 km, so the strips follow the earth's curvature), plus open sea beyond the grid;
+    // wind waves, sky reflections and the sun's glitter from PeakRoad/Water.
     public void BuildSea() {
         var mk = new MeshKit(); int strips = 0;
         Vector3 V(float x, float z) => new Vector3(x, SeaLevel(new Vector2(x, z)) + 0.3f, z);
@@ -1055,7 +1068,9 @@ public class CorridorWorld : MonoBehaviour {
             for (float x = gX0 - 8000f; x + 1000f <= gx1 + 0.5f; x += 1000f)
                 if (x + 1000f <= gX0 + 0.5f || z + 1000f <= gZ0 + 0.5f) Strip(x, x + 1000f, z, z + 1000f);
         var seaMesh = mk.Build("sea", false);
-        MeshKit.Object("Sea", seaMesh, MeshKit.Glow(new Color(0.17f, 0.34f, 0.4f)), transform);
+        var sea = MeshKit.Object("Sea", seaMesh, Urp.Water(new Color(0.17f, 0.34f, 0.4f)), transform);
+        sea.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        sea.GetComponent<MeshRenderer>().receiveShadows = true;
         seaMesh.UploadMeshData(true);
         Debug.Log($"CorridorWorld: sea in {strips} strips");
     }

@@ -167,6 +167,7 @@ public class PeakRoadGame : MonoBehaviour {
             photoBld.Folder = "Corridor/photo"; photoBld.MaxBand = 1;
             photoBld.Template = Resources.Load<Material>("PeakRoad/materials/BuildingFar");   // 190 m .. 1 km, boxes nearer
             photoBld.LoadRadius = 1100f; photoBld.UnloadRadius = 1350f;
+            photoBld.FollowDetail = true;       // nearer when the frame-rate guard lowers the detail
             photoBld.transform.SetParent(world.PeakRoot, false);
             photoBld.follow = tiles.follow;
         });
@@ -251,7 +252,7 @@ public class PeakRoadGame : MonoBehaviour {
         MeshKit.Object("SatelliteGround", mk.Build("ground", false), ground, transform);
         var sea = new MeshKit(); float big = 30000f;
         sea.Face(new Vector3(-big, -0.6f, -big), new Vector3(-big, -0.6f, big), new Vector3(big, -0.6f, -big), new Vector3(big, -0.6f, big));
-        MeshKit.Object("Sea", sea.Build("sea", false), MeshKit.Glow(new Color(0.16f, 0.36f, 0.4f)), transform);
+        MeshKit.Object("Sea", sea.Build("sea", false), Urp.Water(new Color(0.16f, 0.36f, 0.4f)), transform);
     }
 
     // Street trees on both sides of every road at least 12 m wide, every ~16 m, kept off
@@ -994,8 +995,16 @@ public class PeakRoadGame : MonoBehaviour {
             go.transform.SetParent(frame, false);
             moved++;
         }
+        // lan's office towers (the "facade" photo texture): procedural glass curtain walls
+        int glass = 0; Material glassMat = null;
+        foreach (var r in frame.GetComponentsInChildren<MeshRenderer>(true)) {
+            var m = r.sharedMaterial;
+            if (m == null || m.mainTexture == null || m.mainTexture.name != "facade") continue;
+            if (glassMat == null) { glassMat = Urp.GlassFacade(false, true); glassMat.SetFloat("_TintFromColour", 0.3f); }
+            r.sharedMaterial = glassMat; glass++;
+        }
         szCity = new OpenRoads(city);
-        Debug.Log($"Corridor: lan's city placed ({moved} objects, {szCity.Buildings} buildings)");
+        Debug.Log($"Corridor: lan's city placed ({moved} objects, {szCity.Buildings} buildings, {glass} glass tower chunks)");
     }
 
     // Peak Road as in the Peak Road map (road, guardrails, lamps) in the HK frame, with the
@@ -1276,7 +1285,9 @@ public class PeakRoadGame : MonoBehaviour {
         var small = new GUIStyle(panel) { fontSize = Mathf.RoundToInt(18 * u) };
         string time = state == State.Ready ? "0:00.00" : Fmt(raceTime);
         GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
-        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 14 * u, 220 * u, 24 * u), $"{fps:0} fps{Urp.QualityTag}", new GUIStyle(small) { alignment = TextAnchor.MiddleLeft });
+        var diag = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = Mathf.RoundToInt(15 * u) };
+        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 10 * u, 480 * u, 22 * u), $"{fps:0} fps{Urp.QualityTag}", diag);
+        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 30 * u, 480 * u, 22 * u), Urp.DiagLine, diag);   // CPU/GPU time, heat, draw calls
         if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
         GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
         // boxes as wide as their text (the bundled font is wider than the old fixed boxes allowed)

@@ -9,7 +9,10 @@ using UnityEngine;
 // produced by hk-race/tools/unity_bake (see its README) (road strip already carved out, simplified).
 // Near bands (0-1) load within LoadRadius of the car and unload beyond UnloadRadius;
 // far bands (2-3) are small and stay loaded. Tile coordinates are in this object's frame
-// (the Hong Kong frame), so it can sit inside a larger world (the corridor map).
+// (the Hong Kong frame), so it can sit inside a larger world (the corridor map). Loading runs
+// nearest first, a few milliseconds per frame, so driving fast through the city spreads the
+// work over frames instead of loading three tiles in one frame every 0.2 s. The tiles are not
+// in the car's reflections (Urp.NoReflectLayer).
 public class PhotoTiles : MonoBehaviour {
     [Serializable] class Tile { public string id; public string tex; public int band; public float[] c; public float r; public int tris; }
     [Serializable] class Index { public Tile[] tiles; }
@@ -22,7 +25,10 @@ public class PhotoTiles : MonoBehaviour {
     // PeakRoad/BuildingFar, which needs the building centres of PRT2 tiles (uv2)
     public Material Template;
     public float LoadRadius = 900f, UnloadRadius = 1150f;
-    public int MaxLoadsPerFrame = 3;
+    public float BudgetMs = 3f;       // loading time per frame (at least one tile per frame)
+    // corridor buildings: the radii follow Urp.PhotoFar (the frame-rate guard's detail level),
+    // where PeakRoad/BuildingNear draws the boxes again
+    public bool FollowDetail;
     public int MaxBand = 3;           // the corridor map uses the near bands only
     public int Loaded => live.Count;
     public int Total => Idx.tiles.Length;
@@ -42,13 +48,30 @@ public class PhotoTiles : MonoBehaviour {
     readonly Dictionary<int, GameObject> live = new Dictionary<int, GameObject>();
     readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
     float nextScan;
+    readonly List<(float d, int i)> want = new List<(float, int)>();
+    int wantNext;
 
     void Update() {
-        if (follow == null || Time.time < nextScan) return;
+        if (follow == null) return;
+        if (Time.time >= nextScan) Scan();
+        if (wantNext >= want.Count) return;
+        AutoShot.phase = "tiles load";
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (wantNext < want.Count) {
+            int i = want[wantNext++].i;
+            if (live.ContainsKey(i)) continue;
+            try { Load(i); } catch (Exception e) { Debug.LogException(e); live[i] = null; }
+            Pending = Mathf.Max(0, Pending - 1);
+            if (sw.Elapsed.TotalMilliseconds > BudgetMs) break;
+        }
+    }
+
+    void Scan() {
         AutoShot.phase = "tiles scan";
         nextScan = Time.time + 0.2f;
+        if (FollowDetail) { LoadRadius = Urp.PhotoFar + 100f; UnloadRadius = Urp.PhotoFar + 350f; }
         var p = transform.InverseTransformPoint(follow.position);
-        var want = new List<(float d, int i)>();
+        want.Clear(); wantNext = 0;
         for (int i = 0; i < Idx.tiles.Length; i++) {
             var t = Idx.tiles[i];
             if (t.band > MaxBand) continue;
@@ -60,7 +83,6 @@ public class PhotoTiles : MonoBehaviour {
         }
         want.Sort((a, b) => a.d.CompareTo(b.d));
         Pending = want.Count;
-        for (int k = 0; k < Mathf.Min(MaxLoadsPerFrame, want.Count); k++) Load(want[k].i);
     }
 
     // Load everything near a point right away (start of race / teleport).
@@ -101,7 +123,10 @@ public class PhotoTiles : MonoBehaviour {
             var tex = Resources.Load<Texture2D>(Folder + "/tiles/" + t.tex);
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; mat.mainTexture = tex; textures[i] = tex; }
         }
-        go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // the photo contains its shadows
+        go.layer = Urp.NoReflectLayer;
         live[i] = go;
     }
 

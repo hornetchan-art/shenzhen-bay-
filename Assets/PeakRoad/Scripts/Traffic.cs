@@ -6,8 +6,11 @@ using UnityEngine;
 // road in a lane at a speed for its class - on the right in Shenzhen, on the left in Hong Kong -,
 // turn at junctions (along the road now and then, at its end always), keep their distance to the car ahead (traffic or the
 // player), stop for a while after being hit, and are moved ahead of the player again once they
-// are far away. Kinematic on the road polylines, no physics. Each car is one small mesh with
-// vertex colours (ShenzhenBay/FacadeVertexColor on a white texture): one draw call per car.
+// are far away. Kinematic on the road polylines, no physics. Each vehicle is one mesh with its
+// colours and surfaces per vertex (PeakRoad/Vehicle): the detailed model (VehicleModels: rounded
+// body, glasshouse, wheels with rims, lights, plates, Hong Kong liveries) within ~80 m of the
+// player, a simple box model beyond; one draw call per vehicle. The meshes are shared by every
+// vehicle of the same kind and livery.
 public class Traffic : MonoBehaviour {
     public class Net {
         public List<CorridorWorld.RoadInfo> Roads;
@@ -21,7 +24,7 @@ public class Traffic : MonoBehaviour {
     class Template { public Vector3[] v, n; public int[] t; public byte[] part; public float halfLen, halfW; }
 
     class Car {
-        public GameObject go; public Mesh mesh; public Color32[] col;
+        public GameObject go; public MeshFilter near, far; public MeshRenderer nearR, farR; public bool detailed;
         public Kind kind;
         public int road, seg, dir;
         public float u;                     // metres along the current segment from its first point
@@ -52,6 +55,7 @@ public class Traffic : MonoBehaviour {
     readonly Dictionary<long, List<int>> spawnGrid = new Dictionary<long, List<int>>();
     readonly List<(int road, int idx, int dir, float w)> options = new List<(int, int, int, float)>();
     readonly System.Random rnd = new System.Random(11);
+    readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
     const float SpawnCell = 128f;
 
@@ -88,7 +92,7 @@ public class Traffic : MonoBehaviour {
 
     void Init(Net n, Transform p, int c) {
         net = n; player = p; count = c;
-        mat = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
+        mat = Urp.Vehicle();
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
         var seen = new Dictionary<long, long>();
@@ -112,10 +116,18 @@ public class Traffic : MonoBehaviour {
             }
         }
         for (int i = 0; i < count; i++) {
-            var car = new Car { go = new GameObject("car"), mesh = new Mesh { name = "traffic car" } };
+            var car = new Car { go = new GameObject("car") };
             car.go.transform.SetParent(transform, false);
-            car.go.AddComponent<MeshFilter>().sharedMesh = car.mesh;
-            car.go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            car.go.layer = Urp.NoReflectLayer;          // not in the player's reflections
+            (MeshFilter, MeshRenderer) Child(string name) {
+                var g = new GameObject(name) { layer = Urp.NoReflectLayer };
+                g.transform.SetParent(car.go.transform, false);
+                var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat;
+                return (g.AddComponent<MeshFilter>(), r);
+            }
+            (car.near, car.nearR) = Child("detailed");
+            (car.far, car.farR) = Child("simple");
+            car.nearR.enabled = false;
             car.go.SetActive(false);
             cars.Add(car);
         }
@@ -257,21 +269,35 @@ public class Traffic : MonoBehaviour {
                 accent = new[] { C(220, 220, 216), C(170, 172, 176), C(220, 120, 40) }[rnd.Next(3)];
                 break;
         }
-        var cols = new Color32[t.v.Length];
-        for (int i = 0; i < cols.Length; i++)
-            switch (t.part[i]) {
-                case 0: cols[i] = paint; break;
-                case 1: cols[i] = accent; break;
-                case 2: cols[i] = C(26, 32, 38); break;
-                case 3: cols[i] = C(18, 18, 18); break;
-                case 4: cols[i] = C(255, 246, 220); break;
-                case 5: cols[i] = C(200, 20, 20); break;
-                default: cols[i] = C(60, 62, 64); break;
-            }
-        c.mesh.Clear();
-        c.mesh.vertices = t.v; c.mesh.normals = t.n; c.mesh.colors32 = cols; c.mesh.triangles = t.t;
-        c.mesh.RecalculateBounds();
+        var m = Models(c.kind, paint, accent, region != 0);
+        c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         c.halfLen = t.halfLen; c.halfW = t.halfW;
+    }
+
+    // the detailed and the simple mesh of a kind in a livery, made on first use
+    (Mesh near, Mesh far) Models(Kind k, Color32 paint, Color32 accent, bool hk) {
+        long key = ((long)k << 50) | ((long)paint.r << 42) | ((long)paint.g << 34) | ((long)paint.b << 26)
+                 | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 1L : 0L);
+        if (models.TryGetValue(key, out var m)) return m;
+        var near = VehicleModels.Detailed((int)k, paint, accent, hk);
+        var far = SimpleModel(templates[k], (int)k, paint, accent, hk);
+        near.UploadMeshData(true); far.UploadMeshData(true);   // shared and static: no CPU copies
+        models[key] = m = (near, far);
+        return m;
+    }
+
+    // the box model (BuildTemplate) in the same colours and surfaces as the detailed one
+    static readonly VehicleModels.P[] SimpleParts = {
+        VehicleModels.P.Paint, VehicleModels.P.Accent, VehicleModels.P.Glass, VehicleModels.P.Tyre,
+        VehicleModels.P.Head, VehicleModels.P.Tail, VehicleModels.P.Trim };
+    static Mesh SimpleModel(Template t, int kind, Color32 paint, Color32 accent, bool hk) {
+        VehicleModels.KindPalette(kind, paint, accent, hk, out var col, out var surf);
+        var cols = new Color32[t.v.Length]; var su = new List<Vector4>(t.v.Length);
+        for (int i = 0; i < cols.Length; i++) { int p = (int)SimpleParts[t.part[i]]; cols[i] = col[p]; su.Add(surf[p]); }
+        var m = new Mesh { name = "traffic simple " + kind };
+        m.vertices = t.v; m.normals = t.n; m.colors32 = cols; m.SetUVs(0, su); m.triangles = t.t;
+        m.RecalculateBounds();
+        return m;
     }
 
     float WantSpeed(Car c) {
@@ -443,14 +469,20 @@ public class Traffic : MonoBehaviour {
             c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : 2.5f) * dt);
             c.stopT -= dt;
         }
-        int live = 0;
-        foreach (var c in cars) {
-            if (!c.live) { if (Spawn(c, p2, pf, 500f, 1500f)) live++; continue; }
+        // fewer cars on the frame guard's lower rungs (the extra ones leave once out of sight);
+        // at most 3 new cars a frame (each spawn tries up to 40 places)
+        int live = 0, cap = Mathf.RoundToInt(count * Urp.DetailScale), spawns = 0;
+        for (int i = 0; i < cars.Count; i++) {
+            var c = cars[i];
+            if (!c.live) { if (i < cap && spawns++ < 3 && Spawn(c, p2, pf, 500f, 1500f)) live++; continue; }
             bool ok = Advance(c, c.v * dt);
             if (ok) Place(c, dt, false);
-            if (!ok || Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2) > 1700f) {
+            float away = Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2);
+            bool detail = c.detailed ? away < 95f : away < 80f;      // the detailed model near the player
+            if (detail != c.detailed) { c.detailed = detail; c.nearR.enabled = detail; c.farR.enabled = !detail; }
+            if (!ok || away > 1700f || (i >= cap && away > 400f)) {
                 c.live = false; c.go.SetActive(false);
-                if (Spawn(c, p2, pf, 500f, 1500f)) live++;
+                if (i < cap && spawns++ < 3 && Spawn(c, p2, pf, 500f, 1500f)) live++;
                 continue;
             }
             live++;
@@ -461,6 +493,7 @@ public class Traffic : MonoBehaviour {
     // ------------------------------------------------------------ the player
     // Push the player's car (three circles along it, at height y) out of the traffic cars;
     // returns the outward normal of the deepest contact (zero if none) and the closing speed.
+    static readonly float[] BodyCircles = { -1.5f, 0f, 1.5f };
     public Vector2 CollidePlayer(ref Vector2 p, float y, Vector2 fwd, float v, out float impact) {
         impact = 0;
         if (!On) return Vector2.zero;
@@ -471,7 +504,7 @@ public class Traffic : MonoBehaviour {
             var cp = new Vector2(c.pos.x, c.pos.z);
             if ((cp - p).sqrMagnitude > 14f * 14f || Mathf.Abs(c.pos.y - y) > 2.2f) continue;
             var cf = c.fwd; var cr = new Vector2(cf.y, -cf.x);
-            foreach (var off in new[] { -1.5f, 0f, 1.5f }) {
+            foreach (var off in BodyCircles) {
                 var q = p + fwd * off; var d = q - cp;
                 float lx = Vector2.Dot(d, cr), lz = Vector2.Dot(d, cf);
                 float cx = Mathf.Clamp(lx, -c.halfW, c.halfW), cz = Mathf.Clamp(lz, -c.halfLen, c.halfLen);
