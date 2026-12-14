@@ -56,6 +56,7 @@ public class SmokeTest : MonoBehaviour {
                         game.autoGas = false;
                         Debug.Log($"SMOKE corridor at {f:0.000}: {game.Status()} errors={errors}");
                     }
+                    yield return Smoothness(game, new[] { 0.12f, 0.40f, 0.74f, 0.90f });
                     ok &= errors == before;
                 }
             }
@@ -67,6 +68,35 @@ public class SmokeTest : MonoBehaviour {
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
+
+    // Drive the real game code at ~130 km/h along the route with smooth (analog, PD) steering at a
+    // fixed 1/60 s step, and measure how unevenly the car moves from frame to frame: second
+    // differences of its height, pitch and roll, and of its position seen from the camera. Shake
+    // from the road data or the physics shows here; float32 rendering precision does not.
+    static IEnumerator Smoothness(PeakRoadGame game, float[] at) {
+        foreach (var f in at) {
+            game.TeleportForTest(f * game.RouteLength);
+            game.fixedStep = 1f / 60f;
+            var hy = new System.Collections.Generic.List<float>(); var pi = new System.Collections.Generic.List<float>();
+            var ro = new System.Collections.Generic.List<float>(); var rel = new System.Collections.Generic.List<Vector3>();
+            float vmax = 0;
+            for (int k = 0; k < 420; k++) {
+                game.steerOverride = Mathf.Clamp(-0.08f * game.RouteOffset - 2.0f * game.HeadingError, -1f, 1f);
+                game.autoGas = game.Speed < 36f;
+                yield return null;
+                if (k < 300) continue;                       // 5 s to get up to speed
+                var car = game.CarTransform; var e = car.eulerAngles;
+                hy.Add(car.position.y); pi.Add(Mathf.DeltaAngle(0, e.x)); ro.Add(Mathf.DeltaAngle(0, e.z));
+                rel.Add(game.Cam.transform.InverseTransformPoint(car.position));
+                vmax = Mathf.Max(vmax, game.Speed);
+            }
+            game.autoGas = false; game.steerOverride = float.NaN; game.fixedStep = 0;
+            float J(System.Collections.Generic.List<float> a) { double sum = 0; for (int i = 2; i < a.Count; i++) { double d2 = a[i] - 2 * a[i - 1] + a[i - 2]; sum += d2 * d2; } return (float)System.Math.Sqrt(sum / System.Math.Max(1, a.Count - 2)); }
+            double rs = 0; for (int i = 2; i < rel.Count; i++) rs += (rel[i] - 2 * rel[i - 1] + rel[i - 2]).sqrMagnitude;
+            float rj = (float)System.Math.Sqrt(rs / System.Math.Max(1, rel.Count - 2));
+            Debug.Log($"SMOKE smooth at {f:0.00}: {vmax * 3.6f:0} km/h, frame-to-frame jerk (RMS of 2nd differences): height {J(hy) * 1000:0.00} mm, pitch {J(pi):0.000} deg, roll {J(ro):0.000} deg, car seen from the camera {rj * 1000:0.00} mm; {game.Status()}");
+        }
+    }
 
     // mesh sizes in the scene (vertex/index buffers, estimated) and the engine's own counters
     static string MemoryReport() {

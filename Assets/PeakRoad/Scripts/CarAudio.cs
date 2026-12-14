@@ -11,7 +11,7 @@ public class CarAudio : MonoBehaviour {
         set { muted = value; loaded = true; PlayerPrefs.SetInt("sound.muted", value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
-    public float Speed;      // 0..1 of top speed
+    public float Speed;      // 0..1 of top speed (500 km/h)
     public float Throttle;   // 0..1
     public bool OffRoad;
 
@@ -44,7 +44,7 @@ public class CarAudio : MonoBehaviour {
         for (int i = 0; i < data.Length; i++) {
             sSpeed += (tSpeed - sSpeed) * k; sThrottle += (tThrottle - sThrottle) * k;
             sRough += (tRough - sRough) * k; sVol += (tVolume - sVol) * k;
-            if ((count++ & 63) == 0) f0 = 1700f * sSpeed;                      // motor pitch: linear in speed
+            if ((count++ & 63) == 0) f0 = 2600f * sSpeed;                      // motor pitch: linear in speed (2.6 kHz at 500 km/h)
             ph1 += f0 * dt; ph2 += f0 * 2.02f * dt; ph3 += f0 * 4.7f * dt; ph4 += f0 * 9.3f * dt;
             if (ph1 > 1) ph1 -= System.Math.Floor(ph1);
             if (ph2 > 1) ph2 -= System.Math.Floor(ph2);
@@ -55,15 +55,16 @@ public class CarAudio : MonoBehaviour {
             float motor = (0.35f * Mathf.Sin(Tau * (float)ph1) + 0.2f * Mathf.Sin(Tau * (float)ph2)) * load
                         + (0.12f + 0.18f * sThrottle) * (0.4f + 0.6f * sSpeed) * Mathf.Sin(Tau * (float)ph3)
                         + 0.05f * sSpeed * Mathf.Sin(Tau * (float)ph4);
-            // silent at low speed: fades in between ~20 and ~45 km/h (0.075 .. 0.17 of top speed)
-            float fade = Mathf.Clamp01((sSpeed - 0.075f) / 0.095f);
-            float gain = fade * fade * (0.15f + 0.45f * sSpeed);
+            // silent at low speed: fades in between ~20 and ~45 km/h (0.04 .. 0.09 of top speed)
+            float fade = Mathf.Clamp01((sSpeed - 0.04f) / 0.05f);
+            float gain = fade * fade * (0.15f + 0.45f * Mathf.Min(1f, sSpeed * 1.9f));
             // wind and tyres: white noise through two one-pole low-passes, brighter with speed
             float white = (float)rnd.NextDouble() * 2f - 1f;
-            float fc = 300f + 5000f * sSpeed + 1500f * sRough;
+            float fc = 300f + 5000f * Mathf.Min(1f, sSpeed * 1.9f) + 1500f * sRough;
             float a = 1f - Mathf.Exp(-Tau * fc * dt);
             lp1 += a * (white - lp1); lp2 += a * (lp1 - lp2);
-            float wind = lp2 * (0.25f * sSpeed + 0.45f * sSpeed * sSpeed) * (1f + 1.5f * sRough);   // nothing at standstill
+            float ws = Mathf.Min(1.4f, sSpeed * 1.9f);                                 // 1 at ~260 km/h
+            float wind = lp2 * (0.25f * ws + 0.45f * ws * ws) * (1f + 1.5f * sRough);   // nothing at standstill
             float x = (motor * gain + wind) * sVol;
             data[i] = x * (27f + x * x) / (27f + 9f * x * x);   // soft clip
         }

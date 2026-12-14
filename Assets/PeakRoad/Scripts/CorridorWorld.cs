@@ -23,6 +23,9 @@ public class CorridorWorld : MonoBehaviour {
 
     public Transform PeakRoot { get; private set; }      // HK frame (PhotoTiles, NearScenery, Peak Road)
     public Transform ShenzhenRoot { get; private set; }  // lan's city frame
+    // lan's frame <-> world coordinates (fixed; the frame objects move with the floating origin)
+    public Matrix4x4 ShenzhenToWorld { get; private set; }
+    public Matrix4x4 WorldToShenzhen { get; private set; }
     public float Geoid { get; private set; }
     public int PeakRoadIndex { get; private set; } = -1;
     public int SegmentCount => segs.Count;
@@ -67,6 +70,7 @@ public class CorridorWorld : MonoBehaviour {
         Geoid = wj.geoid;
         PeakRoot = MakeFrame("PeakFrame", wj.peak);
         ShenzhenRoot = MakeFrame("ShenzhenFrame", wj.shenzhen);
+        ShenzhenToWorld = ShenzhenRoot.localToWorldMatrix; WorldToShenzhen = ShenzhenToWorld.inverse;
     }
 
     // ------------------------------------------------------------ ground / sea
@@ -566,14 +570,15 @@ public class CorridorWorld : MonoBehaviour {
     void LateUpdate() {
         CullDetails();
         if (!lampsOn || follow == null) return;
-        var c = follow.position;
+        var c = transform.InverseTransformPoint(follow.position);
+        var toRender = transform.localToWorldMatrix;
         int cx = Mathf.FloorToInt(c.x / LampCell), cz = Mathf.FloorToInt(c.z / LampCell), n = 0;
         const int R = 8;   // cells: ~2 km
         for (int dz = -R; dz <= R; dz++)
             for (int dx = -R; dx <= R; dx++) {
                 if (!lampCells.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
                 foreach (var m in l) {
-                    lampBuf[n++] = m;
+                    lampBuf[n++] = toRender * m;
                     if (n == lampBuf.Length) { DrawLamps(n); n = 0; }
                 }
             }
@@ -961,7 +966,8 @@ public class CorridorWorld : MonoBehaviour {
     void CullDetails() {
         if (follow == null || culled.Count == 0 || Time.time < nextCull) return;
         nextCull = Time.time + 0.25f;
-        var p = new Vector2(follow.position.x, follow.position.z);
+        var lp = transform.InverseTransformPoint(follow.position);   // world coordinates (floating origin)
+        var p = new Vector2(lp.x, lp.z);
         foreach (var c in culled) { bool on = (c.c - p).sqrMagnitude < c.r * c.r; if (c.go.activeSelf != on) c.go.SetActive(on); }
     }
 

@@ -16,13 +16,14 @@ Shader "PeakRoad/TerrainBlend" {
         #pragma target 3.0
         sampler2D _Ground, _Ground2, _Rock;
         float _Scale;
+        float4 _WorldOrigin;   // floating origin (PeakRoadGame): texture coordinates stay in world metres
         struct Input { float3 worldPos; float3 worldNormal; float4 color; };
         void vert(inout appdata_full v, out Input o) {
             UNITY_INITIALIZE_OUTPUT(Input, o);
             o.color = v.color;
         }
         void surf(Input IN, inout SurfaceOutput o) {
-            float3 p = IN.worldPos / _Scale;
+            float3 p = (IN.worldPos + _WorldOrigin.xyz) / _Scale;
             // two ground textures at different scales break up visible tiling
             float3 g1 = tex2D(_Ground, p.xz).rgb;
             float3 g2 = tex2D(_Ground2, p.xz * 0.37 + 0.21).rgb;

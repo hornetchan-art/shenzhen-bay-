@@ -39,6 +39,8 @@ public class Traffic : MonoBehaviour {
     public int Live { get; private set; }
     public int Crashes { get; private set; }
     public Vector2 PlayerVel;                // set by the game every frame
+    public Vector3 PlayerPos;                // the player's car in world coordinates (the transform is
+    public Vector2 PlayerFwd = Vector2.up;   // relative to the floating origin), set every frame
 
     Net net;
     Transform player;
@@ -123,8 +125,8 @@ public class Traffic : MonoBehaviour {
     // fill the roads around the player (start of a race, teleport)
     public void Populate() {
         if (player == null) return;
-        var p2 = new Vector2(player.position.x, player.position.z);
-        var f = new Vector2(player.forward.x, player.forward.z);
+        var p2 = new Vector2(PlayerPos.x, PlayerPos.z);
+        var f = PlayerFwd;
         foreach (var c in cars) { c.live = false; c.go.SetActive(false); }
         Live = 0;
         foreach (var c in cars) if (Spawn(c, p2, f, 60f, 1500f)) Live++;
@@ -408,9 +410,9 @@ public class Traffic : MonoBehaviour {
         c.fwd = new Vector2(fwd3.x, fwd3.z);
         float slope = (b.y - a.y) / Mathf.Max(0.1f, len) * c.dir;
         var target = Quaternion.LookRotation(new Vector3(fwd3.x, slope, fwd3.z));
-        var t = c.go.transform;
-        t.position = c.pos;
-        t.rotation = snap ? target : Quaternion.Slerp(t.rotation, target, 1 - Mathf.Exp(-dt * 10f));
+        var t = c.go.transform;                      // under the world root: local = world coordinates
+        t.localPosition = c.pos;
+        t.localRotation = snap ? target : Quaternion.Slerp(t.localRotation, target, 1 - Mathf.Exp(-dt * 10f));
     }
 
     // nearest vehicle ahead in the lane (within 60 m, beside by < 1.9 m, about the same level)
@@ -426,8 +428,8 @@ public class Traffic : MonoBehaviour {
     void Update() {
         if (net == null || player == null || !On) return;
         float dt = Mathf.Min(0.1f, Time.deltaTime);
-        var pp = player.position; var p2 = new Vector2(pp.x, pp.z);
-        var pf = new Vector2(player.forward.x, player.forward.z);
+        var pp = PlayerPos; var p2 = new Vector2(pp.x, pp.z);
+        var pf = PlayerFwd;
         for (int i = 0; i < cars.Count; i++) {
             var c = cars[i]; if (!c.live) continue;
             float gap = float.MaxValue, aheadV = 0;
