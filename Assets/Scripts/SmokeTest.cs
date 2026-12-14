@@ -56,7 +56,9 @@ public class SmokeTest : MonoBehaviour {
                         game.autoGas = false;
                         Debug.Log($"SMOKE corridor at {f:0.000}: {game.Status()} errors={errors}");
                     }
-                    yield return Smoothness(game, new[] { 0.12f, 0.40f, 0.74f, 0.90f });
+                    // bridge, Tsing Long Hwy, West Kowloon Hwy, Western Harbour Crossing (46.2 km) at
+                    // ~130 km/h; Robinson Road (narrow, winding) at ~50 km/h
+                    yield return Smoothness(game, new[] { (0.12f, 36f), (0.40f, 36f), (0.74f, 36f), (0.852f, 36f), (0.90f, 14f) });
                     ok &= errors == before;
                 }
             }
@@ -73,8 +75,8 @@ public class SmokeTest : MonoBehaviour {
     // fixed 1/60 s step, and measure how unevenly the car moves from frame to frame: second
     // differences of its height, pitch and roll, and of its position seen from the camera. Shake
     // from the road data or the physics shows here; float32 rendering precision does not.
-    static IEnumerator Smoothness(PeakRoadGame game, float[] at) {
-        foreach (var f in at) {
+    static IEnumerator Smoothness(PeakRoadGame game, (float at, float speed)[] stops) {
+        foreach (var (f, target) in stops) {
             game.TeleportForTest(f * game.RouteLength);
             game.fixedStep = 1f / 60f;
             var hy = new System.Collections.Generic.List<float>(); var pi = new System.Collections.Generic.List<float>();
@@ -82,7 +84,7 @@ public class SmokeTest : MonoBehaviour {
             float vmax = 0;
             for (int k = 0; k < 420; k++) {
                 game.steerOverride = Mathf.Clamp(-0.08f * game.RouteOffset - 2.0f * game.HeadingError, -1f, 1f);
-                game.autoGas = game.Speed < 36f;
+                game.autoGas = game.Speed < target;
                 yield return null;
                 if (k < 300) continue;                       // 5 s to get up to speed
                 var car = game.CarTransform; var e = car.eulerAngles;
