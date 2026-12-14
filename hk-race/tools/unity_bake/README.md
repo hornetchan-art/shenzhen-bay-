@@ -66,7 +66,10 @@ anchors (sparse harmonic solve) with clearances as obstacles: bridges 5.5 m over
 layer and 12 m over the sea; tunnels 7.5 m under the ground and the roads above them, 12 m under the sea; spread
 at ≤ 6 % and never steeper than 12 % from the nearest anchor. Ways with `layer ≥ 1` count as bridges; the last
 ≤ 80 m of road before a land tunnel (to the first junction) descends with it, because OSM tags only the covered
-part. The 60 m terrain is cut under every road (vertices above a road sample take the drop in proportion to
+part. At forks and merges, a branch (a ramp, or the smaller road) that shares a node with its trunk is held at
+the trunk's height while their carriageways overlap and eases into its own profile over the next 40 m (OSM gives
+each line its own profile, so ramps rose up to 1.3 m beside the main road and the car stepped up when it changed
+road; on the route the steps over 0.5 m went from 9 to 1). The 60 m terrain is cut under every road (vertices above a road sample take the drop in proportion to
 their height above it) and where the ground would show inside a tunnel (portal mouths; the game draws tunnels
 from the inside only), and it is sunk 8 m under the Peak photomesh bands 0–1 (no off-road driving there).
 Water is drawn only over sea cells, so road cuttings below sea level stay dry.

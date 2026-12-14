@@ -24,6 +24,7 @@ Heights: Hong Kong from the LandsD DTM (ellipsoidal = DTM - 4.1 m, calibrated on
 photomesh); elsewhere Copernicus with buildings opened away (ellipsoidal = H + GEOID_N).
 """
 import json, math, struct, sys, os, gzip
+from collections import defaultdict
 import numpy as np
 import tifffile
 from pyproj import Transformer
@@ -371,6 +372,87 @@ for _ in range(60):
     lim = 0.06
     h = np.where(near_peak, h, np.where(np.abs(dev) > lim, h - 0.5 * (dev - np.sign(dev) * lim), h))
     h = np.clip(h, lb, ub)
+# 4. forks and merges: where a branch (a ramp, or a smaller road) leaves or joins the road it
+#    shares a node with, the two carriageways overlap for tens of metres, but OSM gives each line
+#    its own profile: ramps rose up to 1.3 m beside the main road there, and the car stepped up
+#    when it moved from one road to the other. While a branch overlaps its trunk, hold it at the
+#    trunk's height (at the closest point), then ease into its own profile over 40 m.
+def _hold_branches(h):
+    def _rank(r): return (r['class'], 1 if r['link'] else 0, -r['w'])      # smaller = trunk
+    _own = defaultdict(list)
+    for wi, r in enumerate(road_list):
+        for i in r['nodes']: _own[i].append(wi)
+    def _trunk_at(A, p):
+        """way A at p: distance to its line (projection inside a segment only) and its height there"""
+        n = np.array(road_list[A]['nodes']); a = XY[n[:-1]]; b = XY[n[1:]]; ab = b - a
+        t = ((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-9)
+        inside = (t >= 0) & (t <= 1)
+        if not inside.any(): return np.inf, 0.0
+        d = np.linalg.norm(a + ab * np.clip(t, 0, 1)[:, None] - p, axis=1)
+        d = np.where(inside, d, np.inf); k = int(np.argmin(d))
+        return float(d[k]), float(h[n[k]] + (h[n[k + 1]] - h[n[k]]) * t[k])
+    _delta = np.zeros(N); _held = np.zeros(N, bool); _trunk = np.zeros(N, bool); _branches = 0
+    for _node, _ws in _own.items():
+        if len(_ws) < 2: continue
+        for B in set(_ws):
+            rb = road_list[B]; nb = rb['nodes']
+            for A in set(_ws):
+                ra = road_list[A]
+                if A == B or _rank(ra) >= _rank(rb): continue      # A is the trunk of B
+                reach = ra['w'] / 2 + rb['w'] / 2
+                used = False
+                for k0 in [k for k, n_ in enumerate(nb) if n_ == _node]:
+                    for step in (1, -1):                          # along B, away from the shared node
+                        walk = []; s_ = 0.0; k = k0; miss = 0
+                        while 0 <= k + step < len(nb) and s_ < 250.0 and miss < 3:
+                            j = nb[k + step]; s_ += float(np.linalg.norm(XY[j] - XY[nb[k]])); k += step
+                            d_, hA = _trunk_at(A, XY[j])
+                            w_ = 0.0 if not np.isfinite(d_) or abs(h[j] - hA) > 3.0 else \
+                                float(np.clip((reach + 4.0 - d_) / 5.0, 0, 1))
+                            w_ = w_ * w_ * (3 - 2 * w_)
+                            miss = miss + 1 if w_ <= 0 else 0
+                            walk.append((j, s_, w_, hA))
+                        last = max([q for q, x in enumerate(walk) if x[2] > 0], default=-1)
+                        if last < 0: continue
+                        used = True
+                        _trunk[ra['nodes']] = True
+                        for q, (j, sj, wj, hA) in enumerate(walk):
+                            if q <= last:
+                                dl = wj * (hA - h[j])
+                                if wj > 0.99: _held[j] = True
+                            else:
+                                f_ = 1 - (sj - walk[last][1]) / 40.0
+                                if f_ <= 0: break
+                                dl = (walk[last][2] * (walk[last][3] - h[walk[last][0]])) * f_ * f_ * (3 - 2 * f_)
+                            if abs(dl) > abs(_delta[j]): _delta[j] = dl
+                _branches += used
+    _delta[near_peak] = 0.0                               # our Peak Road track keeps its own heights
+    # steep side streets that leave a road at a junction: holding their first metres level made
+    # their next metres steeper; shrink the hold where an edge gets over 25 % and 10 points steeper
+    g_old = np.abs(h[E[:, 1]] - h[E[:, 0]]) / Lm
+    for _ in range(12):
+        hn = h + _delta
+        g_new = np.abs(hn[E[:, 1]] - hn[E[:, 0]]) / Lm
+        bad = (g_new > 0.25) & (g_new > g_old + 0.1)
+        if not bad.any(): break
+        shrink = np.zeros(N, bool); shrink[E[bad].ravel()] = True
+        _delta = np.where(shrink, _delta * 0.7, _delta); _held &= ~shrink
+    _moved = np.abs(_delta) > 0.02
+    h = np.clip(h + _delta, lb, ub)
+    # no kinks where a held stretch meets the rest: the vertical-curve limit again, around the moved
+    # nodes only (2 nodes either side)
+    zone = _moved.copy()
+    for _ in range(2):
+        z2 = zone.copy(); z2[E[zone[E[:, 0]], 1]] = True; z2[E[zone[E[:, 1]], 0]] = True; zone = z2
+    zone &= ~near_peak & ~_held & ~(_trunk & ~_moved)      # trunks and fully held stretches stay
+    for _ in range(40):
+        m2 = neighbour_mean(h, alle); dev = h - m2
+        h = np.where(zone & (np.abs(dev) > 0.06), h - 0.5 * (dev - np.sign(dev) * 0.06), h)
+        h = np.clip(h, lb, ub)
+    print(f'forks and merges: {_branches} branches held at their trunk while overlapping, {int(_moved.sum())} nodes moved '
+          f'(p95 {np.percentile(np.abs(_delta[_moved]), 95) if _moved.any() else 0:.2f} m, max {np.abs(_delta).max():.2f} m)')
+    return h
+h = _hold_branches(h)
 Z = h + up0                                           # world up coordinate of the road surface
 gr = np.abs(Z[E[:, 1]] - Z[E[:, 0]]) / Lm
 print('grade p50/p99/max: roads', np.percentile(gr[~is_struct], [50, 99]).round(3), gr[~is_struct].max().round(2),
