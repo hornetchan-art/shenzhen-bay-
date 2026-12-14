@@ -54,10 +54,30 @@ jobs:
           run() { # name, seconds, extra player args...
             local name=$1 secs=$2; shift 2
             mkdir -p "shots/$name"
-            timeout "$secs" xvfb-run -a -s "-screen 0 960x540x24" \
+            local log="$PWD/shots/$name/player.log"
+            xvfb-run -a -s "-screen 0 960x540x24" \
               Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
-              -logFile "$PWD/shots/$name/player.log" -autoshot "$PWD/shots/$name" || echo "$name exit $?"
-            grep -E "AUTOSHOT|GfxDevice|Vulkan|Exception|renderer" "shots/$name/player.log" | grep -v "extensions: name" | head -60 || true
+              -logFile "$log" -autoshot "$PWD/shots/$name" &
+            local pid=$! t0=$SECONDS shown=0 frames=-1 since=$SECONDS
+            # progress as it happens; stop when the player is done, after $secs, or when no
+            # frame has been drawn for 8 minutes (a stalled frame)
+            while kill -0 $pid 2>/dev/null; do
+              sleep 20
+              [ -f "$log" ] || continue
+              local n=$(grep -c "" "$log")
+              if [ "$n" -gt "$shown" ]; then
+                sed -n "$((shown + 1)),${n}p" "$log" | grep -E "AUTOSHOT|Exception|URP" | grep -v "AUTOSHOT watchdog" | sed "s/^/[$((SECONDS - t0))s] /" || true
+                shown=$n
+              fi
+              local f=$(grep -o "AUTOSHOT watchdog frames=[0-9]*" "$log" | tail -1 | grep -o "[0-9]*$" || echo -1)
+              [ "$f" != "$frames" ] && { frames=$f; since=$SECONDS; }
+              if [ $((SECONDS - since)) -gt 480 ] || [ $((SECONDS - t0)) -gt "$secs" ]; then
+                echo "$name: stopped after $((SECONDS - t0)) s ($(grep "AUTOSHOT watchdog" "$log" | tail -1))"
+                pkill -f "Build/Linux/ShenzhenBay" || true; sleep 5; break
+              fi
+            done
+            wait $pid || echo "$name exit $?"
+            grep -E "GfxDevice|Vulkan (renderer|API)|AUTOSHOT (start|DONE)|Exception" "$log" | head -20 || true
             ls "shots/$name"
           }
           run corridor 3000 -corridor -force-vulkan
@@ -71,4 +91,6 @@ jobs:
           echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" autoshot
+          # main publishes to `autoshot`, other branches to `autoshot-<branch>`
+          dest=autoshot; [ "${{ github.ref_name }}" != main ] && dest="autoshot-${{ github.ref_name }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"
