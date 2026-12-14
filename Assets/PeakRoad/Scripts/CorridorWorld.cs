@@ -223,26 +223,34 @@ public class CorridorWorld : MonoBehaviour {
         var rails = new Dictionary<Vector2Int, MeshKit>(); var tubes = new Dictionary<Vector2Int, MeshKit>();
         var lights = new Dictionary<Vector2Int, MeshKit>();
         roadLift = new float[n][]; roadRight = new Vector3[n][];
+        var edgeScale = new float[n][];
         for (int w = 0; w < n; w++) {
-            byte cls = b[o], lanes = b[o + 1]; byte flags = b[o + 3];
-            float width = BitConverter.ToSingle(b, o + 4); int np = BitConverter.ToInt32(b, o + 8); o += 12;
-            var pts = new Vector3[np];
-            for (int i = 0; i < np; i++, o += 12) pts[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
-            Roads.Add(new RoadInfo { cls = cls, lanes = lanes, flags = flags, width = width, pts = pts });
-            bool peak = (flags & PeakRoadFlag) != 0;
-            if (peak) PeakRoadIndex = w;
-            float half = width / 2f;
+            byte cls0 = b[o], lanes0 = b[o + 1]; byte flags0 = b[o + 3];
+            float width0 = BitConverter.ToSingle(b, o + 4); int np0 = BitConverter.ToInt32(b, o + 8); o += 12;
+            var pts0 = new Vector3[np0];
+            for (int i = 0; i < np0; i++, o += 12) pts0[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
+            Roads.Add(new RoadInfo { cls = cls0, lanes = lanes0, flags = flags0, width = width0, pts = pts0 });
+            if ((flags0 & PeakRoadFlag) != 0) PeakRoadIndex = w;
             // slight lift by class so overlapping junction ribbons do not flicker; in the photomesh
             // zone a little more, so the new road shows above the photomesh road surface
-            var lift = new float[np]; var rights = new Vector3[np];
-            for (int i = 0; i < np; i++) {
-                lift[i] = peak ? 0.15f : 0.05f + (5 - Mathf.Min(5, (int)cls)) * 0.012f + ((flags & LinkFlag) != 0 ? 0.006f : 0)
-                                     + (IsPhoto(new Vector2(pts[i].x, pts[i].z)) ? 0.3f : 0f);
-                var t = pts[Mathf.Min(np - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]; t.y = 0;
+            var lift0 = new float[np0]; var rights0 = new Vector3[np0]; var sc0 = new float[np0];
+            for (int i = 0; i < np0; i++) {
+                lift0[i] = (flags0 & PeakRoadFlag) != 0 ? 0.15f : 0.05f + (5 - Mathf.Min(5, (int)cls0)) * 0.012f + ((flags0 & LinkFlag) != 0 ? 0.006f : 0)
+                                     + (IsPhoto(new Vector2(pts0[i].x, pts0[i].z)) ? 0.3f : 0f);
+                var t = pts0[Mathf.Min(np0 - 1, i + 1)] - pts0[Mathf.Max(0, i - 1)]; t.y = 0;
                 t = t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.forward;
-                rights[i] = new Vector3(t.z, 0, -t.x);
+                rights0[i] = new Vector3(t.z, 0, -t.x); sc0[i] = 1f;
             }
-            roadLift[w] = lift; roadRight[w] = rights;
+            roadLift[w] = lift0; roadRight[w] = rights0; edgeScale[w] = sc0;
+        }
+        JoinContinuations(edgeScale);
+        for (int w = 0; w < n; w++) {
+            var info = Roads[w];
+            byte cls = info.cls, lanes = info.lanes, flags = info.flags; float width = info.width;
+            var pts = info.pts; int np = pts.Length;
+            bool peak = (flags & PeakRoadFlag) != 0;
+            float half = width / 2f;
+            var lift = roadLift[w]; var rights = roadRight[w]; var esc = edgeScale[w];
             for (int i = 0; i + 1 < np; i++) {
                 var s = new Seg { a = pts[i], b = pts[i + 1], half = half, lift = lift[i], road = w, idx = i, flags = (byte)(flags & 3) };
                 int id = segs.Count; segs.Add(s);
@@ -266,8 +274,8 @@ public class CorridorWorld : MonoBehaviour {
             for (int i = 0; i < np; i++) {
                 if (i > 0) run += Vector3.Distance(pts[i], pts[i - 1]);
                 float v = run / 12f;
-                int l = kit.Vertex(pts[i] - rights[i] * half + Vector3.up * lift[i], new Vector2(uL, v));
-                int r = kit.Vertex(pts[i] + rights[i] * half + Vector3.up * lift[i], new Vector2(uR, v));
+                int l = kit.Vertex(pts[i] - rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uL, v));
+                int r = kit.Vertex(pts[i] + rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uR, v));
                 if (prevL >= 0) kit.Quad(prevL, l, prevR, r);   // Cross(forward, right) = up
                 prevL = l; prevR = r;
             }
@@ -353,6 +361,63 @@ public class CorridorWorld : MonoBehaviour {
         Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks");
     }
 
+    static long PointKey(Vector3 p) => ((long)Mathf.RoundToInt(p.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(p.z * 20f);
+
+    // Where exactly two ways meet end to end (OSM splits a road at bridges, name or lane changes),
+    // their ribbons get one mitred edge (shared right vector, widened by 1 / cos(half the bend)) and
+    // the same lift, blended in over 20 m: before, the square-cut ends left wedge-shaped gaps at
+    // bends and a few-cm step between road classes (the seams on ramps and small roads).
+    void JoinContinuations(float[][] edgeScale) {
+        var ends = new Dictionary<long, List<(int road, bool start)>>();
+        var count = new Dictionary<long, int>();
+        for (int w = 0; w < Roads.Count; w++) {
+            var pts = Roads[w].pts;
+            if ((Roads[w].flags & PeakRoadFlag) != 0 || pts.Length < 2) continue;
+            for (int i = 0; i < pts.Length; i++) { long k = PointKey(pts[i]); count[k] = count.TryGetValue(k, out int c) ? c + 1 : 1; }
+            foreach (var start in new[] { true, false }) {
+                long k = PointKey(pts[start ? 0 : pts.Length - 1]);
+                if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(int, bool)>();
+                l.Add((w, start));
+            }
+        }
+        int joined = 0;
+        foreach (var kv in ends) {
+            if (kv.Value.Count != 2 || count[kv.Key] != 2) continue;
+            var (ra, sa) = kv.Value[0]; var (rb, sb) = kv.Value[1];
+            if (ra == rb) continue;
+            var A = Roads[ra].pts; var B = Roads[rb].pts;
+            int ia = sa ? 0 : A.Length - 1, ib = sb ? 0 : B.Length - 1;
+            // directions away from the shared point into each road
+            var oa = A[sa ? 1 : A.Length - 2] - A[ia]; oa.y = 0;
+            var ob = B[sb ? 1 : B.Length - 2] - B[ib]; ob.y = 0;
+            if (oa.sqrMagnitude < 1e-6f || ob.sqrMagnitude < 1e-6f) continue;
+            oa.Normalize(); ob.Normalize();
+            var through = ob - oa;                       // travel direction from road A into road B
+            if (through.sqrMagnitude < 1e-4f) continue;
+            through.Normalize();
+            float cosHalf = Vector3.Dot(-oa, through);   // cos of half the bend
+            if (cosHalf < 0.5f) continue;                // sharper than 120 degrees: leave square ends
+            var rt = new Vector3(through.z, 0, -through.x);
+            // each road's own direction at the point decides the sign of its right vector
+            var dirA = sa ? oa : -oa; var dirB = sb ? ob : -ob;
+            roadRight[ra][ia] = Vector3.Dot(dirA, through) >= 0 ? rt : -rt;
+            roadRight[rb][ib] = Vector3.Dot(dirB, through) >= 0 ? rt : -rt;
+            edgeScale[ra][ia] = edgeScale[rb][ib] = Mathf.Min(1.6f, 1f / cosHalf);
+            float lj = Mathf.Max(roadLift[ra][ia], roadLift[rb][ib]);
+            foreach (var (r, s0) in new[] { (ra, sa), (rb, sb) }) {
+                var pts = Roads[r].pts; var lift = roadLift[r]; float run = 0;
+                for (int k = 0; k < pts.Length; k++) {
+                    int i = s0 ? k : pts.Length - 1 - k;
+                    if (k > 0) { var pv = pts[s0 ? i - 1 : i + 1]; run += new Vector2(pts[i].x - pv.x, pts[i].z - pv.z).magnitude; }
+                    if (run >= 20f) break;
+                    lift[i] = Mathf.Lerp(lj, lift[i], run / 20f);
+                }
+            }
+            joined++;
+        }
+        Debug.Log($"CorridorWorld: {joined} road continuations mitred");
+    }
+
     // ------------------------------------------------------------ verges
     // A 4.5 m strip of ground on both sides of every road on the ground, from the road edge down
     // (or up) to the terrain, so the roads sit on the ground instead of floating over the 60 m
@@ -382,7 +447,13 @@ public class CorridorWorld : MonoBehaviour {
                 foreach (var side in new[] { -1f, 1f }) {
                     var inner = pts[i] + rights[i] * side * half; inner.y += lift[i] - 0.03f;
                     var o2 = c + new Vector2(rights[i].x, rights[i].z) * side * (half + W);
-                    float g = OnOtherRoad(o2, pts[i].y, w, 0.3f) ? inner.y - 0.06f : Ground(o2) - 0.05f;   // under a neighbouring road: flat
+                    // next to another road (junctions, ramps, a median): no verge there, it would
+                    // poke through that road's surface
+                    if (OnOtherRoad(o2, pts[i].y, w, 0.5f) || OnOtherRoad(new Vector2(inner.x, inner.z), pts[i].y, w, 0.2f)) {
+                        if (side > 0) pinR = poutR = -1; else pinL = poutL = -1;
+                        continue;
+                    }
+                    float g = Ground(o2) - 0.05f;
                     g = Mathf.Clamp(g, inner.y - W * 1.5f, inner.y + W * 1.5f);
                     var outer = new Vector3(o2.x, g, o2.y);
                     float slope = Mathf.Atan(Mathf.Abs(g - inner.y) / W) * Mathf.Rad2Deg;
@@ -487,8 +558,11 @@ public class CorridorWorld : MonoBehaviour {
 
     // ------------------------------------------------------------ Hong Kong buildings
     // OSM footprints along the route with heights from their tags or estimated by type and size
-    // (corridor_build.py): "BLD1" | n | (u16 points, u8 kind, u8 0, f32 height, points x f32 z f32).
-    // Facade textures as lan's city; the footprints are solid for the car.
+    // (corridor_build.py): "BLD1" | n | (u16 points, u8 kind, u8 photo, f32 height, points x f32 z f32).
+    // photo = 1: the real building comes from the LandsD photomesh (Corridor/photo tiles, streamed
+    // by PhotoTiles), so no box is drawn; otherwise a box with lan's facade textures. All
+    // footprints are solid for the car.
+    public int PhotoBuildings { get; private set; }
     readonly Dictionary<long, List<int>> bldGrid = new Dictionary<long, List<int>>();
     readonly List<Vector2[]> blds = new List<Vector2[]>();
     readonly List<Vector2> bldSpan = new List<Vector2>();     // base, top (world y)
@@ -509,13 +583,15 @@ public class CorridorWorld : MonoBehaviour {
         var roofs = new Dictionary<Vector2Int, MeshKit>();
         var tints = new[] { new Color32(255, 255, 255, 255), new Color32(214, 230, 255, 255), new Color32(255, 240, 216, 255), new Color32(230, 235, 230, 255) };
         for (int k = 0; k < n; k++) {
-            int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); float h = BitConverter.ToSingle(b, o + 4); o += 8;
+            int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); bool photo = b[o + 3] == 1;
+            float h = BitConverter.ToSingle(b, o + 4); o += 8;
             var pts = new List<Vector2>(np);
             for (int i = 0; i < np; i++, o += 8) pts.Add(new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)));
             float area = 0; for (int i = 0; i < np; i++) { var a = pts[i]; var c = pts[(i + 1) % np]; area += a.x * c.y - c.x * a.y; }
             if (area < 0) pts.Reverse();                               // counter-clockwise, as the walls below expect
             float g = float.MaxValue; foreach (var q in pts) g = Mathf.Min(g, Ground(q));
             float baseY = g - 1.5f, top = g + h;
+            if (photo) { PhotoBuildings++; AddCollider(pts, baseY, top); continue; }
             var key = new Vector2Int(Mathf.FloorToInt(pts[0].x / 1024f), Mathf.FloorToInt(pts[0].y / 1024f));
             if (!walls[kind].TryGetValue(key, out var mk)) walls[kind][key] = mk = new MeshKit();
             var tint = tints[(int)(Mathf.Abs(pts[0].x * 0.37f + pts[0].y * 0.73f)) % tints.Length];
@@ -533,19 +609,23 @@ public class CorridorWorld : MonoBehaviour {
             }
             if (!roofs.TryGetValue(key, out var rk)) roofs[key] = rk = new MeshKit();
             rk.Roof(pts, top);
-            int id = blds.Count; blds.Add(pts.ToArray()); bldSpan.Add(new Vector2(baseY, top));
-            Vector2 mn = pts[0], mx = pts[0];
-            foreach (var q in pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
-            for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
-                for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
-                    long kk = Key(gx, gy);
-                    if (!bldGrid.TryGetValue(kk, out var l)) bldGrid[kk] = l = new List<int>();
-                    l.Add(id);
-                }
+            AddCollider(pts, baseY, top);
         }
         for (int i = 0; i < tex.Length; i++) Emit(walls[i], "Buildings " + tex[i], mats[i]);
         Emit(roofs, "Roofs", roofMat);
-        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings");
+        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings, {PhotoBuildings} of them from the photomesh");
+    }
+
+    void AddCollider(List<Vector2> pts, float baseY, float top) {
+        int id = blds.Count; blds.Add(pts.ToArray()); bldSpan.Add(new Vector2(baseY, top));
+        Vector2 mn = pts[0], mx = pts[0];
+        foreach (var q in pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+        for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
+            for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
+                long kk = Key(gx, gy);
+                if (!bldGrid.TryGetValue(kk, out var l)) bldGrid[kk] = l = new List<int>();
+                l.Add(id);
+            }
     }
 
     // push a circle (the car, at height y) out of the building footprints; the outward normal of

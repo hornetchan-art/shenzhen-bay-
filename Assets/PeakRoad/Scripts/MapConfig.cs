@@ -33,10 +33,11 @@ public class MapConfig {
     // 滨海大道 eastbound: Shenzhen Bay Bridge interchange -> Futian, 7.4 km, 4 lanes. A time trial
     // in the open Shenzhen + Hong Kong world (the same roads, city and terrain as the corridor).
     public static readonly MapConfig Binhai = new MapConfig {
-        Id = "binhai", Title = "深圳湾 · 滨海大道", TrackResource = "Shenzhen/binhai_track", BestKey = "binhai.open.best",
+        // track: OSRM along the corridor's own OSM ways (corridor_build.py), world frame
+        Id = "binhai", Title = "深圳湾 · 滨海大道", TrackResource = "Corridor/binhai_track", BestKey = "binhai.v3.best",
         StartLabel = "START  BINHAI AVE", FinishLabel = "FINISH  FUTIAN",
         RoadHalf = 7.4f, Kerb = 0.6f, Lanes = 4, CentreDoubleLine = false,
-        Photomesh = true, MergedWorld = true, TrackFrame = "shenzhen", HudLabel = "滨海大道计时",
+        Photomesh = true, MergedWorld = true, HudLabel = "滨海大道计时",
         CheckpointFractions = new[] { 0.2f, 0.4f, 0.6f, 0.8f },
         FogStart = 1800f, FogEnd = 12000f, OriginLat = 22.525, OriginLon = 113.935,
     };

@@ -15,23 +15,33 @@ public class PhotoTiles : MonoBehaviour {
     [Serializable] class Index { public Tile[] tiles; }
 
     public Transform follow;
+    // Resources folder with tileindex.json and tiles/ (PeakRoad: the Peak photomesh; Corridor/photo:
+    // the Hong Kong buildings along the corridor route). Set right after AddComponent.
+    public string Folder = "PeakRoad";
     public float LoadRadius = 900f, UnloadRadius = 1150f;
     public int MaxLoadsPerFrame = 3;
     public int MaxBand = 3;           // the corridor map uses the near bands only
     public int Loaded => live.Count;
-    public int Total => index.tiles.Length;
+    public int Total => Idx.tiles.Length;
     public int Pending { get; private set; }
 
     Index index;
+    Index Idx {   // loaded on first use, so Folder can be set after AddComponent
+        get {
+            if (index == null) {
+                var a = Resources.Load<TextAsset>(Folder + "/tileindex");
+                index = a != null ? JsonUtility.FromJson<Index>(a.text) : new Index { tiles = new Tile[0] };
+                if (a == null) Debug.LogWarning("PhotoTiles: no " + Folder + "/tileindex");
+            }
+            return index;
+        }
+    }
     readonly Dictionary<int, GameObject> live = new Dictionary<int, GameObject>();
     readonly Dictionary<int, Texture2D> textures = new Dictionary<int, Texture2D>();
     Shader unlit;
     float nextScan;
 
-    void Awake() {
-        index = JsonUtility.FromJson<Index>(Resources.Load<TextAsset>("PeakRoad/tileindex").text);
-        unlit = Shader.Find("Unlit/Texture");
-    }
+    void Awake() { unlit = Shader.Find("Unlit/Texture"); }
 
     void Update() {
         if (follow == null || Time.time < nextScan) return;
@@ -39,8 +49,8 @@ public class PhotoTiles : MonoBehaviour {
         nextScan = Time.time + 0.2f;
         var p = transform.InverseTransformPoint(follow.position);
         var want = new List<(float d, int i)>();
-        for (int i = 0; i < index.tiles.Length; i++) {
-            var t = index.tiles[i];
+        for (int i = 0; i < Idx.tiles.Length; i++) {
+            var t = Idx.tiles[i];
             if (t.band > MaxBand) continue;
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
             bool far = t.band >= 2;
@@ -56,8 +66,8 @@ public class PhotoTiles : MonoBehaviour {
     // Load everything near a point right away (start of race / teleport).
     public void Preload(Vector3 p, float radius) {
         p = transform.InverseTransformPoint(p);   // p is a world position
-        for (int i = 0; i < index.tiles.Length; i++) {
-            var t = index.tiles[i];
+        for (int i = 0; i < Idx.tiles.Length; i++) {
+            var t = Idx.tiles[i];
             if (t.band > MaxBand) continue;
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
             if (!live.ContainsKey(i) && (t.band >= 2 || d < radius)) Load(i);
@@ -67,8 +77,8 @@ public class PhotoTiles : MonoBehaviour {
     public System.Collections.IEnumerator PreloadAsync(Vector3 p, float radius, int perFrame, System.Action<int> progress) {
         p = transform.InverseTransformPoint(p);   // p is a world position
         int n = 0;
-        for (int i = 0; i < index.tiles.Length; i++) {
-            var t = index.tiles[i];
+        for (int i = 0; i < Idx.tiles.Length; i++) {
+            var t = Idx.tiles[i];
             if (t.band > MaxBand) continue;
             float d = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(t.c[0], t.c[2])) - t.r;
             if (live.ContainsKey(i) || !(t.band >= 2 || d < radius)) continue;
@@ -78,8 +88,8 @@ public class PhotoTiles : MonoBehaviour {
     }
 
     void Load(int i) {
-        var t = index.tiles[i];
-        var asset = Resources.Load<TextAsset>("PeakRoad/tiles/" + t.id);
+        var t = Idx.tiles[i];
+        var asset = Resources.Load<TextAsset>(Folder + "/tiles/" + t.id);
         if (asset == null) { live[i] = null; return; }
         var mesh = Decode(asset.bytes, t.id);
         Resources.UnloadAsset(asset);
@@ -88,7 +98,7 @@ public class PhotoTiles : MonoBehaviour {
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mat = new Material(unlit);
         if (t.tex != null) {
-            var tex = Resources.Load<Texture2D>("PeakRoad/tiles/" + t.tex);
+            var tex = Resources.Load<Texture2D>(Folder + "/tiles/" + t.tex);
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; mat.mainTexture = tex; textures[i] = tex; }
         }
         go.AddComponent<MeshRenderer>().sharedMaterial = mat;

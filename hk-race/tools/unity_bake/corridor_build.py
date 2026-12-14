@@ -534,6 +534,41 @@ json.dump({'name': 'Shenzhen Bay -> The Peak', 'steps': steps, 'source': 'Route:
           open(f'{OUT}/route_track.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 print('route length km', round(t[-1] / 1000, 1), 'points', len(P2), 'joins Peak track at index', start_on_peak)
 
+# ---------------------------------------------------------------- Binhai Ave time trial (eastbound)
+# binhai_route.json: OSRM route through 9 points of the old Binhai track (lan's frame) with their
+# bearings, so it stays on the eastbound carriageway. The old track was a separate OSM snapshot
+# and ran up to 10 m off these roads; this one follows the corridor roads (same OSM ways).
+if os.path.exists('binhai_route.json'):
+    bj = json.load(open('binhai_route.json'))['routes'][0]
+    bc = np.array(bj['geometry']['coordinates'])
+    bw = to_world(bc[:, 1], bc[:, 0], 0.0)[:, :2]
+    keep = np.r_[True, np.linalg.norm(np.diff(bw, axis=0), axis=1) > 0.3]; bw = bw[keep]
+    sb = np.r_[0, np.cumsum(np.linalg.norm(np.diff(bw, axis=0), axis=1))]
+    tb = np.linspace(0, sb[-1], int(sb[-1] // 2) + 1)
+    PB = np.c_[np.interp(tb, sb, bw[:, 0]), np.interp(tb, sb, bw[:, 1])]
+    candb = node_tree.query_ball_point(PB, r=6.0)
+    zb = np.zeros(len(PB)); prev = None; nb_miss = 0
+    for k, cl in enumerate(candb):
+        if cl:
+            cl = np.array(cl); zs = Z[cl]
+            z = zs[np.argmin(np.linalg.norm(XY[cl] - PB[k], axis=1))] if prev is None else \
+                zs[np.argmin(np.abs(zs - prev) + 0.05 * np.linalg.norm(XY[cl] - PB[k], axis=1))]
+        else:
+            nb_miss += 1; z = prev if prev is not None else float(Z[node_tree.query(PB[k])[1]])
+        zb[k] = z; prev = z
+    zb = ndimage.gaussian_filter1d(zb, 2)
+    bsteps, accb = [], 0.0
+    for leg in bj['legs']:
+        for st in leg['steps']:
+            nm = st.get('name') or st.get('ref') or ''
+            if nm and (not bsteps or bsteps[-1][1] != nm): bsteps.append([round(accb, 1), nm])
+            accb += st['distance']
+    json.dump({'name': 'Binhai Avenue eastbound', 'steps': bsteps, 'source': 'Route: OSRM / OpenStreetMap contributors (ODbL)',
+               'origin': {'lat': ORIGIN[0], 'lon': ORIGIN[1]}, 'frame': 'world ENU metres [east, north, up]', 'step': 2.0,
+               'points': [[round(a, 2), round(b, 2), round(c, 2)] for (a, b), c in zip(PB, zb)]},
+              open(f'{OUT}/binhai_track.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
+    print('Binhai track km', round(tb[-1] / 1000, 2), 'points', len(PB), 'without a road node within 6 m', nb_miss)
+
 # ---------------------------------------------------------------- frames of the existing maps
 def frame_of(lat, lon, h0):
     """Unity transform (position, forward, up) placing a local ENU frame (x=E, y=U, z=N) in the world."""
@@ -688,10 +723,40 @@ if os.path.exists('hk_buildings_osm.json'):
         kept.append((xy, hgt_, kind))
     print('Hong Kong buildings crossed by a road (dropped):', len(out_b) - len(kept))
     out_b = kept
+    # footprints for the photomesh building bake (bake_buildings.mjs), with the game's ground
+    # height under each building (lowest terrain point of the footprint, as CorridorWorld)
+    # The footprints go to the bake in the Hong Kong frame (the photomesh's frame: ENU at the Peak
+    # Road origin, x east, y up, z north), with 'base' = the photomesh's ground under the building
+    # (LandsD DTM - 4.1 m, as calibrated) and 'shift' = how far to move the photomesh building
+    # vertically so it stands on the game's terrain (lowest terrain point of the footprint).
+    Rh_w = enu_rot(*HKO); Oh_w = ecef(HKO[0], HKO[1], 0.0)
+    def world_to_hk(e, n, u):
+        X = np.stack([e, n, u], -1) @ R + O                    # world ENU -> ECEF
+        return (X - Oh_w) @ Rh_w.T                              # -> HK ENU (e, n, u)
+    bb_list = []
+    for bi, (xy, hgt_, kind) in enumerate(out_b):
+        ok_, Vt_, Wt_ = tri_of(xy[:, 0].astype(float), xy[:, 1].astype(float))
+        g_ = float(((U[Vt_] * Wt_).sum(-1)).min())                          # game ground, world up
+        la_, lo_ = world_to_ll(xy[:, 0].astype(float), xy[:, 1].astype(float))
+        hb = float(np.nanmin(ground_h(la_, lo_)))                            # photomesh ground, ellipsoidal
+        c_ = xy.mean(0); lac, loc_ = world_to_ll(np.array([c_[0]]), np.array([c_[1]]))
+        up_pm = float(to_world(lac, loc_, np.array([hb]))[0, 2])            # ... as world up
+        hk = world_to_hk(xy[:, 0].astype(float), xy[:, 1].astype(float), np.full(len(xy), g_))
+        base_hk = float(world_to_hk(np.array([c_[0]]), np.array([c_[1]]), np.array([up_pm]))[0, 2])
+        bb_list.append({'id': bi, 'h': round(hgt_, 1), 'base': round(base_hk, 2), 'shift': round(g_ - up_pm, 2),
+                        'p': np.round(hk[:, [0, 1]], 2).tolist()})
+    json.dump({'frame': 'HK ENU (x east, z north)', 'buildings': bb_list}, open(f'{OUT}/buildings_bake.json', 'w'), separators=(',', ':'))
+    sh = np.array([b_['shift'] for b_ in bb_list])
+    print('photomesh -> game ground shift: median %.2f m, p5 %.2f, p95 %.2f' % (np.median(sh), *np.percentile(sh, [5, 95])))
+    # buildings the photomesh bake covered (photo_buildings.json from bake_buildings.mjs): flag 1,
+    # the game draws only a low plinth for them (the photomesh shows the building)
+    covered = set()
+    if os.path.exists('photo_buildings.json'): covered = set(json.load(open('photo_buildings.json'))['covered'])
     with open(f'{OUT}/buildings.bytes', 'wb') as f:
         f.write(struct.pack('<4sI', b'BLD1', len(out_b)))
-        for xy, hgt_, kind in out_b:
-            f.write(struct.pack('<HBBf', len(xy), kind, 0, hgt_)); f.write(xy.tobytes())
+        for bi, (xy, hgt_, kind) in enumerate(out_b):
+            f.write(struct.pack('<HBBf', len(xy), kind, 1 if bi in covered else 0, hgt_)); f.write(xy.tobytes())
+    print('buildings with a photomesh model:', len(covered))
     nbld = len(out_b)
     print('Hong Kong buildings', nbld, 'kinds', np.bincount([k for _, _, k in out_b]).tolist())
 

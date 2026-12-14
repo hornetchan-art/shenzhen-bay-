@@ -74,3 +74,27 @@ Water is drawn only over sea cells, so road cuttings below sea level stay dry.
 Data: © OpenStreetMap contributors (ODbL), route by OSRM; Copernicus DEM © DLR e.V. 2010–2014 and © Airbus
 Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA; LandsD DTM and
 photomesh © 香港特別行政區政府地政總署 via CSDI.
+
+## Corridor buildings (real Hong Kong buildings from the LandsD photomesh)
+
+Along the Hong Kong part of the corridor route the buildings come from the LandsD photomesh: only
+the triangles of OSM building footprints (`buildings_bake.json`, written by `corridor_build.py`) are
+kept, so ground, roads, trees and bridges stay the game's own. Each building is moved vertically so
+its street level (measured from the photomesh around it) sits on the game's terrain.
+
+```bash
+ROUTE=route.json TILE_CACHE=../cache python plan_corridor.py 9500 51300 '[[90, 3.0, 0], [200, 6.0, 1]]' selection_hk.json
+#   3,334 tiles, 86 M triangles, ~4 GB download (cached)
+TILE_CACHE=../cache TRACK=../../track.json node --max-old-space-size=14000 bake_buildings.mjs selection_hk.json out/buildings_bake.json photo_out
+#   1,540 tiles with buildings, 3.7 M triangles, 72 MB geometry + 27 MB textures; 3,807 of 4,534 buildings
+cp photo_out/photo_buildings.json .            # then run corridor_build.py again: those buildings get no box
+for f in photo_out/*.bytes; do gzip -9 -n -c "$f" > ../../../Assets/PeakRoad/Resources/Corridor/photo/tiles/$(basename $f); done
+cp photo_out/*.jpg ../../../Assets/PeakRoad/Resources/Corridor/photo/tiles/ && cp photo_out/tiles.json ../../../Assets/PeakRoad/Resources/Corridor/photo/tileindex.json
+```
+
+Inputs for `corridor_build.py` added in this step: `hk_buildings_osm.json` (Overpass `way["building"](around:320, <route
+points south of the Shenzhen Bay Bridge mid-span>); out geom;`), `photo_buildings.json` (above) and `binhai_route.json`
+(OSRM `route/v1/driving` through 9 points of the old Binhai track with `bearings=<heading>,30` and `continue_straight=true`,
+so it stays on the eastbound carriageway; written as `binhai_track.json`).
+
+Photomesh © 香港特別行政區政府地政總署 via CSDI; footprints © OpenStreetMap contributors (ODbL).

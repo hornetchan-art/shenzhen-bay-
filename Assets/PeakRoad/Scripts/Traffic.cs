@@ -4,7 +4,7 @@ using UnityEngine;
 
 // Traffic (open world: every OSM way of the corridor; Peak Road map: Peak Road). Cars follow their
 // road in a lane at a speed for its class - on the right in Shenzhen, on the left in Hong Kong -,
-// turn onto a connected road at its end, keep their distance to the car ahead (traffic or the
+// turn at junctions (along the road now and then, at its end always), keep their distance to the car ahead (traffic or the
 // player), stop for a while after being hit, and are moved ahead of the player again once they
 // are far away. Kinematic on the road polylines, no physics. Each car is one small mesh with
 // vertex colours (ShenzhenBay/FacadeVertexColor on a white texture): one draw call per car.
@@ -27,6 +27,7 @@ public class Traffic : MonoBehaviour {
         public float u;                     // metres along the current segment from its first point
         public float lat, latWant;          // lateral offset, + = right of the direction of travel
         public float v, vWant, stopT, halfLen, halfW;
+        public float turnCool;              // metres before the car may turn again
         public Vector3 pos; public Vector2 fwd;
         public bool live;
     }
@@ -315,7 +316,7 @@ public class Traffic : MonoBehaviour {
             c.u = c.dir > 0 ? 0 : SegLen(r, c.seg);
             Dress(c, net.Region(at), r.cls);
             SetLane(c); c.lat = c.latWant;
-            c.vWant = WantSpeed(c); c.v = c.vWant * 0.8f; c.stopT = 0;
+            c.vWant = WantSpeed(c); c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 0;
             c.live = true;
             c.go.SetActive(On);
             Place(c, 0, true);
@@ -325,13 +326,16 @@ public class Traffic : MonoBehaviour {
     }
 
     // ------------------------------------------------------------ driving
-    // a road joining at the end of the car's road, mostly straight on; false: none (recycle)
-    bool Turn(Car c) {
+    // At a junction point `at` of the car's road (shared with other roads): pick a road to turn
+    // onto, weighted towards straight on and main roads; no U-turns, one-way roads only forwards.
+    // Inside a road, carrying straight on is one of the options (and the likely one); at its end
+    // the car must turn or is recycled (false).
+    bool Junction(Car c, int at, bool end) {
         var r = net.Roads[c.road];
-        int e = c.dir > 0 ? r.pts.Length - 1 : 0;
-        var hin = Flat(r.pts[e] - r.pts[e - c.dir]);
-        if (!junctions.TryGetValue(PointKey(r.pts[e]), out var list)) return false;
+        if (!junctions.TryGetValue(PointKey(r.pts[at]), out var list)) return false;
+        var hin = Flat(r.pts[at] - r.pts[at - c.dir]);
         options.Clear(); float total = 0;
+        if (!end) { options.Add((-1, 0, 0, 3.3f * 1.5f)); total += 3.3f * 1.5f; }       // straight on
         foreach (var packed in list) {
             int rb = (int)(packed >> 32), ib = (int)(packed & 0xffffffff);
             if (rb == c.road) continue;
@@ -342,37 +346,50 @@ public class Traffic : MonoBehaviour {
                 if (d < 0 && (ib <= 0 || oneway)) continue;
                 float cos = Vector2.Dot(hin, Flat(b.pts[ib + d] - b.pts[ib]));
                 if (cos < -0.5f) continue;                                   // no U-turns
-                float w = 0.3f + Mathf.Max(0, cos) * 3f;
+                float w = (0.3f + Mathf.Max(0, cos) * 3f) * (b.cls >= 5 ? 0.3f : 1f);
                 options.Add((rb, ib, d, w)); total += w;
             }
         }
-        if (options.Count == 0) return false;
+        if (options.Count == 0 || (!end && options.Count == 1)) return false;
         float pick = (float)rnd.NextDouble() * total;
         var o = options[options.Count - 1];
         foreach (var opt in options) { if ((pick -= opt.w) <= 0) { o = opt; break; } }
+        if (o.road < 0) return false;                                       // straight on
         var nb = net.Roads[o.road];
         c.road = o.road; c.dir = o.dir;
         if (o.dir > 0) { c.seg = o.idx; c.u = 0; } else { c.seg = o.idx - 1; c.u = SegLen(nb, c.seg); }
         SetLane(c);
         c.vWant = WantSpeed(c);
+        c.turnCool = 40f;
         return true;
     }
 
-    // move ds metres in the direction of travel; false when the road ends with nowhere to go
+    // move ds metres in the direction of travel, turning at junctions on the way; false when the
+    // road ends with nowhere to go
     bool Advance(Car c, float ds) {
         var r = net.Roads[c.road];
+        c.turnCool -= ds;
         for (int guard = 0; guard < 64; guard++) {
             float len = SegLen(r, c.seg);
             if (c.dir > 0) {
                 if (c.u + ds <= len) { c.u += ds; return true; }
                 ds -= len - c.u;
-                if (c.seg + 1 < r.pts.Length - 1) { c.seg++; c.u = 0; continue; }
+                if (c.seg + 1 < r.pts.Length - 1) {
+                    c.seg++; c.u = 0;
+                    if (c.turnCool <= 0 && Junction(c, c.seg, false)) r = net.Roads[c.road];
+                    continue;
+                }
+                if (!Junction(c, r.pts.Length - 1, true)) return false;
             } else {
                 if (c.u - ds >= 0) { c.u -= ds; return true; }
                 ds -= c.u;
-                if (c.seg > 0) { c.seg--; c.u = SegLen(r, c.seg); continue; }
+                if (c.seg > 0) {
+                    c.seg--; c.u = SegLen(r, c.seg);
+                    if (c.turnCool <= 0 && Junction(c, c.seg + 1, false)) r = net.Roads[c.road];
+                    continue;
+                }
+                if (!Junction(c, 0, true)) return false;
             }
-            if (!Turn(c)) return false;
             r = net.Roads[c.road];
         }
         return true;

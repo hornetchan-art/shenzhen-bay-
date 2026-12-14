@@ -70,7 +70,7 @@ public class PeakRoadGame : MonoBehaviour {
         SetupWorld();                                  // camera first, so the loading screen renders
         yield return null;
         if (map.MergedWorld) {
-            loadingTotal = 20;
+            loadingTotal = 21;
             if (!Stage("世界和高度", () => {
                 world = new GameObject("CorridorWorld").AddComponent<CorridorWorld>();
                 world.LoadFrames(); world.LoadHeights();
@@ -125,6 +125,13 @@ public class PeakRoadGame : MonoBehaviour {
             if (world != null) { tiles.transform.SetParent(world.PeakRoot, false); tiles.MaxBand = 1; }
             tiles.enabled = map.Photomesh;
             tiles.follow = !map.Photomesh || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
+        });
+        if (world != null) Stage("实景楼宇", () => {     // Hong Kong buildings from the LandsD photomesh
+            photoBld = new GameObject("PhotomeshBuildings").AddComponent<PhotoTiles>();
+            photoBld.Folder = "Corridor/photo"; photoBld.MaxBand = 1;
+            photoBld.LoadRadius = 1100f; photoBld.UnloadRadius = 1350f;
+            photoBld.transform.SetParent(world.PeakRoot, false);
+            photoBld.follow = tiles.follow;
         });
         ResetRace(8f);
         sw.Restart();
@@ -534,6 +541,7 @@ public class PeakRoadGame : MonoBehaviour {
         if (!ready) return;
         ResetRace(atS); state = State.Free; msg = null;
         if (tiles.follow != null) tiles.Preload(track.P[track.IndexAt(atS)], tiles.LoadRadius);
+        if (photoBld != null && photoBld.follow != null) photoBld.Preload(track.P[track.IndexAt(atS)], 600f);
         if (near != null) near.Prewarm(track.P[track.IndexAt(atS)], 180f);
         PlaceCar(0, true);
         if (traffic != null) traffic.Populate();
@@ -807,6 +815,7 @@ public class PeakRoadGame : MonoBehaviour {
     int curRoad = -1;          // the road the car is on (level lookups prefer it)
 
     TreeImpostors forestTrees;
+    PhotoTiles photoBld;       // corridor: real Hong Kong buildings (photomesh), HK frame
     CarAudio engine;
 
     void LoadTrack() {
@@ -1229,7 +1238,8 @@ public class PeakRoadGame : MonoBehaviour {
     // debug info for automated runs
     public string Status() => !ready ? "loading " + loadingStep : $"s={s:0.0} v={v:0.0} d={d:0.00} y={y:0.0} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}"
         + (world != null ? $" onStruct={onStruct} routeOff={routeOff:0} road={RoadNameAt(s)}" : "")
-        + (traffic != null ? $" traffic={traffic.Live} crashes={traffic.Crashes}" : "");
+        + (traffic != null ? $" traffic={traffic.Live} crashes={traffic.Crashes}" : "")
+        + (photoBld != null ? $" buildings={photoBld.Loaded}/{photoBld.Total}" : "");
 
     // points along the route ~150 m ahead (or back to the nearest route point when off it)
     void DirectionArrow(float u) {
