@@ -142,6 +142,10 @@ public class PeakRoadGame : MonoBehaviour {
         }
         Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => car = BuildHypercar().transform)) yield break;
+        // lan's city (and anything else) still on the built-in Standard shader: URP Lit
+        int urpConverted = 0;
+        foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) urpConverted += Urp.ConvertStandard(go);
+        Debug.Log($"URP: {urpConverted} Standard materials converted to URP Lit");
         yield return null;
         Debug.Log($"PeakRoad: track {track.Count} pts {track.Length:0} m, scene built in {sw.ElapsedMilliseconds} ms");
 
@@ -209,7 +213,7 @@ public class PeakRoadGame : MonoBehaviour {
 
         var sun = new GameObject("Sun").AddComponent<Light>();
         sun.type = LightType.Directional;
-        sun.intensity = 1.1f;
+        sun.intensity = 1.6f;                  // linear lighting + tone mapping (was 1.1 in gamma)
         sun.color = new Color(1f, 0.96f, 0.88f);
         sun.transform.rotation = Quaternion.Euler(48f, 135f, 0f);
         sun.shadows = LightShadows.Soft;
@@ -223,6 +227,7 @@ public class PeakRoadGame : MonoBehaviour {
         RenderSettings.fogStartDistance = map.FogStart;
         RenderSettings.fogEndDistance = map.FogEnd;
         QualitySettings.shadowDistance = 60f;
+        Urp.SetupCamera(cam, sun, sky);        // HDR, tone mapping, bloom, procedural sky, sky reflections
     }
 
     // ------------------------------------------------------------ Shenzhen scenery
@@ -242,7 +247,7 @@ public class PeakRoadGame : MonoBehaviour {
         }
         for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx - 1; i++)
             mk.Quad(ids[i, j], ids[i, j + 1], ids[i + 1, j], ids[i + 1, j + 1]); // Cross(north, east) = up
-        var ground = new Material(Shader.Find("Unlit/Texture")) { mainTexture = Resources.Load<Texture2D>("satellite") };
+        var ground = Urp.Unlit(Color.white, Resources.Load<Texture2D>("satellite"));
         MeshKit.Object("SatelliteGround", mk.Build("ground", false), ground, transform);
         var sea = new MeshKit(); float big = 30000f;
         sea.Face(new Vector3(-big, -0.6f, -big), new Vector3(-big, -0.6f, big), new Vector3(big, -0.6f, -big), new Vector3(big, -0.6f, big));
@@ -479,7 +484,21 @@ public class PeakRoadGame : MonoBehaviour {
                 holder.localPosition = new Vector3(-bb.center.x, -bb.min.y, -bb.center.z);
             }
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+            // URP: the model's built-in Standard materials become URP Lit; the windows get the
+            // car-glass shader (tinted, with the sky's reflection)
+            Material glassMat = null;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+                var ms = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < ms.Length; i++) {
+                    if (ms[i] == null) continue;
+                    if (ms[i].name.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0) {
+                        ms[i] = glassMat = glassMat != null ? glassMat : Urp.CarGlass(); changed = true;
+                    } else if (Urp.IsStandard(ms[i])) { ms[i] = Urp.FromStandard(ms[i]); changed = true; }
+                }
+                if (changed) r.sharedMaterials = ms;
+            }
             paintMats = CarPaint.Find(inst);
+            foreach (var m in paintMats) Urp.SetSurface(m, 0.45f, 0.86f);   // metallic paint under a glossy coat
             CarPaint.Apply(paintMats);
             // The model's carbon and detail materials lose their textures on import and showed as
             // 80 % grey (white on screen): everything except paint, glass and lights is gloss black.
@@ -489,10 +508,10 @@ public class PeakRoadGame : MonoBehaviour {
                 for (int i = 0; i < ms.Length; i++) {
                     if (ms[i] == null) continue;
                     var nm = ms[i].name.ToLowerInvariant();
-                    if (nm.Contains("paint") || nm.Contains("glass") || nm.Contains("light")) continue;
+                    if (nm.Contains("paint") || nm.Contains("glass")) continue;
+                    if (nm.Contains("light")) { Urp.SetSurface(ms[i], 0f, 0.9f); changed = true; continue; }   // lenses
                     ms[i].color = new Color(0.03f, 0.03f, 0.035f);
-                    if (ms[i].HasProperty("_Glossiness")) ms[i].SetFloat("_Glossiness", nm.Contains("carbon") ? 0.6f : 0.4f);
-                    if (ms[i].HasProperty("_Metallic")) ms[i].SetFloat("_Metallic", 0.1f);
+                    Urp.SetSurface(ms[i], 0.1f, nm.Contains("carbon") ? 0.6f : 0.4f);
                     black++; changed = true;
                 }
                 if (changed) r.materials = ms;

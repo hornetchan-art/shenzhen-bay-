@@ -457,7 +457,7 @@ public class CorridorWorld : MonoBehaviour {
     public const float VergeW = 4.5f;
     public void BuildVerges(Transform satFrame, Rect satRect, Texture2D satTex) {
         const float W = VergeW;
-        Material sat = satTex != null && satFrame != null && satRect.width > 0 ? new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex } : null;
+        Material sat = satTex != null && satFrame != null && satRect.width > 0 ? Urp.Unlit(Color.white, satTex) : null;
         var kits = new Dictionary<Vector2Int, MeshKit>(); var satKits = new Dictionary<Vector2Int, MeshKit>();
         Vector2 SatUV(Vector3 p) {
             var lp = satFrame.InverseTransformPoint(p);
@@ -908,7 +908,7 @@ public class CorridorWorld : MonoBehaviour {
         var json = ia.text.Replace("\"surface\":", "\"surfaceFlat\":").Replace("\"details\":", "\"detailsFlat\":").Replace("[[", "[").Replace("]]", "]").Replace("],[", ",");
         var idx = JsonUtility.FromJson<SurfaceIndex>(json);
         var ground = TerrainMaterial();
-        Material sat = satTex != null && satFrame != null && satRect.width > 0 ? new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex } : ground;
+        Material sat = satTex != null && satFrame != null && satRect.width > 0 ? Urp.Unlit(Color.white, satTex) : ground;
         var asphalt = MeshKit.Lit(new Color(0.88f, 0.88f, 0.9f), 0f, 0.12f); asphalt.mainTexture = NoiseTex(256, 92, 34, 5);
         var paving = MeshKit.Lit(new Color(0.86f, 0.85f, 0.82f), 0f, 0.08f); paving.mainTexture = NoiseTex(256, 172, 22, 9, 64, 3);
         var concrete = MeshKit.Lit(new Color(0.66f, 0.65f, 0.62f), 0f, 0.1f);
@@ -979,7 +979,7 @@ public class CorridorWorld : MonoBehaviour {
     public void BuildTerrain(Transform satFrame, Rect satRect, Texture2D satTex) {
         var mat = TerrainMaterial();
         Material sat = null;
-        if (satTex != null && satFrame != null && satRect.width > 0) sat = new Material(Shader.Find("Unlit/Texture")) { mainTexture = satTex };
+        if (satTex != null && satFrame != null && satRect.width > 0) sat = Urp.Unlit(Color.white, satTex);
         int chunks = 0, satTris = 0;
         for (int k = 0; ; k++) {
             var asset = Resources.Load<TextAsset>($"Corridor/terrain_{k:00}");

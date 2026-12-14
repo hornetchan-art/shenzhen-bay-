@@ -14,7 +14,9 @@ public static class BuildScript {
                                      // Peak Road: photomesh, lights, blob shadow. (Not "GUI/Text Shader":
                                      // it lives in the default resources and listing it breaks writing
                                      // unity_builtin_extra; dynamic fonts bring their own material.)
-                                     "Unlit/Texture", "Unlit/Color", "Unlit/Transparent" }) {
+                                     // "Standard" stays for lan's code, which creates Standard materials
+                                     // (converted to URP Lit at run time, see Urp.ConvertStandard).
+                                     "Unlit/Texture", "Unlit/Color", "Unlit/Transparent", "Skybox/Procedural" }) {
             // PeakRoad/TerrainBlend and PeakRoad/Foliage are included through the material
             // assets in Resources/PeakRoad/materials instead. Force-including them (all variants,
             // loaded at app start) coincided with the iOS build going black before the menu.
@@ -33,8 +35,28 @@ public static class BuildScript {
         AssetDatabase.SaveAssets();
     }
 
+    // The project renders with URP (Assets/Settings/URP.asset, set in Graphics settings) in linear
+    // colour space. Make sure URP's global settings asset exists (URP creates it when the pipeline
+    // is first used in the editor; a fresh CI checkout may not have done that yet) and log the setup.
+    public static void EnsureURP() {
+        var rp = UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline;
+        if (rp == null) {
+            rp = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.RenderPipelineAsset>("Assets/Settings/URP.asset");
+            if (rp != null) UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = rp;
+        }
+        var gsType = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineGlobalSettings);
+        var ensure = gsType.GetMethod("Ensure", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        Object gs = null;
+        try { gs = ensure?.Invoke(null, new object[] { true }) as Object; }
+        catch (System.Exception e) { Debug.LogWarning("URP global settings: " + e.Message); }
+        AssetDatabase.SaveAssets();
+        Debug.Log($"URP setup: pipeline {(rp != null ? AssetDatabase.GetAssetPath(rp) : "NONE")}, global settings {(gs != null ? AssetDatabase.GetAssetPath(gs) : "?")}, colour space {PlayerSettings.colorSpace}");
+        if (rp == null) { Debug.LogError("URP pipeline asset missing"); EditorApplication.Exit(1); }
+    }
+
     public static void BuildLinux() {
         EnsureShaders();
+        EnsureURP();
         // Build the committed scene, same as BuildIOS. (Creating and saving a new scene here
         // before BuildPlayer made writing unity_builtin_extra fail with m_LockCount != 0.)
         var opts = new BuildPlayerOptions {
@@ -50,6 +72,7 @@ public static class BuildScript {
     }
     public static void BuildIOS() {
         EnsureShaders();
+        EnsureURP();
         PlayerSettings.applicationIdentifier = "com.hornetchan.shenzhenbay";
         PlayerSettings.iOS.targetOSVersionString = "15.0";
         var opts = new BuildPlayerOptions {
