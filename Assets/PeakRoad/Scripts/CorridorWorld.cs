@@ -809,12 +809,17 @@ public class CorridorWorld : MonoBehaviour {
         foreach (var i in l) {
             var s = segs[i];
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
-            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float tRaw = Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude), t = Mathf.Clamp01(tRaw);
             if ((a + ab * t - p).sqrMagnitude > s.half * s.half) continue;
             float hy = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift, dy = hy - y;
             bool st = s.flags != 0;
             bool ok = fromStructure || st ? Mathf.Abs(dy) < tolerance : dy > -tolerance && dy < tolerance + 3.5f;
-            float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f);
+            // past either end of the segment (its round cap) the height is that of the end point:
+            // only use it where no segment holds the point (before, on slopes the car stayed on
+            // the previous segment's flat cap for a few metres after each road point, then
+            // jumped up to 35 cm onto the next one - the constant shaking)
+            bool cap = tRaw < -0.001f || tRaw > 1.001f;
+            float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f) + (cap ? 1.0f : 0f);
             if (!ok || score >= bestScore) continue;
             bestScore = score;
             best = new RoadHit { ok = true, structure = st, h = hy, half = s.half, seg = i, road = s.road };

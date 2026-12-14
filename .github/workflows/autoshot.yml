@@ -15,7 +15,7 @@ concurrency:
 jobs:
   autoshot:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -35,26 +35,26 @@ jobs:
           containerRegistryImageVersion: '4'
           buildMethod: BuildScript.BuildLinux
 
-      - name: Run Peak Road autoshot under Xvfb
+      - name: Run the corridor map with -autoshot under Xvfb (Vulkan in software, lavapipe)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa mesa-utils mesa-vulkan-drivers > /dev/null
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1 vulkan-tools libgl1-mesa-dri > /dev/null
           sudo chown -R "$USER" Build
           chmod +x Build/Linux/ShenzhenBay
           mkdir -p shots
-          export LIBGL_ALWAYS_SOFTWARE=1
-          export vblank_mode=0   # Mesa: never block on vsync (Xvfb reports 0 Hz)
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          echo "Vulkan ICD: $VK_ICD_FILENAMES"
+          xvfb-run -a -s "-screen 0 960x540x24" vulkaninfo --summary 2>&1 | grep -iE "deviceName|apiVersion|driverName" | head -6 || true
           run() { # name, seconds, extra player args...
             local name=$1 secs=$2; shift 2
             mkdir -p "shots/$name"
             timeout "$secs" xvfb-run -a -s "-screen 0 960x540x24" \
-              Build/Linux/ShenzhenBay -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
-              -logFile "$PWD/shots/$name/player.log" -autoshot "$PWD/shots/$name" "$@" || echo "$name exit $?"
-            grep -E "AUTOSHOT|PeakRoad|Exception" "shots/$name/player.log" | head -20 || true
+              Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
+              -logFile "$PWD/shots/$name/player.log" -autoshot "$PWD/shots/$name" || echo "$name exit $?"
+            grep -E "AUTOSHOT|GfxDevice|Vulkan|Exception" "shots/$name/player.log" | head -40 || true
             ls "shots/$name"
           }
-          run A_nophoto 240 -force-glcore -nophoto
-          run B_full 1500 -force-glcore
+          run corridor 3000 -corridor -force-vulkan
       - name: Publish screenshots to the autoshot branch
         if: always()
         run: |

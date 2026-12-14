@@ -19,7 +19,7 @@ for w in range(n):
     p = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
     peak = flags & 16
     for i in range(npt - 1):
-        lift = 0.15 if peak else 0.05 + (5 - min(5, cls)) * 0.012 + (0.006 if flags & 8 else 0) + (0.3 if is_photo(p[i, 0], p[i, 2]) else 0)
+        lift = 0.15 if peak else ((0.04 if not flags & 3 else 0.05 + (5 - min(5, cls)) * 0.012 + (0.006 if flags & 8 else 0)) + (0.3 if is_photo(p[i, 0], p[i, 2]) else 0))
         SA.append(p[i]); SB.append(p[i + 1]); SH.append(width / 2); SF.append(flags & 3); SL.append(lift); SR.append(w)
 SA = np.array(SA); SB = np.array(SB); SH = np.array(SH); SF = np.array(SF); SL = np.array(SL); SR = np.array(SR)
 CELL = 32.0
@@ -32,13 +32,14 @@ def query(p, y, from_struct, tol=2.5, prefer=-1):
     l = grid.get((int(np.floor(p[0] / CELL)), int(np.floor(p[1] / CELL))))
     if not l: return None
     l = np.array(l); a = SA[l][:, [0, 2]]; ab = SB[l][:, [0, 2]] - a
-    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-4), 0, 1)
+    traw = ((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-4); t = np.clip(traw, 0, 1)
     dd = ((a + ab * t[:, None] - p) ** 2).sum(1)
     hy = SA[l, 1] + (SB[l, 1] - SA[l, 1]) * t + SL[l]
     dy = hy - y; st = SF[l] != 0
     ok = (dd <= SH[l] ** 2) & np.where(from_struct | st, np.abs(dy) < tol, (dy > -tol) & (dy < tol + 3.5))
     if not ok.any(): return None
-    score = np.abs(dy) - np.where(SR[l] == prefer, 0.3, 0.0)
+    cap = (traw < -0.001) | (traw > 1.001)                     # past a segment end: last resort (as the game)
+    score = np.abs(dy) - np.where(SR[l] == prefer, 0.3, 0.0) + np.where(cap, 1.0, 0.0)
     k = np.argmin(np.where(ok, score, np.inf))
     return hy[k], bool(st[k]), int(SR[l[k]])
 if __name__ == '__main__':
