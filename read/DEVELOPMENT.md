@@ -1,6 +1,6 @@
 # 开发思路
 
-写于 2026-12-15，对应分支 `apple-hud`（`main` 加上苹果风格的紧凑 HUD）。
+写于 2026-12-15，对应 `main`（合并 `apple-hud`，苹果风格的紧凑 HUD 之后）。
 
 ## 1. 目标和约束
 
@@ -8,7 +8,7 @@
 
 **用户定下的要求**（按时间累积，新会话要继续遵守）：
 
-- 只做 iOS，测试机 iPhone 13；60 fps，HDR 开着；内存 < 1.2 GB；安装包和地图大一点没关系。
+- 只做 iOS，测试机 iPhone 13；60 fps，HDR 开着；内存 < 1.9 GB（2026-12-15 用户定的，以前按 1.2 GB）；安装包和地图大一点没关系。
 - 两张图都用 U9X 车模；车身白模部分做成黑色；最高时速 500 km/h。
 - 低速时电机声关闭；电机声随车速线性变化。
 - 可以用 Asset Store 的声音、物理插件；不要低多边形素材包。
@@ -70,7 +70,7 @@
 
 ## 6. 性能
 
-- **预算**：iPhone 13 上 60 fps；内存 < 1.2 GB（smoke 报告：网格约 330 MB，约 710 万顶点）。
+- **预算**：iPhone 13 上 60 fps；内存 < 1.9 GB，看 HUD 诊断行最后的 MB（Unity 的 `System Used Memory`，整个进程）。iOS 在 4 GB 内存的 iPhone 上大约 2 GB 时强制关掉应用（开发者报告的 jetsam 上限 2098 MB），1.9 GB 离它很近，接近时要先查。smoke 报告：网格约 330 MB，约 710 万顶点；用户在 iPhone 13 上看到过 1325 MB。
 - **帧率保护**（`Urp.UpdateFrameGuard`，档位见 SYSTEM.md 第 8 节）：每 2 秒看一次，超过 1/10 的帧慢于 20 ms 就降一档；20 秒没有慢帧升一档。用 Unity 的 FrameTiming 判断瓶颈：CPU 是瓶颈时跳过只省像素的档（渲染比例、MSAA）；CPU 和 GPU 都只忙了不到 60 % 帧时间、帧却慢，是外部在限帧（系统、省电模式），不降档，HUD 显示“系统限帧”。发热“很热”时最高到 3 档，“过热”时到 5 档并请求 30 fps。
 - **Unity 6.3 的 iOS 发热锁帧**：Unity 6.3（6000.3.15 起）在 iOS“很热”时把帧率锁到 30、“过热”锁到 15，不管游戏要多少。这是用户在港岛玩久了只剩 30 fps、CPU 和 GPU 却只有约 7 ms 的原因。现在 `ProjectSettings` 里关掉了（`adjustIOSFPSUsingThermalState: 0`），构建时 `IosThermalFrameRate.cs` 再关一次并修补生成的 Xcode 工程（`UnityAppController+Thermal.mm`），iOS 构建日志里能看到 “iOS thermal FPS patch applied”。
 - **其他做法**：实景瓦片每帧最多花 3 ms 加载（以前每 0.2 秒一次加载 3 块，高速开过城区会卡）；地面、路面、实景瓦片不投阴影；没有实景模型的楼不用 `clip()`（苹果 GPU 的隐藏面消除才能生效）；泛光从 1/4 分辨率开始、5 次迭代；HUD 的样式和玻璃纹理按屏幕尺寸只建一次，`OnGUI` 只在 Repaint 画（关掉 GUILayout，以前每帧跑两遍），诊断文字一秒更新 4 次，车速等数字的字符串缓存；护栏、路灯实例化；车流约 80 m 内用细节模型、更远用方块模型，同款同涂装共享网格。
