@@ -17,10 +17,9 @@
 ```bash
 python3 -m venv /projects/sandbox/work/venv && /projects/sandbox/work/venv/bin/pip install -r read/tools/requirements.txt
 export MPLCONFIGDIR=/projects/sandbox/work/tmp          # matplotlib 要一个可写目录
-# dotnet 报权限或缓存错误时：
-export HOME=/projects/sandbox/work/dotnethome DOTNET_CLI_HOME=/projects/sandbox/work/dotnethome \
-       NUGET_PACKAGES=/projects/sandbox/work/nuget TMPDIR=/projects/sandbox/work/tmp
 ```
+
+沙箱的主目录是只读的（dotnet 会报 `Read-only file system: /root/.dotnet`）；`tools/cscheck/check.sh` 发现这种情况会自动改用 `/projects/sandbox/work` 下的 `dotnethome`、`nuget`、`tmp`。
 
 沙箱里 `/tmp` 的文件到下一个命令可能就不见了，临时文件放 `/projects/sandbox/work/tmp`。
 

@@ -33,10 +33,11 @@
 
 - 用户：“刚想说gpu只有十几 iphone13没有60帧？ 护栏和隧道这些增加质感 护栏可以撞开 蓝玻璃太单调 之前好像好一点？ 深圳的低层只用白色那个贴片 参考实景照片？”，补充：“不是说之前的v字贴片好 是说蓝玻璃太单调了”。0541839、d9185e4（分支 `rails-tunnels-facades`）：去掉 Unity 6.3 的 iOS 发热锁帧；能撞断的波形护栏；桥护墙和栏杆；隧道照明和设施；深港两边的外墙纹理数组。
 - 用户：“你把你现在开发思路 系统文件 用过的工具py？打包成叫read文件夹推上去？”、“我在新窗口要怎么叫你使用”。本文件夹 `read/`、`.kiro/steering/shenzhen-bay.md`；autoshot 改为先拍新内容。
+- 用户：“合并 合并不会消失吧 直接main可以退回？ 下次直接读这个仓库就可以看懂？ 蓝玻璃去哪了 以后可能要用”。蓝玻璃着色器 `GlassFacade`、材质和 `Urp.GlassFacade` 从历史里恢复（保留，不用于楼宇）；`check.sh` 自己处理只读的主目录；`read/` 改成合并后的状态（含怎么退回）；`rails-tunnels-facades` 合并到 `main`。
 
 ## 完整提交列表
 
-日期、提交、作者、标题（标题太长的截到 200 字）。
+日期、提交、作者、标题（标题太长的截到 200 字）。比这更新的提交用 `git log` 看。
 
 - 2026-12-11 `8b7850c` Kiro Agent: Add stylized Shenzhen Bay 3D scene with mobile web viewer
 - 2026-12-12 `f9171af` lan: Real Shenzhen Bay Unity game: OSM map, satellite ground, photo facade
@@ -183,3 +184,4 @@
 - 2026-12-15 `a058c2c` hornetchan-art: Merge hk-perf-visuals: Hong Kong Island frame rate, detailed traffic, sea and glass towers [skip ci]
 - 2026-12-15 `0541839` Kiro Agent: Guardrails you can crash through, bridge parapets and tunnels, building facades of Shenzhen and Hong Kong streets, no 30 fps cap when the phone gets warm [skip ci]
 - 2026-12-15 `d9185e4` Kiro Agent: Guardrails: section matrices made when drawn (285,000 sections, ~20 MB less memory); Peak Road's guardrails drawn as W-beams too [skip ci]
+- 2026-12-15 `ae30fc2` Kiro Agent: read/: handoff for new sessions and project members - development approach, system description, tools, status and history; the scripts that only lived on the dev machine; the corridor map's input snap…

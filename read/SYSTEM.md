@@ -85,6 +85,7 @@ read/                             交接资料（本文件夹）
 | `CarPaint` / `CarGlass` | 玩家车漆（金属底漆 + 清漆）和车窗 |
 | `Vehicle` | 车流：顶点色 + 每顶点光滑度/金属度/自发光/清漆 |
 | `Facade` | 外墙纹理数组 + 光滑度数组；玻璃和釉面砖用 `PR_Reflective`；`PR_FADE` 时和实景楼宇交叉淡入 |
+| `GlassFacade` | 程序化蓝玻璃幕墙（窗框、楼板带、每块玻璃略有不同的角度，反射天空）。**现在没有使用，保留以后用**：`Urp.GlassFacade(fade)` 可以直接拿到材质；它不需要 UV，用顶点色当色调、uv1 当楼中心。要用的话，在 `CorridorWorld.LoadBuildings` 或 `PeakRoadGame.BuildShenzhenBuildings` 里把选中的楼放进单独的 `MeshKit`，用这个材质画 |
 | `BuildingNear` / `BuildingFar` | 旧的方块楼贴图（外墙数组不可用时）/ 实景网格楼宇（190 m 到 `_PR_PhotoFar`） |
 | `Water` | 海：三层波浪法线、菲涅尔反射（上限 55 %）、太阳闪光 |
 | `Rail` | 护栏和栏杆（实例化）：镀锌钢、反光片 |

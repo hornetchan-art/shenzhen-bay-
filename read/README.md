@@ -7,7 +7,7 @@
 
 ## 新会话怎么开始
 
-1. 新建会话时选仓库 `hornetchan-art/shenzhen-bay-`。分支：`rails-tunnels-facades` 合并之前选它，合并之后选 `main`。
+1. 新建会话时选仓库 `hornetchan-art/shenzhen-bay-`，分支选 `main`（开发在新的工作分支上做，做完用户说“合并”再合并）。
 2. 第一句话这样写（把最后一行换成这次的需求）：
 
    ```

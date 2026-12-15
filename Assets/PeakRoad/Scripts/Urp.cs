@@ -68,6 +68,18 @@ public static class Urp {
         return m;
     }
 
+    // Blue glass curtain walls (PeakRoad/GlassFacade, procedural mullions and panels, no UVs needed:
+    // vertex colour = tint, uv1 = building centre). Not used at the moment - the buildings use the
+    // facade texture array (Facades) - and kept for later. fade: the building has a photomesh model
+    // and dithers into it (PR_FADE); twoSided: for walls drawn from both sides
+    public static Material GlassFacade(bool fade, bool twoSided = false) {
+        var m = new Material(Template("GlassFacade", "PeakRoad/GlassFacade")) { name = "glass facade" };
+        m.SetFloat("_Fade", fade ? 1f : 0f);
+        if (fade) m.EnableKeyword("PR_FADE"); else m.DisableKeyword("PR_FADE");
+        if (twoSided) m.SetFloat("_Cull", 0f);
+        return m;
+    }
+
     // road surfaces with a CC0 PBR texture set from Resources/PeakRoad/pbr (<set>_color,
     // <set>_normal, <set>_mask); tiling in metres per texture tile; falls back to URP Lit
     public static Material PbrSurface(string set, Color tint, float tiling, float smoothMin, float smoothMax, float normalScale = 1f) {
