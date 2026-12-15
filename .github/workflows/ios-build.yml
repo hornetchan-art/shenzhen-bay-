@@ -84,27 +84,9 @@ jobs:
         run: |
           mkdir -p Build && tar -xzf xcode-project.tgz -C Build
           cd Build/iOS
-          # Xcode 26 (iOS 26 SDK): the HUD's Liquid Glass (UIGlassEffect, Plugins/iOS/NativeHud.mm)
-          # needs it, the runner's default is Xcode 16.4. If the build fails with Xcode 26, build
-          # again with the default (the HUD then uses the system blur materials).
-          build() {
-            xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
-              -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
-              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1
-            local rc=$?; tail -40 xcodebuild.log; grep -E "error:" xcodebuild.log | head -20 || true; return $rc
-          }
-          ok=0
-          for x in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.1.app; do
-            [ -d "$x" ] || continue
-            sudo xcode-select -s "$x/Contents/Developer"; xcodebuild -version
-            if build; then ok=1; echo "Built with $x (Liquid Glass)"; fi
-            break
-          done
-          if [ $ok = 0 ]; then
-            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer; xcodebuild -version
-            rm -rf dd; build || exit 1
-            echo "Built with Xcode 16.4 (no Liquid Glass)"
-          fi
+          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
           APP=$(find dd/Build/Products -name "*.app" -maxdepth 3 | head -1)
           test -n "$APP" || { echo "::error::no .app produced"; exit 1; }
           echo "APP=$APP"

@@ -6,15 +6,15 @@ name: Autoshot (Linux visual check)
 #   mode route: shots along the route (960 x 540, no HUD) -> `autoshot` (main) / `autoshot-<branch>`
 #   mode hud:   the HUD in a few situations at the iPhone 13's aspect and safe area (1266 x 585,
 #               IMGUI drawn) -> `hudshot` (main) / `hudshot-<branch>`
-#   mode sim:   the same HUD shots in the iOS Simulator (simulated iPhone 13, the HUD's iOS views:
-#               Liquid Glass, SF Pro, SF Symbols) -> `simshot` (main) / `simshot-<branch>`. Jobs
+#   mode sim:   the same HUD shots in the iOS Simulator (a simulated iPhone 13: the game as iOS and
+#               Metal draw it, at the phone's resolution and safe area) -> `simshot` / `simshot-<branch>`. Jobs
 #               sim-project (Unity on Ubuntu -> Xcode project for the Simulator SDK) and sim-shots
 #               (xcodebuild with Xcode 26, simctl; the game waits for each screenshot: -autoshot-wait)
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "route = shots along the route; hud = HUD screenshots (Linux, IMGUI); sim = HUD screenshots in the iOS Simulator (iOS views)"
+        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator"
         type: choice
         options: [route, hud, sim]
         default: route
@@ -252,7 +252,7 @@ jobs:
           done
           sleep 2
           cp "$OUT/status.txt" shots/hud/ 2>/dev/null || true
-          grep -E "AUTOSHOT|NativeHud|Exception|error" shots/hud/player.log | head -60 || true
+          grep -E "AUTOSHOT|Exception|error" shots/hud/player.log | head -60 || true
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
           ls -la shots/hud
 

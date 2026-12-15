@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Drawing kit for the HUD, the loading screen and the menu, in the look of Apple's iOS dark mode
-// and its "Liquid Glass" controls: dark translucent glass panels with a soft shadow, a light sheen
-// at the top and a specular rim that is brighter where the edge faces up; capsules and circles;
+// Drawing kit for the HUD, the loading screen and the menu, in the look of Apple's iOS dark mode:
+// dark translucent glass panels drawn from textures (no blur: cheap for the phone) with a soft
+// shadow, a light sheen at the top and a rim that is brighter where the edge faces up; capsules and circles;
 // iOS system colours; SF-like type (Inter Display with tabular digits for numbers and Latin, the
 // bundled Noto Sans SC for Chinese).
 // Layout is in points: S pixels per point, sized so an 844 x 390 pt landscape canvas (iPhone 13)
@@ -60,13 +60,6 @@ public static class Hud {
         }
     }
 
-    // ------------------------------------------------------------ one frame: iOS views or IMGUI
-    // A HUD owner (the menu, the game) wraps one Repaint in BeginFrame / EndFrame. On the phone the
-    // elements become iOS views (NativeHud: Liquid Glass, SF Pro, SF Symbols), elsewhere IMGUI draws
-    // them; the layout code is the same.
-    public static bool Native => NativeHud.Active;
-    public static void BeginFrame() { Begin(); NativeHud.Begin(); }
-    public static void EndFrame() => NativeHud.End();
     static bool IsNum(Font f) => f != null && f == num;
 
     public static Rect Px(float x, float y, float w, float h) =>
@@ -118,11 +111,6 @@ public static class Hud {
     // One line of text with its baseline at y (points); align -1 left of x, 0 centred on x, 1 right of x.
     public static void Text(float x, float y, string s, Font f, float pt, Color c, int align = -1) {
         if (string.IsNullOrEmpty(s)) return;
-        if (NativeHud.Active) {
-            if (Event.current.type == EventType.Repaint)
-                NativeHud.Label(s, IsNum(f) ? NativeHud.FontNum : NativeHud.FontCjk, pt * S, align, x * S, y * S, c);
-            return;
-        }
         int px = PxSize(pt);
         float top = y * S - Asc(f) * px, lh = (Asc(f) + Desc(f)) * px + 2f;
         const float Wide = 4000f;
@@ -136,18 +124,15 @@ public static class Hud {
     }
 
     static readonly GUIContent tmp = new GUIContent();
-    static readonly Dictionary<(string, int, int), float> widths = new Dictionary<(string, int, int), float>();
-    // width in points, in the font that will draw it (iOS: SF Pro / PingFang SC); fixed strings are
-    // cached: pass cache = false for numbers that change
+    static readonly Dictionary<(string, int, bool), float> widths = new Dictionary<(string, int, bool), float>();
+    // width in points (fixed strings are cached: pass cache = false for numbers that change)
     public static float Width(string s, Font f, float pt, bool cache = true) {
         if (string.IsNullOrEmpty(s)) return 0f;
         int px = PxSize(pt);
-        bool native = NativeHud.Active;
-        var key = (s, px, (IsNum(f) ? 1 : 0) + (native ? 2 : 0));
+        var key = (s, px, IsNum(f));
         if (cache && widths.TryGetValue(key, out var w0)) return w0;
-        float w;
-        if (native) w = NativeHud.Measure(s, IsNum(f) ? NativeHud.FontNum : NativeHud.FontCjk, pt * S) / S;
-        else { tmp.text = s; w = Style(f, px, TextAnchor.UpperLeft).CalcSize(tmp).x / S; }
+        tmp.text = s;
+        float w = Style(f, px, TextAnchor.UpperLeft).CalcSize(tmp).x / S;
         if (cache) widths[key] = w;
         return w;
     }
@@ -180,12 +165,6 @@ public static class Hud {
     public static void Glass(float x, float y, float w, float h, float radius, Kind kind = Kind.Panel) {
         if (Event.current.type != EventType.Repaint || w <= 0 || h <= 0) return;
         var rp = Px(x, y, w, h);
-        if (NativeHud.Active) {
-            float rr = Mathf.Min(radius * S, Mathf.Min(rp.width, rp.height) / 2f);
-            if (kind == Kind.Rim) NativeHud.Box(NativeHud.Border, 0, rp, rr, new Color(1f, 1f, 1f, 0.3f));
-            else NativeHud.Box(NativeHud.Glass, (int)kind, rp, rr, Color.white);
-            return;
-        }
         var st = GlassStyle(rp, radius, kind, out int pad);
         st.Draw(new Rect(rp.x - pad, rp.y - pad, rp.width + 2 * pad, rp.height + 2 * pad), false, false, false, false);
     }
@@ -193,7 +172,7 @@ public static class Hud {
     // make the texture for a panel of this size and look now (a pressed button's look, before the
     // first press: a big glass texture takes ~10 ms to make)
     public static void Prepare(float w, float h, float radius, Kind kind) {
-        if (w > 0 && h > 0 && !NativeHud.Active) GlassStyle(Px(0, 0, w, h), radius, kind, out _);
+        if (w > 0 && h > 0) GlassStyle(Px(0, 0, w, h), radius, kind, out _);
     }
 
     static GUIStyle GlassStyle(Rect rp, float radius, Kind kind, out int pad) {
@@ -214,7 +193,6 @@ public static class Hud {
         if (Event.current.type != EventType.Repaint || w <= 0 || h <= 0 || c.a <= 0) return;
         var rp = Px(x, y, w, h);
         if (rp.width < 1 || rp.height < 1) return;
-        if (NativeHud.Active) { NativeHud.Box(NativeHud.Shape, 0, rp, Mathf.Min(radius * S, Mathf.Min(rp.width, rp.height) / 2f), c); return; }
         int r = Mathf.Max(0, Mathf.Min(Mathf.RoundToInt(radius * S), Mathf.FloorToInt((Mathf.Min(rp.width, rp.height) - 1f) / 2f)));
         long key = r;
         if (!flat.TryGetValue(key, out var st)) {
@@ -232,7 +210,6 @@ public static class Hud {
     // whole screen
     public static void Dim(Color c) {
         if (Event.current.type != EventType.Repaint) return;
-        if (NativeHud.Active) { NativeHud.Box(NativeHud.Shape, 0, new Rect(0, 0, Screen.width, Screen.height), 0f, c); return; }
         var keep = GUI.color; GUI.color = c;
         GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
         GUI.color = keep;
@@ -319,16 +296,6 @@ public static class Hud {
     // n capsule segments across w x h points; the lit ones (fraction on) run cyan -> orange -> red
     public static void Segments(float x, float y, float w, float h, int n, float on) {
         if (Event.current.type != EventType.Repaint) return;
-        if (NativeHud.Active) {                    // one view per segment
-            float g = 2.5f, sw = (w - g * (n - 1)) / n;
-            int litN = Mathf.Clamp(Mathf.RoundToInt(on * n), 0, n);
-            for (int k = 0; k < n; k++) {
-                float f = (k + 0.5f) / n;
-                var col = k < litN ? (f < 0.6f ? Cyan : f < 0.88f ? Orange : Red) : new Color(1, 1, 1, 0.16f);
-                Round(x + k * (sw + g), y, sw, h, Mathf.Min(sw, h) / 2f, col);
-            }
-            return;
-        }
         if (barOff == null || barSegs != n || barW != w || barH != h) {
             if (barOff != null) { Object.Destroy(barOff); Object.Destroy(barOn); }
             barSegs = n; barW = w; barH = h;
@@ -370,24 +337,21 @@ public static class Hud {
     public static Matrix4x4 BeginRotate(float cx, float cy, float deg) {
         var keep = GUI.matrix;
         GUIUtility.RotateAroundPivot(deg, new Vector2(cx * S, cy * S));
-        NativeHud.Rot = deg; NativeHud.PivotX = cx * S; NativeHud.PivotY = cy * S;
         return keep;
     }
-    public static void EndRotate(Matrix4x4 keep) { GUI.matrix = keep; NativeHud.Rot = 0f; NativeHud.PivotX = NativeHud.PivotY = 0f; }
+    public static void EndRotate(Matrix4x4 keep) => GUI.matrix = keep;
 
     // what is drawn between BeginScale and EndScale is scaled about (cx, cy) in points
     public static Matrix4x4 BeginScale(float cx, float cy, float scale) {
         var keep = GUI.matrix;
         GUIUtility.ScaleAroundPivot(Vector2.one * scale, new Vector2(cx * S, cy * S));
-        NativeHud.Scale = scale; NativeHud.PivotX = cx * S; NativeHud.PivotY = cy * S;
         return keep;
     }
-    public static void EndScale(Matrix4x4 keep) { GUI.matrix = keep; NativeHud.Scale = 1f; NativeHud.PivotX = NativeHud.PivotY = 0f; }
+    public static void EndScale(Matrix4x4 keep) => GUI.matrix = keep;
 
-    // an iOS switch (51 x 31 pt) at (x, y); on the phone a real UISwitch
+    // an iOS-style switch (51 x 31 pt) at (x, y)
     public static void Switch(float x, float y, bool on) {
         if (Event.current.type != EventType.Repaint) return;
-        if (NativeHud.Active) { NativeHud.Box(NativeHud.Switch, on ? 1 : 0, Px(x, y, 51f, 31f), 0f, Color.white); return; }
         Capsule(x, y, 51f, 31f, on ? Green : Alpha(Color.white, 0.16f));
         float kx = on ? x + 51f - 2f - 27f : x + 2f;
         Disc(kx + 13.5f, y + 15.5f + 1f, 28f, Alpha(Color.black, 0.18f));

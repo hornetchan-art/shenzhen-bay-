@@ -74,8 +74,8 @@ public static class BuildScript {
     }
     public static void BuildIOS() => BuildIOSTo("Build/iOS", false);
 
-    // the same game for the iOS Simulator on Apple silicon (CI screenshots of the iOS views of the
-    // HUD: .github/workflows/autoshot.yml mode sim)
+    // the same game for the iOS Simulator on Apple silicon (CI screenshots of the HUD as iOS draws
+    // it: .github/workflows/autoshot.yml mode sim)
     public static void BuildIOSSimulator() => BuildIOSTo("Build/iOSSim", true);
 
     static void BuildIOSTo(string path, bool simulator) {

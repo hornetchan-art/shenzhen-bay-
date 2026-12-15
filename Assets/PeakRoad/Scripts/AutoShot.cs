@@ -300,8 +300,8 @@ public class AutoShot : MonoBehaviour {
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());   // kept if the run is stopped later
-        // -autoshot-wait (iOS Simulator, autoshot.yml mode sim): the back buffer has no iOS views, so the runner
-        // takes a screenshot of the simulator's screen; hold this frame until it says it has
+        // -autoshot-wait (iOS Simulator, autoshot.yml mode sim): the runner takes a screenshot of the
+        // simulator's screen (the whole screen as iOS shows it); hold this frame until it says it has
         if (LaunchArgs.Has("-autoshot-wait")) {
             phase = "shot handshake " + name;
             string pending = Path.Combine(dir, "pending.txt"), taken = Path.Combine(dir, "taken.txt");
