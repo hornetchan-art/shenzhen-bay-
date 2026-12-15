@@ -35,6 +35,11 @@
 - 用户：“你把你现在开发思路 系统文件 用过的工具py？打包成叫read文件夹推上去？”、“我在新窗口要怎么叫你使用”。本文件夹 `read/`、`.kiro/steering/shenzhen-bay.md`；autoshot 改为先拍新内容。
 - 用户：“合并 合并不会消失吧 直接main可以退回？ 下次直接读这个仓库就可以看懂？ 蓝玻璃去哪了 以后可能要用”。蓝玻璃着色器 `GlassFacade`、材质和 `Urp.GlassFacade` 从历史里恢复（保留，不用于楼宇）；`check.sh` 自己处理只读的主目录；`read/` 改成合并后的状态（含怎么退回）；`rails-tunnels-facades` 合并到 `main`。
 
+## 2026-12-15：苹果风格 HUD
+
+- 用户：“参考这个ui 用苹果ui”，附一张赛车游戏 HUD 的参考图（左上 LAP 2/3、计时、名次 1/8，上中“竞速赛 - 深圳湾海岸赛道”，右上 189 km/h 和 BOOST 85%，左下小地图，下中“仰望U9X · Xtreme”、GEAR D、漂移 +120，右下 NITRO x3）。
+- 1eb10f4、4873d4e（分支 `apple-hud`）：布局照参考图、样式照 iOS 深色模式和 Liquid Glass 的新 HUD（`Hud.cs`、`PeakRoadHud.cs`）；车头朝上的小地图（`MiniMap.cs`、`PeakRoad/HudMap`）；暂停面板（声音/车流/HDR 开关、车色色块、返回地图选择）；同风格的菜单和加载画面；Inter Display 数字字体（等宽数字）；autoshot `mode: hud`。游戏里没有的名次、漂移分、氮气不显示，BOOST 换成电机功率。先用 Python 按同样的尺寸和线性混合在 autoshot 截图上画了设计稿（玻璃不透明度从 0.62 调到 0.74、小地图改成不透明）。沙箱不让这个会话触发 CI，smoke、HUD 截图、iOS 构建等用户触发或授权。
+
 ## 完整提交列表
 
 日期、提交、作者、标题（标题太长的截到 200 字）。比这更新的提交用 `git log` 看。
@@ -185,3 +190,7 @@
 - 2026-12-15 `0541839` Kiro Agent: Guardrails you can crash through, bridge parapets and tunnels, building facades of Shenzhen and Hong Kong streets, no 30 fps cap when the phone gets warm [skip ci]
 - 2026-12-15 `d9185e4` Kiro Agent: Guardrails: section matrices made when drawn (285,000 sections, ~20 MB less memory); Peak Road's guardrails drawn as W-beams too [skip ci]
 - 2026-12-15 `ae30fc2` Kiro Agent: read/: handoff for new sessions and project members - development approach, system description, tools, status and history; the scripts that only lived on the dev machine; the corridor map's input snap…
+- 2026-12-15 `a50b4a4` Kiro Agent: Keep the blue glass curtain-wall shader for later: PeakRoad/GlassFacade, its material and Urp.GlassFacade restored (not used by the buildings, which use the facade texture array); check.sh uses writable fol…
+- 2026-12-15 `dce5769` Kiro Agent: Merge rails-tunnels-facades: 60 fps (no thermal 30 fps cap), guardrails you can crash through, bridge parapets and tunnels, Shenzhen and Hong Kong facades, read/ handoff [skip ci]
+- 2026-12-15 `1eb10f4` Kiro Agent: Apple-style HUD after the user's reference racing HUD: dark Liquid Glass panels (shadow, sheen, specular rim) in iOS dark-mode colours, Inter Display with tabular digits for numbers (OFL, 23 KB) and Noto…
+- 2026-12-15 `4873d4e` Kiro Agent: HUD: text width cache keyed by (text, size, font) instead of a concatenated string (no allocation per lookup) [skip ci]
