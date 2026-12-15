@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: GlassFacade
-  m_Shader: {fileID: 4800000, guid: 3e681e3d0f2540ef9e9137213c645036, type: 3}
+  m_Name: Tunnel
+  m_Shader: {fileID: 4800000, guid: 8931bf3af4f847fa8087f432bda24de0, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,20 +25,9 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _TintFromColour: 0.45
-    - _Reflectance: 0.38
-    - _Panel: 1.5
-    - _Floor: 3.8
-    - _Mullion: 0.08
-    - _Spandrel: 0.95
-    - _Wobble: 0.014
-    - _Cull: 2
-    - _Near: 190
-    - _Band: 25
-    - _Fade: 0
+    - _Gloss: 0.35
     m_Colors:
-    - _GlassTint: {r: 0.55, g: 0.72, b: 0.98, a: 1}
-    - _Interior: {r: 0.04, g: 0.055, b: 0.075, a: 1}
-    - _Frame: {r: 0.5, g: 0.53, b: 0.56, a: 1}
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _Lamp: {r: 0.82, g: 0.77, b: 0.67, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

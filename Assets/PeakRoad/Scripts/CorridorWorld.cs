@@ -231,26 +231,48 @@ public class CorridorWorld : MonoBehaviour {
     }
 
     // build each kit into an object; the meshes are static, so their CPU copies are released
-    void Emit(Dictionary<Vector2Int, MeshKit> d, string name, Material mat, bool normals = true) {
+    void Emit(Dictionary<Vector2Int, MeshKit> d, string name, Material mat, bool normals = true, System.Action<MeshRenderer> setup = null) {
         foreach (var kv in d) {
             if (kv.Value.VertexCount == 0) continue;
             var mesh = kv.Value.Build(name, normals);
-            MeshKit.Object($"{name} {kv.Key.x},{kv.Key.y}", mesh, mat, transform);
+            var go = MeshKit.Object($"{name} {kv.Key.x},{kv.Key.y}", mesh, mat, transform);
+            setup?.Invoke(go.GetComponent<MeshRenderer>());
             mesh.UploadMeshData(true);
         }
     }
+
+    // a quad from the bottom edge (b0, b1) to the top edge (t0, t1), facing towards `towards`,
+    // with its own vertices (flat shading), a colour and optional UVs (u along, v up)
+    static void Face4(MeshKit k, Vector3 b0, Vector3 b1, Vector3 t0, Vector3 t1, Vector3 towards, Color32 col = default, Vector2 uv0 = default, Vector2 uv1 = default) {
+        if (col.a == 0 && col.r == 0 && col.g == 0 && col.b == 0) col = new Color32(255, 255, 255, 255);
+        int a = k.Vertex(b0, new Vector2(uv0.x, uv0.y), col), b = k.Vertex(b1, new Vector2(uv1.x, uv0.y), col);
+        int c = k.Vertex(t0, new Vector2(uv0.x, uv1.y), col), d = k.Vertex(t1, new Vector2(uv1.x, uv1.y), col);
+        if (Vector3.Dot(Vector3.Cross(b1 - b0, t0 - b0), towards) >= 0) k.Quad(a, b, c, d);
+        else k.Quad(b, a, d, c);
+    }
+
+    public Rails Rails { get; private set; }
 
     public void LoadRoads() {
         var b = Gunzip(Resources.Load<TextAsset>("Corridor/roads").bytes);
         int n = BitConverter.ToInt32(b, 4), o = 8;
         var asphalt = MeshKit.Lit(Color.white, 0f, 0.1f);
         asphalt.mainTexture = RoadAtlas();
-        var concrete = MeshKit.Lit(new Color(0.7f, 0.69f, 0.66f), 0f, 0.1f);
-        var steel = MeshKit.Lit(new Color(0.78f, 0.79f, 0.81f), 0.6f, 0.45f);
-        var tunnelMat = MeshKit.Lit(new Color(0.46f, 0.46f, 0.44f), 0f, 0.25f);
+        // bridge decks, parapets and piers: CC0 concrete (PBR), textured upright on vertical faces
+        var concrete = Urp.PbrSurface("concrete", new Color(1.25f, 1.25f, 1.2f), 2.5f, 0.05f, 0.35f);
+        if (concrete.HasProperty("_Walls")) concrete.SetFloat("_Walls", 1f);
+        // tunnels: lit by their own lamps only (PeakRoad/Tunnel): tiled walls, a dark dado and
+        // ceiling, walkways, the road with its markings, rows of luminaires, jet fans, exit signs
+        var tunnelTiles = Urp.Tunnel(Resources.Load<Texture2D>("PeakRoad/textures/tunnel_tiles"), 0.6f);
+        var tunnelPlain = Urp.Tunnel(null, 0.25f);
+        var tunnelRoad = Urp.Tunnel(asphalt.mainTexture, 0.45f);
         var kits = new Dictionary<Vector2Int, MeshKit>(); var walls = new Dictionary<Vector2Int, MeshKit>();
-        var rails = new Dictionary<Vector2Int, MeshKit>(); var tubes = new Dictionary<Vector2Int, MeshKit>();
-        var lights = new Dictionary<Vector2Int, MeshKit>();
+        var tubes = new Dictionary<Vector2Int, MeshKit>(); var tubeTiles = new Dictionary<Vector2Int, MeshKit>();
+        var tubeRoads = new Dictionary<Vector2Int, MeshKit>();
+        var lights = new Dictionary<Vector2Int, MeshKit>(); var signs = new Dictionary<Vector2Int, MeshKit>();
+        Rails = new GameObject("Rails").AddComponent<Rails>();
+        Rails.transform.SetParent(transform, false);
+        var railLine = new List<Vector3>();
         roadLift = new float[n][]; roadRight = new Vector3[n][];
         var edgeScale = new float[n][];
         for (int w = 0; w < n; w++) {
@@ -298,77 +320,112 @@ public class CorridorWorld : MonoBehaviour {
             if (peak || np < 2) continue;          // the game draws our Peak Road itself
             if (HasSurface && (flags & 3) == 0) continue;   // ground roads: part of the baked surface
 
-            // ribbon, with the lane-marking template for its lanes and direction
-            var kit = Kit(kits, pts[0]);
+            // ribbon, with the lane-marking template for its lanes and direction (inside tunnels
+            // with the tunnel's lamp light instead of the sun)
+            bool tunnel = (flags & TunnelFlag) != 0;
+            var kit = Kit(tunnel ? tubeRoads : kits, pts[0]);
             int tpl = Template(lanes, (flags & OneWayFlag) != 0, InShenzhen(pts[0]));
             float uL = (tpl + 0.02f) / Templates, uR = (tpl + 0.98f) / Templates;
             float run = 0; int prevL = -1, prevR = -1;
             for (int i = 0; i < np; i++) {
                 if (i > 0) run += Vector3.Distance(pts[i], pts[i - 1]);
                 float v = run / 12f;
-                int l = kit.Vertex(pts[i] - rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uL, v));
-                int r = kit.Vertex(pts[i] + rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uR, v));
+                var white = new Color32(255, 255, 255, 255);
+                int l = kit.Vertex(pts[i] - rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uL, v), white);
+                int r = kit.Vertex(pts[i] + rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uR, v), white);
                 if (prevL >= 0) kit.Quad(prevL, l, prevR, r);   // Cross(forward, right) = up
                 prevL = l; prevR = r;
             }
             if ((flags & 3) == 0) continue;
-            // Bridges and viaducts: a concrete parapet with a steel guardrail and posts, the deck
-            // edge and underside, piers. Tunnels: walls, roof, lights and a W-beam guardrail, drawn
-            // from the inside only, so from outside a tube near the surface does not show and the
-            // road simply runs into the ground at the portal.
-            bool tunnel = (flags & TunnelFlag) != 0;
-            var wk = Kit(tunnel ? tubes : walls, pts[0]); var rk = Kit(rails, pts[0]);
-            float edge = half + 0.25f, lampRun = 6f, postRun = 3f;
-            for (int i = 0; i + 1 < np; i++) {
-                Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
-                Vector3 r0 = rights[i], r1 = rights[i + 1];
-                float len = Vector3.Distance(p0, p1);
-                if (len < 0.01f) continue;
+            // Bridges and viaducts: a concrete barrier (sloped foot, upright face, a top, the outer face
+            // down to the deck edge) with a steel railing on top (Rails, instanced), the deck
+            // underside, piers. Tunnels: a kerb and walkway, walls with a dark dado and tiles up to
+            // the lamp rows, chamfers with luminaires every 3 m, a dark ceiling, jet fans every
+            // 150 m, green exit signs every 100 m - drawn from the inside only, so from outside a
+            // tube near the surface does not show and the road simply runs into the ground.
+            float lampRun = 1.5f, fanRun = 75f, signRun = 50f;
+            if (!tunnel) {
+                var wk = Kit(walls, pts[0]);
+                const float Foot = 0.02f, Slope = 0.17f, Face = 0.22f, Out = 0.47f, Top = 0.85f, Deck = 1.1f;
                 foreach (var side in new[] { -1f, 1f }) {
-                    var a0 = p0 + r0 * side * edge; var a1 = p1 + r1 * side * edge;
-                    // the strip between the carriageway edge and the wall/parapet, facing up
-                    // (otherwise a gap shows the sky inside tunnels and the ground through bridges)
-                    var k0 = p0 + r0 * side * half + Vector3.up * 0.01f; var k1 = p1 + r1 * side * half + Vector3.up * 0.01f;
-                    if (side > 0) wk.Quad(wk.Vertex(k0), wk.Vertex(k1), wk.Vertex(a0), wk.Vertex(a1));
-                    else wk.Quad(wk.Vertex(a0), wk.Vertex(a1), wk.Vertex(k0), wk.Vertex(k1));
-                    if (!tunnel) {
-                        TwoSided(wk, a0, a1, 0f, 0.55f);                                   // concrete parapet
-                        TwoSided(wk, a0, a1, -1.1f, 0f);                                   // deck edge
-                        Inward(rk, a0 - r0 * side * 0.06f, a1 - r1 * side * 0.06f, 0.62f, 0.98f, side);   // steel rail
-                    } else {
-                        Inward(wk, a0, a1, 0f, 6.2f, side);                                // tunnel wall
-                        Inward(rk, a0 - r0 * side * 0.3f, a1 - r1 * side * 0.3f, 0.45f, 0.85f, side);     // W-beam
+                    for (int i = 0; i + 1 < np; i++) {
+                        Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
+                        Vector3 r0 = rights[i] * side, r1 = rights[i + 1] * side;
+                        if ((p1 - p0).sqrMagnitude < 1e-4f) continue;
+                        Vector3 L(Vector3 p, Vector3 r, float off, float y) => p + r * (half + off) + Vector3.up * y;
+                        var inward0 = -r0;
+                        Face4(wk, L(p0, r0, 0, 0.01f), L(p1, r1, 0, 0.01f), L(p0, r0, Foot, 0.01f), L(p1, r1, Foot, 0.01f), Vector3.up);
+                        Face4(wk, L(p0, r0, Foot, 0), L(p1, r1, Foot, 0), L(p0, r0, Slope, 0.25f), L(p1, r1, Slope, 0.25f), inward0 + Vector3.up * 0.6f);
+                        Face4(wk, L(p0, r0, Slope, 0.25f), L(p1, r1, Slope, 0.25f), L(p0, r0, Face, Top), L(p1, r1, Face, Top), inward0);
+                        Face4(wk, L(p0, r0, Face, Top), L(p1, r1, Face, Top), L(p0, r0, Out, Top), L(p1, r1, Out, Top), Vector3.up);
+                        Face4(wk, L(p0, r0, Out, -Deck), L(p1, r1, Out, -Deck), L(p0, r0, Out, Top), L(p1, r1, Out, Top), r0);
+                        if (side > 0) Face4(wk, L(p0, -r0, Out, -Deck), L(p1, -r1, Out, -Deck), L(p0, r0, Out, -Deck), L(p1, r1, Out, -Deck), Vector3.down);
                     }
+                    // the railing on top, as a line with the road on its right
+                    railLine.Clear();
+                    for (int i = 0; i < np; i++) railLine.Add(pts[i] + rights[i] * side * (half + (Face + Out) * 0.5f) + Vector3.up * (lift[i] + Top));
+                    if (side > 0) railLine.Reverse();
+                    Rails.AddLine(railLine, global::Rails.Railing, 0f);
                 }
-                if (!tunnel) {
-                    var fwd = p1 - p0; fwd.y = 0; fwd = fwd.normalized * 0.06f;
-                    for (; postRun < len; postRun += 6f) {                              // rail posts every 6 m
-                        float t = postRun / len;
-                        var c = Vector3.Lerp(p0, p1, t); var rr = Vector3.Lerp(r0, r1, t);
+            } else {
+                var wk = Kit(tubes, pts[0]); var tk = Kit(tubeTiles, pts[0]); var lk = Kit(lights, pts[0]); var sk = Kit(signs, pts[0]);
+                const float Walk = 0.9f, KerbH = 0.25f, Dado = 1.4f, TileTop = 4.6f, WallTop = 4.8f, Chamfer = 0.55f, Ceil = 5.6f;
+                var dado = new Color32(62, 64, 66, 255); var dark = new Color32(46, 47, 49, 255); var walk = new Color32(128, 126, 120, 40);
+                float trun = 0;
+                for (int i = 0; i + 1 < np; i++) {
+                    Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
+                    float len = Vector3.Distance(p0, p1);
+                    if (len < 0.01f) continue;
+                    foreach (var side in new[] { -1f, 1f }) {
+                        Vector3 r0 = rights[i] * side, r1 = rights[i + 1] * side;
+                        Vector3 L(Vector3 p, Vector3 r, float off, float y) => p + r * (half + off) + Vector3.up * y;
+                        var inward = -r0;
+                        Face4(wk, L(p0, r0, 0, 0), L(p1, r1, 0, 0), L(p0, r0, 0, KerbH), L(p1, r1, 0, KerbH), inward, dado);                       // kerb
+                        Face4(wk, L(p0, r0, 0, KerbH), L(p1, r1, 0, KerbH), L(p0, r0, Walk, KerbH), L(p1, r1, Walk, KerbH), Vector3.up, walk);     // walkway
+                        Face4(wk, L(p0, r0, Walk, KerbH), L(p1, r1, Walk, KerbH), L(p0, r0, Walk, Dado), L(p1, r1, Walk, Dado), inward, dado);    // dado
+                        Face4(tk, L(p0, r0, Walk, Dado), L(p1, r1, Walk, Dado), L(p0, r0, Walk, TileTop), L(p1, r1, Walk, TileTop), inward,      // tiles
+                              new Color32(255, 255, 255, 255), new Vector2(trun / 2f, Dado / 2f), new Vector2((trun + len) / 2f, TileTop / 2f));
+                        Face4(wk, L(p0, r0, Walk, TileTop), L(p1, r1, Walk, TileTop), L(p0, r0, Walk, WallTop), L(p1, r1, Walk, WallTop), inward, dado);
+                        Face4(wk, L(p0, r0, Walk, WallTop), L(p1, r1, Walk, WallTop), L(p0, r0, Walk - Chamfer, Ceil), L(p1, r1, Walk - Chamfer, Ceil), inward - Vector3.up, dark);   // chamfer
+                    }
+                    Vector3 c0 = p0 + Vector3.up * Ceil, c1 = p1 + Vector3.up * Ceil; float e = half + Walk - Chamfer;
+                    Face4(wk, c0 - rights[i] * e, c1 - rights[i + 1] * e, c0 + rights[i] * e, c1 + rights[i + 1] * e, Vector3.down, dark);       // ceiling
+                    var fwd = (p1 - p0) / len;
+                    for (; lampRun < len; lampRun += 3f) {                                 // luminaires on both chamfers
+                        float t = lampRun / len;
+                        var c = Vector3.Lerp(p0, p1, t); var rr = Vector3.Lerp(rights[i], rights[i + 1], t);
                         foreach (var side in new[] { -1f, 1f }) {
-                            var q = c + rr * side * (edge - 0.07f);
-                            Inward(rk, q - fwd, q + fwd, 0.5f, 1.0f, side);
+                            var q = c + rr * side * (half + Walk - Chamfer * 0.55f) + Vector3.up * (WallTop + (Ceil - WallTop) * 0.55f);
+                            var nrm = (-rr * side - Vector3.up).normalized * 0.04f;
+                            var acr = Vector3.Cross(fwd, nrm).normalized * 0.09f;
+                            Face4(lk, q + nrm - fwd * 0.7f - acr, q + nrm + fwd * 0.7f - acr, q + nrm - fwd * 0.7f + acr, q + nrm + fwd * 0.7f + acr, nrm);
                         }
                     }
-                    postRun -= len;
-                    var e0 = p0 - Vector3.up * 1.1f; var e1 = p1 - Vector3.up * 1.1f;      // underside, facing down
-                    int ua = wk.Vertex(e0 - r0 * edge), ub = wk.Vertex(e0 + r0 * edge), uc = wk.Vertex(e1 - r1 * edge), ud = wk.Vertex(e1 + r1 * edge);
-                    wk.Quad(ub, ud, ua, uc);
-                } else {             // roof facing down, and a light strip every 12 m
-                    var c0 = p0 + Vector3.up * 6.2f; var c1 = p1 + Vector3.up * 6.2f;
-                    int a = wk.Vertex(c0 - r0 * edge), bb = wk.Vertex(c0 + r0 * edge), c = wk.Vertex(c1 - r1 * edge), d = wk.Vertex(c1 + r1 * edge);
-                    wk.Quad(bb, d, a, c);
-                    var lk = Kit(lights, pts[0]);
-                    for (; lampRun < len; lampRun += 12f) {
-                        var m = Vector3.Lerp(c0, c1, lampRun / len) - Vector3.up * 0.05f;
-                        var f = (p1 - p0).normalized * 0.9f; var rr = r0 * 0.25f;
-                        int la = lk.Vertex(m - f - rr), lb = lk.Vertex(m - f + rr), lc = lk.Vertex(m + f - rr), ld = lk.Vertex(m + f + rr);
-                        lk.Quad(lb, ld, la, lc);   // facing down
-                    }
                     lampRun -= len;
+                    for (; fanRun < len; fanRun += 150f) {                                // a pair of jet fans under the ceiling
+                        var c = Vector3.Lerp(p0, p1, fanRun / len);
+                        var rot = Quaternion.LookRotation(new Vector3(rights[i].z, 0, -rights[i].x)) * Quaternion.Euler(0, 90, 0);
+                        foreach (var side in new[] { -0.45f, 0.45f }) {
+                            int v0 = wk.VertexCount;
+                            wk.Cylinder(c + rights[i] * side * half + Vector3.up * (Ceil - 0.75f), 0.6f, 4f, rot, 12);
+                            wk.SetColorFrom(v0, new Color32(92, 94, 96, 120));
+                        }
+                    }
+                    fanRun -= len;
+                    for (; signRun < len; signRun += 100f) {                              // illuminated exit signs
+                        var c = Vector3.Lerp(p0, p1, signRun / len);
+                        foreach (var side in new[] { -1f, 1f }) {
+                            var rr = rights[i] * side;
+                            var q = c + rr * (half + Walk - 0.03f) + Vector3.up * 2.6f;
+                            Face4(sk, q - fwd * 0.45f, q + fwd * 0.45f, q - fwd * 0.45f + Vector3.up * 0.35f, q + fwd * 0.45f + Vector3.up * 0.35f, -rr);
+                        }
+                    }
+                    signRun -= len;
+                    trun += len;
                 }
             }
             if (!tunnel) {   // piers every ~40 m where the deck is well above the ground
+                var wk = Kit(walls, pts[0]);
                 float acc = 20f;
                 for (int i = 0; i + 1 < np; i++) {
                     float len = Vector3.Distance(pts[i], pts[i + 1]);
@@ -387,9 +444,14 @@ public class CorridorWorld : MonoBehaviour {
         }
         Emit(kits, "Roads", asphalt);
         Emit(walls, "Structures", concrete);
-        Emit(rails, "Guardrails", steel);
-        Emit(tubes, "Tunnels", tunnelMat);
-        Emit(lights, "TunnelLights", MeshKit.Glow(new Color(1f, 0.9f, 0.7f)), false);
+        // the tube casts shadows from both sides: no sunshine on the car inside near the camera
+        System.Action<MeshRenderer> twoSided = r => r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+        Emit(tubes, "Tunnels", tunnelPlain, true, twoSided);
+        Emit(tubeTiles, "Tunnel tiles", tunnelTiles, true, twoSided);
+        Emit(tubeRoads, "Tunnel roads", tunnelRoad, true, r => r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off);
+        System.Action<MeshRenderer> noShadow = r => { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.gameObject.layer = Urp.NoReflectLayer; };
+        Emit(lights, "TunnelLights", MeshKit.Glow(new Color(3.4f, 3.1f, 2.6f)), false, noShadow);
+        Emit(signs, "TunnelSigns", MeshKit.Glow(new Color(0.15f, 1.6f, 0.45f)), false, noShadow);
         Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks");
     }
 
@@ -609,13 +671,12 @@ public class CorridorWorld : MonoBehaviour {
         int n = BitConverter.ToInt32(b, 4), o = 8;
         bool v2 = b[3] == (byte)'2';
         // BLD2: clean boxes for every building, coloured with the wall and roof colours measured on
-        // the photomesh, a shop-front ground floor in town; glass towers (kind 3) with glass curtain
-        // walls (PeakRoad/GlassFacade). Buildings with a photomesh model swap to
+        // the photomesh, a shop-front ground floor in town; facades from the facade texture array
+        // (Facades, PeakRoad/Facade) by kind and height, the older single textures as a fallback. Buildings with a photomesh model swap to
         // it between 190 m and 1 km from the camera (PeakRoad/BuildingNear / BuildingFar).
         string[] tex = { "residential", "facade_warm", "facade_grey", "blueglass" };
         var nearTemplate = Resources.Load<Material>("PeakRoad/materials/BuildingNear");
         Material Mat(string t, bool fade) {
-            if (t == "blueglass") return Urp.GlassFacade(fade);   // glass towers: procedural curtain walls
             var m = nearTemplate != null ? new Material(nearTemplate) : new Material(Shader.Find("ShenzhenBay/FacadeVertexColor"));
             m.mainTexture = t != null ? Resources.Load<Texture2D>(t) : Texture2D.whiteTexture;
             if (m.HasProperty("_Fade")) m.SetFloat("_Fade", fade ? 1f : 0f);
@@ -625,13 +686,20 @@ public class CorridorWorld : MonoBehaviour {
         // kits: [fade][facade 0..3, shopfront 4, roof 5]
         var kits = new Dictionary<Vector2Int, MeshKit>[2, 6];
         var mats = new Material[2, 6];
+        bool arr0 = Facades.Available;
         for (int f = 0; f < 2; f++) {
             for (int i = 0; i < 6; i++) kits[f, i] = new Dictionary<Vector2Int, MeshKit>();
+            if (arr0) continue;                       // the facade texture array below instead
             for (int i = 0; i < 4; i++) mats[f, i] = Mat(tex[i], f == 1);
             mats[f, 4] = Mat("shopfront", f == 1); mats[f, 5] = Mat(null, f == 1);
         }
         var tints = new[] { new Color32(255, 255, 255, 255), new Color32(214, 230, 255, 255), new Color32(255, 240, 216, 255), new Color32(230, 235, 230, 255) };
         int measured = 0;
+        // the facade texture array (PeakRoad/Facade): every building of a chunk in one mesh, a
+        // facade chosen by its kind and height, tinted towards the colours measured on the photomesh
+        bool arr = arr0;
+        var fkits = new[] { new Dictionary<Vector2Int, MeshKit>(), new Dictionary<Vector2Int, MeshKit>() };
+        var picked = new Dictionary<string, int>();
         for (int k = 0; k < n; k++) {
             int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); bool photo = b[o + 3] == 1;
             float h = BitConverter.ToSingle(b, o + 4); o += 8;
@@ -658,6 +726,24 @@ public class CorridorWorld : MonoBehaviour {
             float shopTop = shop ? g + 4.2f : baseY;
             int fi = photo ? 1 : 0;
             var key = new Vector2Int(Mathf.FloorToInt(pts[0].x / 1024f), Mathf.FloorToInt(pts[0].y / 1024f));
+            if (arr) {
+                uint hh = Facades.Hash(centre.x, centre.y);
+                float pick = (hh % 1000) / 1000f;
+                string fk = kind == 3 ? "office"
+                          : kind == 2 ? (h < 30f ? (pick < 0.6f ? "low_office" : "res") : (pick < 0.7f ? "office" : "tower_res"))
+                          : kind == 1 ? (pick < 0.6f ? "village" : "res")
+                          : h >= 40f ? (pick < 0.6f ? "tower_res" : "res") : (pick < 0.15f ? "village" : "res");
+                int slice = Facades.Pick(fk, hh >> 10);
+                picked[fk] = picked.TryGetValue(fk, out int pc) ? pc + 1 : 1;
+                var want = hasWall ? new Color(wallC.r / 255f, wallC.g / 255f, wallC.b / 255f) : Color.white;
+                var wt = hasWall ? Facades.TintTo(slice, want, 0.6f) : Facades.Vary(hh);
+                var rt = Facades.TintTo(Facades.Find("roof"), hasRoof ? new Color(roofC.r / 255f, roofC.g / 255f, roofC.b / 255f) : new Color(0.58f, 0.57f, 0.55f), 0.85f);
+                var fd = fkits[fi];
+                if (!fd.TryGetValue(key, out var fkit)) fd[key] = fkit = new MeshKit();
+                Facades.Building(fkit, pts, baseY, g, top, slice, shop && fk != "office", wt, rt, centre, hh);
+                AddCollider(pts, baseY, top);
+                continue;
+            }
             MeshKit Get(int which) { var d = kits[fi, which]; if (!d.TryGetValue(key, out var mk)) d[key] = mk = new MeshKit(); return mk; }
             var facade = Get(kind); var shopK = shop ? Get(4) : null;
             float run = 0;
@@ -690,7 +776,9 @@ public class CorridorWorld : MonoBehaviour {
         }
         for (int f = 0; f < 2; f++)
             for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i]);
-        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings, {PhotoBuildings} with a photomesh model (far), {measured} with measured colours");
+        if (arr) for (int f = 0; f < 2; f++) Emit(fkits[f], "Buildings" + (f == 1 ? " near" : ""), Facades.Material(f == 1));
+        var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
+        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings, {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}");
     }
 
     void AddCollider(List<Vector2> pts, float baseY, float top) {
