@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 // lan's city and the car model converted to URP Lit, and the camera's look - HDR rendering with
 // filmic tone mapping, a little bloom and colour grading, a procedural sky, a reflection probe
 // that follows the car (reflections of the sky and the surroundings), HDR display output on
-// screens that support it, and a frame-rate guard that lowers the render scale if frames drop.
+// screens that support it, and a frame-rate guard that steps the quality down if frames drop.
 // Materials made in code start from templates in Resources/PeakRoad/materials, so their shaders
 // (and the variants the templates use) are in the player build.
 public static class Urp {
@@ -42,9 +42,33 @@ public static class Urp {
 
     public static Material CarGlass() => new Material(Template("CarGlass", "PeakRoad/CarGlass"));
 
+    // traffic vehicles: colour and surface per vertex (PeakRoad/Vehicle, VehicleModels)
+    public static Material Vehicle() => new Material(Template("Vehicle", "PeakRoad/Vehicle")) { name = "traffic" };
+
     // metallic base coat under a glossy clear coat (PeakRoad/CarPaint)
     public static Material CarPaint(Color c, string name = "paint") =>
         new Material(Template("CarPaint", "PeakRoad/CarPaint")) { color = c, name = name };
+
+    // sea water with wind waves (PeakRoad/Water, wave normal map Resources/PeakRoad/pbr/sea_normal);
+    // falls back to a plain glossy colour
+    public static Material Water(Color fallback) {
+        var t = Template("Water", "PeakRoad/Water");
+        var nrm = Resources.Load<Texture2D>("PeakRoad/pbr/sea_normal");
+        if (t == null || nrm == null) { Debug.LogWarning("URP: water material or wave map missing"); return Lit(fallback, 0f, 0.9f); }
+        var m = new Material(t) { name = "sea" };
+        m.SetTexture("_NormalMap", nrm);
+        return m;
+    }
+
+    // glass curtain walls (PeakRoad/GlassFacade); fade: the building has a photomesh model and
+    // dithers into it (PR_FADE); twoSided: for lan's city, whose walls are drawn from both sides
+    public static Material GlassFacade(bool fade, bool twoSided = false) {
+        var m = new Material(Template("GlassFacade", "PeakRoad/GlassFacade")) { name = "glass facade" };
+        m.SetFloat("_Fade", fade ? 1f : 0f);
+        if (fade) m.EnableKeyword("PR_FADE"); else m.DisableKeyword("PR_FADE");
+        if (twoSided) m.SetFloat("_Cull", 0f);
+        return m;
+    }
 
     // road surfaces with a CC0 PBR texture set from Resources/PeakRoad/pbr (<set>_color,
     // <set>_normal, <set>_mask); tiling in metres per texture tile; falls back to URP Lit
@@ -105,7 +129,9 @@ public static class Urp {
 
     // ------------------------------------------------------------ the camera's look
     public static VolumeProfile Profile { get; private set; }
-    public const int CarLayer = 8;   // the player's car: left out of the reflection probe
+    public const int CarLayer = 8;        // the player's car: left out of the reflection probe
+    public const int NoReflectLayer = 9;  // small or many things (trees, traffic, lamps, markings, photomesh tiles): not in reflections
+    public static void NoReflect(GameObject go) { if (go != null) foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = NoReflectLayer; }
 
     // HDR with ACES tone mapping, bloom on bright highlights (sun glints, lamps), gentle grading;
     // procedural sky with the sun disc
@@ -143,12 +169,16 @@ public static class Urp {
         } else Debug.LogWarning("URP: Skybox/Procedural missing, solid sky colour");
         RenderSettings.fogColor = horizon;
         ApplyHdr();
+        ApplyDetail();
         Debug.Log($"URP: HDR output available={HdrAvailable} active={HdrActive} flags={SystemInfo.hdrDisplaySupportFlags}");
     }
 
-    // Reflections of the sky and the surroundings (roads, buildings, trees, traffic) in a cube
-    // map around the car, which every lit material samples. Updated every 1.5 s, one cube face per
-    // frame (no shadows, nothing beyond 1 km), so it costs little per frame.
+    // Reflections of the sky and the surroundings (ground, roads, buildings) in a cube map around
+    // the car, which every lit material samples. One cube face per frame, no shadows, nothing beyond
+    // 700 m and none of the small or many things (trees, traffic, lamps, markings, photomesh
+    // tiles); a new cube map every 3 s, or 1 s after moving 120 m. On Hong Kong Island the probe
+    // of every 1.5 s with everything up to 1 km cost the phone too much.
+    public static bool ReflectionsLive = true;   // the frame guard stops the updates on its lower rungs
     public static ReflectionProbe FollowReflections(Transform car) {
         foreach (var t in car.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = CarLayer;
         var probe = new GameObject("CarReflections").AddComponent<ReflectionProbe>();
@@ -156,25 +186,30 @@ public static class Urp {
         probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
         probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
         probe.clearFlags = ReflectionProbeClearFlags.Skybox;
-        probe.cullingMask = ~(1 << CarLayer);
+        probe.cullingMask = ~((1 << CarLayer) | (1 << NoReflectLayer));
         probe.resolution = 128;
         probe.hdr = true;
         probe.shadowDistance = 0f;
         probe.nearClipPlane = 0.5f;
-        probe.farClipPlane = 1000f;
+        probe.farClipPlane = 700f;
         probe.size = new Vector3(200000f, 200000f, 200000f);
         probe.gameObject.AddComponent<ReflectionFollow>().Init(probe, car);
         return probe;
     }
 
     class ReflectionFollow : MonoBehaviour {
-        ReflectionProbe probe; Transform car; int id = -1; float next;
+        ReflectionProbe probe; Transform car; int id = -1; float next; Vector3 last; bool first = true;
         public void Init(ReflectionProbe p, Transform c) { probe = p; car = c; }
         void LateUpdate() {
             if (car == null) return;
             if (id >= 0 && !probe.IsFinishedRendering(id)) return;     // keep the position while rendering
-            probe.transform.position = car.position + Vector3.up * 1.2f;
-            if (Time.unscaledTime >= next) { id = probe.RenderProbe(); next = Time.unscaledTime + 1.5f; }
+            float now = Time.unscaledTime;
+            var at = car.position + Vector3.up * 1.2f;
+            bool moved = (at - last).sqrMagnitude > 120f * 120f;
+            if (first || (ReflectionsLive && now >= next - (moved ? 2f : 0f))) {
+                probe.transform.position = at; last = at; first = false;
+                id = probe.RenderProbe(); next = now + 3f;
+            }
         }
     }
 
@@ -197,27 +232,119 @@ public static class Urp {
     }
 
     // ------------------------------------------------------------ frame-rate guard
-    // The game runs at 60 fps. If more than 1 frame in 10 takes over 20 ms for 2 s, lower the
-    // render scale by 0.05 (down to 0.6); after 30 s without dropped frames, raise it again (up to
-    // the asset's 0.8).
-    static float scaleMax = -1, windowStart, lastDrop;
-    static int frames, slow;
+    // The game runs at 60 fps. Every 2 s: if more than 1 frame in 10 took over 20 ms, one rung
+    // down the ladder below; after 30 s without slow frames, one rung back up. Frame timing (CPU
+    // main/render thread and GPU time per frame) tells which side is the limit: where it is the
+    // CPU, rungs that only lighten the GPU's pixel work (render scale, MSAA) are skipped. A hot
+    // phone (iOS thermal state "serious") is held at rung 3 or lower, "critical" at rung 5.
+    // Detail 1 / 2: photomesh buildings to 750 / 550 m (the boxes beyond), forest, street trees,
+    // lamps, lane markings and traffic cars at 75 / 55 % (Detail, DetailScale, PhotoFar).
+    struct Rung { public float scale; public int msaa, detail; public bool reflections, cpu; public float shadows; }
+    static readonly Rung[] Ladder = {
+        new Rung { scale = 0.80f, msaa = 4, detail = 0, reflections = true,  shadows = 90f },
+        new Rung { scale = 0.75f, msaa = 4, detail = 0, reflections = true,  shadows = 90f },
+        new Rung { scale = 0.75f, msaa = 4, detail = 1, reflections = true,  shadows = 90f, cpu = true },
+        new Rung { scale = 0.70f, msaa = 2, detail = 1, reflections = false, shadows = 90f, cpu = true },
+        new Rung { scale = 0.70f, msaa = 2, detail = 2, reflections = false, shadows = 60f, cpu = true },
+        new Rung { scale = 0.65f, msaa = 2, detail = 2, reflections = false, shadows = 60f },
+        new Rung { scale = 0.60f, msaa = 1, detail = 2, reflections = false, shadows = 60f },
+    };
+    public static int Level { get; private set; }
+    public static int Detail { get; private set; }
+    public static float DetailScale => Detail == 0 ? 1f : Detail == 1 ? 0.75f : 0.55f;
+    // where the photomesh buildings end and the boxes take over again (PeakRoad/BuildingNear, BuildingFar)
+    public static float PhotoFar => Detail == 0 ? 1000f : Detail == 1 ? 750f : 550f;
+    static readonly int PhotoFarId = Shader.PropertyToID("_PR_PhotoFar");
+    public static void ApplyDetail() => Shader.SetGlobalFloat(PhotoFarId, PhotoFar);
+
+    static float windowStart, lastChange = -1;
+    static int frames, slow, timed;
+    static float scaleMax = -1, shadowMax = 90f; static int msaaMax = 4;
+    static double cpuSum, gpuSum, fullSum;
+    static readonly FrameTiming[] timing = new FrameTiming[1];
+    public static float CpuMs { get; private set; }     // averages over the last 2 s
+    public static float GpuMs { get; private set; }
+    public static string Bound { get; private set; } = "";
     public static float RenderScale => GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a ? a.renderScale : 1f;
+    public static int Msaa => GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a ? a.msaaSampleCount : 1;
+
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int PR_ThermalState();
+#else
+    static int PR_ThermalState() => 0;
+#endif
+    static float thermalNext; static int thermal;
+    public static int Thermal { get { if (Time.unscaledTime >= thermalNext) { thermalNext = Time.unscaledTime + 2f; try { thermal = PR_ThermalState(); } catch { thermal = 0; } } return thermal; } }
+    public static string ThermalName => Thermal switch { 0 => "正常", 1 => "温热", 2 => "很热", _ => "过热" };
+
+    static void Apply(UniversalRenderPipelineAsset a, int level) {
+        var r = Ladder[level];
+        Level = level;
+        a.renderScale = Mathf.Min(scaleMax, r.scale);
+        a.msaaSampleCount = Mathf.Min(msaaMax, r.msaa);
+        a.shadowDistance = Mathf.Min(shadowMax, r.shadows);
+        ReflectionsLive = r.reflections;
+        if (Detail != r.detail) { Detail = r.detail; ApplyDetail(); }
+        Debug.Log($"URP: quality rung {level} (scale {a.renderScale:0.00}, MSAA {a.msaaSampleCount}x, detail {Detail}, reflections {ReflectionsLive}, shadows {a.shadowDistance:0} m; {Bound} {CpuMs:0.0}/{GpuMs:0.0} ms, thermal {Thermal})");
+    }
 
     public static void UpdateFrameGuard() {
         if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a)) return;
-        if (scaleMax < 0) { scaleMax = a.renderScale; windowStart = lastDrop = Time.unscaledTime; }
-        float ft = Time.unscaledDeltaTime;
-        if (ft > 0.25f) return;                                 // a hitch (teleport, loading), not the GPU
-        frames++; if (ft > 0.020f) slow++;
         float now = Time.unscaledTime;
+        if (scaleMax < 0) { scaleMax = a.renderScale; msaaMax = a.msaaSampleCount; shadowMax = a.shadowDistance; windowStart = lastChange = now; }
+        FrameTimingManager.CaptureFrameTimings();
+        if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].cpuFrameTime > 0) {
+            var t = timing[0];
+            cpuSum += System.Math.Max(t.cpuMainThreadFrameTime, t.cpuRenderThreadFrameTime);
+            gpuSum += t.gpuFrameTime; fullSum += t.cpuFrameTime; timed++;
+        }
+        float ft = Time.unscaledDeltaTime;
+        if (ft > 0.25f) return;                                 // a hitch (teleport, loading)
+        frames++; if (ft > 0.020f) slow++;
         if (now - windowStart < 2f) return;
-        if (slow * 10 > frames && a.renderScale > 0.61f) { a.renderScale = Mathf.Max(0.6f, a.renderScale - 0.05f); lastDrop = now; }
-        else if (slow > 0) lastDrop = now;
-        else if (now - lastDrop > 30f && a.renderScale < scaleMax - 0.01f) { a.renderScale = Mathf.Min(scaleMax, a.renderScale + 0.05f); lastDrop = now; }
+        // the limit, as in Unity's FrameTiming example: within 20 % of the whole frame time
+        bool cpuLimit = false;
+        if (timed > 0) {
+            CpuMs = (float)(cpuSum / timed); GpuMs = (float)(gpuSum / timed);
+            float near = (float)(fullSum / timed) * 0.8f;
+            bool gpuLimit = GpuMs <= 0 || (GpuMs > near && CpuMs < near);   // no GPU time: assume the GPU
+            cpuLimit = GpuMs > 0 && CpuMs > near && GpuMs < near;
+            Bound = cpuLimit ? "CPU" : gpuLimit ? "GPU" : "";
+        }
+        cpuSum = gpuSum = fullSum = 0; timed = 0;
+        int floor = Thermal >= 3 ? 5 : Thermal >= 2 ? 3 : 0;
+        int level = Level;
+        if (slow * 10 > frames) {
+            int next = level + 1;
+            if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
+            if (next < Ladder.Length) level = next;
+            lastChange = now;
+        } else if (slow > 0) lastChange = now;
+        else if (now - lastChange > 30f && level > floor) { level--; lastChange = now; }
+        level = Mathf.Max(level, floor);
+        if (level != Level) Apply(a, level);
         frames = slow = 0; windowStart = now;
     }
 
-    // for the HUD: " · HDR · 80%"
-    public static string QualityTag => (HdrActive ? " · HDR" : "") + $" · {Mathf.RoundToInt(RenderScale * 100)}%";
+    // ------------------------------------------------------------ render statistics (HUD, CI)
+    // Unity's rendering counters, also available in release players: draw calls and triangles
+    // of the last frame (every camera, the reflection probe's faces included), memory in use.
+    static Unity.Profiling.ProfilerRecorder drawRec, triRec, memRec;
+    static bool statsOn;
+    static void StartStats() {
+        if (statsOn) return;
+        statsOn = true;
+        drawRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count");
+        triRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
+        memRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "System Used Memory");
+    }
+    public static long DrawCalls { get { StartStats(); return drawRec.Valid ? drawRec.LastValue : -1; } }
+    public static long Triangles { get { StartStats(); return triRec.Valid ? triRec.LastValue : -1; } }
+    public static long MemoryMB { get { StartStats(); return memRec.Valid ? memRec.LastValue >> 20 : -1; } }
+    public static string Stats => (DrawCalls >= 0 ? $" · {DrawCalls} 绘制" : "") + (Triangles >= 0 ? $" · {Triangles / 1e6f:0.00}M 三角" : "") + (MemoryMB >= 0 ? $" · {MemoryMB} MB" : "");
+
+    // for the HUD: " · HDR · 80% · 4x · 档 0 · 正常", then "CPU 9.1 GPU 12.4* · 812 绘制 · 1.42M 三角 · 1234 MB"
+    // (* = the side that limits the frame rate)
+    public static string QualityTag => (HdrActive ? " · HDR" : "") + $" · {Mathf.RoundToInt(RenderScale * 100)}% · {Msaa}x · 档 {Level} · {ThermalName}";
+    public static string DiagLine => (CpuMs > 0 ? $"CPU {CpuMs:0.0}{(Bound == "CPU" ? "*" : "")} GPU {GpuMs:0.0}{(Bound == "GPU" ? "*" : "")}" : "CPU/GPU -") + Stats;
 }

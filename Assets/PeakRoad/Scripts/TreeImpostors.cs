@@ -4,7 +4,8 @@ using UnityEngine;
 // Realistic trees for both maps (see PeakRoad/TreeImpostor shader): CC0 Poly Haven trees
 // rendered from 8 directions in Blender, drawn as camera-facing quads. One quad per tree
 // (4 vertices), so tens of thousands of trees cost little; trees are merged into 256 m
-// chunk meshes and, if a follow target is set, chunks beyond DrawRadius are hidden.
+// chunk meshes and, if a follow target is set, chunks beyond DrawRadius are hidden (75 / 55 % of
+// it when the frame-rate guard lowers the detail).
 public class TreeImpostors : MonoBehaviour {
     // species rows in Resources/PeakRoad/trees/tree_atlas.png (from tree_atlas.json)
     public enum Species { IslandTree01 = 0, IslandTree02 = 1, SmallTree02 = 2, Jacaranda = 3 }
@@ -62,6 +63,7 @@ public class TreeImpostors : MonoBehaviour {
             m.UploadMeshData(true);   // static: drop the CPU copy
             var r = go.GetComponent<MeshRenderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            go.layer = Urp.NoReflectLayer;            // not in the car's reflections
             chunks.Add((new Vector2((kv.Key.x + 0.5f) * Cell, (kv.Key.y + 0.5f) * Cell), go));
         }
         cells.Clear();
@@ -74,6 +76,7 @@ public class TreeImpostors : MonoBehaviour {
         next = Time.time + 0.5f;
         var lp = transform.InverseTransformPoint(follow.position);   // chunks are in this object's frame
         var p = new Vector2(lp.x, lp.z);
-        foreach (var c in chunks) c.go.SetActive(Vector2.Distance(c.c, p) < DrawRadius + Cell * 0.71f);
+        float r = DrawRadius * Urp.DetailScale + Cell * 0.71f;   // nearer on the frame guard's lower rungs
+        foreach (var c in chunks) { bool on = (c.c - p).sqrMagnitude < r * r; if (c.go.activeSelf != on) c.go.SetActive(on); }
     }
 }

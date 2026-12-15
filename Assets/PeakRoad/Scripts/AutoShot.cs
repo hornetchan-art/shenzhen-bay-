@@ -64,6 +64,16 @@ public class AutoShot : MonoBehaviour {
             float at = merged ? stops[k] * game.RouteLength : stops[k];
             game.Teleport(at);
             yield return Frames(2);
+            // the scene as the phone draws it (its whole view distance): draw calls and triangles
+            // of a frame, to compare builds (the reflection probe's faces included)
+            if (merged && game.Cam != null) {
+                float keep = game.Cam.farClipPlane;
+                game.Cam.farClipPlane = game.map.FogEnd + 500f;
+                yield return Frames(2);
+                string full = $"{k:00} full view: {Urp.DrawCalls} draw calls, {Urp.Triangles / 1e6f:0.00}M triangles, {Urp.MemoryMB} MB";
+                log.WriteLine(full); Debug.Log("AUTOSHOT " + full);
+                game.Cam.farClipPlane = keep;
+            }
             yield return Shot(dir, $"{k:00}_{(merged ? stops[k] * 100 : stops[k]):000}_parked", game, log, clock);
             game.hud = true;
             game.autoGas = true;
@@ -75,9 +85,66 @@ public class AutoShot : MonoBehaviour {
             yield return Frames(1);
             yield return Shot(dir, $"{k:00}_{(merged ? stops[k] * 100 : stops[k]):000}_driving", game, log, clock);
         }
+        if (merged) yield return Showroom(dir, game, log, clock);
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
         Debug.Log("AUTOSHOT DONE\n" + log);
         Application.Quit(0);
+    }
+
+    // The traffic models up close (VehicleModels): a row of vehicles on the Shenzhen Bay Bridge,
+    // seen from the front and from behind, with the sea and the city behind them.
+    IEnumerator Showroom(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        phase = "showroom";
+        game.Teleport(0.12f * game.RouteLength);
+        yield return Frames(2);
+        var car = game.CarTransform; var cam = game.Cam;
+        if (car == null || cam == null) yield break;
+        game.enabled = false;                       // the camera stays where it is put
+        Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
+        var row = new (int kind, Color32 paint, Color32 accent, bool hk, float len)[] {
+            (VehicleModels.Sedan, C(236, 236, 232), C(236, 236, 232), true, 4.7f),
+            (VehicleModels.Taxi, C(190, 25, 25), C(190, 192, 196), true, 4.7f),
+            (VehicleModels.Suv, C(22, 22, 24), C(236, 236, 232), true, 4.8f),
+            (VehicleModels.Taxi, C(30, 140, 70), C(236, 236, 232), true, 4.7f),
+            (VehicleModels.Van, C(176, 180, 184), C(236, 236, 232), true, 5.0f),
+            (VehicleModels.Minibus, C(20, 120, 60), C(236, 228, 200), true, 7.0f),
+            (VehicleModels.DoubleDecker, C(196, 30, 34), C(236, 228, 200), true, 12f),
+            (VehicleModels.Bus, C(30, 90, 170), C(236, 236, 232), false, 12f),
+            (VehicleModels.Truck, C(30, 70, 150), C(220, 220, 216), false, 8.5f),
+            (VehicleModels.Sedan, C(150, 20, 22), C(236, 236, 232), false, 4.7f),
+        };
+        var root = new GameObject("Showroom").transform;
+        var mat = Urp.Vehicle();
+        var f = car.forward; f.y = 0; f.Normalize();
+        var r = Vector3.Cross(Vector3.up, f);
+        float at = 8f; Vector3 first = Vector3.zero, last = Vector3.zero;
+        for (int i = 0; i < row.Length; i++) {
+            var v = row[i];
+            var go = new GameObject("vehicle " + v.kind);
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = VehicleModels.Detailed(v.kind, v.paint, v.accent, v.hk);
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            at += v.len / 2;
+            go.transform.position = car.position + f * at + r * 3.6f;
+            go.transform.rotation = Quaternion.LookRotation(-f);   // oncoming: fronts towards the camera
+            if (i == 0) first = go.transform.position;
+            last = go.transform.position;
+            at += v.len / 2 + 2.5f;
+        }
+        cam.transform.position = car.position + f * 1.5f + r * 0.6f + Vector3.up * 1.7f;
+        cam.transform.LookAt(first + f * 9f + Vector3.up * 0.9f);
+        yield return Frames(3);
+        yield return Shot(dir, "90_showroom_front", game, log, clock);
+        cam.transform.position = last - f * 7f - r * 3.2f + Vector3.up * 2.2f;
+        cam.transform.LookAt(last + f * 14f + Vector3.up * 0.6f);
+        yield return Frames(3);
+        yield return Shot(dir, "91_showroom_rear", game, log, clock);
+        cam.transform.position = first + f * 3f - r * 4.5f + Vector3.up * 1.4f;
+        cam.transform.LookAt(first + f * 2.5f + Vector3.up * 0.7f);
+        yield return Frames(3);
+        yield return Shot(dir, "92_showroom_close", game, log, clock);
+        Destroy(root.gameObject);
+        game.enabled = true;
     }
 
     static float lastFrameLog;
@@ -101,7 +168,7 @@ public class AutoShot : MonoBehaviour {
         tex.Apply();
         File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(82));
         Destroy(tex);
-        string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s";
+        string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s{Urp.Stats}";
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
     }
