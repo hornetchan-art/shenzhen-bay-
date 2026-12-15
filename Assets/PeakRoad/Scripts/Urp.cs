@@ -148,6 +148,7 @@ public static class Urp {
     public static void SetupCamera(Camera cam, Light sun, Color horizon) {
         cam.allowHDR = true;
         cam.allowMSAA = true;                                   // 4x MSAA from the URP asset
+        FitMsaa();
         var data = cam.GetUniversalAdditionalCameraData();
         data.renderPostProcessing = true;
         data.antialiasing = AntialiasingMode.None;              // MSAA instead of FXAA (sharper)
@@ -184,6 +185,21 @@ public static class Urp {
         ApplyHdr();
         ApplyDetail();
         Debug.Log($"URP: HDR output available={HdrAvailable} active={HdrActive} flags={SystemInfo.hdrDisplaySupportFlags}");
+    }
+
+    // MSAA only as far as the GPU has it on the HDR colour target: the iOS Simulator's GPU has no
+    // MSAA on float targets ("Has Float MSAA: 0"), and with 4x every URP render pass failed there
+    // ("Attachment 0 was created with 1 samples but 4 samples were requested"). Phones keep 4x.
+    static void FitMsaa() {
+        if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a) || a.msaaSampleCount <= 1) return;
+        try {
+            var d = new RenderTextureDescriptor(256, 256, UnityEngine.Experimental.Rendering.GraphicsFormat.B10G11R11_UFloatPack32, 0) { msaaSamples = a.msaaSampleCount };
+            int ok = SystemInfo.GetRenderTextureSupportedMSAASampleCount(d);
+            if (ok >= 1 && ok < a.msaaSampleCount) {
+                Debug.Log($"URP: {a.msaaSampleCount}x MSAA not supported on the HDR target here ({SystemInfo.graphicsDeviceName}), {ok}x");
+                a.msaaSampleCount = ok;
+            }
+        } catch (System.Exception e) { Debug.LogWarning("URP: MSAA check: " + e.Message); }
     }
 
     // Reflections of the sky and the surroundings (ground, roads, buildings) in a cube map around

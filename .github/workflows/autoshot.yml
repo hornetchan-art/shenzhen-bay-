@@ -219,6 +219,8 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl install "$UDID" "$APP"
+          # the first screenshot is slow (~45 s in the first run): take one before the game starts
+          xcrun simctl io "$UDID" screenshot --type=png /tmp/warmup.png > /dev/null 2>&1 || true
           BUNDLE=com.hornetchan.shenzhenbay
           DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
           OUT="$DATA/Documents/shots"; mkdir -p "$OUT"
@@ -226,7 +228,7 @@ jobs:
           xcrun simctl launch --console-pty "$UDID" "$BUNDLE" -corridor -autoshot "$OUT" -autoshot-gui -autoshot-hud -autoshot-wait > shots/hud/player.log 2>&1 &
           t0=$SECONDS; last=""; moved=$SECONDS; first=0
           while [ $((SECONDS - t0)) -lt 3000 ]; do
-            sleep 2
+            sleep 1
             # whatever is on the screen after a minute (diagnoses a run that never gets going)
             if [ $first = 0 ] && [ $((SECONDS - t0)) -gt 60 ]; then
               first=1; xcrun simctl io "$UDID" screenshot --type=png shots/hud/first_minute.png > /dev/null 2>&1 || true
@@ -236,7 +238,6 @@ jobs:
             if [ -f "$OUT/pending.txt" ]; then
               name=$(cat "$OUT/pending.txt")
               if [ -n "$name" ] && [ "$name" != "$last" ]; then
-                sleep 1   # let the iOS views settle on the held frame
                 xcrun simctl io "$UDID" screenshot --type=png "shots/hud/$name.png" > /dev/null 2>&1 || true
                 # the simulated phone stays upright and the game is in landscape: turn the picture
                 w=$(sips -g pixelWidth "shots/hud/$name.png" | awk '/pixelWidth/ {print $2}')
