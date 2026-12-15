@@ -394,7 +394,7 @@ public partial class PeakRoadGame {
         sheetT = Mathf.MoveTowards(sheetT, paused ? 1f : 0f, dt * 6f);
         if (sheetT <= 0f) { bSheet = new Rect(); return; }
         float e = 1f - (1f - sheetT) * (1f - sheetT);
-        Hud.Dim(new Color(0f, 0f, 0f, 0.35f * e));
+        Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null, nativeRow = NativeHud.Available;
         int rows = 1 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0) + (nativeRow ? 1 : 0);
         const float w = 340f, rowH = 44f, sd = 26f;

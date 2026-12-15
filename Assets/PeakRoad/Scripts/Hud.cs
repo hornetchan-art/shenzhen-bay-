@@ -163,7 +163,7 @@ public static class Hud {
             case Kind.Chip: s.alpha = 0.55f; s.rim = 0.55f; s.shadow = 0f; s.sheen = 0.04f; break;
             case Kind.Button: s.alpha = 0.64f; break;
             case Kind.ButtonOn: s.alpha = 0.64f; s.tint = Color.white; s.tintA = 0.24f; s.rim = 1.5f; break;
-            case Kind.Sheet: s.fill = C(30, 31, 36); s.alpha = 0.9f; s.shadow = 0.45f; break;
+            case Kind.Sheet: s.fill = C(30, 31, 36); s.alpha = 0.97f; s.shadow = 0.45f; break;   // the HUD under it must not show through
             case Kind.Green: s.tint = Green; s.tintA = 0.40f; s.alpha = 0.64f; break;
             case Kind.GreenOn: s.tint = Green; s.tintA = 0.72f; s.alpha = 0.64f; s.rim = 1.5f; break;
             case Kind.Red: s.tint = Red; s.tintA = 0.32f; s.alpha = 0.64f; break;
