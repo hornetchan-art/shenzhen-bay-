@@ -14,9 +14,11 @@ using UnityEngine;
 // on the frame-rate guard's lower rungs; not in the car's reflections. This object sits in the
 // CorridorWorld frame, so section coordinates are world coordinates.
 public class Rails : MonoBehaviour {
-    public const byte WBeam = 0, Railing = 1;
+    public const byte WBeam = 0, Railing = 1, WBeamFixed = 2;   // fixed: drawn, not hit (Peak Road: its edges are walls)
     public const float BreakSpeed = 6f;        // m/s across the rail (~22 km/h): slower scrapes along
-    struct Section { public Vector3 a, b; public Matrix4x4 m; public byte type; public bool broken; public float brokenAt; public int next, prev; }
+    // ~285,000 sections (395 km of W-beams, both sides of every bridge): kept small, their
+    // matrices made when drawn
+    struct Section { public Vector3 a, b; public byte type; public bool broken; public float brokenAt; public int next, prev; }
     readonly List<Section> secs = new List<Section>();
     readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();          // W-beams, 32 m cells
     readonly Dictionary<Vector2Int, List<int>> cells = new Dictionary<Vector2Int, List<int>>(); // drawing, 128 m cells
@@ -71,12 +73,8 @@ public class Rails : MonoBehaviour {
     void AddSection(Vector3 a, Vector3 b, byte type, int prev) {
         var d = b - a; var flat = new Vector3(d.x, 0, d.z);
         if (flat.sqrMagnitude < 1e-6f) return;
-        var away = Vector3.Cross(flat.normalized, Vector3.up);          // left of the direction: away from the road
-        var m = new Matrix4x4();
-        m.SetColumn(0, new Vector4(d.x, d.y, d.z, 0)); m.SetColumn(1, new Vector4(0, 1, 0, 0));
-        m.SetColumn(2, new Vector4(away.x, away.y, away.z, 0)); m.SetColumn(3, new Vector4(a.x, a.y, a.z, 1));
         int id = secs.Count;
-        secs.Add(new Section { a = a, b = b, m = m, type = type, prev = prev, next = -1 });
+        secs.Add(new Section { a = a, b = b, type = type, prev = prev, next = -1 });
         if (prev >= 0) { var p = secs[prev]; p.next = id; secs[prev] = p; }
         var ck = new Vector2Int(Mathf.FloorToInt((a.x + b.x) * 0.5f / DrawCell), Mathf.FloorToInt((a.z + b.z) * 0.5f / DrawCell));
         if (!cells.TryGetValue(ck, out var cl)) cells[ck] = cl = new List<int>();
@@ -170,11 +168,11 @@ public class Rails : MonoBehaviour {
         var c = transform.InverseTransformPoint(follow.position);
         var toRender = transform.localToWorldMatrix;
         float scale = Urp.DetailScale;
-        Draw(c, toRender, WBeam, beam, 350f * scale);
-        Draw(c, toRender, Railing, railing, 500f * scale);
+        Draw(c, toRender, WBeam, WBeamFixed, beam, 350f * scale);
+        Draw(c, toRender, Railing, Railing, railing, 500f * scale);
     }
 
-    void Draw(Vector3 c, Matrix4x4 toRender, byte type, Mesh mesh, float radius) {
+    void Draw(Vector3 c, Matrix4x4 toRender, byte type, byte type2, Mesh mesh, float radius) {
         int cx = Mathf.FloorToInt(c.x / DrawCell), cz = Mathf.FloorToInt(c.z / DrawCell), R = Mathf.CeilToInt(radius / DrawCell), n = 0;
         float r2 = (radius + DrawCell * 0.71f) * (radius + DrawCell * 0.71f);
         for (int dz = -R; dz <= R; dz++)
@@ -183,12 +181,24 @@ public class Rails : MonoBehaviour {
                 if (ox * ox + oz * oz > r2 || !cells.TryGetValue(new Vector2Int(cx + dx, cz + dz), out var l)) continue;
                 foreach (int i in l) {
                     var s = secs[i];
-                    if (s.type != type || s.broken) continue;
-                    buf[n++] = toRender * s.m;
+                    if ((s.type != type && s.type != type2) || s.broken) continue;
+                    buf[n++] = toRender * Matrix(s.a, s.b);
                     if (n == buf.Length) { Flush(mesh, n); n = 0; }
                 }
             }
         if (n > 0) Flush(mesh, n);
+    }
+    // section space -> world: x from a to b, y up, z away from the road (left of a -> b)
+    static Matrix4x4 Matrix(Vector3 a, Vector3 b) {
+        var d = b - a;
+        float fl = Mathf.Sqrt(d.x * d.x + d.z * d.z);
+        float ax = -d.z / fl, az = d.x / fl;                                 // Cross(flat direction, up)
+        var m = new Matrix4x4();
+        m.m00 = d.x; m.m10 = d.y; m.m20 = d.z;
+        m.m01 = 0; m.m11 = 1; m.m21 = 0;
+        m.m02 = ax; m.m12 = 0; m.m22 = az;
+        m.m03 = a.x; m.m13 = a.y; m.m23 = a.z; m.m33 = 1;
+        return m;
     }
     void Flush(Mesh mesh, int n) =>
         Graphics.DrawMeshInstanced(mesh, 0, mat, buf, n, null, UnityEngine.Rendering.ShadowCastingMode.On, true, Urp.NoReflectLayer);

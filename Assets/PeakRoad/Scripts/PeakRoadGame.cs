@@ -1090,7 +1090,21 @@ public class PeakRoadGame : MonoBehaviour {
             for (int i = 0; i < n; i++) if (o[i] && (i == 0 || !o[i - 1])) gaps++;
         }
         BuildRoad(pk, pm, root);
-        BuildRails(pk, root, openL, openR);
+        if (world.Rails != null) {                    // W-beams as everywhere (drawn; the road edges stay walls)
+            var line = new List<Vector3>();
+            foreach (var side in new[] { -1f, 1f }) {
+                var open = side < 0 ? openL : openR;
+                for (int i = 0; i <= n; i++) {
+                    if (i < n && !open[i]) {
+                        var w = world.PeakRoot.TransformPoint(pk.Edge(i, side * (pk.RailOff - 0.05f), PeakTrack.RoadLift));
+                        line.Add(world.transform.InverseTransformPoint(w));
+                        continue;
+                    }
+                    if (line.Count >= 2) { if (side > 0) line.Reverse(); world.Rails.AddLine(line, Rails.WBeamFixed, 0f); }
+                    line.Clear();
+                }
+            }
+        } else BuildRails(pk, root, openL, openR);
         BuildLamps(pk, root, openL, openR);
         Debug.Log($"Corridor: Peak Road built, {gaps} guardrail openings at junctions");
     }
