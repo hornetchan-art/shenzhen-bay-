@@ -1,6 +1,6 @@
 # 开发思路
 
-写于 2026-12-15，对应分支 `rails-tunnels-facades`（提交 d9185e4 之后）。
+写于 2026-12-15，对应分支 `apple-hud`（`main` 加上苹果风格的紧凑 HUD）。
 
 ## 1. 目标和约束
 
@@ -14,6 +14,7 @@
 - 可以用 Asset Store 的声音、物理插件；不要低多边形素材包。
 - HUD 上显示帧率；渲染比例约 0.8；不要 SSAO 和景深。
 - HUD 参考用户给的赛车游戏 HUD 图（左上圈数/计时，右上车速，左下小地图，下中档位和车名），用苹果（iOS）的风格（2026-12-15）。
+- 不要液态玻璃（iOS 原生界面让手机很快发热）；手机屏幕小，HUD 要紧凑，用自己画的那版（2026-12-15）。
 - 车流模型要细；海、玻璃楼、护栏、隧道要有质感；护栏能撞开；外墙参考深港实景，不要单调的蓝玻璃（也不要回到 lan 那张会拼出 V 字花纹的蓝玻璃贴图）。
 - 用中文回复。
 
@@ -47,14 +48,15 @@
 - **自写着色器**而不是 URP Lit：路面 PBR（世界坐标 UV，不需要网格切线，避开 Lit 的关键字变体）、清漆车漆、车流（每个顶点带颜色和光滑度/金属度/自发光/清漆，一辆车一次绘制）、外墙纹理数组、水、护栏（实例化）、隧道（只受隧道灯照明）、楼宇近/远交叉淡入、树、地形混合。材质模板放在 `Resources/PeakRoad/materials`，这样着色器和用到的变体才会进包（代码里 `Shader.Find` 找的着色器会被构建裁掉）。
 - **反射**：一个跟着车的反射探头，128 px 立方体贴图，一帧渲一个面，只画地面、路面和楼（树、车流、路灯、标线、护栏、实景瓦片在图层 9，不进反射），700 m 内，每 3 秒一次（移动 120 m 后 1 秒）。帧率保护低档时停止更新。
 - **玻璃和水**用自己的反射光照（`PeakRoadURP.hlsl` 的 `PR_Reflective`）：反射不比天空光暗（楼之间互相反射会发黑）；水面的反射方向保持在地平线以上（波浪朝向镜头时会反射出岸边和桥底）；水面远处菲涅尔反射率上限 55 %，海才不会变成天空的灰色。
-- **HUD**（SYSTEM.md 第 10 节）：布局照用户的参考图，样式照 iOS 深色模式和 Liquid Glass（半透明玻璃、胶囊、圆钮、系统色、SF 风格的字）。取舍：
-  - 第一版只用 IMGUI（16 位 HDR 输出下颜色已经验证过，autoshot 也能拍），玻璃没有背景模糊（IMGUI 拿不到画面）。用户问“可以用ios的ui吧”之后，手机上改成 iOS 原生视图（`NativeHud`）：真的 Liquid Glass、SF 字体、SF Symbols、`UISwitch`。为了不写两套布局，`Hud` 的每个绘制函数在手机上变成一个原生视图（按绘制顺序排层），IMGUI 只留给电脑、CI 和暂停面板里的“关掉原生界面”。原生视图不接触摸，触屏逻辑不用改。原生的样子 Linux CI 拍不到，所以加了 iOS 模拟器截图（autoshot `mode: sim`）。
-  - 原生 Liquid Glass 的代价：系统每帧都要重新模糊下面的游戏画面（GPU 时间不算在 Unity 的 GPU 毫秒里）。苹果自己的界面在 iPhone 13 上也大量用它，预计能承受，但要在真机上和 IMGUI 版对比帧率。
+- **HUD**（SYSTEM.md 第 10 节）：布局照用户的参考图，样式照 iOS 深色模式（半透明玻璃、胶囊、圆钮、系统色、SF 风格的字），全部用 IMGUI 画。取舍：
+  - 只用 IMGUI：16 位 HDR 输出下颜色已经验证过，autoshot 也能拍。玻璃是贴图画的深色半透明加高光，没有背景模糊，手机几乎没有额外负担。第二轮试过 iOS 原生视图（Liquid Glass），用户在 iPhone 13 上试了说很快发热、小屏幕装不下，第三轮删掉了（第 7 节）。
+  - 紧凑：iPhone 13 横屏是 844 × 390 pt，去掉左右安全区只剩 750 pt 宽。比赛和车速面板只有 66 pt 高，小地图 104 pt 高，左右两列和下面的按钮之间留出路面；可有可无的信息（档位 D/R、车名车色、功率百分比的文字）去掉。
   - 线性色彩空间里半透明的深色面板盖在亮的天空上会显得很浅（6 % 的亮背景透过来就能看出来），所以玻璃用 0.74 的不透明度，小地图不透明。
   - 不编数据：游戏没有圈数、对手、漂移分、氮气，所以“LAP”换成检查点和路线进度，“名次”换成最佳成绩，“BOOST”换成电机功率，漂移和氮气不显示。
-  - 字体：SF Pro 的授权只允许做界面设计稿，不能打包进应用；原生 HUD 通过系统字体接口用它（和苹方），IMGUI 版用很接近的 Inter Display（OFL），数字改成等宽（Unity 不做 OpenType 的 `tnum`）。
-  - 原来 8 个文字按钮太挤：常用的重来、视角、下一段留在工具条，菜单、声音、车色、车流、HDR 放进暂停面板（暂停时 `Time.timeScale = 0`）。
+  - 字体：SF Pro 的授权只允许做界面设计稿，不能打包进应用；用很接近的 Inter Display（OFL），数字改成等宽（Unity 不做 OpenType 的 `tnum`）。
+  - 原来 8 个文字按钮太挤：常用的重来、视角、下一段留在工具条（第三轮改成图标），菜单、声音、车色、车流、HDR 放进暂停面板（暂停时 `Time.timeScale = 0`）。
   - 小地图在后台线程按需光栅化（约每 1 km 一次），着色器负责旋转和圆角，主线程每帧只设几个参数。
+  - 模拟器截图（autoshot `mode: sim`）是第二轮为原生视图加的，留着：能看到 iOS 和 Metal 实际画出来的 HUD。
 
 ## 5. 驾驶和碰撞
 
@@ -89,6 +91,8 @@
 | CI 截图：只改 Mesa 的 present 模式 / 关 Xvfb 的 Present 扩展 / 用 macOS Metal 机器 | 都没解决。真正原因是 Xvfb 没有窗口管理器，窗口没有焦点，播放器在第一帧后暂停；`Application.runInBackground = true` 解决 |
 | 用 lan 加的 `com.atthree.vehicle-physics` | 仓库 404，包解析失败，Unity 无法构建 |
 | 外墙不同的楼各用一种材质 | 绘制次数多；改成纹理数组，一个区块一次绘制 |
+| HUD 用 iOS 原生界面（UIKit 视图、Liquid Glass、SF 字体，`NativeHud`，第二轮） | 模拟器里样子没问题；用户在 iPhone 13 上试了：手机很快发热，小屏幕东西太多，不要了（2026-12-15）。第三轮删掉，回到 IMGUI 画的紧凑版；代码在提交 b2b253d 里 |
+| HUD 用大面板（190 × 112 pt 的卡片、底部档位和车名胶囊，第一、二轮） | 小屏幕上太挤，盖住路面；第三轮缩成 168 × 66 / 148 × 66，去掉档位和车名 |
 
 ## 8. 每轮的工作流程
 
@@ -112,6 +116,6 @@
 - **Triangle 库**在烘焙路面时会打印几次 “Internal error in segmentintersection()”，但所有格子都建成了（`0 failed`），目前无害。
 - **ambientCG** 的下载和缩略图用默认的 Python/curl User-Agent 会返回 403，要带浏览器的 User-Agent（Unity 论坛的 JSON 接口也一样）。
 - **iOS 上的启动参数**：IL2CPP 的 `Environment.GetCommandLineArgs()` 读不到 `simctl launch` 传的参数，游戏停在菜单。读命令行一律用 `LaunchArgs`（iOS 上从 `NSProcessInfo` 读）。
-- **iOS 模拟器没有浮点 MSAA**：URP 开 HDR + 4x MSAA 时每个渲染通道报 “Attachment 0 was created with 1 samples but 4 samples were requested”。`Urp.FitMsaa` 按 `SystemInfo.GetRenderTextureSupportedMSAASampleCount` 降到支持的倍数（真机 4x 不变）。
+- **iOS 模拟器没有浮点 MSAA**：URP 开 HDR + 4x MSAA 时每个渲染通道报 “Attachment 0 was created with 1 samples but 4 samples were requested”。`Urp.FitMsaa` 在游戏的第一个场景之前看 GPU 名字，含 “simulator” 就关掉 MSAA（真机 4x 不变）。`SystemInfo.GetRenderTextureSupportedMSAASampleCount` 在模拟器里也报 4x，不能用它判断。
 - **新的工作流文件不能用 `workflow_dispatch` 触发**，要先在默认分支上存在；所以模拟器截图放进了已有的 `autoshot.yml`（`mode: sim`），没有单独建文件。`ios-build.yml` 的结果会自动触发 release-ipa，不能拿来跑模拟器。
 - **IMGUI 在 Xvfb 下“卡第一帧”是误判**：真正的原因是没焦点暂停（`runInBackground`），`-autoshot-gui` 现在能正常画 HUD。

@@ -90,7 +90,7 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 | `simdrive.py` | 更早的简单版本（没有抬高和道路优先） | `python simdrive.py <out>` |
 | `preview.py` | 小型软件渲染器：从路线上某点向前看，画地形、路带、旧式桥栏和隧道、海、车的位置（不画烘焙路面和楼） | `OUT=<out> python preview.py 20000:名字 ...` |
 | `vehicle_profiles.py` | 画车流各车型的侧面轮廓、玻璃、车轮（数字抄自 `VehicleModels.cs`，两边要一起改） | `python vehicle_profiles.py [out.png]` |
-| `hud_mock.py` | HUD 设计稿：iPhone 13 分辨率（2532 × 1170，3 像素每点），按线性光混合把玻璃面板、文字、小地图（真实路网、路线、海）画在一张截图上 | `HUD_FONTS=<字体目录> python hud_mock.py <截图.jpg> <输出.png> [路线位置 m]`；字体目录里要有 `InterDisplay-SemiBold.ttf` 和 `NotoSansSC-500.ttf`（可变字体用 fontTools 的 instancer 取 500 字重） |
+| `hud_mock.py` | HUD 设计稿：iPhone 13 分辨率（2532 × 1170，3 像素每点），按线性光混合把玻璃面板、文字、小地图（真实路网、路线、海）画在一张截图上。画的是第一轮的大面板布局（190 × 112 pt 的卡片），第三轮的紧凑布局没有改进去 | `HUD_FONTS=<字体目录> python hud_mock.py <截图.jpg> <输出.png> [路线位置 m]`；字体目录里要有 `InterDisplay-SemiBold.ttf` 和 `NotoSansSC-500.ttf`（可变字体用 fontTools 的 instancer 取 500 字重） |
 | `requirements.txt` | 开发机的 Python 包版本 | `pip install -r requirements.txt` |
 
 ## 5. 没有脚本的手工步骤
@@ -98,7 +98,7 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 - **PBR 路面贴图**（`Resources/PeakRoad/pbr`）：ambientCG 的 Asphalt023S（2K）、PavingStones128（1K）、Concrete030（1K）JPG 包。`<ID>_Color` → `<set>_color.jpg`；`<ID>_NormalGL` → `<set>_normal.jpg`（OpenGL 方向）；AmbientOcclusion 放 R 通道、Roughness 放 G 通道 → `<set>_mask.jpg`（线性）。导入设置由 `Assets/Editor/PbrTextureImport.cs` 自动处理。
 - **ambientCG 下载**：`https://ambientcg.com/get?file=<ID>_1K-JPG.zip`，要带浏览器的 User-Agent，否则 403。`facades.py` 要的 7 套：Facade001、005、006、019A、021A、023A、025A，各自解压到 `<目录>/<ID>/`。
 - **字体**：Noto Sans SC 可变字体从 `https://github.com/google/fonts/raw/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf` 下载；Inter 从 `https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip` 下载（用 `extras/ttf/InterDisplay-SemiBold.ttf`，授权文件 `LICENSE.txt` 复制成 `Resources/PeakRoad/HudFont-OFL.txt`）。再跑 `ui_font.py`（Noto 取 500 字重）。
-- **HUD 设计稿**：改 HUD 前先用 `read/tools/hud_mock.py` 把设计画在 autoshot 截图上看比例和深浅（第 4 节）。它是手工照着 `PeakRoadHud.cs` 的数字画的，只表示设计，不等于游戏画面；游戏里的样子看 autoshot `mode: hud`。
+- **HUD 设计稿**：改 HUD 前先用 `read/tools/hud_mock.py` 把设计画在 autoshot 截图上看比例和深浅（第 4 节）。它是手工照着 `PeakRoadHud.cs` 的数字画的，只表示设计，不等于游戏画面（现在的数字已经和它不一样，见第 4 节）；游戏里的样子看 autoshot `mode: hud`（Linux）和 `mode: sim`（iOS 模拟器）。
 - **看 CI 结果**：见 SYSTEM.md 第 9 节的命令。smoke 只看 `SMOKE` 开头的行和 `Exception`；autoshot 截图用 `git show origin/autoshot-<分支>:corridor/<名字>.jpg > 文件.jpg` 取出来，和上一版同名图拼在一起比较。
 - **核对 IPA**：下载 Release 里的 `ShenzhenBay-unsigned.ipa`，`sha256sum` 和 Release 说明里的值对上；用 Python 的 `zipfile` 跑 `testzip()`，并在 `Payload/*.app/Data` 和 `UnityFramework` 里搜新资源或新函数的名字（例：`PeakRoad/Rail`、`PR_LowPowerMode`）。发热锁帧补丁看 iOS 构建日志里的 `iOS thermal FPS patch applied`。
 
@@ -132,4 +132,4 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 | 深圳卫星图（lan） | Esri World Imagery | 不能随应用再分发，上架前要换（见 `docs/UNITY_ROADMAP.md`） |
 | 春笋模型（lan） | 腾讯混元 3D 生成 | 上架前要核对混元 3D 的许可 |
 
-游戏里的署名在 HUD 底部一行（`PeakRoadGame.OnGUI`）。
+游戏里的署名在 HUD 底部一行（`PeakRoadHud.cs` 的 `Credits`）。
