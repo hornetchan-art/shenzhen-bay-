@@ -35,7 +35,7 @@ public class AutoShot : MonoBehaviour {
         Camera.onPreCull += PreCull; Camera.onPostRender += PostRender;   // where a stalled frame stops
         UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeginCamera;
         UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += EndCamera;
-        var args = System.Environment.GetCommandLineArgs();
+        var args = LaunchArgs.Get();
         string dir = "autoshot";
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-autoshot") dir = args[i + 1];
         Directory.CreateDirectory(dir);
@@ -44,12 +44,19 @@ public class AutoShot : MonoBehaviour {
         Application.targetFrameRate = -1;
         var game = GetComponent<PeakRoadGame>();
         game.fixedStep = 1f / 30f; // deterministic: every frame advances 1/30 s
-        game.hud = false;          // first shot without the HUD (diagnoses GUI stalls), then on
+        // -autoshot-hud (with -autoshot-gui): screenshots of the HUD instead of the route stops
+        bool hudShots = System.Array.IndexOf(args, "-autoshot-hud") >= 0;
+        game.hud = hudShots;       // route stops: first shot without the HUD (diagnoses GUI stalls), then on
         var log = new StringWriter();
         var clock = Stopwatch.StartNew();
         Debug.Log("AUTOSHOT start");
         yield return Frames(3);
         phase = "loading";
+        if (hudShots) {            // the loading screen, a few stages in
+            float t0 = Time.realtimeSinceStartup;
+            while (!game.Ready && game.LoadingIndex < 4 && Time.realtimeSinceStartup - t0 < 300f) yield return null;
+            if (!game.Ready) yield return Shot(dir, "hud_00_loading", game, log, clock);
+        }
         float waitFrom = Time.realtimeSinceStartup;      // the first shot showed the loading scene
         while (!game.Ready && Time.realtimeSinceStartup - waitFrom < 600f) yield return null;
         Debug.Log($"AUTOSHOT ready after {clock.Elapsed.TotalSeconds:0} s, frame {Time.frameCount}");
@@ -59,6 +66,13 @@ public class AutoShot : MonoBehaviour {
         bool merged = game.map != null && game.map.MergedWorld;
         float[] stops = merged ? new[] { 0.011f, 0.12f, 0.39f, 0.56f, 0.74f, 0.87f, 0.91f, 0.97f } : new[] { 8f, 620f, 1650f, 2700f, 3600f };
         if (merged && game.Cam != null) game.Cam.farClipPlane = 3500f;   // software rendering: less to draw
+        if (hudShots) {
+            if (merged) yield return HudShots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         // the newest checks first (a guardrail crash, the tunnels, the traffic models), so they are
         // taken even when the run reaches CI's time limit during the route stops
         if (merged) yield return RailCrash(dir, game, log, clock);
@@ -200,6 +214,65 @@ public class AutoShot : MonoBehaviour {
         game.enabled = true;
     }
 
+    // The HUD in the situations it has to show (-autoshot-hud): the start, a timed run on the
+    // Shenzhen Bay Bridge, a checkpoint, Hong Kong Island, off the route, the pause sheet, Peak Road.
+    // Run with the phone's aspect and safe area (autoshot.yml mode hud: 1266 x 585, -safe-insets).
+    IEnumerator HudShots(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        float L = game.RouteLength;
+        phase = "hud start";
+        game.ResetForTest();
+        yield return Frames(4);
+        yield return Shot(dir, "hud_01_start", game, log, clock);
+
+        phase = "hud bridge";
+        game.TeleportForTest(0.12f * L); yield return Frames(2);
+        game.RunForTest(201.37f, 0); game.SetSpeedForTest(50f); game.autoGas = true;
+        yield return Drive(game, 10);
+        yield return Shot(dir, "hud_02_bridge", game, log, clock);
+
+        phase = "hud checkpoint";
+        game.TeleportForTest(game.CheckpointS(0) - 10f); yield return Frames(2);
+        game.RunForTest(612.4f, 0); game.SetSpeedForTest(25f); game.autoGas = true;
+        for (int i = 0; i < 24 && !game.FlashActiveForTest; i++) yield return Drive(game, 1);
+        yield return Drive(game, 3);
+        yield return Shot(dir, "hud_03_checkpoint", game, log, clock);
+
+        phase = "hud hong kong";
+        game.TeleportForTest(0.87f * L); yield return Frames(2);
+        game.RunForTest(1854.9f, 5); game.SetSpeedForTest(14f); game.autoGas = true;
+        yield return Drive(game, 10);
+        yield return Shot(dir, "hud_04_hongkong", game, log, clock);
+        game.autoGas = false;
+
+        phase = "hud off route";
+        game.PlaceForTest(game.CarXZ + game.RouteRightForTest * 45f); game.SetSpeedForTest(0f);
+        yield return Frames(8);
+        yield return Shot(dir, "hud_05_off_route", game, log, clock);
+
+        phase = "hud pause";
+        game.TeleportForTest(0.56f * L); yield return Frames(2);
+        game.SetPausedForTest(true); yield return Frames(5);
+        yield return Shot(dir, "hud_06_pause", game, log, clock);
+        game.SetPausedForTest(false);
+
+        phase = "hud peak";
+        game.TeleportForTest(0.97f * L); yield return Frames(2);
+        game.RunForTest(2721.05f, 6); game.SetSpeedForTest(16f); game.autoGas = true;
+        yield return Drive(game, 10);
+        yield return Shot(dir, "hud_07_peak", game, log, clock);
+        game.autoGas = false;
+        log.WriteLine("minimap: " + game.MiniMapStats);
+    }
+
+    // drive n frames with smooth steering along the route
+    static IEnumerator Drive(PeakRoadGame game, int n) {
+        for (int i = 0; i < n; i++) {
+            game.steerOverride = Mathf.Clamp(-0.08f * game.RouteOffset - 2.0f * game.HeadingError, -1f, 1f);
+            yield return Frames(1);
+        }
+        game.steerOverride = float.NaN;
+    }
+
     static float lastFrameLog;
     static IEnumerator Frames(int n) {
         for (int i = 0; i < n; i++) {
@@ -216,14 +289,33 @@ public class AutoShot : MonoBehaviour {
         yield return new WaitForEndOfFrame();
         phase = "shot read " + name;
         // read the back buffer (the ScreenCapture module is not in this project's packages)
-        var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
-        tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
-        tex.Apply();
-        File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(82));
-        Destroy(tex);
+        try {
+            var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(82));
+            Destroy(tex);
+        } catch (System.Exception e) { Debug.LogWarning($"AUTOSHOT {name}: no back buffer read ({e.Message})"); }
         string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s{Urp.Stats}";
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());   // kept if the run is stopped later
+        // -autoshot-wait (iOS Simulator, autoshot.yml mode sim): the runner takes a screenshot of the
+        // simulator's screen (the whole screen as iOS shows it); hold this frame until it says it has
+        if (LaunchArgs.Has("-autoshot-wait")) {
+            phase = "shot handshake " + name;
+            string pending = Path.Combine(dir, "pending.txt"), taken = Path.Combine(dir, "taken.txt");
+            // the game stands still meanwhile (it drove on into a hillside during one 12 s wait)
+            float keepStep = game.fixedStep, keepScale = Time.timeScale;
+            game.fixedStep = 0f; Time.timeScale = 0f;
+            File.WriteAllText(pending, name);
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 90f) {
+                if (File.Exists(taken) && File.ReadAllText(taken).Trim() == name) break;
+                yield return null;
+            }
+            game.fixedStep = keepStep; Time.timeScale = keepScale;
+            Debug.Log($"AUTOSHOT {name}: screen taken after {Time.realtimeSinceStartup - t0:0.0} s");
+        }
     }
 }

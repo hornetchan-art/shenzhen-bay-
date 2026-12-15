@@ -1,6 +1,6 @@
 # 系统说明
 
-写于 2026-12-15，对应分支 `rails-tunnels-facades`。
+写于 2026-12-15，对应 `main`（合并 `apple-hud`，苹果风格的紧凑 HUD 之后；HUD 在第 4、9、10 节）。
 
 ## 1. 仓库结构
 
@@ -15,7 +15,7 @@ Assets/
   PeakRoad/Resources/Corridor/    深港全程地图的数据（第 7 节）
   Resources/                      lan 的数据：game_data.json（深圳 OSM 城市）、satellite.jpg、外墙照片、u9x.fbx、春笋
   Editor/                         BuildScript（CI 构建入口）、PbrTextureImport、FacadeArrayImport、IosThermalFrameRate
-  Plugins/iOS/ThermalState.mm     iOS 发热状态、省电模式
+  Plugins/iOS/ThermalState.mm     iOS 发热状态、省电模式、启动参数（PR_LaunchArgs）
   Settings/                       URP.asset、URP_Renderer.asset
 Packages/manifest.json            URP 17.3.0、Input System 1.14.2、uGUI 和内置模块
 ProjectSettings/
@@ -44,14 +44,18 @@ read/                             交接资料（本文件夹）
 ## 3. 启动和地图
 
 - `Bootstrap` 在场景加载后放入 `GameMenu`。菜单三张图（`MapConfig`）：`peak` 香港 · 山顶道、`binhai` 深圳湾 · 滨海大道、`corridor` 深港全程。车色在菜单和 HUD 都能换（`CarPaint`）。
-- 命令行参数：`-peakroad` / `-binhai`（`-shenzhen`）/ `-corridor` 直接进图；`-smoketest` 无头自检；`-autoshot <目录>` 自动截图（`-autoshot-gui` 也画 GUI）；`-nophoto` 不加载实景瓦片（诊断用）。
+- 命令行参数：`-peakroad` / `-binhai`（`-shenzhen`）/ `-corridor` 直接进图；`-smoketest` 无头自检；`-autoshot <目录>` 自动截图（`-autoshot-gui` 也画 GUI；再加 `-autoshot-hud` 只拍 HUD）；`-safe-insets l,r,b,t` 按屏幕比例模拟安全区（iPhone 13 横屏：`0.0557,0.0557,0.0538,0`）；`-nophoto` 不加载实景瓦片（诊断用）。
 - `PeakRoadGame.Start` 分阶段加载，加载画面显示进度。深港全程的顺序：世界和高度 → 赛道 → 路网 → 赛道高度 → 深圳城市 → 地面和路面 → 海面 → 山顶道 → 香港楼宇 → 行道树 → 山林 → 路灯 → 护栏 → 拱门 → 赛车（加反射探头）→ Standard 材质转 URP → 路边地形和树 → 实景瓦片 → 实景楼宇 → 预加载 → 车流。
 
 ## 4. 运行时模块（`Assets/PeakRoad/Scripts`）
 
 | 文件 | 作用 |
 |---|---|
-| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、IMGUI 的 HUD；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`） |
+| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、触屏和键盘输入（`ReadInput`）；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`） |
+| `PeakRoadHud.cs` | `PeakRoadGame` 的另一半（partial）：HUD 的布局和绘制（第 10 节）、触屏按钮的区域和点按（`Tap`）、暂停面板（`SetPaused`：`Time.timeScale = 0`、`AudioListener.pause`）、加载画面、小地图的创建和更新、autoshot/smoke 用的测试接口 |
+| `Hud.cs` | 苹果风格的绘制工具（IMGUI）：点和安全区（`Hud.S`、`SafeL/R/T/B`、`-safe-insets`）、iOS 系统色、字体（`Num` = HudFont，`Cjk` = UIFont）、按基线画字（`Text`）、玻璃面板（`Glass`，9 宫格纹理按屏幕尺寸生成）、扁平圆角形（`Round`、`Capsule`、`Disc`）、分段条（`Segments`）、旋转、菜单用的透明按钮 |
+| `MiniMap.cs` | 小地图：后台线程把车周围 3.2 km 的路网（r 小路、g 主路）、路线（b）、海（a）画进 640 × 640 的距离纹理（5 m 一格），主线程上传；车快到边缘时重画（约每 1 km）；`Draw` 用 `PeakRoad/HudMap` 画 |
+| `LaunchArgs.cs` | 命令行参数（`-corridor`、`-autoshot …`、`-smoketest`、`-safe-insets`、`-nophoto`）：iOS 上从 `NSProcessInfo` 读（`ThermalState.mm` 的 `PR_LaunchArgs`），因为 IL2CPP 的 `GetCommandLineArgs` 读不到模拟器传的参数。所有地方都用它 |
 | `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林 |
 | `Rails.cs` | 护栏：快速路波形护栏（`rails.bytes`）、桥栏杆、山顶道护栏；实例化绘制、碰撞、撞断和碎片、复原 |
 | `Facades.cs` | 外墙纹理数组：读 `facades.json`、按类型选外墙、生成墙面/商铺/屋顶网格 |
@@ -92,6 +96,7 @@ read/                             交接资料（本文件夹）
 | `Tunnel` | 隧道里：只受隧道灯照明，墙砖和路面有灯带的反光 |
 | `TerrainBlend` | 地面：林地/草地/岩石按坡度混合 |
 | `TreeImpostor` / `Foliage` | 公告板树 / 树叶 |
+| `HudMap` | HUD 小地图（IMGUI 的 `Graphics.DrawTexture` 画）：按车头方向旋转距离纹理，Apple 地图深色配色（陆地、海、小路、主路、蓝色路线和浅色描边），用 `fwidth` 做锐利的抗锯齿边，裁圆角。普通 CG 着色器（不走 URP 的渲染通道） |
 | `PeakRoadURP.hlsl` | 共用函数：顶点色转线性、Lambert、阴影偏移、抖动阈值、哈希、线条抗锯齿、`PR_Reflective` |
 | `Assets/Shaders/FacadeVertexColor` | lan 的外墙着色器（URP 版），也用于车道线 |
 
@@ -118,7 +123,7 @@ read/                             交接资料（本文件夹）
 
 `PRT1`：u32 nv、u32 ni、f32 中心 xyz、f32 缩放 xyz、u32 宽索引、i16 位置 × 3nv、u16 uv × 2nv、索引；`PRT2` 在“宽索引”后加 u32 楼数，在 UV 后加每顶点 u16 楼号，最后是每栋楼的 f32 (x, z) 中心（`PhotoTiles.Decode`）。`TER1`（山顶道近路地形）：u32 nv、u32 ni、f32 xyz、rgba8、u32 索引。
 
-`Assets/PeakRoad/Resources/PeakRoad`：`tiles/` + `tileindex.json`（山顶道实景瓦片，575 块）、`track.json`、`scene/`（近路地形 `TER1`、树、楼）、`trees/`（公告板树图集）、`textures/`（地面、岩石、隧道瓷砖）、`pbr/`（沥青 2K、人行道和混凝土 1K、海浪法线 1K）、`facades/`（外墙数组 `facade_color_6x4.jpg`、`facade_mask_6x4.jpg`、`facades.json`）、`materials/`、`UIFont.ttf`（Noto Sans SC 子集，OFL）。
+`Assets/PeakRoad/Resources/PeakRoad`：`tiles/` + `tileindex.json`（山顶道实景瓦片，575 块）、`track.json`、`scene/`（近路地形 `TER1`、树、楼）、`trees/`（公告板树图集）、`textures/`（地面、岩石、隧道瓷砖）、`pbr/`（沥青 2K、人行道和混凝土 1K、海浪法线 1K）、`facades/`（外墙数组 `facade_color_6x4.jpg`、`facade_mask_6x4.jpg`、`facades.json`）、`materials/`、`UIFont.ttf`（Noto Sans SC 子集，OFL）、`HudFont.ttf`（Inter Display SemiBold 子集，数字指向等宽字形，OFL，`HudFont-OFL.txt`）。两个字体都由 `ui_font.py` 生成（TOOLS.md 第 2 节）。
 
 ## 8. 帧率保护的档位（`Urp.cs`）
 
@@ -132,7 +137,7 @@ read/                             交接资料（本文件夹）
 | 5 | 0.65 | 2x | 2 | 关 | 60 m | |
 | 6 | 0.60 | 关 | 2 | 关 | 60 m | |
 
-细节 1 / 2：实景楼宇显示到 750 / 550 m（否则 1 km），山林、街道树、路灯、标线、护栏、车流数量或距离为 75 % / 55 %。发热“很热”最低 3 档，“过热”最低 5 档并请求 30 fps。HUD 第一行：`帧率 · HDR · 渲染比例 · MSAA · 档 · 发热（· 省电模式 · 系统限帧）`；第二行：`CPU 毫秒 GPU 毫秒（* = 瓶颈）· 绘制次数 · 三角形 · 内存`。
+细节 1 / 2：实景楼宇显示到 750 / 550 m（否则 1 km），山林、街道树、路灯、标线、护栏、车流数量或距离为 75 % / 55 %。发热“很热”最低 3 档，“过热”最低 5 档并请求 30 fps。HUD 诊断（顶部中间岛下面的小胶囊）第一行：`帧率 · HDR · 渲染比例 · MSAA · 档 · 发热（· 省电模式 · 系统限帧）`；第二行：`CPU 毫秒 GPU 毫秒（* = 瓶颈）· 绘制次数 · 三角形 · 内存`。
 
 ## 9. CI 和发布
 
@@ -141,8 +146,8 @@ read/                             交接资料（本文件夹）
 | 工作流 | 做什么 | 时长 | 结果在哪 |
 |---|---|---|---|
 | `smoke.yml` | GameCI 构建 Linux 播放器，`-batchmode -nographics -smoketest` 运行 | 15–25 分钟 | 作业日志里的 `SMOKE` 行，必须有 `SMOKE done ok=True`；Unity 生成的文件上传为 artifact `unity-generated` |
-| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot` | 60–95 分钟 | 分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log` |
-| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上 `xcodebuild` 出未签名 IPA | 30–50 分钟 | artifact；完成后自动触发 release-ipa |
+| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）、`hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况）或 `sim`（同样的 8 种情况在 iOS 模拟器里拍，是 iOS 和 Metal 实际画出来的样子，见本节末尾） | route 60–95 分钟；hud 约 25 分钟；sim 约 25 分钟（两个作业先后跑，加上 macOS 排队） | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg`；sim：分支 `simshot` / `simshot-<分支>`：`hud/hud_*.jpg` |
+| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上用默认的 Xcode（16.4）`xcodebuild` 出未签名 IPA | 20–50 分钟（有缓存时 Unity 约 11 分钟、Xcode 约 6 分钟，加上 macOS 排队） | artifact；完成后自动触发 release-ipa |
 | `release-ipa.yml` | 把 IPA 和 SHA-256 发布到 Release：`main` → `ios-latest`，其他分支 → `ios-<分支>` | 1 分钟 | `https://github.com/hornetchan-art/shenzhen-bay-/releases/download/<tag>/ShenzhenBay-unsigned.ipa` |
 | `unity-build.yml` | 旧的 Linux 编译检查 | | |
 
@@ -150,6 +155,7 @@ read/                             交接资料（本文件夹）
 
 ```bash
 gh api -X POST repos/hornetchan-art/shenzhen-bay-/actions/workflows/smoke.yml/dispatches -f ref=<分支>
+gh api -X POST repos/hornetchan-art/shenzhen-bay-/actions/workflows/autoshot.yml/dispatches -f ref=<分支> -f "inputs[mode]=hud"   # HUD 截图
 gh api "repos/hornetchan-art/shenzhen-bay-/actions/runs?branch=<分支>&per_page=5" --jq '.workflow_runs[] | "\(.id) \(.name) \(.status) \(.conclusion)"'
 gh api repos/hornetchan-art/shenzhen-bay-/actions/runs/<run>/jobs --jq '.jobs[].id'
 gh api repos/hornetchan-art/shenzhen-bay-/actions/jobs/<job>/logs > job.log      # 然后 grep SMOKE
@@ -162,3 +168,22 @@ gh run rerun <run> --failed                                                     
 - Library 缓存：`Library-LinuxURP-`（回退 `Library-Linux-`）、`Library-iOSURP-`。
 - Unity 许可证在 secrets（`UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD`）。
 - autoshot 的顺序：护栏撞断（93、94）、隧道（95、96）、车流车模（90–92），然后沿路线 8 处（00–07，停车和行驶各一张）。每张图都会更新 `status.txt`，所以到时间被停也留得下结果。
+- autoshot `mode: hud` 的顺序：加载画面（`hud_00_loading`）、起点（01）、深圳湾大桥上计时 180 km/h（02）、过第 1 个检查点（03）、港岛街道（04）、离开路线 45 m（05）、暂停面板（06）、山顶道（07）；`status.txt` 最后一行是小地图的光栅化统计。
+- autoshot `mode: sim`（iOS 模拟器）：两个作业。`sim-project`：Ubuntu 上 GameCI 用 `BuildScript.BuildIOSSimulator`（模拟器 SDK、arm64）出 Xcode 工程；`sim-shots`：macOS 15 上用 Xcode 26 编译模拟器版（模拟器系统是 iOS 26.2），建一台 iPhone 13 模拟器（没有就用最新的 iPhone），装上后用 `simctl launch` 带 `-corridor -autoshot <应用数据目录> -autoshot-gui -autoshot-hud -autoshot-wait` 启动。游戏每拍一张就写 `pending.txt` 并停住（`Time.timeScale = 0`），脚本用 `simctl io screenshot` 截整个屏幕、转成横屏、写 `taken.txt`，游戏再继续。截图在分支 `simshot-<分支>` 的 `hud/`，`player.log` 是应用的输出。游戏在模拟器里自动转成横屏（`Bootstrap`）。模拟器的 GPU 不支持浮点格式的 MSAA，`Urp.FitMsaa` 在模拟器里（GPU 名字含 “simulator”）把 MSAA 关掉，真机不变。模拟器版是开发版构建，帧率和真机没有可比性，截图只看样子。
+
+## 10. HUD（`Hud.cs`、`PeakRoadHud.cs`、`MiniMap.cs`）
+
+- **单位**：点（pt）。`Hud.S = min(屏宽 / 844, 屏高 / 390)` 像素每点，画布至少 844 × 390 pt（iPhone 13 正好 S = 3）。安全区来自 `Screen.safeArea`（或 `-safe-insets`），左右边距 12 pt，顶部 8 pt，底部 10 pt；面板之间 8 pt。
+- **布局**（iPhone 13 横屏，pt，第三轮的紧凑版；尺寸常量在 `PeakRoadHud.cs` 开头）：
+  - 左上比赛面板 168 × 66：计时（26 pt，没开始灰色、完赛绿色），右边“检查点 2/6”；下面 3 pt 的路线进度条；最下一行左边最佳成绩（黄色；自由驾驶时显示“自由驾驶”），右边已开 / 全程 km。
+  - 右上车速面板 148 × 66：车速（38 pt）+ km/h，下面 20 格功率条（电机功率占满功率的比例，不写百分比）。
+  - 上中“岛”高 30（路线箭头 + 路名中英文，放不下时只留中文；离开路线 25 m 以上变橙色，显示“离开路线 N m”和“跟着箭头回到路线”；有消息时变成 34 或 50 高显示消息，检查点黄点、逆行红色、完赛绿点）；岛下面 5 pt 是诊断小胶囊（9 pt，两行，加载实景时第三行）。
+  - 比赛面板下面小地图 168 × 104；车速面板下面工具条，高 32、和车速面板差不多宽：↻ 重来、“视角”、⇥ 下一段（只在深港全程）、暂停（两竖条）。
+  - 左下方向键两个 70 pt 圆钮；右下刹车 70、油门 80 圆钮；间距 12，触摸区域每边比按钮大 5 pt。左列底边离方向键约 100 pt，右列底边离踏板约 165 pt。
+  - 最底下署名一行（7 pt）。没有档位和车名（第一、二轮有）。
+- **玻璃**：`Hud.Glass` 的种类（数值在 `Hud.SpecOf`）：Panel（卡片、工具条，0.38）、Chip（面板里的小块，0.32，无阴影）、Rim（只画边，盖在小地图上）、Button / Green / Red 和按下的 …On（0.28 加红绿色调，按下时色调和不透明度变大）——这些是驾驶时的透明玻璃（第四轮）：后面的画面只暗约五分之一，边缘高光更亮，外面的阴影很淡；Sheet（暂停面板，0.97）和 Card（菜单的地图卡片，0.74）还是深色玻璃。纹理在 `MakeGlass` 里按线性光合成（阴影、填充、顶部高光、边缘高光）存成 sRGB，GPU 再按线性混合，和设计稿一致。
+- **文字阴影**：`Hud.TextShadow` 大于 0 时，`Hud.Text` 先在下面 `Hud.ShadowDy`（0.6 pt，iPhone 13 上 2 像素）画一份黑色（不透明度 = TextShadow × 文字的不透明度），再画文字。`DrawHud` 画驾驶 HUD 时设成 0.55（暂停面板之前和出错时都会关掉），暂停键的两竖条也画同样的阴影。驾驶 HUD 的灰字比 iOS 的 secondary / tertiary 亮（0.81、0.54，`PeakRoadHud` 的 `Sec`、`Ter`），因为透明玻璃后面可能是亮的墙。每帧多 25 次左右的文字绘制。按下时按钮用 `GUIUtility.ScaleAroundPivot` 放大 6 %（不为每个尺寸生成新纹理）；按下样式的纹理在第一帧就生成好。
+- **文字**：`Hud.Text(x, 基线, …)`，左 / 中 / 右对齐不需要先量宽度；`Hud.Width` 量宽度，固定文字缓存。字体纵向度量：Inter 上 0.969 / 下 0.241 em，Noto Sans SC 上 1.16 / 下 0.288 em。
+- **触屏**：按钮区域在画的时候记下（像素，GUI 坐标），`ReadInput`（按住：方向、刹车、油门）和 `Tap`（点按：工具条、暂停面板）用。暂停时只处理面板：开关、色块、返回地图选择、继续；点面板外面也是继续。
+- **小地图**：车在面板宽度中间、离底 38 %，车头朝上；宽度随车速 600 → 950 m；纹理覆盖 3.2 km，车离纹理中心够远、视野要出边时在后台重画（中心放在车前方，约每 1 km 一次）；上传 1.6 MB。下一个检查点（或终点）在图内时画黄点（红点）；指北针的 N 跟着转。山顶道单独的地图只有赛道。
+- **只有 IMGUI**：HUD、菜单、加载画面都由 `Hud` 用 IMGUI 画，旋转（箭头、指北针）和按下放大用 `Hud.BeginRotate/BeginScale`（改 `GUI.matrix`）。第二轮的 iOS 原生视图（`NativeHud`，Liquid Glass）在第三轮删掉了（c765421；用户说手机很快发热、小屏幕太挤）。错误提示（`ErrorOverlay`）在屏幕中间，不会被角上的面板盖住。

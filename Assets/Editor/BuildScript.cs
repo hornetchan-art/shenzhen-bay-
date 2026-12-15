@@ -72,15 +72,27 @@ public static class BuildScript {
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             EditorApplication.Exit(1);
     }
-    public static void BuildIOS() {
+    public static void BuildIOS() => BuildIOSTo("Build/iOS", false);
+
+    // the same game for the iOS Simulator on Apple silicon (CI screenshots of the HUD as iOS draws
+    // it: .github/workflows/autoshot.yml mode sim)
+    public static void BuildIOSSimulator() => BuildIOSTo("Build/iOSSim", true);
+
+    static void BuildIOSTo(string path, bool simulator) {
         EnsureShaders();
         EnsureURP();
         PlayerSettings.applicationIdentifier = "com.hornetchan.shenzhenbay";
         PlayerSettings.iOS.targetOSVersionString = "15.0";
+        PlayerSettings.iOS.sdkVersion = simulator ? iOSSdkVersion.SimulatorSDK : iOSSdkVersion.DeviceSDK;
+        if (simulator) {   // (by name, so this file still compiles if the setting is named differently)
+            var arch = typeof(PlayerSettings.iOS).GetProperty("simulatorSdkArchitecture", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
+            if (arch != null && arch.PropertyType.IsEnum && System.Enum.IsDefined(arch.PropertyType, "ARM64")) arch.SetValue(null, System.Enum.Parse(arch.PropertyType, "ARM64"));
+            Debug.Log("iOS Simulator SDK, architecture " + (arch != null ? arch.GetValue(null) : "default"));
+        }
         IosThermalFrameRate.DisableThermalCap();   // no 30 fps cap when the phone gets warm (see that file)
         var opts = new BuildPlayerOptions {
             scenes = new[] { "Assets/Main.unity" },
-            locationPathName = "Build/iOS",
+            locationPathName = path,
             target = BuildTarget.iOS,
             options = BuildOptions.None
         };

@@ -10,7 +10,7 @@ public class SmokeTest : MonoBehaviour {
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Install() {
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-smoketest") < 0) return;
+        if (!LaunchArgs.Has("-smoketest")) return;
         Application.logMessageReceived += (msg, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
         };
@@ -39,6 +39,7 @@ public class SmokeTest : MonoBehaviour {
             bool ready = game != null && game.Ready;
             Debug.Log($"SMOKE {map} ready={ready} in {Time.realtimeSinceStartup - t:0.0}s new errors={errors - before} status={(game != null ? game.Status() : "no game")}");
             if (ready) Debug.Log($"SMOKE {map} memory: {MemoryReport()}");
+            if (ready) Debug.Log($"SMOKE {map} minimap: {game.MiniMapCheck()}");
             ok &= ready && errors == before;
             if (ready) {   // drive a little
                 game.autoGas = true; game.autoSteer = true;

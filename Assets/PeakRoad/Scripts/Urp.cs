@@ -148,6 +148,7 @@ public static class Urp {
     public static void SetupCamera(Camera cam, Light sun, Color horizon) {
         cam.allowHDR = true;
         cam.allowMSAA = true;                                   // 4x MSAA from the URP asset
+        FitMsaa();
         var data = cam.GetUniversalAdditionalCameraData();
         data.renderPostProcessing = true;
         data.antialiasing = AntialiasingMode.None;              // MSAA instead of FXAA (sharper)
@@ -184,6 +185,19 @@ public static class Urp {
         ApplyHdr();
         ApplyDetail();
         Debug.Log($"URP: HDR output available={HdrAvailable} active={HdrActive} flags={SystemInfo.hdrDisplaySupportFlags}");
+    }
+
+    // No MSAA in the iOS Simulator: its GPU has no MSAA on float targets ("Has Float MSAA: 0"), and
+    // with HDR and 4x every URP render pass failed there ("Attachment 0 was created with 1 samples
+    // but 4 samples were requested"). SystemInfo.GetRenderTextureSupportedMSAASampleCount still said
+    // 4x, so it goes by the GPU's name. Phones keep 4x. Before the first scene (the menu renders too).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void FitMsaa() {
+        if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a) || a.msaaSampleCount <= 1) return;
+        string gpu = SystemInfo.graphicsDeviceName ?? "";
+        if (gpu.IndexOf("simulator", System.StringComparison.OrdinalIgnoreCase) < 0) return;
+        Debug.Log($"URP: no MSAA on {gpu} (was {a.msaaSampleCount}x)");
+        a.msaaSampleCount = 1;
     }
 
     // Reflections of the sky and the surroundings (ground, roads, buildings) in a cube map around

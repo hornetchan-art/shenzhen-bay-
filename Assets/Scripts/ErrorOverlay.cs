@@ -31,7 +31,9 @@ public class ErrorOverlay : MonoBehaviour {
         var st = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(13 * u), wordWrap = true };
         st.normal.textColor = new Color(1f, 0.3f, 0.3f);
         GUI.color = Color.white;
-        GUI.Box(new Rect(8 * u, 90 * u, Screen.width * 0.6f, 120 * u), GUIContent.none);
-        GUI.Label(new Rect(14 * u, 94 * u, Screen.width * 0.6f - 12 * u, 112 * u), text, st);
+        // in the middle of the screen: the HUD's panels cover the corners and edges
+        float bw = Screen.width * 0.5f, bx = (Screen.width - bw) / 2f, by = Screen.height * 0.36f;
+        GUI.Box(new Rect(bx, by, bw, 120 * u), GUIContent.none);
+        GUI.Label(new Rect(bx + 6 * u, by + 4 * u, bw - 12 * u, 112 * u), text, st);
     }
 }

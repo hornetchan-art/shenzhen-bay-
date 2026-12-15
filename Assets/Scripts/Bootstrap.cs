@@ -6,7 +6,7 @@ public static class Bootstrap {
     // never returns, so turn it off before the first frame.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Early() {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = LaunchArgs.Get();
         if (System.Array.IndexOf(args, "-autoshot") >= 0) {
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
@@ -14,6 +14,8 @@ public static class Bootstrap {
             // player pauses after its first frame (the "stalled first frame")
             Application.runInBackground = true;
             AutoShot.NoGui = System.Array.IndexOf(args, "-autoshot-gui") < 0;
+            // iOS Simulator screenshots (autoshot.yml mode sim): the simulated phone stays upright, the game turns
+            if (Application.platform == RuntimePlatform.IPhonePlayer) Screen.orientation = ScreenOrientation.LandscapeLeft;
         }
     }
 

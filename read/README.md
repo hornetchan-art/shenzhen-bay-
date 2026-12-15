@@ -32,7 +32,7 @@
 ## 给接手的 AI：最要紧的几条
 
 - 用中文回复。用户在浏览器里，看不到文件和终端：结果、截图对比、安装包链接和 SHA-256 都直接写在回复里。
-- 用户的硬性要求：只做 iOS；iPhone 13 上 60 fps（HDR 开着）；内存 < 1.2 GB；真实地图数据；不用低多边形（low-poly）素材包（CC0 和开源素材可以，Asset Store 的声音、物理插件可以）。完整列表见 DEVELOPMENT.md 第 1 节。
+- 用户的硬性要求：只做 iOS；iPhone 13 上 60 fps（HDR 开着）；内存 < 1.9 GB（2026-12-15 从 1.2 GB 放宽）；真实地图数据；不用低多边形（low-poly）素材包（CC0 和开源素材可以，Asset Store 的声音、物理插件可以）。完整列表见 DEVELOPMENT.md 第 1 节。
 - 没有真机，也没有本地 Unity。验证靠：本地 C# 编译检查（`tools/cscheck/check.sh`）→ CI 无头自检（smoke）→ CI 软件渲染截图（autoshot）→ CI 出 IPA 并下载核对。命令见 SYSTEM.md 第 9 节。
 - 不直接提交 `main`：在工作分支上提交、推送、出包；用户说“合并”再合并（合并后 `ios-latest` 会更新）。
 - 提交信息用英文，写清楚改了什么、为什么、量化结果，末尾加 `[skip ci]`。

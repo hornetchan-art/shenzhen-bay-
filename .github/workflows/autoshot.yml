@@ -1,19 +1,34 @@
 name: Autoshot (Linux visual check)
 
-# Builds the Linux player, runs Peak Road headless under Xvfb with -autoshot, and
-# publishes the screenshots + status log to the `autoshot` branch (single commit,
-# replaced on every run) so they can be reviewed without downloading artifacts.
-on: [workflow_dispatch]
+# Builds the Linux player, runs the corridor map headless under Xvfb with -autoshot, and
+# publishes the screenshots + status log to a branch (single commit, replaced on every run) so
+# they can be reviewed without downloading artifacts.
+#   mode route: shots along the route (960 x 540, no HUD) -> `autoshot` (main) / `autoshot-<branch>`
+#   mode hud:   the HUD in a few situations at the iPhone 13's aspect and safe area (1266 x 585,
+#               IMGUI drawn) -> `hudshot` (main) / `hudshot-<branch>`
+#   mode sim:   the same HUD shots in the iOS Simulator (a simulated iPhone 13: the game as iOS and
+#               Metal draw it, at the phone's resolution and safe area) -> `simshot` / `simshot-<branch>`. Jobs
+#               sim-project (Unity on Ubuntu -> Xcode project for the Simulator SDK) and sim-shots
+#               (xcodebuild with Xcode 26, simctl; the game waits for each screenshot: -autoshot-wait)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator"
+        type: choice
+        options: [route, hud, sim]
+        default: route
 
 permissions:
   contents: write
 
 concurrency:
-  group: autoshot
+  group: autoshot-${{ github.ref_name }}-${{ inputs.mode || 'route' }}
   cancel-in-progress: true
 
 jobs:
   autoshot:
+    if: inputs.mode != 'sim'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -57,12 +72,13 @@ jobs:
           # Present extension off (XVFB_EXTRA).
           export MESA_VK_WSI_PRESENT_MODE=immediate vblank_mode=0
           XVFB_EXTRA=""
+          SW=960 SH=540
           run() { # name, seconds, extra player args...
             local name=$1 secs=$2; shift 2
             mkdir -p "shots/$name"
             local log="$PWD/shots/$name/player.log"
-            xvfb-run -a -s "-screen 0 960x540x24 $XVFB_EXTRA" \
-              Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
+            xvfb-run -a -s "-screen 0 ${SW}x${SH}x24 $XVFB_EXTRA" \
+              Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width $SW -screen-height $SH \
               -logFile "$log" -autoshot "$PWD/shots/$name" &
             local pid=$! t0=$SECONDS shown=0 frames=-1 since=$SECONDS
             # progress as it happens; stop when the player is done, after $secs, or when no
@@ -86,6 +102,13 @@ jobs:
             grep -E "GfxDevice|Vulkan (renderer|API)|AUTOSHOT (start|DONE)|Exception" "$log" | head -20 || true
             ls "shots/$name"
           }
+          if [ "${{ inputs.mode }}" = hud ]; then
+            # iPhone 13 landscape at half size (2532 x 1170 / 2) with its safe area: 47 pt left
+            # and right, 21 pt at the bottom (of 844 x 390 pt)
+            SW=1266 SH=585
+            run hud 3600 -corridor -force-vulkan -autoshot-gui -autoshot-hud -safe-insets 0.0557,0.0557,0.0538,0
+            exit 0
+          fi
           run corridor 4500 -corridor -force-vulkan
           # the fallback only when the first run drew nothing at all (the old Present stall);
           # a run stopped at the time limit keeps the shots it took
@@ -103,6 +126,145 @@ jobs:
           echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
-          # main publishes to `autoshot`, other branches to `autoshot-<branch>`
-          dest=autoshot; [ "${{ github.ref_name }}" != main ] && dest="autoshot-${{ github.ref_name }}"
+          # main publishes to `autoshot`, other branches to `autoshot-<branch>` (mode hud: `hudshot...`)
+          base=autoshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot
+          dest=$base; [ "${{ github.ref_name }}" != main ] && dest="$base-${{ github.ref_name }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"
+
+  sim-project:
+    if: inputs.mode == 'sim'
+    name: Unity -> Xcode project (Simulator SDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space for the Unity iOS image
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: false
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-iOSSimURP-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-iOSSimURP-
+            Library-iOSURP-
+
+      - name: Build Xcode project for the Simulator
+        uses: game-ci/unity-builder@v5
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: iOS
+          containerRegistryImageVersion: '4'
+          buildMethod: BuildScript.BuildIOSSimulator
+
+      - name: Pack Xcode project
+        run: |
+          test -d Build/iOSSim || { echo "::error::Build/iOSSim was not produced, see the Unity log above"; exit 1; }
+          sudo tar -czf xcode-sim.tgz -C Build iOSSim
+          ls -lh xcode-sim.tgz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xcode-project-sim
+          path: xcode-sim.tgz
+          retention-days: 2
+
+  sim-shots:
+    if: inputs.mode == 'sim'
+    name: Simulator -> screenshots
+    needs: sim-project
+    runs-on: macos-15
+    timeout-minutes: 100
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xcode-project-sim
+
+      - name: Build the app for the Simulator
+        run: |
+          mkdir -p Build && tar -xzf xcode-sim.tgz -C Build
+          cd Build/iOSSim
+          for x in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.1.app; do
+            [ -d "$x" ] && { sudo xcode-select -s "$x/Contents/Developer"; break; }
+          done
+          xcodebuild -version
+          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1 \
+            || { grep -E "error:" xcodebuild.log | head -30; tail -60 xcodebuild.log; exit 1; }
+          tail -5 xcodebuild.log
+          APP=$(find dd/Build/Products -name "*.app" -maxdepth 3 | head -1)
+          test -n "$APP" || { echo "::error::no .app produced"; exit 1; }
+          echo "APP=$PWD/$APP" >> "$GITHUB_ENV"
+
+      - name: Run the corridor map in a simulated iPhone 13 and take screenshots
+        run: |
+          RT=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | sort_by(.version) | last | .identifier')
+          DT=com.apple.CoreSimulator.SimDeviceType.iPhone-13
+          xcrun simctl list devicetypes | grep -q "(${DT})" || DT=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))] | last | .identifier')
+          echo "runtime $RT, device $DT"
+          UDID=$(xcrun simctl create hud "$DT" "$RT")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl install "$UDID" "$APP"
+          # the first screenshot is slow (~45 s in the first run): take one before the game starts
+          xcrun simctl io "$UDID" screenshot --type=png /tmp/warmup.png > /dev/null 2>&1 || true
+          BUNDLE=com.hornetchan.shenzhenbay
+          DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+          OUT="$DATA/Documents/shots"; mkdir -p "$OUT"
+          mkdir -p shots/hud
+          xcrun simctl launch --console-pty "$UDID" "$BUNDLE" -corridor -autoshot "$OUT" -autoshot-gui -autoshot-hud -autoshot-wait > shots/hud/player.log 2>&1 &
+          t0=$SECONDS; last=""; moved=$SECONDS; first=0
+          while [ $((SECONDS - t0)) -lt 3000 ]; do
+            sleep 1
+            # whatever is on the screen after a minute (diagnoses a run that never gets going)
+            if [ $first = 0 ] && [ $((SECONDS - t0)) -gt 60 ]; then
+              first=1; xcrun simctl io "$UDID" screenshot --type=png shots/hud/first_minute.png > /dev/null 2>&1 || true
+            fi
+            # no new shot for 10 minutes: stop
+            if [ $((SECONDS - moved)) -gt 600 ]; then echo "no progress for 10 minutes, stopping"; break; fi
+            if [ -f "$OUT/pending.txt" ]; then
+              name=$(cat "$OUT/pending.txt")
+              if [ -n "$name" ] && [ "$name" != "$last" ]; then
+                xcrun simctl io "$UDID" screenshot --type=png "shots/hud/$name.png" > /dev/null 2>&1 || true
+                # the simulated phone stays upright and the game is in landscape: turn the picture
+                w=$(sips -g pixelWidth "shots/hud/$name.png" | awk '/pixelWidth/ {print $2}')
+                h=$(sips -g pixelHeight "shots/hud/$name.png" | awk '/pixelHeight/ {print $2}')
+                [ -n "$w" ] && [ "$w" -lt "$h" ] && sips -r 270 "shots/hud/$name.png" > /dev/null
+                sips -s format jpeg -s formatOptions 85 "shots/hud/$name.png" --out "shots/hud/$name.jpg" > /dev/null && rm "shots/hud/$name.png"
+                echo "$name" > "$OUT/taken.txt"; last=$name; moved=$SECONDS
+                echo "[$((SECONDS - t0)) s] $name"
+              fi
+            fi
+            grep -q "AUTOSHOT DONE" shots/hud/player.log && break
+          done
+          sleep 2
+          cp "$OUT/status.txt" shots/hud/ 2>/dev/null || true
+          grep -E "AUTOSHOT|Exception|error" shots/hud/player.log | head -60 || true
+          xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          ls -la shots/hud
+
+      - name: Publish screenshots to the simshot branch
+        if: always()
+        run: |
+          mkdir -p shots && cd shots
+          git init -q -b simshot
+          git config user.name "autoshot-bot"
+          git config user.email "autoshot-bot@users.noreply.github.com"
+          echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
+          git add -A
+          git commit -q -m "simshot ${{ github.sha }}"
+          dest=simshot; [ "${{ github.ref_name }}" != main ] && dest="simshot-${{ github.ref_name }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "simshot:$dest"

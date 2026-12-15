@@ -1,6 +1,6 @@
 # 开发思路
 
-写于 2026-12-15，对应分支 `rails-tunnels-facades`（提交 d9185e4 之后）。
+写于 2026-12-15，对应 `main`（合并 `apple-hud`，苹果风格的紧凑 HUD 之后）。
 
 ## 1. 目标和约束
 
@@ -8,11 +8,14 @@
 
 **用户定下的要求**（按时间累积，新会话要继续遵守）：
 
-- 只做 iOS，测试机 iPhone 13；60 fps，HDR 开着；内存 < 1.2 GB；安装包和地图大一点没关系。
+- 只做 iOS，测试机 iPhone 13；60 fps，HDR 开着；内存 < 1.9 GB（2026-12-15 用户定的，以前按 1.2 GB）；安装包和地图大一点没关系。
 - 两张图都用 U9X 车模；车身白模部分做成黑色；最高时速 500 km/h。
 - 低速时电机声关闭；电机声随车速线性变化。
 - 可以用 Asset Store 的声音、物理插件；不要低多边形素材包。
 - HUD 上显示帧率；渲染比例约 0.8；不要 SSAO 和景深。
+- HUD 参考用户给的赛车游戏 HUD 图（左上圈数/计时，右上车速，左下小地图，下中档位和车名），用苹果（iOS）的风格（2026-12-15）。
+- 不要液态玻璃（iOS 原生界面让手机很快发热）；手机屏幕小，HUD 要紧凑，用自己画的那版（2026-12-15）。
+- HUD 的玻璃要透明，不要深色的板子（2026-12-15）。
 - 车流模型要细；海、玻璃楼、护栏、隧道要有质感；护栏能撞开；外墙参考深港实景，不要单调的蓝玻璃（也不要回到 lan 那张会拼出 V 字花纹的蓝玻璃贴图）。
 - 用中文回复。
 
@@ -46,6 +49,16 @@
 - **自写着色器**而不是 URP Lit：路面 PBR（世界坐标 UV，不需要网格切线，避开 Lit 的关键字变体）、清漆车漆、车流（每个顶点带颜色和光滑度/金属度/自发光/清漆，一辆车一次绘制）、外墙纹理数组、水、护栏（实例化）、隧道（只受隧道灯照明）、楼宇近/远交叉淡入、树、地形混合。材质模板放在 `Resources/PeakRoad/materials`，这样着色器和用到的变体才会进包（代码里 `Shader.Find` 找的着色器会被构建裁掉）。
 - **反射**：一个跟着车的反射探头，128 px 立方体贴图，一帧渲一个面，只画地面、路面和楼（树、车流、路灯、标线、护栏、实景瓦片在图层 9，不进反射），700 m 内，每 3 秒一次（移动 120 m 后 1 秒）。帧率保护低档时停止更新。
 - **玻璃和水**用自己的反射光照（`PeakRoadURP.hlsl` 的 `PR_Reflective`）：反射不比天空光暗（楼之间互相反射会发黑）；水面的反射方向保持在地平线以上（波浪朝向镜头时会反射出岸边和桥底）；水面远处菲涅尔反射率上限 55 %，海才不会变成天空的灰色。
+- **HUD**（SYSTEM.md 第 10 节）：布局照用户的参考图，样式照 iOS 深色模式（半透明玻璃、胶囊、圆钮、系统色、SF 风格的字），全部用 IMGUI 画。取舍：
+  - 只用 IMGUI：16 位 HDR 输出下颜色已经验证过，autoshot 也能拍。玻璃是贴图画的半透明加高光，没有背景模糊，手机几乎没有额外负担。第二轮试过 iOS 原生视图（Liquid Glass），用户在 iPhone 13 上试了说很快发热、小屏幕装不下，第三轮删掉了（第 7 节）。
+  - 透明玻璃（第四轮）：没有模糊时，深色的半透明玻璃只是把后面压暗，看起来像一块灰蓝或灰褐的板子，用户觉得颜色奇怪、要透明。现在驾驶 HUD 的玻璃只压暗约五分之一（0.38），后面的天空和街道保持原来的颜色；字的可读性靠文字阴影和更亮的灰字，不靠压暗。暂停面板和菜单卡片后面不需要看到画面，还是深色玻璃；小地图不透明（路网要看得清）。改之前用 `read/tools/hud_glass_mock.py` 在桥上的天空、港岛的亮墙、山顶道的树三种背景上比较过几种不透明度。
+  - 紧凑：iPhone 13 横屏是 844 × 390 pt，去掉左右安全区只剩 750 pt 宽。比赛和车速面板只有 66 pt 高，小地图 104 pt 高，左右两列和下面的按钮之间留出路面；可有可无的信息（档位 D/R、车名车色、功率百分比的文字）去掉。
+  - 线性色彩空间里半透明的深色面板盖在亮的天空上会显得很浅（6 % 的亮背景透过来就能看出来）：要看起来是深色，玻璃得用 0.74 的不透明度（第一到三轮，现在的暂停面板和菜单卡片）；透明玻璃的 0.38 在线性混合下只压暗约五分之一。
+  - 不编数据：游戏没有圈数、对手、漂移分、氮气，所以“LAP”换成检查点和路线进度，“名次”换成最佳成绩，“BOOST”换成电机功率，漂移和氮气不显示。
+  - 字体：SF Pro 的授权只允许做界面设计稿，不能打包进应用；用很接近的 Inter Display（OFL），数字改成等宽（Unity 不做 OpenType 的 `tnum`）。
+  - 原来 8 个文字按钮太挤：常用的重来、视角、下一段留在工具条（第三轮改成图标），菜单、声音、车色、车流、HDR 放进暂停面板（暂停时 `Time.timeScale = 0`）。
+  - 小地图在后台线程按需光栅化（约每 1 km 一次），着色器负责旋转和圆角，主线程每帧只设几个参数。
+  - 模拟器截图（autoshot `mode: sim`）是第二轮为原生视图加的，留着：能看到 iOS 和 Metal 实际画出来的 HUD。
 
 ## 5. 驾驶和碰撞
 
@@ -57,10 +70,10 @@
 
 ## 6. 性能
 
-- **预算**：iPhone 13 上 60 fps；内存 < 1.2 GB（smoke 报告：网格约 330 MB，约 710 万顶点）。
+- **预算**：iPhone 13 上 60 fps；内存 < 1.9 GB，看 HUD 诊断行最后的 MB（Unity 的 `System Used Memory`，整个进程）。iOS 在 4 GB 内存的 iPhone 上大约 2 GB 时强制关掉应用（开发者报告的 jetsam 上限 2098 MB），1.9 GB 离它很近，接近时要先查。smoke 报告：网格约 330 MB，约 710 万顶点；用户在 iPhone 13 上看到过 1325 MB。
 - **帧率保护**（`Urp.UpdateFrameGuard`，档位见 SYSTEM.md 第 8 节）：每 2 秒看一次，超过 1/10 的帧慢于 20 ms 就降一档；20 秒没有慢帧升一档。用 Unity 的 FrameTiming 判断瓶颈：CPU 是瓶颈时跳过只省像素的档（渲染比例、MSAA）；CPU 和 GPU 都只忙了不到 60 % 帧时间、帧却慢，是外部在限帧（系统、省电模式），不降档，HUD 显示“系统限帧”。发热“很热”时最高到 3 档，“过热”时到 5 档并请求 30 fps。
 - **Unity 6.3 的 iOS 发热锁帧**：Unity 6.3（6000.3.15 起）在 iOS“很热”时把帧率锁到 30、“过热”锁到 15，不管游戏要多少。这是用户在港岛玩久了只剩 30 fps、CPU 和 GPU 却只有约 7 ms 的原因。现在 `ProjectSettings` 里关掉了（`adjustIOSFPSUsingThermalState: 0`），构建时 `IosThermalFrameRate.cs` 再关一次并修补生成的 Xcode 工程（`UnityAppController+Thermal.mm`），iOS 构建日志里能看到 “iOS thermal FPS patch applied”。
-- **其他做法**：实景瓦片每帧最多花 3 ms 加载（以前每 0.2 秒一次加载 3 块，高速开过城区会卡）；地面、路面、实景瓦片不投阴影；没有实景模型的楼不用 `clip()`（苹果 GPU 的隐藏面消除才能生效）；泛光从 1/4 分辨率开始、5 次迭代；HUD 的样式只建一次，诊断文字一秒更新 4 次；护栏、路灯实例化；车流约 80 m 内用细节模型、更远用方块模型，同款同涂装共享网格。
+- **其他做法**：实景瓦片每帧最多花 3 ms 加载（以前每 0.2 秒一次加载 3 块，高速开过城区会卡）；地面、路面、实景瓦片不投阴影；没有实景模型的楼不用 `clip()`（苹果 GPU 的隐藏面消除才能生效）；泛光从 1/4 分辨率开始、5 次迭代；HUD 的样式和玻璃纹理按屏幕尺寸只建一次，`OnGUI` 只在 Repaint 画（关掉 GUILayout，以前每帧跑两遍），诊断文字一秒更新 4 次，车速等数字的字符串缓存；护栏、路灯实例化；车流约 80 m 内用细节模型、更远用方块模型，同款同涂装共享网格。
 
 ## 7. 试过但放弃的方案
 
@@ -80,6 +93,9 @@
 | CI 截图：只改 Mesa 的 present 模式 / 关 Xvfb 的 Present 扩展 / 用 macOS Metal 机器 | 都没解决。真正原因是 Xvfb 没有窗口管理器，窗口没有焦点，播放器在第一帧后暂停；`Application.runInBackground = true` 解决 |
 | 用 lan 加的 `com.atthree.vehicle-physics` | 仓库 404，包解析失败，Unity 无法构建 |
 | 外墙不同的楼各用一种材质 | 绘制次数多；改成纹理数组，一个区块一次绘制 |
+| HUD 用 iOS 原生界面（UIKit 视图、Liquid Glass、SF 字体，`NativeHud`，第二轮） | 模拟器里样子没问题；用户在 iPhone 13 上试了：手机很快发热，小屏幕东西太多，不要了（2026-12-15）。第三轮删掉，回到 IMGUI 画的紧凑版；代码在提交 b2b253d 里 |
+| HUD 用大面板（190 × 112 pt 的卡片、底部档位和车名胶囊，第一、二轮） | 小屏幕上太挤，盖住路面；第三轮缩成 168 × 66 / 148 × 66，去掉档位和车名 |
+| HUD 用深色玻璃（0.74 不透明，第一到三轮） | 没有模糊时像一块灰蓝色的板子，用户觉得颜色奇怪，问能不能透明（2026-12-15）；第四轮改成透明玻璃（0.38）加文字阴影 |
 
 ## 8. 每轮的工作流程
 
@@ -87,7 +103,7 @@
 2. 定方案：能离线做的放进 Python 管线，运行时只做必须的；有取舍时把选项和理由写清楚。
 3. 改代码 → `read/tools/cscheck/check.sh` 编译检查 → 提交到工作分支并推送（不直接提交 `main`）。
 4. 数据有变：`corridor_build.py` 输出到新目录（`outNN`），用 `corridor_check.py`、`tools/stepscan.py`、`tools/jerkscan.py` 和上一版对比，再 gzip 安装到 `Resources/Corridor`（删掉不再生成的块）。
-5. CI：smoke（必须出现 `SMOKE done ok=True`）→ autoshot（看截图，和上一版对比）→ iOS Build → 自动发布到 `ios-<分支>` → 下载 IPA，核对 SHA-256、压缩包完整性和里面有没有新资源。
+5. CI：smoke（必须出现 `SMOKE done ok=True`）→ autoshot（看截图，和上一版对比；改了 HUD 就跑 `mode: hud` 和 `mode: sim`）→ iOS Build → 自动发布到 `ios-<分支>` → 下载 IPA，核对 SHA-256、压缩包完整性和里面有没有新资源。
 6. 回复用户：改了什么、为什么、量化结果；安装包链接和 SHA-256；需要用户在真机上看什么。用户说“合并”再合并到 `main`（`ios-latest` 随之更新）。
 
 ## 9. 踩过的坑
@@ -97,7 +113,12 @@
 - **CI 截图**：Unity 跳过 CPU 类 Vulkan 设备，用 `.github/ci/vk_gpu_layer` 把 lavapipe 报成集成显卡；IMGUI 在 Xvfb 下卡住第一帧，自动运行时不画 GUI；Xvfb 报 0 Hz，关掉垂直同步；没有焦点会暂停（上面）。软件渲染很慢，一张图要 15–30 秒，跑完一遍约 45–75 分钟。
 - **Unity 6.3 iOS 发热锁 30 帧**（第 6 节）。
 - **JsonUtility 读不了嵌套数组**：lan 的 `game_data.json` 用扁平数组。
+- **新的中文字要进字体子集**：UI 字体只含用到的字。C# 里加了新的中文字符串，要重跑 `ui_font.py`（TOOLS.md 第 2 节），不然新字在手机上是方块。HUD 数字字体只有 ASCII 和几个符号，中文不能用它画。
 - **编译检查**：NuGet 上只有 UnityEngine 2021.3 的引用程序集，没有 Unity 6 的 `linearVelocity` 等新名字和 `FrameTiming` 的两个字段；`tools/cscheck` 会生成改名后的副本，并忽略那两条已知错误。
 - **macOS 构建机排队失败**（“The job was not acquired by Runner”）：`gh run rerun <id> --failed`。
 - **Triangle 库**在烘焙路面时会打印几次 “Internal error in segmentintersection()”，但所有格子都建成了（`0 failed`），目前无害。
 - **ambientCG** 的下载和缩略图用默认的 Python/curl User-Agent 会返回 403，要带浏览器的 User-Agent（Unity 论坛的 JSON 接口也一样）。
+- **iOS 上的启动参数**：IL2CPP 的 `Environment.GetCommandLineArgs()` 读不到 `simctl launch` 传的参数，游戏停在菜单。读命令行一律用 `LaunchArgs`（iOS 上从 `NSProcessInfo` 读）。
+- **iOS 模拟器没有浮点 MSAA**：URP 开 HDR + 4x MSAA 时每个渲染通道报 “Attachment 0 was created with 1 samples but 4 samples were requested”。`Urp.FitMsaa` 在游戏的第一个场景之前看 GPU 名字，含 “simulator” 就关掉 MSAA（真机 4x 不变）。`SystemInfo.GetRenderTextureSupportedMSAASampleCount` 在模拟器里也报 4x，不能用它判断。
+- **新的工作流文件不能用 `workflow_dispatch` 触发**，要先在默认分支上存在；所以模拟器截图放进了已有的 `autoshot.yml`（`mode: sim`），没有单独建文件。`ios-build.yml` 的结果会自动触发 release-ipa，不能拿来跑模拟器。
+- **IMGUI 在 Xvfb 下“卡第一帧”是误判**：真正的原因是没焦点暂停（`runInBackground`），`-autoshot-gui` 现在能正常画 HUD。
