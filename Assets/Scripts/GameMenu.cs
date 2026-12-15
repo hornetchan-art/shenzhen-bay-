@@ -7,7 +7,7 @@ public class GameMenu : MonoBehaviour {
     static string pending; // map to start after a scene reload
 
     void Start() {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = LaunchArgs.Get();
         string choice = pending; pending = null;
         foreach (var a in args) {
             if (a == "-peakroad" || a == "-autoshot") choice = choice ?? "peak";
@@ -24,7 +24,7 @@ public class GameMenu : MonoBehaviour {
         go.SetActive(false);                       // set the map before Start runs
         var game = go.AddComponent<PeakRoadGame>();
         game.map = MapConfig.ById(map);
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot") >= 0)
+        if (LaunchArgs.Has("-autoshot"))
             go.AddComponent<AutoShot>();
         go.SetActive(true);
         launched = true;

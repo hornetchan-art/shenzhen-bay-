@@ -224,9 +224,15 @@ jobs:
           OUT="$DATA/Documents/shots"; mkdir -p "$OUT"
           mkdir -p shots/hud
           xcrun simctl launch --console-pty "$UDID" "$BUNDLE" -corridor -autoshot "$OUT" -autoshot-gui -autoshot-hud -autoshot-wait > shots/hud/player.log 2>&1 &
-          t0=$SECONDS; last=""
+          t0=$SECONDS; last=""; moved=$SECONDS; first=0
           while [ $((SECONDS - t0)) -lt 3000 ]; do
             sleep 2
+            # whatever is on the screen after a minute (diagnoses a run that never gets going)
+            if [ $first = 0 ] && [ $((SECONDS - t0)) -gt 60 ]; then
+              first=1; xcrun simctl io "$UDID" screenshot --type=png shots/hud/first_minute.png > /dev/null 2>&1 || true
+            fi
+            # no new shot for 10 minutes: stop
+            if [ $((SECONDS - moved)) -gt 600 ]; then echo "no progress for 10 minutes, stopping"; break; fi
             if [ -f "$OUT/pending.txt" ]; then
               name=$(cat "$OUT/pending.txt")
               if [ -n "$name" ] && [ "$name" != "$last" ]; then
@@ -237,7 +243,7 @@ jobs:
                 h=$(sips -g pixelHeight "shots/hud/$name.png" | awk '/pixelHeight/ {print $2}')
                 [ -n "$w" ] && [ "$w" -lt "$h" ] && sips -r 270 "shots/hud/$name.png" > /dev/null
                 sips -s format jpeg -s formatOptions 85 "shots/hud/$name.png" --out "shots/hud/$name.jpg" > /dev/null && rm "shots/hud/$name.png"
-                echo "$name" > "$OUT/taken.txt"; last=$name
+                echo "$name" > "$OUT/taken.txt"; last=$name; moved=$SECONDS
                 echo "[$((SECONDS - t0)) s] $name"
               fi
             fi

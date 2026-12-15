@@ -35,7 +35,7 @@ public class AutoShot : MonoBehaviour {
         Camera.onPreCull += PreCull; Camera.onPostRender += PostRender;   // where a stalled frame stops
         UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeginCamera;
         UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += EndCamera;
-        var args = System.Environment.GetCommandLineArgs();
+        var args = LaunchArgs.Get();
         string dir = "autoshot";
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-autoshot") dir = args[i + 1];
         Directory.CreateDirectory(dir);
@@ -302,7 +302,7 @@ public class AutoShot : MonoBehaviour {
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());   // kept if the run is stopped later
         // -autoshot-wait (iOS Simulator, autoshot.yml mode sim): the back buffer has no iOS views, so the runner
         // takes a screenshot of the simulator's screen; hold this frame until it says it has
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot-wait") >= 0) {
+        if (LaunchArgs.Has("-autoshot-wait")) {
             phase = "shot handshake " + name;
             string pending = Path.Combine(dir, "pending.txt"), taken = Path.Combine(dir, "taken.txt");
             File.WriteAllText(pending, name);

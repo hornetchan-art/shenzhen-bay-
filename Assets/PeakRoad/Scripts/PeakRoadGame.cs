@@ -162,7 +162,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             tiles = new GameObject("Photomesh").AddComponent<PhotoTiles>();
             if (world != null) { tiles.transform.SetParent(world.PeakRoot, false); tiles.MaxBand = 1; }
             tiles.enabled = map.Photomesh;
-            tiles.follow = !map.Photomesh || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nophoto") >= 0 ? null : car; // -nophoto: diagnostics
+            tiles.follow = !map.Photomesh || LaunchArgs.Has("-nophoto") ? null : car; // -nophoto: diagnostics
         });
         if (world != null) Stage("实景楼宇", () => {     // Hong Kong buildings from the LandsD photomesh
             photoBld = new GameObject("PhotomeshBuildings").AddComponent<PhotoTiles>();

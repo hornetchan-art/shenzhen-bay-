@@ -47,7 +47,7 @@ public static class Hud {
     }
 
     static void ReadArgs() {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = LaunchArgs.Get();
         for (int i = 0; i < args.Length - 1; i++) {
             if (args[i] != "-safe-insets") continue;
             var p = args[i + 1].Split(',');

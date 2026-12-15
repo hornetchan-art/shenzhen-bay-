@@ -6,7 +6,7 @@ public static class Bootstrap {
     // never returns, so turn it off before the first frame.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Early() {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = LaunchArgs.Get();
         if (System.Array.IndexOf(args, "-autoshot") >= 0) {
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;

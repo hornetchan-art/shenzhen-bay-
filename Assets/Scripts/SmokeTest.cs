@@ -10,7 +10,7 @@ public class SmokeTest : MonoBehaviour {
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Install() {
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-smoketest") < 0) return;
+        if (!LaunchArgs.Has("-smoketest")) return;
         Application.logMessageReceived += (msg, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
         };
