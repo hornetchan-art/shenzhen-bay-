@@ -122,13 +122,13 @@ public static class Hud {
     }
 
     static readonly GUIContent tmp = new GUIContent();
-    static readonly Dictionary<string, float> widths = new Dictionary<string, float>();
+    static readonly Dictionary<(string, int, bool), float> widths = new Dictionary<(string, int, bool), float>();
     // width in points (fixed strings are cached: pass cache = false for numbers that change)
     public static float Width(string s, Font f, float pt, bool cache = true) {
         if (string.IsNullOrEmpty(s)) return 0f;
         int px = PxSize(pt);
-        string key = null;
-        if (cache) { key = s + "\u0001" + px + (f == num ? "n" : "c"); if (widths.TryGetValue(key, out var w0)) return w0; }
+        var key = (s, px, f != null && f == num);
+        if (cache && widths.TryGetValue(key, out var w0)) return w0;
         tmp.text = s;
         float w = Style(f, px, TextAnchor.UpperLeft).CalcSize(tmp).x / S;
         if (cache) widths[key] = w;
