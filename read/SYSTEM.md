@@ -146,8 +146,8 @@ read/                             交接资料（本文件夹）
 | 工作流 | 做什么 | 时长 | 结果在哪 |
 |---|---|---|---|
 | `smoke.yml` | GameCI 构建 Linux 播放器，`-batchmode -nographics -smoketest` 运行 | 15–25 分钟 | 作业日志里的 `SMOKE` 行，必须有 `SMOKE done ok=True`；Unity 生成的文件上传为 artifact `unity-generated` |
-| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）、`hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况）或 `sim`（同样的 8 种情况在 iOS 模拟器里拍，是 iOS 和 Metal 实际画出来的样子，见本节末尾） | route 60–95 分钟；hud 预计 45–60 分钟；sim 预计 50–70 分钟 | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg`；sim：分支 `simshot` / `simshot-<分支>`：`hud/hud_*.jpg` |
-| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上用默认的 Xcode（16.4）`xcodebuild` 出未签名 IPA | 30–50 分钟 | artifact；完成后自动触发 release-ipa |
+| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）、`hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况）或 `sim`（同样的 8 种情况在 iOS 模拟器里拍，是 iOS 和 Metal 实际画出来的样子，见本节末尾） | route 60–95 分钟；hud 约 25 分钟；sim 约 25 分钟（两个作业先后跑，加上 macOS 排队） | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg`；sim：分支 `simshot` / `simshot-<分支>`：`hud/hud_*.jpg` |
+| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上用默认的 Xcode（16.4）`xcodebuild` 出未签名 IPA | 20–50 分钟（有缓存时 Unity 约 11 分钟、Xcode 约 6 分钟，加上 macOS 排队） | artifact；完成后自动触发 release-ipa |
 | `release-ipa.yml` | 把 IPA 和 SHA-256 发布到 Release：`main` → `ios-latest`，其他分支 → `ios-<分支>` | 1 分钟 | `https://github.com/hornetchan-art/shenzhen-bay-/releases/download/<tag>/ShenzhenBay-unsigned.ipa` |
 | `unity-build.yml` | 旧的 Linux 编译检查 | | |
 
