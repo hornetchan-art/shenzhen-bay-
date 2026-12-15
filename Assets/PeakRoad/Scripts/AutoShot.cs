@@ -59,6 +59,11 @@ public class AutoShot : MonoBehaviour {
         bool merged = game.map != null && game.map.MergedWorld;
         float[] stops = merged ? new[] { 0.011f, 0.12f, 0.39f, 0.56f, 0.74f, 0.87f, 0.91f, 0.97f } : new[] { 8f, 620f, 1650f, 2700f, 3600f };
         if (merged && game.Cam != null) game.Cam.farClipPlane = 3500f;   // software rendering: less to draw
+        // the newest checks first (a guardrail crash, the tunnels, the traffic models), so they are
+        // taken even when the run reaches CI's time limit during the route stops
+        if (merged) yield return RailCrash(dir, game, log, clock);
+        if (merged) yield return Tunnel(dir, game, log, clock);
+        if (merged) yield return Showroom(dir, game, log, clock);
         for (int k = 0; k < stops.Length; k++) {
             phase = "teleport " + k;
             float at = merged ? stops[k] * game.RouteLength : stops[k];
@@ -85,9 +90,6 @@ public class AutoShot : MonoBehaviour {
             yield return Frames(1);
             yield return Shot(dir, $"{k:00}_{(merged ? stops[k] * 100 : stops[k]):000}_driving", game, log, clock);
         }
-        if (merged) yield return RailCrash(dir, game, log, clock);
-        if (merged) yield return Tunnel(dir, game, log, clock);
-        if (merged) yield return Showroom(dir, game, log, clock);
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
         Debug.Log("AUTOSHOT DONE\n" + log);
         Application.Quit(0);
@@ -222,5 +224,6 @@ public class AutoShot : MonoBehaviour {
         string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s{Urp.Stats}";
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
+        File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());   // kept if the run is stopped later
     }
 }

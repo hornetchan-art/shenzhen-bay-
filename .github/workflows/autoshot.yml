@@ -86,8 +86,10 @@ jobs:
             grep -E "GfxDevice|Vulkan (renderer|API)|AUTOSHOT (start|DONE)|Exception" "$log" | head -20 || true
             ls "shots/$name"
           }
-          run corridor 3000 -corridor -force-vulkan
-          if ! grep -q "AUTOSHOT DONE" shots/corridor/player.log; then
+          run corridor 4500 -corridor -force-vulkan
+          # the fallback only when the first run drew nothing at all (the old Present stall);
+          # a run stopped at the time limit keeps the shots it took
+          if ! ls shots/corridor/*.jpg > /dev/null 2>&1; then
             XVFB_EXTRA="-extension Present"
             run corridor-nopresent 3000 -corridor -force-vulkan
           fi
