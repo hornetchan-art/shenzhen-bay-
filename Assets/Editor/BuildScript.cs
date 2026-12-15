@@ -77,6 +77,7 @@ public static class BuildScript {
         EnsureURP();
         PlayerSettings.applicationIdentifier = "com.hornetchan.shenzhenbay";
         PlayerSettings.iOS.targetOSVersionString = "15.0";
+        IosThermalFrameRate.DisableThermalCap();   // no 30 fps cap when the phone gets warm (see that file)
         var opts = new BuildPlayerOptions {
             scenes = new[] { "Assets/Main.unity" },
             locationPathName = "Build/iOS",

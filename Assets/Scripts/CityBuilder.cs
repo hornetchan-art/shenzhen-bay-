@@ -24,6 +24,9 @@ public class CityBuilder : MonoBehaviour {
     // Set by the corridor map (PeakRoadGame + MapConfig.Journey) while the city is built: the
     // ground of the merged Shenzhen -> Hong Kong world, so buildings stand on its terrain.
     public static System.Func<float, float, float> HeightOverride;
+    // Set by the corridor map: it draws the buildings itself (facade texture array, PeakRoad/Facade)
+    // from data.buildings, so no building meshes or colliders are made here.
+    public static bool SkipBuildingMeshes;
     // Real terrain height (AWS terrarium DEM baked into game_data).
     public float HeightAt(float x, float y) {
         if (HeightOverride != null) return HeightOverride(x, y);
@@ -41,7 +44,7 @@ public class CityBuilder : MonoBehaviour {
         Instance = this;
         var json = Resources.Load<TextAsset>("game_data");
         data = JsonUtility.FromJson<MapData>(json.text);
-        if (SceneryOnly) { BuildBuildings(); BuildLandmarks(); return; }
+        if (SceneryOnly) { if (!SkipBuildingMeshes) BuildBuildings(); BuildLandmarks(); return; }
         BuildGround();
         BuildBuildings();
         BuildLandmarks();

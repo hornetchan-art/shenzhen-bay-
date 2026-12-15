@@ -1,0 +1,132 @@
+# 工具说明
+
+写于 2026-12-15。仓库里已有的工具没有复制到这里（免得两份不同步），下面写了路径和用法；以前只在开发机上的脚本放在 `read/tools/`。
+
+## 1. 环境
+
+| 工具 | 版本 | 用在 |
+|---|---|---|
+| Python | 3.11，包见 `tools/requirements.txt`（numpy、scipy、shapely、triangle、pillow、matplotlib、fonttools、pyproj、tifffile、imagecodecs、mapbox_earcut） | 所有数据管线和检查脚本 |
+| Node | ≥ 24（用过 24.23） | `bake.mjs`、`bake_buildings.mjs`（实景网格解码）：在 `hk-race/tools/unity_bake` 里 `npm install`，再 `cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.js basis_transcoder.cjs` |
+| .NET SDK | ≥ 8（用过 9.0） | `tools/cscheck` 编译检查 |
+| Blender | Python 模块 `bpy`（`render_impostors.py` 的写法是 `python render_impostors.py ...`） | 只有重新渲染公告板树时要用 |
+| Unity | 6000.3.30f1 | 只在 CI 里（GameCI 的 Docker 镜像）；开发机上没有 |
+
+在 Kiro 沙箱里：
+
+```bash
+python3 -m venv /projects/sandbox/work/venv && /projects/sandbox/work/venv/bin/pip install -r read/tools/requirements.txt
+export MPLCONFIGDIR=/projects/sandbox/work/tmp          # matplotlib 要一个可写目录
+```
+
+沙箱的主目录是只读的（dotnet 会报 `Read-only file system: /root/.dotnet`）；`tools/cscheck/check.sh` 发现这种情况会自动改用 `/projects/sandbox/work` 下的 `dotnethome`、`nuget`、`tmp`。
+
+沙箱里 `/tmp` 的文件到下一个命令可能就不见了，临时文件放 `/projects/sandbox/work/tmp`。
+
+## 2. 仓库里的工具
+
+### `hk-race/tools/`（山顶道赛道，网页版和 Unity 共用）
+
+| 脚本 | 作用 |
+|---|---|
+| `geo.py` | 坐标换算和地政总署 3D Tiles 的公共函数（瓦片地址、缓存目录） |
+| `road.py` | 把 OSM 的山顶道路段串成一条中心线 |
+| `heights.py` | 下载沿路的实景瓦片，向下投射得到路面高度 |
+| `profile.py` | 从实景高度里去掉树冠、车辆，拟合平滑的路面纵断面 |
+| `build_track.py` | 输出 `hk-race/track.json`（山顶道中心线） |
+| `plan_tiles.py` | 按离路距离规划网页版要的瓦片 |
+
+### `hk-race/tools/unity_bake/`（Unity 的数据，详细命令见那里的 `README.md`）
+
+| 工具 | 输出 | 命令 |
+|---|---|---|
+| `plan2.py` | 山顶道瓦片选择 `selection.json` | `cd hk-race/tools && python unity_bake/plan2.py selection.json` |
+| `bake.mjs`、`decode.mjs` | 山顶道实景瓦片（挖掉车道）→ `Resources/PeakRoad/tiles` | `TILE_CACHE=../cache TRACK=../../track.json node --max-old-space-size=12000 bake.mjs ../selection.json out` |
+| `hk_scene.py` | 山顶道路边 62 m 的地形、树、楼 → `Resources/PeakRoad/scene` | `python unity_bake/hk_scene.py scene_out` |
+| `render_impostors.py` | Poly Haven 树的 8 方向图 → `Resources/PeakRoad/trees` | `python render_impostors.py <out> <tree.blend> ...` |
+| `corridor_build.py`（调用 `road_surface.py`） | 深港全程的全部数据（第 3 节） | 见下 |
+| `corridor_check.py` | 按游戏的路面规则沿路线开一遍：没路的点、超过 1 m 的台阶 | `python corridor_check.py <out>` |
+| `plan_corridor.py`、`bake_buildings.mjs` | 香港沿路的实景楼宇 → `Resources/Corridor/photo` | 见 `README.md` 的 “Corridor buildings” |
+| `ocean_normal.py` | 海浪法线贴图 `Resources/PeakRoad/pbr/sea_normal.png` | `python ocean_normal.py` |
+| `facades.py` | 外墙纹理数组 `Resources/PeakRoad/facades/`、隧道瓷砖 `textures/tunnel_tiles.jpg`、预览 `facades_preview.jpg` | `python facades.py <ambientCG 目录>`（下载见第 5 节） |
+| `ui_font.py` | UI 字体 `Resources/PeakRoad/UIFont.ttf`（C# 字符串、路名、原字体里的字全收） | `python ui_font.py NotoSansSC[wght].ttf`（Google Fonts 的 `ofl/notosanssc`） |
+
+## 3. 重建深港全程的数据
+
+```bash
+REPO=/projects/sandbox/shenzhen_bay; W=/projects/sandbox/work/corr; mkdir -p $W/worldcover $W/hk_dtm && cd $W
+tar -xzf $REPO/read/data/corridor-inputs.tar.gz --strip-components=1     # OSM、OSRM 等快照（第 6 节）
+curl -L -o dem_N22_00_E113_00.tif https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N22_00_E113_00_DEM/Copernicus_DSM_COG_10_N22_00_E113_00_DEM.tif
+curl -L -o dem_N22_00_E114_00.tif https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N22_00_E114_00_DEM/Copernicus_DSM_COG_10_N22_00_E114_00_DEM.tif
+curl -L -o worldcover/WC_N21E111.tif https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N21E111_Map.tif
+curl -L -o worldcover/WC_N21E114.tif https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N21E114_Map.tif
+# hk_dtm/Digital Terrain Model.tif：地政总署 5 m DTM，从 CSDI 下载（README.txt 里有文件大小和 SHA-256）
+
+PHOTO_TILES=$REPO/Assets/PeakRoad/Resources/PeakRoad LAN_GAME_DATA=$REPO/Assets/Resources/game_data.json \
+  WORLDCOVER=worldcover MPLCONFIGDIR=/projects/sandbox/work/tmp \
+  python $REPO/hk-race/tools/unity_bake/corridor_build.py out18           # 几分钟；Triangle 打印几次 "Internal error" 无害
+
+python $REPO/hk-race/tools/unity_bake/corridor_check.py out18            # 没路的点、超过 1 m 的台阶（上一版：0 和 0）
+python $REPO/read/tools/stepscan.py out18 0 54.2 0.5                     # 路线上超过 0.5 m 的台阶
+python $REPO/read/tools/jerkscan.py out18                                # 130 km/h 时的高度抖动（上一版：4.58 mm）
+
+# 安装：.bytes 用 gzip 压缩后放进 Resources/Corridor，json 直接复制；删掉不再生成的块
+R=$REPO/Assets/PeakRoad/Resources/Corridor
+for f in out18/{roads,heightgrid,trees,buildings,ground20,rails}.bytes out18/surface_*.bytes out18/details_*.bytes; do gzip -n -c "$f" > "$R/$(basename $f)"; done
+cp out18/{world,route_track,binhai_track,surface_index}.json $R/
+comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls surface_*.bytes details_*.bytes | sort)   # 这些要 git rm
+```
+
+输出和 `read/data` 里的快照对应的是 out17（2026-12-15）。只改 C# 或着色器的话不用重建数据。
+
+## 4. `read/tools/` 里的工具
+
+| 文件 | 作用 | 用法 |
+|---|---|---|
+| `cscheck/check.sh` | C# 编译检查：NuGet 的 UnityEngine 2021.3 引用程序集 + URP 替身类型（`UrpShim.cs`）+ lan 三个脚本的改名副本（`make_shims.py`）。忽略两条已知错误（Unity 6 才有的 `FrameTiming` 字段）。不检查 `Assets/Editor` | `read/tools/cscheck/check.sh`，成功时打印 `compile check ok` |
+| `stepscan.py` | 按 130 km/h 每帧的距离沿路线查路面高度（游戏的查询规则），列出超过阈值的台阶和所在道路 | `python stepscan.py <out> <起 km> <止 km> [阈值 m]` |
+| `jerkscan.py` | 同样的采样，算帧间二阶差分的均方根（高度抖动），列出最差的 200 m 段 | `python jerkscan.py <out> [起 km 止 km]` |
+| `simgame.py` | `CorridorWorld.Query` 和 `ProbeRoute` 的 Python 版（含路面抬高和当前道路优先），沿 2 m 一点的路线开一遍 | `python simgame.py <out>` |
+| `simdrive.py` | 更早的简单版本（没有抬高和道路优先） | `python simdrive.py <out>` |
+| `preview.py` | 小型软件渲染器：从路线上某点向前看，画地形、路带、旧式桥栏和隧道、海、车的位置（不画烘焙路面和楼） | `OUT=<out> python preview.py 20000:名字 ...` |
+| `vehicle_profiles.py` | 画车流各车型的侧面轮廓、玻璃、车轮（数字抄自 `VehicleModels.cs`，两边要一起改） | `python vehicle_profiles.py [out.png]` |
+| `requirements.txt` | 开发机的 Python 包版本 | `pip install -r requirements.txt` |
+
+## 5. 没有脚本的手工步骤
+
+- **PBR 路面贴图**（`Resources/PeakRoad/pbr`）：ambientCG 的 Asphalt023S（2K）、PavingStones128（1K）、Concrete030（1K）JPG 包。`<ID>_Color` → `<set>_color.jpg`；`<ID>_NormalGL` → `<set>_normal.jpg`（OpenGL 方向）；AmbientOcclusion 放 R 通道、Roughness 放 G 通道 → `<set>_mask.jpg`（线性）。导入设置由 `Assets/Editor/PbrTextureImport.cs` 自动处理。
+- **ambientCG 下载**：`https://ambientcg.com/get?file=<ID>_1K-JPG.zip`，要带浏览器的 User-Agent，否则 403。`facades.py` 要的 7 套：Facade001、005、006、019A、021A、023A、025A，各自解压到 `<目录>/<ID>/`。
+- **字体**：Noto Sans SC 可变字体从 `https://github.com/google/fonts/raw/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf` 下载，再跑 `ui_font.py`（取 500 字重）。
+- **看 CI 结果**：见 SYSTEM.md 第 9 节的命令。smoke 只看 `SMOKE` 开头的行和 `Exception`；autoshot 截图用 `git show origin/autoshot-<分支>:corridor/<名字>.jpg > 文件.jpg` 取出来，和上一版同名图拼在一起比较。
+- **核对 IPA**：下载 Release 里的 `ShenzhenBay-unsigned.ipa`，`sha256sum` 和 Release 说明里的值对上；用 Python 的 `zipfile` 跑 `testzip()`，并在 `Payload/*.app/Data` 和 `UnityFramework` 里搜新资源或新函数的名字（例：`PeakRoad/Rail`、`PR_LowPowerMode`）。发热锁帧补丁看 iOS 构建日志里的 `iOS thermal FPS patch applied`。
+
+## 6. 数据输入（`read/data/corridor-inputs.tar.gz`）
+
+`corridor_build.py` 用过的、现在重新下载会变的输入（解压后 `README.txt` 有逐项说明和 `SHA256SUMS`）：
+
+- `route.json`、`binhai_route.json`：OSRM 路线（深圳湾 → 山顶；滨海大道东行）
+- `corridor_osm.json`（查询语句 `corridor_query.txt`）、`sz_osm.json`、`sz_east_osm.json`（`sz_east_query.txt`）、`hki_roads_osm.json`：Overpass 的道路
+- `hk_buildings_osm.json`、`hki_buildings_osm.json`：Overpass 的香港楼宇
+- `photo_buildings.json`：哪些 OSM 楼宇有实景网格模型（`bake_buildings.mjs` 的输出）
+- `selection_hk.json`：沿路的实景瓦片选择（`plan_corridor.py` 的输出）
+- `hk_track.json`：等于 `hk-race/track.json`
+
+没打包、可以重新下载的：Copernicus DEM 两块和 WorldCover 两块（第 3 节的地址，大小和开发机上的一致）、地政总署 DTM（CSDI 门户）。实景网格瓦片缓存（约 4 GB）没有保留，重新烘焙实景楼宇时会重新下载。
+
+## 7. 数据来源和授权
+
+| 内容 | 来源 | 授权 |
+|---|---|---|
+| 道路、楼宇轮廓 | © OpenStreetMap contributors | ODbL 1.0，要署名 |
+| 路线 | OSRM（基于 OSM） | 同上 |
+| 香港实景网格、5 m DTM | © 香港特別行政區政府地政總署，經 CSDI | 免费商用和非商用，要署名 |
+| 地形 | Copernicus GLO-30 DEM © DLR e.V. 2010–2014 和 © Airbus Defence and Space GmbH 2014–2018，EU/ESA Copernicus | 免费，要署名 |
+| 地表覆盖 | ESA WorldCover 2021 v200 | CC BY 4.0 |
+| 路面 PBR、照片外墙 | ambientCG | CC0 |
+| 树、天空 | Poly Haven | CC0 |
+| UI 字体 | Noto Sans SC | SIL OFL 1.1（`Resources/PeakRoad/UIFont-OFL.txt`） |
+| 玩家车模 U9X | Sketchfab，Ddiaz Design | CC BY-NC-SA 4.0：只能非商业使用，要署名（HUD 底部有） |
+| 深圳卫星图（lan） | Esri World Imagery | 不能随应用再分发，上架前要换（见 `docs/UNITY_ROADMAP.md`） |
+| 春笋模型（lan） | 腾讯混元 3D 生成 | 上架前要核对混元 3D 的许可 |
+
+游戏里的署名在 HUD 底部一行（`PeakRoadGame.OnGUI`）。

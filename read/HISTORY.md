@@ -1,0 +1,187 @@
+# 开发记录
+
+每一轮：用户说了什么（引号里是原话或当时的要点），做了什么（提交号）。最后是完整的提交列表。
+
+## 2026-12-11 ~ 12-12：起步（lan 为主）
+
+- Kiro：风格化的深圳湾 3D 场景网页（8b7850c）。
+- lan：Unity 真实深圳湾游戏（OSM 地图、卫星图地面、照片外墙）、滨海大道检查点计时和交通车、网页预览（DEM 地形、卫星图、外墙、路面贴图）；尝试在 GitHub 的 macOS 机器上激活 Unity 个人许可证（没成功）。
+
+## 2026-12-13：山顶道、CI、深港全程
+
+- 香港岛实景三维网页地图（`hk/`，b22cde8）、山顶道网页计时赛（`hk-race/`，af35179）、Unity 路线图和仓库审查（`docs/UNITY_ROADMAP.md`，e9ea315）。
+- CI：Ubuntu 上用 GameCI 出 Xcode 工程，macOS 只跑 `xcodebuild`（6bfd460）；IPA 发布到 `ios-latest`，带 SHA-256（5967a20）。
+- Unity 山顶道：烘焙的地政总署实景网格、重铺的路面、护栏、超跑、计时（ec28e05）；CI 截图 AutoShot 开始调试；中文字体改为打包 Noto Sans SC 子集（5697626）。
+- 深圳滨海大道改用同一套做法，两张图都用 U9X（cd2e9cb）；山顶道路边场景用模型重建（f97be4b）；真实的树（Poly Haven + Blender 公告板，0011c79）；黑屏修复：分阶段加载、屏幕错误提示、无头自检 smoke（d4ad8ae、9562013）。
+- 深港全程地图，先做路网（4ce5bf1）；隧道和桥（e2a8f73）；开放世界第二轮：路肩、车道线、桥和隧道护栏、路灯、林地（401db67）。
+- 第三轮，用户：“车身晃动 / 路缓慢过渡 / 车流 / 车色 / 香港楼宇 / 低速电机关 / 电机线性 / 内存按 iPhone 13”。c4dcbc4：路边不再在油门和刹车之间来回切换、悬挂式车身、相机先限位再缓动、只在撞击时抖动；更平的路面纵断面；香港 OSM 楼宇；车流（深圳靠右、香港靠左）；车色；电机声线性、低速无声。
+
+## 2026-12-14：实景楼宇、无缝路面、抖动、URP、HDR
+
+- 第四轮，用户：要真实的楼宇外观；还有小路和匝道的接缝、车流在路中间的路口不转弯、滨海赛道偏移。4e24ab0：沿路香港楼宇换成地政总署实景网格模型（4,534 栋里 3,807 栋）；接头斜接、高度一致；车流在路口转弯；滨海赛道改 OSRM。
+- 第五轮，用户：“实景航拍只能远看 / 路要有围栏 / 主路贴图在最上面 / 路都奇奇怪怪 / 加港岛路网”。da49657：无缝路面（每 240 m 一块三角网：沥青并集、人行道、路缘石，地面向路面平滑，不再挖坑）；车道线在路口剪断；快速路护栏；香港岛全岛路网；楼宇近处方块、远处实景，交叉淡入。
+- 第六轮，用户：“车身白模的地方改成黑色 最高速是500 车一直会抖是车的问题还是路的问题？”。c034435：白色部件改黑、500 km/h、转向加速度限制、浮动原点（远离原点时 float32 让车抖到 0.65 像素）；e98d3c2：路段端点圆帽只作最后选择（另一半抖动原因，西九龙公路上高度抖动 106 → 2 mm）。CI 截图修好：Vulkan 层把 lavapipe 报成显卡（62ae151）、自动运行不画 IMGUI（bb3afca）、`runInBackground`（471b40c）。
+- 用户同意“URP → 线性 → HDR/后处理 → 天空 → 反射探头 → CC0 PBR → 清漆”的计划，渲染比例约 0.8，HUD 显示帧率，不要 SSAO 和景深。89008b7 起在 `urp` 分支，5ce6540 合并到 main（iPhone 13 上 60 fps）。lan 加的 `com.atthree.vehicle-physics` 包因仓库 404 去掉（0628911）。
+- 用户：“现在是hdr吗 还有什么可以优化的”、“2890c urp 255m就是hdr是吧”、“60fps 开hdr啊 lan那个包我是看你能不能用 其他你看着优化吧”。b5fbf93：HDR 屏幕输出（16 位）、4x MSAA、帧率保护、ambientCG PBR 路面、清漆车漆、跟车反射探头；88410ff：分岔汇合处的路面高度（路线上超过 0.5 m 的台阶 9 → 1，130 km/h 高度抖动 11.0 → 4.6 mm）；发布 ios-latest 31a5d1b。
+
+## 2026-12-14 ~ 12-15：港岛掉帧、车流、海、玻璃
+
+- 用户：“在港岛好像是玩太久会降低 车流模型你做仔细一点 海和蓝玻璃可以换好一点的贴图吗”（截图：46.2 km 处 30 fps · HDR · 65%）。9001294、dcebb2b、8d62ef0（分支 `hk-perf-visuals`）：帧率保护改成按档并区分 CPU/GPU 瓶颈、iOS 发热状态插件、反射探头减负、实景瓦片按每帧 3 ms 加载、代码生成的细节车流模型、海面着色器和波浪法线、程序化玻璃幕墙。PR #1。
+- 用户：“合并”。a058c2c，ios-latest 更新。
+
+## 2026-12-15：60 fps、护栏、隧道、外墙
+
+- 用户：“刚想说gpu只有十几 iphone13没有60帧？ 护栏和隧道这些增加质感 护栏可以撞开 蓝玻璃太单调 之前好像好一点？ 深圳的低层只用白色那个贴片 参考实景照片？”，补充：“不是说之前的v字贴片好 是说蓝玻璃太单调了”。0541839、d9185e4（分支 `rails-tunnels-facades`）：去掉 Unity 6.3 的 iOS 发热锁帧；能撞断的波形护栏；桥护墙和栏杆；隧道照明和设施；深港两边的外墙纹理数组。
+- 用户：“你把你现在开发思路 系统文件 用过的工具py？打包成叫read文件夹推上去？”、“我在新窗口要怎么叫你使用”。本文件夹 `read/`、`.kiro/steering/shenzhen-bay.md`；autoshot 改为先拍新内容。
+- 用户：“合并 合并不会消失吧 直接main可以退回？ 下次直接读这个仓库就可以看懂？ 蓝玻璃去哪了 以后可能要用”。蓝玻璃着色器 `GlassFacade`、材质和 `Urp.GlassFacade` 从历史里恢复（保留，不用于楼宇）；`check.sh` 自己处理只读的主目录；`read/` 改成合并后的状态（含怎么退回）；`rails-tunnels-facades` 合并到 `main`。
+
+## 完整提交列表
+
+日期、提交、作者、标题（标题太长的截到 200 字）。比这更新的提交用 `git log` 看。
+
+- 2026-12-11 `8b7850c` Kiro Agent: Add stylized Shenzhen Bay 3D scene with mobile web viewer
+- 2026-12-12 `f9171af` lan: Real Shenzhen Bay Unity game: OSM map, satellite ground, photo facade
+- 2026-12-11 `c590876` lan: Fix JsonUtility flat data, winding, spawn point
+- 2026-12-11 `12871d7` Kiro Agent: Fix preview URL and disable Jekyll for Pages
+- 2026-12-12 `a2c79d5` lan: Add Unity real-map game alongside web viewer
+- 2026-12-12 `46750cc` lan: Unity 6000.3.30f1, CI workflow; C# verified against Unity assemblies
+- 2026-12-11 `401cf36` lan: Fix missing modules (JsonUtility), add Main scene + build script; Linux player build succeeded 90MB, ran headless no exceptions
+- 2026-12-12 `51eade6` lan: iOS unsigned IPA GitHub Actions workflow (macos runner)
+- 2026-12-11 `6fae359` lan: Binhai Ave checkpoint time trial + traffic; fix stripped Standard shader crash in player builds
+- 2026-12-12 `b8a480f` lan: Use macos-15 runner (macos-14 config unsupported)
+- 2026-12-12 `26baff3` lan: iOS workflow: standalone Unity CLI instead of game-ci (Hub headless install unsupported)
+- 2026-12-11 `4b0b408` lan: Fix Unity CLI PATH on macOS (~/.unity/bin)
+- 2026-12-11 `2ebdf30` lan: Trigger iOS build on push
+- 2026-12-11 `9f3826e` lan: Print Unity log tail on build
+- 2026-12-12 `f8e46ea` lan: Upload unity.log artifact always
+- 2026-12-12 `fcd9277` lan: Find Unity.app binary on macOS, log into workspace
+- 2026-12-12 `75a4dde` lan: Surface Unity errors as annotations
+- 2026-12-12 `dfbd8d3` lan: License file in both Unity dirs, drop username/password args
+- 2026-12-12 `ccce3d7` lan: Diagnose ulf format (tags only)
+- 2026-12-12 `a717509` lan: Extract serial from ulf and reactivate on runner
+- 2026-12-12 `66401bc` lan: Fix DeveloperData Value attribute serial extraction
+- 2026-12-12 `3a57e6a` lan: Use buildalon personal license activation
+- 2026-12-12 `075ae65` lan: Actions v5 (Node24), activate via Unity CLI serial, drop buildalon
+- 2026-12-12 `d09b37c` lan: Real ambientCG CC0 facade texture, 36m tile, per-building tint
+- 2026-12-12 `93959d6` lan: Roof colors sampled from satellite image per building
+- 2026-12-12 `c6cb0c2` lan: Extracted photo textures for Chunsun/stadium; trees+lamps props
+- 2026-12-12 `f92fdec` lan: Road ribbons with real lane-marking texture over satellite ground
+- 2026-12-12 `58beec1` lan: Chinese residential facade for low/mid buildings, shopfront texture saved
+- 2026-12-12 `310a6c3` lan: Real DEM terrain: ground/buildings/roads follow elevation
+- 2026-12-12 `baf690d` lan: Web preview page: real terrain/textures/roads, drivable
+- 2026-12-12 `689b481` lan: Satellite-derived textures + instanced roadside trees on preview page
+- 2026-12-12 `7895d1a` lan: Multiple facades assigned by satellite roof colour and height
+- 2026-12-12 `13eec3a` lan: HD-restored satellite ground (2x upscale, sharpen, colour)
+- 2026-12-12 `56ed47a` lan: Road texture upgraded to 4K
+- 2026-12-12 `7aa4d65` lan: Road 4K source downscaled to 2K for load speed
+- 2026-12-12 `a8644a2` lan: Ultra-HD z16 satellite ground, sea/grass/road crops from it
+- 2026-12-12 `05d1c4f` lan: Road texture brightened to match satellite asphalt tone
+- 2026-12-12 `ef51184` lan: Fix satellite ground flipped north-south in web preview [skip ci]
+- 2026-12-12 `4d97719` lan: Fix sea/grass satellite crops (were swapped/wrong area)
+- 2026-12-12 `a4475ed` lan: Grass crop from golf course area
+- 2026-12-12 `da0d645` lan: Buildings planar-projected from satellite image
+- 2026-12-12 `c39ca9d` lan: Roofs satellite-projected, walls facade tinted by satellite colour
+- 2026-12-12 `a182069` lan: Generate .alf manual activation file artifact
+- 2026-12-13 `ee5bbe1` lan: Blender scene: satellite ground, DEM terrain, 9561 buildings [skip ci]
+- 2026-12-13 `21682d5` lan: Remove old web viewer files [skip ci]
+- 2026-12-13 `c8adc90` lan: Homepage redirect to game.html [skip ci]
+- 2026-12-13 `d8d0a6c` lan: Tileable glass/grass/sea materials [skip ci]
+- 2026-12-13 `be63c08` lan: Fix duplicate const warm breaking preview; sea tiling [skip ci]
+- 2026-12-13 `0779142` lan: Roads: major only, no overlap flicker; instanced grass tufts [skip ci]
+- 2026-12-13 `b22cde8` Kiro Agent: Add photorealistic Hong Kong Island 3D map (LandsD 3D Visualisation Map via CSDI) [skip ci]
+- 2026-12-13 `0a857eb` lan: Hunyuan Chunsun GLB decimated 40k faces [skip ci]
+- 2026-12-13 `af35179` Kiro Agent: Add Peak Road time trial on the LandsD photomesh (hk-race/) [skip ci]
+- 2026-12-13 `2a75d71` lan: README: web preview, HK projects, Chunsun GLB [skip ci]
+- 2026-12-13 `fb5ae0a` lan: Chunsun Hunyuan GLB in web game [skip ci]
+- 2026-12-13 `dfbf7b7` lan: Sky texture equirect [skip ci]
+- 2026-12-13 `6a8e363` lan: Yangwang U9X GLB as player car [skip ci]
+- 2026-12-13 `2cedda2` lan: Fix car heading and steering direction [skip ci]
+- 2026-12-13 `20e1e73` lan: Car heading forward [skip ci]
+- 2026-12-13 `40c16e5` lan: Car heading fix 180 [skip ci]
+- 2026-12-13 `7c134d2` lan: Loading hint [skip ci]
+- 2026-12-13 `98f7575` lan: Real sky Poly Haven CC0 [skip ci]
+- 2026-12-13 `e3cdd89` lan: Fix U9X nose/steering mirror (rotation.y=PI-ang), real loading progress [skip ci]
+- 2026-12-13 `e2c26e2` lan: Hunyuan original Chunsun GLB 80MB + elevation [skip ci]
+- 2026-12-13 `6ba71b3` lan: Chunsun 200k faces [skip ci]
+- 2026-12-13 `da9a0dd` lan: Binhai time trial gates timer best like hk-race [skip ci]
+- 2026-12-13 `d710714` lan: hk-race physics: smoothed steering, accel curve, camera lerp+FOV [skip ci]
+- 2026-12-13 `672a89d` lan: Minimap satellite with car and checkpoints [skip ci]
+- 2026-12-13 `92ae1a5` Kiro Agent: hk-race: U9X-style hypercar, skip oversized tiles, cache tiles on device [skip ci]
+- 2026-12-13 `2d60dd6` lan: Soft shadows, single-side buildings anti-flicker [skip ci]
+- 2026-12-13 `46384fc` lan: Branched trees 3 canopy clusters [skip ci]
+- 2026-12-13 `e9ea315` Kiro Agent: docs: Unity roadmap and repo audit (Horizon-style game plan) [skip ci]
+- 2026-12-13 `6bfd460` Kiro Agent: CI: build iOS Xcode project with GameCI on Ubuntu, xcodebuild on macOS
+- 2026-12-13 `ade8a18` lan: Fix ground z mirror spawn in sea [skip ci]
+- 2026-12-13 `b50a6a3` lan: Hunyuan Chunsun and U9X FBX in Unity [skip ci]
+- 2026-12-13 `0192c2d` Kiro Agent: UI: use the device CJK system font so Chinese labels stop rendering as boxes [skip ci]
+- 2026-12-13 `ec28e05` Kiro Agent: Unity: add hk-race Peak Road (baked LandsD photomesh, rebuilt road, rails, hypercar, timer)
+- 2026-12-13 `09da24a` Kiro Agent: AutoShot: read back buffer instead of ScreenCapture module [skip ci]
+- 2026-12-13 `39e4448` Kiro Agent: BuildLinux: build the committed scene instead of creating one [skip ci]
+- 2026-12-13 `8244164` Kiro Agent: BuildScript: do not force-include GUI/Text Shader (breaks unity_builtin_extra) [skip ci]
+- 2026-12-13 `048ff0f` Kiro Agent: Autoshot: frame-based waits and fixed step for software rendering; pick an installed CJK font [skip ci]
+- 2026-12-13 `64f1394` Kiro Agent: Autoshot: timing diagnostics [skip ci]
+- 2026-12-13 `b910cce` lan: Unity: normalize U9X model scale/nose, hide box car, CJK OS font [skip ci]
+- 2026-12-13 `ef2dfe2` Kiro Agent: Autoshot: watchdog thread and phase markers [skip ci]
+- 2026-12-13 `3d2fd88` Kiro Agent: Peak Road gates: built-in Latin font for 3D labels [skip ci]
+- 2026-12-13 `5697626` Kiro Agent: UI: bundle a 111 KB Noto Sans SC subset (OFL) instead of loading a system CJK font [skip ci]
+- 2026-12-13 `87a994c` Kiro Agent: Autoshot: first shot without HUD to isolate the GUI stall [skip ci]
+- 2026-12-13 `bcad800` Kiro Agent: Autoshot: diagnostic variants (no photomesh / single-threaded GL / Vulkan) [skip ci]
+- 2026-12-13 `2d7b117` Kiro Agent: Autoshot: disable vsync (Xvfb reports 0 Hz) [skip ci]
+- 2026-12-13 `c1c1ae4` Kiro Agent: hk-race/tools/unity_bake: photomesh bake pipeline for the Unity Peak Road [skip ci]
+- 2026-12-13 `cd2e9cb` Kiro Agent: Shenzhen on the Peak Road scheme: Binhai Ave time trial, U9X in both maps, closer camera
+- 2026-12-13 `c39457a` Kiro Agent: CI: game-ci/unity-builder v5 (Node 24 runtime; v4 ran on deprecated Node 20) [skip ci]
+- 2026-12-13 `f97be4b` Kiro Agent: Peak Road: rebuild the near-road scenery from models (terrain, 10k trees, 128 buildings)
+- 2026-12-13 `e16bb2d` Kiro Agent: Car faces forward (U9X model turned 180 deg); chase camera at a fixed distance at any speed [skip ci]
+- 2026-12-13 `8330e54` Kiro Agent: Shenzhen: size the Chunsun model from its bounds (was kilometres tall: sky fragments), z = +north; single gate label [skip ci]
+- 2026-12-13 `d4ad8ae` Kiro Agent: Fix black screen risk: staged loading with a loading screen, on-screen error overlay
+- 2026-12-13 `9562013` Kiro Agent: Start-up fixes for the black screen + headless smoke test
+- 2026-12-13 `556d189` Kiro Agent: smoke: print the player log [skip ci]
+- 2026-12-13 `6c5625d` Kiro Agent: smoke: absolute log path [skip ci]
+- 2026-12-13 `5967a20` Kiro Agent: CI: publish the unsigned IPA to the ios-latest release with its SHA-256 [skip ci]
+- 2026-12-13 `2d32c11` Kiro Agent: release-ipa: release notes update is best-effort [skip ci]
+- 2026-12-13 `dad51f2` Kiro Agent: Car upright (flip about X, grounded); keep physics classes (link.xml); Shenzhen: drive anywhere on the OSM road network
+- 2026-12-13 `0011c79` Kiro Agent: Realistic trees: CC0 Poly Haven trees rendered as 8-view impostors (Blender Cycles)
+- 2026-12-13 `4ce5bf1` root: Corridor map (深港全程): Shenzhen Bay -> The Peak in one world, roads first
+- 2026-12-13 `914b870` Kiro Agent: Corridor: smoother road profiles, 12 % ramp cap from anchors (route now drivable end to end with no gaps), more street trees, Route 3 name [skip ci]
+- 2026-12-13 `57af915` Kiro Agent: Roadmap: corridor map phase 1 (roads) done, next steps [skip ci]
+- 2026-12-13 `e2a8f73` Kiro Agent: Corridor: tunnels go under the ground with open approach cuttings, tubes drawn from inside with lights; water only over the sea (no flooded cuttings) [skip ci]
+- 2026-12-13 `237cca8` Kiro Agent: unity_bake README: corridor heights, tunnels and water as built [skip ci]
+- 2026-12-13 `401db67` Kiro Agent: Open world: car nose fixed, Binhai time trial on the merged map, verges, lane markings, guardrails on bridges and in tunnels, street lamps, WorldCover forest and terrain tint, lan frame scale fit, pro…
+- 2026-12-13 `aa57e8e` Kiro Agent: Open world: Futian roads (Binhai run reaches its finish), level lookups prefer the current road, 6.5 m steps allowed at structure ends [skip ci]
+- 2026-12-13 `5eed8d9` Kiro Agent: Corridor: close the gap between carriageway and wall in tunnels and on bridges [skip ci]
+- 2026-12-13 `f817699` Kiro Agent: Roadmap: open-world round 2 [skip ci]
+- 2026-12-13 `c4dcbc4` Kiro Agent: Smoother driving (no engine/brake flip at road edges, suspension-like body, verge surface, camera clamp before easing, impact-only shake), smoother road profiles, Hong Kong OSM buildings, traffic (rig…
+- 2026-12-14 `4e24ab0` Kiro Agent: Real Hong Kong buildings from the LandsD photomesh along the corridor (3,807 of 4,534 OSM buildings), mitred road joins with matching lift, no verges over other roads, traffic turns at junctions along…
+- 2026-12-14 `da49657` Kiro Agent: Seamless road surface (one triangulated surface per cell: asphalt union, sidewalks and kerbs in town, ground blended to roads, no pits), lane markings cut at junctions, expressway guardrails (also wal…
+- 2026-12-14 `c034435` Kiro Agent: Car: untextured white parts black; top speed 500 km/h (traction then constant power, aero drag), steering limited to ~1.8 g; floating origin for the merged world (float32 jitter up to 0.65 px at 16-19…
+- 2026-12-14 `e98d3c2` Kiro Agent: Road lookup: a segment's end cap is only a last resort (the car rode flat caps then jumped onto the next segment - the constant shaking; height jerk on West Kowloon Hwy 106 -> 2 mm); autoshot: corrido…
+- 2026-12-14 `62ae151` Kiro Agent: Autoshot: a CI-only Vulkan layer reports lavapipe as an integrated GPU (Unity skips CPU devices); smoke smoothness probe also at the Western Harbour Crossing (46.2 km) and Robinson Road at 50 km/h [sk…
+- 2026-12-14 `bb3afca` Kiro Agent: Autoshot: no IMGUI in automated runs (the first frame stalled in GUI rendering under Xvfb with both software renderers), camera phase markers [skip ci]
+- 2026-12-14 `89008b7` Kiro Agent: URP (Universal Render Pipeline) in linear colour space: URP asset with HDR, render scale 0.8, soft sun shadows in 2 cascades; the project's shaders ported to URP; materials made in code are URP Lit/Un…
+- 2026-12-14 `65b3346` Kiro Agent: Merge branch 'main' into urp
+- 2026-12-14 `220e536` Kiro Agent: Keep the linear fog shader variants (fog is set in code; automatic stripping looked at the scene, which has no fog) [skip ci]
+- 2026-12-14 `d00a7c9` Kiro Agent: Release: builds of other branches go to their own release ios-<branch>; main stays ios-latest [skip ci]
+- 2026-12-14 `dd9a7e8` Kiro Agent: BuildScript: URP global settings class is internal, reach it by name; smoke: list generated files outside Resources [skip ci]
+- 2026-12-14 `581c73d` Kiro Agent: Merge branch 'main' into urp
+- 2026-12-14 `773fa97` Kiro Agent: URP: commit the settings Unity created (global settings, default volume profile, Shader Graph/URP project settings, re-serialized pipeline asset) [skip ci]
+- 2026-12-14 `f78148f` Kiro Agent: Autoshot: progress lines while the player runs, stop on an 8-minute stalled frame; branches publish to autoshot-<branch> [skip ci]
+- 2026-12-14 `71ca1cb` lan: Add Atthree VehiclePhysics MIT + Input System [skip ci]
+- 2026-12-14 `946e43e` Kiro Agent: Autoshot: present without waiting for a vertical blank (Xvfb reports 0 Hz); fallback run with Xvfb's Present extension off [skip ci]
+- 2026-12-14 `c693d28` Kiro Agent: iOS build: URP Library cache of its own [skip ci]
+- 2026-12-14 `471b40c` Kiro Agent: Autoshot: run in background (no window manager under Xvfb, so no focus: the player paused after its first frame) [skip ci]
+- 2026-12-14 `65dc8c8` Kiro Agent: Merge branch 'main' into urp
+- 2026-12-14 `0628911` Kiro Agent: URP branch: leave out com.atthree.vehicle-physics for now (https://github.com/Atthree/VehiclePhysics is not found, so package resolution fails and Unity cannot build) [skip ci]
+- 2026-12-14 `1202d56` Kiro Agent: Autoshot: wait until the map has loaded before the first shot [skip ci]
+- 2026-12-14 `242890c` Kiro Agent: Merge branch 'main' into urp
+- 2026-12-14 `5ce6540` Kiro Agent: Merge URP into main: Universal Render Pipeline, linear colour, HDR rendering with ACES tone mapping, bloom, colour grading, procedural sky, sky reflections, car glass (tested on iPhone 13: 60 fps); co…
+- 2026-12-14 `b5fbf93` Kiro Agent: HDR display output (iPhone XDR, 16-bit, switch on the HUD), 4x MSAA instead of FXAA, frame-rate guard (render scale down to 0.6 if frames drop), CC0 PBR textures (ambientCG) for asphalt, paving and co…
+- 2026-12-14 `88410ff` Kiro Agent: Road heights at forks and merges: a branch that shares a node with its trunk is held at the trunk's height while their carriageways overlap, then eases into its own profile over 40 m (ramps rose up to…
+- 2026-12-14 `23045b6` Kiro Agent: Darker asphalt tint; car reflection probe every 1.5 s, up to 1 km [skip ci]
+- 2026-12-14 `31a5d1b` Kiro Agent: Smoke smoothness probe without traffic (collisions made the numbers random) [skip ci]
+- 2026-12-14 `9001294` Kiro Agent: Hong Kong Island frame rate, detailed traffic, sea and glass towers [skip ci]
+- 2026-12-14 `dcebb2b` Kiro Agent: Glass and water lit with their own reflective lighting (reflections never darker than the sky light; water's kept above the horizon, so the waves no longer mirror the shore), more reflective blue glas…
+- 2026-12-14 `8d62ef0` Kiro Agent: Sea: reflectance capped at 55 % towards the horizon and a bluer water body, so the sea keeps its colour instead of turning sky-grey [skip ci]
+- 2026-12-15 `a058c2c` hornetchan-art: Merge hk-perf-visuals: Hong Kong Island frame rate, detailed traffic, sea and glass towers [skip ci]
+- 2026-12-15 `0541839` Kiro Agent: Guardrails you can crash through, bridge parapets and tunnels, building facades of Shenzhen and Hong Kong streets, no 30 fps cap when the phone gets warm [skip ci]
+- 2026-12-15 `d9185e4` Kiro Agent: Guardrails: section matrices made when drawn (285,000 sections, ~20 MB less memory); Peak Road's guardrails drawn as W-beams too [skip ci]
+- 2026-12-15 `ae30fc2` Kiro Agent: read/: handoff for new sessions and project members - development approach, system description, tools, status and history; the scripts that only lived on the dev machine; the corridor map's input snap…

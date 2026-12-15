@@ -1,0 +1,164 @@
+# 系统说明
+
+写于 2026-12-15，对应分支 `rails-tunnels-facades`。
+
+## 1. 仓库结构
+
+```
+Assets/
+  Main.unity                      唯一的场景（菜单由 Bootstrap 放进来）
+  Scripts/                        lan 的深圳城市和通用脚本：CityBuilder（OSM 城市）、CarController/RaceManager
+                                  （lan 最早的赛车，现在不用）、GameMenu（选图菜单）、Bootstrap、SmokeTest、UiFont、ErrorOverlay
+  PeakRoad/Scripts/               主游戏（第 4 节）
+  PeakRoad/Shaders/               自写的 URP 着色器（第 6 节）
+  PeakRoad/Resources/PeakRoad/    山顶道实景瓦片、近路场景、树、贴图、PBR、外墙、材质模板、UI 字体
+  PeakRoad/Resources/Corridor/    深港全程地图的数据（第 7 节）
+  Resources/                      lan 的数据：game_data.json（深圳 OSM 城市）、satellite.jpg、外墙照片、u9x.fbx、春笋
+  Editor/                         BuildScript（CI 构建入口）、PbrTextureImport、FacadeArrayImport、IosThermalFrameRate
+  Plugins/iOS/ThermalState.mm     iOS 发热状态、省电模式
+  Settings/                       URP.asset、URP_Renderer.asset
+Packages/manifest.json            URP 17.3.0、Input System 1.14.2、uGUI 和内置模块
+ProjectSettings/
+hk-race/                          网页版山顶道计时赛；tools/ 山顶道赛道脚本；tools/unity_bake/ 所有 Unity 数据烘焙工具
+hk/                               网页版香港岛实景地图
+game.html, index.html, models/,
+  chunsun*.glb, u9x.glb,
+  shenzhen_bay_preview.blend      lan 的网页版（GitHub Pages）和模型
+docs/UNITY_ROADMAP.md             早期路线图和仓库审查（2026-12-13，部分已过时）
+.github/workflows/                CI（第 9 节）
+.github/ci/vk_gpu_layer/          CI 截图用的 Vulkan 层
+.kiro/steering/                   给 Kiro 会话的规则
+read/                             交接资料（本文件夹）
+```
+
+网页版：`https://hornetchan-art.github.io/shenzhen-bay-/game.html`（深圳湾）、`.../hk-race/`（山顶道）。
+
+## 2. Unity 工程
+
+- Unity 6000.3.30f1，URP 17.3.0，线性色彩空间，旧版输入管理器（`activeInputHandler: 0`）。
+- `Assets/Settings/URP.asset`：HDR，4x MSAA，渲染比例 0.8，主光阴影 2048、2 级联、阴影距离 90 m、软阴影，SRP Batcher 开，GPU Resident Drawer 关。
+- PlayerSettings：HDR 屏幕输出开（`allowHDRDisplaySupport`、`useHDRDisplay`，16 位）；Frame Timing Stats 开（HUD 的 CPU/GPU 毫秒要用）；iOS 发热调帧关（`adjustIOSFPSUsingThermalState: 0`）；iOS 最低 15.0；包名 `com.hornetchan.shenzhenbay`（BuildScript 设置）。
+- 图层：8 = 玩家的车（不进反射探头）；9 = NoReflect（树、车流、路灯、标线、护栏、实景瓦片，不进反射）。
+- 全局着色器参数：`_WorldOrigin`（浮动原点的偏移，世界坐标 UV 用）；`_PR_PhotoFar`（实景楼宇显示到多远，帧率保护改它）。
+
+## 3. 启动和地图
+
+- `Bootstrap` 在场景加载后放入 `GameMenu`。菜单三张图（`MapConfig`）：`peak` 香港 · 山顶道、`binhai` 深圳湾 · 滨海大道、`corridor` 深港全程。车色在菜单和 HUD 都能换（`CarPaint`）。
+- 命令行参数：`-peakroad` / `-binhai`（`-shenzhen`）/ `-corridor` 直接进图；`-smoketest` 无头自检；`-autoshot <目录>` 自动截图（`-autoshot-gui` 也画 GUI）；`-nophoto` 不加载实景瓦片（诊断用）。
+- `PeakRoadGame.Start` 分阶段加载，加载画面显示进度。深港全程的顺序：世界和高度 → 赛道 → 路网 → 赛道高度 → 深圳城市 → 地面和路面 → 海面 → 山顶道 → 香港楼宇 → 行道树 → 山林 → 路灯 → 护栏 → 拱门 → 赛车（加反射探头）→ Standard 材质转 URP → 路边地形和树 → 实景瓦片 → 实景楼宇 → 预加载 → 车流。
+
+## 4. 运行时模块（`Assets/PeakRoad/Scripts`）
+
+| 文件 | 作用 |
+|---|---|
+| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、IMGUI 的 HUD；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`） |
+| `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林 |
+| `Rails.cs` | 护栏：快速路波形护栏（`rails.bytes`）、桥栏杆、山顶道护栏；实例化绘制、碰撞、撞断和碎片、复原 |
+| `Facades.cs` | 外墙纹理数组：读 `facades.json`、按类型选外墙、生成墙面/商铺/屋顶网格 |
+| `Traffic.cs` | 车流：沿道路折线行驶，深圳靠右、香港靠左，路口转弯，跟车，被撞后停，远了回收到前方；和玩家的碰撞 |
+| `VehicleModels.cs` | 车流的细节模型（代码生成）：轿车、的士、SUV、面包车、小巴、双层巴士、巴士、货车，香港涂装 |
+| `PhotoTiles.cs` | 实景网格瓦片的流式加载（PRT1/PRT2），每帧 3 ms 预算 |
+| `NearScenery.cs` | 山顶道路边 62 m 内重建的地形、树、楼 |
+| `TreeImpostors.cs` | 公告板树，256 m 一块，按距离显示 |
+| `Urp.cs` | 材质工厂（各着色器的模板）、Standard 转 URP Lit、相机和后处理、天空、反射探头、HDR 输出、帧率保护、HUD 的诊断数据 |
+| `CarAudio.cs` | 程序生成的声音：电机、风噪胎噪、撞击（护栏是钢铁声） |
+| `CarPaint.cs` | 车漆颜色预设 |
+| `MeshKit.cs` | 网格工具（顶点、四边形、盒子、圆柱、屋顶三角化、最多 3 套 UV） |
+| `PeakTrack.cs` | 赛道中心线查询 |
+| `OpenRoads.cs` | lan 城市的路网和楼宇碰撞（滨海大道、深港全程的深圳部分） |
+| `MapConfig.cs` | 三张地图的配置 |
+| `AutoShot.cs` | CI 自动截图（第 9 节） |
+
+`Assets/Scripts/SmokeTest.cs`：无头自检，打开菜单、加载三张图、开一段、打印内存、沿路线检查路面（`ProbeRoute`）、在路线各处传送、130 km/h 平顺度探测（关闭车流），最后输出 `SMOKE done ok=True/False`。
+
+## 5. 坐标
+
+- 世界：ENU 米，原点北纬 22.40、东经 114.04；x 东、y 上、z 北；y 含地球曲率下降；海平面 = 大地水准面 -3.0 m 减曲率。
+- 香港框架（`PeakRoot`）：山顶道地图和地政总署瓦片的坐标；深圳框架（`ShenzhenRoot`）：lan 的城市坐标（略有缩放）。两者的位置、朝向、缩放在 `world.json`。
+- 渲染坐标 = 世界坐标 - 浮动原点；`WorldRoot` 下的物体用世界坐标，车和相机用渲染坐标。
+
+## 6. 着色器（`Assets/PeakRoad/Shaders`，都是 URP 前向）
+
+| 着色器 | 用在 |
+|---|---|
+| `PBRSurface` | 沥青、人行道、混凝土（ambientCG 贴图，世界坐标 UV，`_Walls` 时竖直面贴竖向） |
+| `CarPaint` / `CarGlass` | 玩家车漆（金属底漆 + 清漆）和车窗 |
+| `Vehicle` | 车流：顶点色 + 每顶点光滑度/金属度/自发光/清漆 |
+| `Facade` | 外墙纹理数组 + 光滑度数组；玻璃和釉面砖用 `PR_Reflective`；`PR_FADE` 时和实景楼宇交叉淡入 |
+| `GlassFacade` | 程序化蓝玻璃幕墙（窗框、楼板带、每块玻璃略有不同的角度，反射天空）。**现在没有使用，保留以后用**：`Urp.GlassFacade(fade)` 可以直接拿到材质；它不需要 UV，用顶点色当色调、uv1 当楼中心。要用的话，在 `CorridorWorld.LoadBuildings` 或 `PeakRoadGame.BuildShenzhenBuildings` 里把选中的楼放进单独的 `MeshKit`，用这个材质画 |
+| `BuildingNear` / `BuildingFar` | 旧的方块楼贴图（外墙数组不可用时）/ 实景网格楼宇（190 m 到 `_PR_PhotoFar`） |
+| `Water` | 海：三层波浪法线、菲涅尔反射（上限 55 %）、太阳闪光 |
+| `Rail` | 护栏和栏杆（实例化）：镀锌钢、反光片 |
+| `Tunnel` | 隧道里：只受隧道灯照明，墙砖和路面有灯带的反光 |
+| `TerrainBlend` | 地面：林地/草地/岩石按坡度混合 |
+| `TreeImpostor` / `Foliage` | 公告板树 / 树叶 |
+| `PeakRoadURP.hlsl` | 共用函数：顶点色转线性、Lambert、阴影偏移、抖动阈值、哈希、线条抗锯齿、`PR_Reflective` |
+| `Assets/Shaders/FacadeVertexColor` | lan 的外墙着色器（URP 版），也用于车道线 |
+
+材质模板都在 `Resources/PeakRoad/materials`（`Urp.cs` 用 `Template()` 读）。
+
+## 7. 数据文件
+
+`Assets/PeakRoad/Resources/Corridor`（`.bytes` 都是 gzip；数字小端）：
+
+| 文件 | 格式 | 内容 | 由谁生成 |
+|---|---|---|---|
+| `roads.bytes` | `RDS1` u32 n；每条路：u8 等级（0 高速 1 干线 2 主干 3 次干 4 支路 5 其他）、u8 车道数、u8 人行道宽（分米）、u8 标志（1 桥 2 隧道 4 单行 8 匝道 16 山顶道 32 快速路）、f32 宽度、u32 点数、f32 xyz × 点数 | 全部道路折线 | corridor_build.py |
+| `heightgrid.bytes` | `HGT2` u32 行、u32 列、f32 x0、z0、步长（60 m）、f32 高度[行×列]、u8 掩码[行×列]（0 陆地 1 海 2 实景区） | 高度格网（741 × 731） | corridor_build.py |
+| `ground20.bytes` | `GRD1` u32 行、列、f32 x0、z0、步长（20 m）、i16 (h + 120) / 0.04 | 驾驶用的地面高度（2221 × 2191） | road_surface.py |
+| `surface_XX_YY.bytes` | `SRF1` u32 子网格数、f32 ox、oz；每个子网格：u32 nv、u32 ni、u8 有颜色、u8 有 UV、u16 0、f32 xyz[nv]、(rgba8[nv])、(f32 uv[nv])、u32 索引[ni] | 960 m 一块的地面和路面：地面、lan 城市里的地面（卫星图）、沥青、人行道、混凝土 | road_surface.py |
+| `details_XX_YY.bytes` | `SRF1` | 车道线（顶点色）；第二个子网格（以前的护栏条）现在为空 | road_surface.py |
+| `surface_index.json` | `{chunk, x0, z0, surface: [[cx, cz]...], details: [...]}` | 有哪些块 | road_surface.py |
+| `rails.bytes` | `RAL1` u32 n；每条线：u16 点数、u8 类型（0 波形护栏）、u8 0、f32 xyz × 点数（路在线的右边） | 快速路护栏线（395 km，1,592 条） | road_surface.py |
+| `buildings.bytes` | `BLD2` u32 n；每栋：u16 点数、u8 类型（0 住宅 1 低层 < 14 m 2 商业/工业/办公 3 玻璃塔楼）、u8 有实景模型、f32 高度、u8 墙 rgb、u8 屋顶 rgb、2 字节填充、f32 (x, z) × 点数 | 香港楼宇（16,956 栋） | corridor_build.py |
+| `trees.bytes` | `TRE1` u32 n；每棵 12 字节：f32 x、z、u16 高度（厘米）、u8 种子、u8 旋转 | 林地的树 | corridor_build.py |
+| `world.json` | `{origin, geoid, peak{pos, fwd, up}, shenzhen{pos, fwd, up, scale}}` | 两个框架 | corridor_build.py |
+| `route_track.json`、`binhai_track.json` | `{name, steps: [[s, 路名]...], source, origin, frame, step, points: [[东, 北, 上]...]}` | 路线（2 m 一点） | corridor_build.py |
+| `photo/tileindex.json`、`photo/tiles/` | 瓦片索引（id、贴图、带、中心、半径、三角形数）；`PRT2` 瓦片 + jpg | 香港实景网格楼宇（1,542 块） | bake_buildings.mjs |
+
+`PRT1`：u32 nv、u32 ni、f32 中心 xyz、f32 缩放 xyz、u32 宽索引、i16 位置 × 3nv、u16 uv × 2nv、索引；`PRT2` 在“宽索引”后加 u32 楼数，在 UV 后加每顶点 u16 楼号，最后是每栋楼的 f32 (x, z) 中心（`PhotoTiles.Decode`）。`TER1`（山顶道近路地形）：u32 nv、u32 ni、f32 xyz、rgba8、u32 索引。
+
+`Assets/PeakRoad/Resources/PeakRoad`：`tiles/` + `tileindex.json`（山顶道实景瓦片，575 块）、`track.json`、`scene/`（近路地形 `TER1`、树、楼）、`trees/`（公告板树图集）、`textures/`（地面、岩石、隧道瓷砖）、`pbr/`（沥青 2K、人行道和混凝土 1K、海浪法线 1K）、`facades/`（外墙数组 `facade_color_6x4.jpg`、`facade_mask_6x4.jpg`、`facades.json`）、`materials/`、`UIFont.ttf`（Noto Sans SC 子集，OFL）。
+
+## 8. 帧率保护的档位（`Urp.cs`）
+
+| 档 | 渲染比例 | MSAA | 细节 | 反射更新 | 阴影距离 | CPU 瓶颈时可用 |
+|---|---|---|---|---|---|---|
+| 0 | 0.80 | 4x | 0 | 开 | 90 m | |
+| 1 | 0.75 | 4x | 0 | 开 | 90 m | |
+| 2 | 0.75 | 4x | 1 | 开 | 90 m | 是 |
+| 3 | 0.70 | 2x | 1 | 关 | 90 m | 是 |
+| 4 | 0.70 | 2x | 2 | 关 | 60 m | 是 |
+| 5 | 0.65 | 2x | 2 | 关 | 60 m | |
+| 6 | 0.60 | 关 | 2 | 关 | 60 m | |
+
+细节 1 / 2：实景楼宇显示到 750 / 550 m（否则 1 km），山林、街道树、路灯、标线、护栏、车流数量或距离为 75 % / 55 %。发热“很热”最低 3 档，“过热”最低 5 档并请求 30 fps。HUD 第一行：`帧率 · HDR · 渲染比例 · MSAA · 档 · 发热（· 省电模式 · 系统限帧）`；第二行：`CPU 毫秒 GPU 毫秒（* = 瓶颈）· 绘制次数 · 三角形 · 内存`。
+
+## 9. CI 和发布
+
+全部是手动触发（`workflow_dispatch`），提交信息带 `[skip ci]`。
+
+| 工作流 | 做什么 | 时长 | 结果在哪 |
+|---|---|---|---|
+| `smoke.yml` | GameCI 构建 Linux 播放器，`-batchmode -nographics -smoketest` 运行 | 15–25 分钟 | 作业日志里的 `SMOKE` 行，必须有 `SMOKE done ok=True`；Unity 生成的文件上传为 artifact `unity-generated` |
+| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot` | 60–95 分钟 | 分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log` |
+| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上 `xcodebuild` 出未签名 IPA | 30–50 分钟 | artifact；完成后自动触发 release-ipa |
+| `release-ipa.yml` | 把 IPA 和 SHA-256 发布到 Release：`main` → `ios-latest`，其他分支 → `ios-<分支>` | 1 分钟 | `https://github.com/hornetchan-art/shenzhen-bay-/releases/download/<tag>/ShenzhenBay-unsigned.ipa` |
+| `unity-build.yml` | 旧的 Linux 编译检查 | | |
+
+常用命令（在仓库目录里）：
+
+```bash
+gh api -X POST repos/hornetchan-art/shenzhen-bay-/actions/workflows/smoke.yml/dispatches -f ref=<分支>
+gh api "repos/hornetchan-art/shenzhen-bay-/actions/runs?branch=<分支>&per_page=5" --jq '.workflow_runs[] | "\(.id) \(.name) \(.status) \(.conclusion)"'
+gh api repos/hornetchan-art/shenzhen-bay-/actions/runs/<run>/jobs --jq '.jobs[].id'
+gh api repos/hornetchan-art/shenzhen-bay-/actions/jobs/<job>/logs > job.log      # 然后 grep SMOKE
+git fetch origin autoshot-<分支> && git show origin/autoshot-<分支>:corridor/status.txt
+gh run rerun <run> --failed                                                         # macOS 机器没接单时
+```
+
+- 不能用 `gh pr` / `gh issue` 子命令（在 Kiro 沙箱里走 GraphQL，会失败），用 `gh api` 的 REST 接口；开 PR：`gh api repos/hornetchan-art/shenzhen-bay-/pulls -f title=... -f body=... -f head=<分支> -f base=main`。
+- 沙箱里不能往 `uploads.github.com` 上传 Release 资产（401），只有 CI 能。
+- Library 缓存：`Library-LinuxURP-`（回退 `Library-Linux-`）、`Library-iOSURP-`。
+- Unity 许可证在 secrets（`UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD`）。
+- autoshot 的顺序：护栏撞断（93、94）、隧道（95、96）、车流车模（90–92），然后沿路线 8 处（00–07，停车和行驶各一张）。每张图都会更新 `status.txt`，所以到时间被停也留得下结果。

@@ -42,6 +42,14 @@ public static class Urp {
 
     public static Material CarGlass() => new Material(Template("CarGlass", "PeakRoad/CarGlass"));
 
+    // inside tunnels: lit by the tunnel lamps only (PeakRoad/Tunnel); texture on mesh UVs (null: white)
+    public static Material Tunnel(Texture tex, float gloss) {
+        var m = new Material(Template("Tunnel", "PeakRoad/Tunnel")) { name = "tunnel" };
+        if (tex != null) m.SetTexture("_BaseMap", tex);
+        m.SetFloat("_Gloss", gloss);
+        return m;
+    }
+
     // traffic vehicles: colour and surface per vertex (PeakRoad/Vehicle, VehicleModels)
     public static Material Vehicle() => new Material(Template("Vehicle", "PeakRoad/Vehicle")) { name = "traffic" };
 
@@ -60,8 +68,10 @@ public static class Urp {
         return m;
     }
 
-    // glass curtain walls (PeakRoad/GlassFacade); fade: the building has a photomesh model and
-    // dithers into it (PR_FADE); twoSided: for lan's city, whose walls are drawn from both sides
+    // Blue glass curtain walls (PeakRoad/GlassFacade, procedural mullions and panels, no UVs needed:
+    // vertex colour = tint, uv1 = building centre). Not used at the moment - the buildings use the
+    // facade texture array (Facades) - and kept for later. fade: the building has a photomesh model
+    // and dithers into it (PR_FADE); twoSided: for walls drawn from both sides
     public static Material GlassFacade(bool fade, bool twoSided = false) {
         var m = new Material(Template("GlassFacade", "PeakRoad/GlassFacade")) { name = "glass facade" };
         m.SetFloat("_Fade", fade ? 1f : 0f);
@@ -148,6 +158,9 @@ public static class Urp {
         tm.detectPaperWhite.Override(true);                     // HDR output: the screen's own white
         var bloom = Profile.Add<Bloom>(true);
         bloom.threshold.Override(1.0f); bloom.intensity.Override(0.35f); bloom.scatter.Override(0.6f);
+        // from a quarter of the screen, 5 steps: a wide, soft glow at a quarter of the cost of
+        // starting at half size (the bloom passes are memory traffic on the phone's GPU)
+        bloom.downscale.Override(BloomDownscaleMode.Quarter); bloom.maxIterations.Override(5);
         var ca = Profile.Add<ColorAdjustments>(true);
         ca.postExposure.Override(0.5f); ca.contrast.Override(8f); ca.saturation.Override(8f);
         var vol = new GameObject("PostProcessing").AddComponent<Volume>();
@@ -233,10 +246,12 @@ public static class Urp {
 
     // ------------------------------------------------------------ frame-rate guard
     // The game runs at 60 fps. Every 2 s: if more than 1 frame in 10 took over 20 ms, one rung
-    // down the ladder below; after 30 s without slow frames, one rung back up. Frame timing (CPU
+    // down the ladder below; after 20 s without slow frames, one rung back up. Frame timing (CPU
     // main/render thread and GPU time per frame) tells which side is the limit: where it is the
-    // CPU, rungs that only lighten the GPU's pixel work (render scale, MSAA) are skipped. A hot
-    // phone (iOS thermal state "serious") is held at rung 3 or lower, "critical" at rung 5.
+    // CPU, rungs that only lighten the GPU's pixel work (render scale, MSAA) are skipped; where
+    // neither is busy for most of the frame, something else holds the frame rate (iOS, Low Power
+    // Mode) and lowering the quality would not help, so it stays. A hot phone (iOS thermal state
+    // "serious") is held at rung 3 or lower; at "critical" at rung 5 and 30 fps.
     // Detail 1 / 2: photomesh buildings to 750 / 550 m (the boxes beyond), forest, street trees,
     // lamps, lane markings and traffic cars at 75 / 55 % (Detail, DetailScale, PhotoFar).
     struct Rung { public float scale; public int msaa, detail; public bool reflections, cpu; public float shadows; }
@@ -265,16 +280,25 @@ public static class Urp {
     public static float CpuMs { get; private set; }     // averages over the last 2 s
     public static float GpuMs { get; private set; }
     public static string Bound { get; private set; } = "";
+    public static bool SystemCapped { get; private set; }   // slow frames with CPU and GPU mostly idle
     public static float RenderScale => GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a ? a.renderScale : 1f;
     public static int Msaa => GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a ? a.msaaSampleCount : 1;
 
 #if UNITY_IOS && !UNITY_EDITOR
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern int PR_ThermalState();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int PR_LowPowerMode();
 #else
     static int PR_ThermalState() => 0;
+    static int PR_LowPowerMode() => 0;
 #endif
-    static float thermalNext; static int thermal;
-    public static int Thermal { get { if (Time.unscaledTime >= thermalNext) { thermalNext = Time.unscaledTime + 2f; try { thermal = PR_ThermalState(); } catch { thermal = 0; } } return thermal; } }
+    static float thermalNext; static int thermal; static bool lowPower;
+    static void ReadDevice() {
+        if (Time.unscaledTime < thermalNext) return;
+        thermalNext = Time.unscaledTime + 2f;
+        try { thermal = PR_ThermalState(); lowPower = PR_LowPowerMode() != 0; } catch { thermal = 0; lowPower = false; }
+    }
+    public static int Thermal { get { ReadDevice(); return thermal; } }
+    public static bool LowPower { get { ReadDevice(); return lowPower; } }   // iOS Low Power Mode
     public static string ThermalName => Thermal switch { 0 => "正常", 1 => "温热", 2 => "很热", _ => "过热" };
 
     static void Apply(UniversalRenderPipelineAsset a, int level) {
@@ -288,10 +312,11 @@ public static class Urp {
         Debug.Log($"URP: quality rung {level} (scale {a.renderScale:0.00}, MSAA {a.msaaSampleCount}x, detail {Detail}, reflections {ReflectionsLive}, shadows {a.shadowDistance:0} m; {Bound} {CpuMs:0.0}/{GpuMs:0.0} ms, thermal {Thermal})");
     }
 
+    static int fpsWanted = -1;
     public static void UpdateFrameGuard() {
         if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a)) return;
         float now = Time.unscaledTime;
-        if (scaleMax < 0) { scaleMax = a.renderScale; msaaMax = a.msaaSampleCount; shadowMax = a.shadowDistance; windowStart = lastChange = now; }
+        if (scaleMax < 0) { scaleMax = a.renderScale; msaaMax = a.msaaSampleCount; shadowMax = a.shadowDistance; windowStart = lastChange = now; fpsWanted = Application.targetFrameRate; }
         FrameTimingManager.CaptureFrameTimings();
         if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].cpuFrameTime > 0) {
             var t = timing[0];
@@ -300,27 +325,35 @@ public static class Urp {
         }
         float ft = Time.unscaledDeltaTime;
         if (ft > 0.25f) return;                                 // a hitch (teleport, loading)
-        frames++; if (ft > 0.020f) slow++;
+        int target = Application.targetFrameRate > 0 ? Application.targetFrameRate : 60;
+        frames++; if (ft > 1.2f / target) slow++;              // 60 fps: over 20 ms; 30 fps: over 40 ms
         if (now - windowStart < 2f) return;
         // the limit, as in Unity's FrameTiming example: within 20 % of the whole frame time
-        bool cpuLimit = false;
+        bool cpuLimit = false, idle = false;
         if (timed > 0) {
             CpuMs = (float)(cpuSum / timed); GpuMs = (float)(gpuSum / timed);
-            float near = (float)(fullSum / timed) * 0.8f;
+            float full = (float)(fullSum / timed), near = full * 0.8f;
             bool gpuLimit = GpuMs <= 0 || (GpuMs > near && CpuMs < near);   // no GPU time: assume the GPU
             cpuLimit = GpuMs > 0 && CpuMs > near && GpuMs < near;
+            idle = GpuMs > 0 && CpuMs < full * 0.6f && GpuMs < full * 0.6f && full > 22f;
             Bound = cpuLimit ? "CPU" : gpuLimit ? "GPU" : "";
         }
         cpuSum = gpuSum = fullSum = 0; timed = 0;
-        int floor = Thermal >= 3 ? 5 : Thermal >= 2 ? 3 : 0;
+        int heat = Thermal;
+        int floor = heat >= 3 ? 5 : heat >= 2 ? 3 : 0;
+        // critical: 30 fps, as iOS is about to slow everything down anyway; otherwise what the game asked for
+        int fps = heat >= 3 && fpsWanted > 30 ? 30 : fpsWanted;
+        if (fpsWanted > 0 && Application.targetFrameRate != fps) Application.targetFrameRate = fps;
+        bool dropping = slow * 10 > frames;
+        SystemCapped = dropping && idle && fps == fpsWanted;
         int level = Level;
-        if (slow * 10 > frames) {
+        if (dropping && !SystemCapped) {
             int next = level + 1;
             if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
             if (next < Ladder.Length) level = next;
             lastChange = now;
         } else if (slow > 0) lastChange = now;
-        else if (now - lastChange > 30f && level > floor) { level--; lastChange = now; }
+        else if (now - lastChange > 20f && level > floor) { level--; lastChange = now; }
         level = Mathf.Max(level, floor);
         if (level != Level) Apply(a, level);
         frames = slow = 0; windowStart = now;
@@ -344,7 +377,8 @@ public static class Urp {
     public static string Stats => (DrawCalls >= 0 ? $" · {DrawCalls} 绘制" : "") + (Triangles >= 0 ? $" · {Triangles / 1e6f:0.00}M 三角" : "") + (MemoryMB >= 0 ? $" · {MemoryMB} MB" : "");
 
     // for the HUD: " · HDR · 80% · 4x · 档 0 · 正常", then "CPU 9.1 GPU 12.4* · 812 绘制 · 1.42M 三角 · 1234 MB"
-    // (* = the side that limits the frame rate)
-    public static string QualityTag => (HdrActive ? " · HDR" : "") + $" · {Mathf.RoundToInt(RenderScale * 100)}% · {Msaa}x · 档 {Level} · {ThermalName}";
+    // (* = the side that limits the frame rate; 系统限帧 = slow frames with CPU and GPU mostly idle)
+    public static string QualityTag => (HdrActive ? " · HDR" : "") + $" · {Mathf.RoundToInt(RenderScale * 100)}% · {Msaa}x · 档 {Level} · {ThermalName}"
+        + (LowPower ? " · 省电模式" : "") + (SystemCapped ? " · 系统限帧" : "") + (Thermal >= 3 ? " · 30fps" : "");
     public static string DiagLine => (CpuMs > 0 ? $"CPU {CpuMs:0.0}{(Bound == "CPU" ? "*" : "")} GPU {GpuMs:0.0}{(Bound == "GPU" ? "*" : "")}" : "CPU/GPU -") + Stats;
 }

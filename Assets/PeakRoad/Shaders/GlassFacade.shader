@@ -1,3 +1,5 @@
+// Not used at the moment (the buildings use the facade texture array, PeakRoad/Facade); kept for
+// later, available as Urp.GlassFacade(fade).
 // Glass curtain walls (URP) for the office towers - Hong Kong's glass buildings and lan's tall
 // Shenzhen towers - instead of a photo texture: aluminium mullions every _Panel metres, a spandrel
 // band at each floor slab every _Floor metres, and reflective coated glass whose panels each sit

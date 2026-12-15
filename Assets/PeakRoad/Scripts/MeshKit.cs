@@ -8,14 +8,21 @@ public class MeshKit {
     readonly List<Vector2> uv = new List<Vector2>();
     readonly List<Color32> col = new List<Color32>();
     readonly List<Vector2> uv1 = new List<Vector2>();
+    readonly List<Vector2> uv2 = new List<Vector2>();
     readonly List<int> t = new List<int>();
-    bool hasColors, hasUv1;
+    bool hasColors, hasUv1, hasUv2;
     public int VertexCount => v.Count;
 
-    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); col.Add(new Color32(255, 255, 255, 255)); uv1.Add(Vector2.zero); return v.Count - 1; }
-    public int Vertex(Vector3 p, Vector2 u, Color32 c) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(Vector2.zero); hasColors = true; return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); col.Add(new Color32(255, 255, 255, 255)); uv1.Add(Vector2.zero); uv2.Add(Vector2.zero); return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u, Color32 c) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(Vector2.zero); uv2.Add(Vector2.zero); hasColors = true; return v.Count - 1; }
     // with a second UV channel (e.g. the building centre for the near/far building shaders)
-    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(u1); hasColors = hasUv1 = true; return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(u1); uv2.Add(Vector2.zero); hasColors = hasUv1 = true; return v.Count - 1; }
+    // and a third (the facade texture array slice of PeakRoad/Facade)
+    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1, Vector2 u2) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(u1); uv2.Add(u2); hasColors = hasUv1 = hasUv2 = true; return v.Count - 1; }
+    // the third UV of every vertex added since `from`
+    public void SetUv2From(int from, Vector2 u2) { for (int i = from; i < uv2.Count; i++) uv2[i] = u2; hasUv2 = true; }
+    // the first UV of every vertex added since `from`, from its position (x, z) / size
+    public void SetUvFromXZ(int from, float size) { for (int i = from; i < uv.Count; i++) uv[i] = new Vector2(v[i].x / size, v[i].z / size); }
     // the colour of every vertex added since `from`
     public void SetColorFrom(int from, Color32 c) { for (int i = from; i < col.Count; i++) col[i] = c; hasColors = true; }
     // the second UV of every vertex added since `from`
@@ -128,6 +135,7 @@ public class MeshKit {
         m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0);
         if (hasColors) m.SetColors(col);
         if (hasUv1) m.SetUVs(1, uv1);
+        if (hasUv2) m.SetUVs(2, uv2);
         if (normals) m.RecalculateNormals();
         m.RecalculateBounds();
         return m;

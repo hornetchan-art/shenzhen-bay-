@@ -10,12 +10,14 @@ Ground heights: the terrain (60 m grid) blended to the height of the nearest roa
 (smoothstep), kept 6.6 m above tunnels; no more digging under roads (that made pits beside roads).
 Lane markings are separate strips (edge lines, centre lines, dashed lane dividers), cut where
 other roads cross or overlap; W-beam guardrails run along expressways (motorway, trunk, links)
-with gaps where other roads join.
+with gaps where other roads join (as lines in rails.bytes: the game draws and breaks them).
 
 Writes to OUT:
   surface_XX.bytes  "SRF1" chunk (960 m): submeshes ground, ground in lan's city (satellite),
                     asphalt, sidewalk, concrete (kerbs, headwalls)
-  details_XX.bytes  "SRF1" chunk: lane markings (vertex colour), guardrails (uv: metres along, height)
+  details_XX.bytes  "SRF1" chunk: lane markings (vertex colour); the second submesh (once the
+                    guardrail strips) is empty
+  rails.bytes       "RAL1" guardrail lines (see the guardrail section below)
   ground20.bytes    "GRD1" ground height every 20 m for the game's off-road physics
 SRF1: "SRF1" | u32 nsub | f32 ox, oz | per submesh: u32 nv, u32 ni, u8 colour?, u8 uv?, u16 0,
       f32 xyz[nv], (rgba8[nv]), (f32 uv[nv]), u32 idx[ni]   (Unity frame: x east, y up, z north)
@@ -465,22 +467,28 @@ def build(ctx):
         rails = E_u.boundary.difference(N_u)
         if bbox: rails = rails.intersection(box(*bbox))
         etree = cKDTree(S_xy[expressway[S_r]]); eh = S_h[expressway[S_r]]; elift = S_lift[expressway[S_r]]
-        nrail = 0
+        # rails.bytes: the guardrail lines for the game, which draws W-beam sections and posts along
+        # them and lets the car break through them (Rails.cs). Points <= 4 m apart at the road
+        # surface height, each line oriented with its road on the right (Unity frame, x east,
+        # z north): "RAL1" | u32 n | per line: u16 points, u8 type (0 W-beam), u8 0, f32 xyz[points]
+        lines_out = []; nflip = 0
         for ln in getattr(rails, 'geoms', [rails]):
             if ln.is_empty or ln.length < 4: continue
             q = np.asarray(ln.segmentize(4.0).coords)
             _, ii = etree.query(q)
             hh = eh[ii] + elift[ii]
-            s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
-            P3 = np.zeros((2 * len(q), 3)); P3[0::2] = np.c_[q[:, 0], hh - 0.05, q[:, 1]]; P3[1::2] = np.c_[q[:, 0], hh + 0.95, q[:, 1]]
-            UV = np.zeros((2 * len(q), 2)); UV[0::2, 0] = s_ / 2.0; UV[1::2, 0] = s_ / 2.0; UV[1::2, 1] = 1
-            k_ = np.arange(len(q) - 1) * 2
-            tri_ = np.r_[np.c_[k_, k_ + 2, k_ + 1], np.c_[k_ + 2, k_ + 3, k_ + 1]]
-            c0 = q[len(q) // 2]
-            ck = (int((c0[0] - X0) // CHUNK), int((c0[1] - Z0) // CHUNK))
-            lst = per_chunk.setdefault(ck, {k: [] for k in range(7)})[6]
-            lst.append((P3, UV, tri_)); lst.append((P3.copy(), UV.copy(), tri_[:, [0, 2, 1]])); nrail += 2 * len(P3)
-        print(f'surface: guardrails {rails.length / 1000:.0f} km, {nrail} vertices')
+            d = np.diff(q, axis=0); m = (q[:-1] + q[1:]) / 2
+            nd = np.linalg.norm(d, axis=1, keepdims=True); d = d / np.maximum(nd, 1e-6)
+            right = np.c_[d[:, 1], -d[:, 0]]                         # right of the direction (x east, z north)
+            probe = m + right * 1.2
+            inside = shapely.contains_xy(E_u, probe[:, 0], probe[:, 1])
+            if inside.mean() < 0.5: q = q[::-1]; hh = hh[::-1]; nflip += 1
+            lines_out.append(np.c_[q[:, 0], hh, q[:, 1]].astype(np.float32))
+        with open(f'{OUT}/rails.bytes', 'wb') as f:
+            f.write(struct.pack('<4sI', b'RAL1', len(lines_out)))
+            for P in lines_out:
+                f.write(struct.pack('<HBB', len(P), 0, 0)); f.write(P.tobytes())
+        print(f'surface: guardrails {rails.length / 1000:.0f} km in {len(lines_out)} lines ({nflip} reversed) -> rails.bytes')
 
     # ------------------------------------------------------------ write chunks
     nsurf = ndet = 0; nv_total = 0

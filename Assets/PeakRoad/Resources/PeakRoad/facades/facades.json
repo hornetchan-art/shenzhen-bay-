@@ -1,0 +1,294 @@
+{
+ "columns": 6,
+ "rows": 4,
+ "slices": [
+  {
+   "name": "lan_balconies",
+   "kind": "res",
+   "w": 16.0,
+   "h": 15.0,
+   "floor": 3.0,
+   "mean": [
+    0.5926,
+    0.5451,
+    0.4532
+   ]
+  },
+  {
+   "name": "white_tiles",
+   "kind": "res",
+   "w": 13.2,
+   "h": 12.0,
+   "floor": 3.0,
+   "mean": [
+    0.69,
+    0.6947,
+    0.6832
+   ]
+  },
+  {
+   "name": "pink_tiles",
+   "kind": "res",
+   "w": 13.0,
+   "h": 12.0,
+   "floor": 3.0,
+   "mean": [
+    0.6818,
+    0.6185,
+    0.5925
+   ]
+  },
+  {
+   "name": "cream_tiles_blue_glass",
+   "kind": "res",
+   "w": 13.2,
+   "h": 12.0,
+   "floor": 3.0,
+   "mean": [
+    0.687,
+    0.6771,
+    0.6316
+   ]
+  },
+  {
+   "name": "grey_tiles",
+   "kind": "res",
+   "w": 13.2,
+   "h": 12.0,
+   "floor": 3.0,
+   "mean": [
+    0.5882,
+    0.5975,
+    0.5957
+   ]
+  },
+  {
+   "name": "village_white",
+   "kind": "village",
+   "w": 12.0,
+   "h": 11.6,
+   "floor": 2.9,
+   "mean": [
+    0.6682,
+    0.6647,
+    0.6411
+   ]
+  },
+  {
+   "name": "village_pink",
+   "kind": "village",
+   "w": 12.0,
+   "h": 11.6,
+   "floor": 2.9,
+   "mean": [
+    0.6399,
+    0.5718,
+    0.5378
+   ]
+  },
+  {
+   "name": "village_beige",
+   "kind": "village",
+   "w": 12.0,
+   "h": 11.6,
+   "floor": 2.9,
+   "mean": [
+    0.6305,
+    0.6002,
+    0.5304
+   ]
+  },
+  {
+   "name": "ribbon_blue",
+   "kind": "low_office",
+   "w": 12.0,
+   "h": 14.4,
+   "floor": 3.6,
+   "mean": [
+    0.5119,
+    0.5507,
+    0.5764
+   ]
+  },
+  {
+   "name": "ribbon_green",
+   "kind": "low_office",
+   "w": 12.0,
+   "h": 14.4,
+   "floor": 3.6,
+   "mean": [
+    0.4732,
+    0.5161,
+    0.4942
+   ]
+  },
+  {
+   "name": "modern_white",
+   "kind": "tower_res",
+   "w": 12.0,
+   "h": 12.0,
+   "floor": 3.0,
+   "mean": [
+    0.5712,
+    0.5808,
+    0.5822
+   ]
+  },
+  {
+   "name": "modern_beige",
+   "kind": "tower_res",
+   "w": 12.0,
+   "h": 12.0,
+   "floor": 3.0,
+   "mean": [
+    0.5681,
+    0.5492,
+    0.5147
+   ]
+  },
+  {
+   "name": "Facade006",
+   "kind": "office",
+   "w": 31.2,
+   "h": 31.2,
+   "floor": 3.9,
+   "mean": [
+    0.4583,
+    0.4965,
+    0.497
+   ]
+  },
+  {
+   "name": "Facade001",
+   "kind": "office",
+   "w": 39.0,
+   "h": 39.0,
+   "floor": 3.9,
+   "mean": [
+    0.2747,
+    0.3011,
+    0.3262
+   ]
+  },
+  {
+   "name": "Facade005",
+   "kind": "office",
+   "w": 39.0,
+   "h": 39.0,
+   "floor": 3.9,
+   "mean": [
+    0.273,
+    0.3216,
+    0.3243
+   ]
+  },
+  {
+   "name": "Facade019A",
+   "kind": "office",
+   "w": 23.4,
+   "h": 23.4,
+   "floor": 3.9,
+   "mean": [
+    0.3477,
+    0.356,
+    0.3675
+   ]
+  },
+  {
+   "name": "Facade021A",
+   "kind": "office",
+   "w": 46.8,
+   "h": 46.8,
+   "floor": 3.9,
+   "mean": [
+    0.392,
+    0.376,
+    0.3444
+   ]
+  },
+  {
+   "name": "Facade023A",
+   "kind": "office",
+   "w": 31.2,
+   "h": 31.2,
+   "floor": 3.9,
+   "mean": [
+    0.2094,
+    0.2126,
+    0.2187
+   ]
+  },
+  {
+   "name": "Facade025A",
+   "kind": "office",
+   "w": 46.8,
+   "h": 46.8,
+   "floor": 3.9,
+   "mean": [
+    0.2755,
+    0.2773,
+    0.2829
+   ]
+  },
+  {
+   "name": "glass_blue",
+   "kind": "office",
+   "w": 12.0,
+   "h": 15.6,
+   "floor": 3.9,
+   "mean": [
+    0.3148,
+    0.4242,
+    0.5674
+   ]
+  },
+  {
+   "name": "glass_teal",
+   "kind": "office",
+   "w": 12.0,
+   "h": 15.6,
+   "floor": 3.9,
+   "mean": [
+    0.3083,
+    0.4546,
+    0.4714
+   ]
+  },
+  {
+   "name": "glass_silver",
+   "kind": "office",
+   "w": 12.0,
+   "h": 15.6,
+   "floor": 3.9,
+   "mean": [
+    0.5428,
+    0.5826,
+    0.6239
+   ]
+  },
+  {
+   "name": "shopfront",
+   "kind": "shop",
+   "w": 8.0,
+   "h": 4.5,
+   "floor": 4.5,
+   "mean": [
+    0.5494,
+    0.5205,
+    0.4742
+   ]
+  },
+  {
+   "name": "roof",
+   "kind": "roof",
+   "w": 16,
+   "h": 16,
+   "floor": 16.0,
+   "mean": [
+    0.5853,
+    0.5775,
+    0.5549
+   ]
+  }
+ ]
+}

@@ -91,7 +91,7 @@ public class PeakRoadGame : MonoBehaviour {
         SetupWorld();                                  // camera first, so the loading screen renders
         yield return null;
         if (map.MergedWorld) {
-            loadingTotal = 21;
+            loadingTotal = 22;
             if (!Stage("世界和高度", () => {
                 // floating origin: everything of the world hangs under WorldRoot, which is shifted
                 // so the car stays within ~1 km of Unity's origin (coordinates here reach 24 km,
@@ -130,6 +130,7 @@ public class PeakRoadGame : MonoBehaviour {
             Stage("行道树", PlantCorridorTrees); yield return null;
             Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
             Stage("路灯", world.BuildLamps); yield return null;
+            Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -183,7 +184,14 @@ public class PeakRoadGame : MonoBehaviour {
         Debug.Log($"PeakRoad: preloaded {(tiles != null ? tiles.Loaded : 0)} photomesh tiles in {sw.ElapsedMilliseconds} ms");
         if (streetTrees != null) streetTrees.follow = car;
         if (forestTrees != null) forestTrees.follow = car;
-        if (world != null) world.follow = car;
+        if (world != null) {
+            world.follow = car;
+            if (world.Rails != null) {                       // guardrails: drawn near the car, broken by it
+                world.Rails.follow = car;
+                world.Rails.Ground = world.Ground;
+                world.Rails.OnBreak = k => { shake = Mathf.Max(shake, 0.25f + 0.35f * k); if (engine != null) engine.Impact(0.5f + 0.5f * k, true); RailsBroken++; };
+            }
+        }
         engine = car.gameObject.AddComponent<CarAudio>();
         PlaceCar(0, true);
         Stage("车流", () => {
@@ -777,6 +785,12 @@ public class PeakRoadGame : MonoBehaviour {
         yaw += YawRate(v, SteerInput()) * dt;
         var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
         var np = p + fwd2 * v * dt;
+        // W-beam guardrails: scrape along them, or crash through at speed (they break off)
+        if (world.Rails != null && !onStruct) {
+            var rn = world.Rails.Collide(p, ref np, ys, fwd2, v, CarHalfW + 0.12f, out bool broke, out float across);
+            if (broke) v *= 1f - Mathf.Clamp(0.1f + 0.012f * across, 0.1f, 0.4f);
+            else if (rn != Vector2.zero) { SolidHit(rn, fwd2, Mathf.Abs(v)); if (across > 3f && engine != null) engine.Impact(Mathf.Clamp01(across / 12f) * 0.6f, true); }
+        }
 
         var hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
         // OSM junctions where a structure ends a few metres off the level of the road it meets
@@ -784,7 +798,8 @@ public class PeakRoadGame : MonoBehaviour {
         if (!hit.ok) {
             // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
             // the ground beside it is water, a steep cut slope (> 37 degrees) or the map edge
-            bool walled = here.ok && (here.structure || world.IsPhoto(p) || world.IsExpressway(here.road));   // expressways: guardrails
+            // (expressways: their guardrails are solid where they stand, Rails.Collide above)
+            bool walled = here.ok && (here.structure || world.IsPhoto(p));
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
@@ -848,9 +863,11 @@ public class PeakRoadGame : MonoBehaviour {
 
     // a solid obstacle (building, traffic car) with outward normal n: lose the speed into it and
     // slide along it; impact = closing speed (m/s)
+    public int RailsBroken { get; private set; }
     void SolidHit(Vector2 n, Vector2 fwd2, float impact) {
         float into = -Vector2.Dot(fwd2 * Mathf.Sign(v), n);
         if (into <= 0) return;
+        if (impact * into > 4f && engine != null) engine.Impact(Mathf.Clamp01(impact * into / 20f), false);
         v *= 1 - Mathf.Min(0.75f, into * 1.2f);
         var slide = fwd2 - n * Vector2.Dot(fwd2, n);
         if (slide.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(slide.x, slide.y);
@@ -983,8 +1000,9 @@ public class PeakRoadGame : MonoBehaviour {
         var frame = world.ShenzhenRoot;
         CityBuilder.SceneryOnly = true;
         CityBuilder.HeightOverride = (lx, lz) => world.LocalGround(frame, lx, lz);
+        CityBuilder.SkipBuildingMeshes = Facades.Available;      // drawn below with the facade array
         try { city = new GameObject("ShenzhenCity").AddComponent<CityBuilder>(); }
-        finally { CityBuilder.HeightOverride = null; }
+        finally { CityBuilder.HeightOverride = null; CityBuilder.SkipBuildingMeshes = false; }
         int moved = 0;
         foreach (var go in scene.GetRootGameObjects()) {
             if (before.Contains(go)) continue;
@@ -995,16 +1013,61 @@ public class PeakRoadGame : MonoBehaviour {
             go.transform.SetParent(frame, false);
             moved++;
         }
-        // lan's office towers (the "facade" photo texture): procedural glass curtain walls
-        int glass = 0; Material glassMat = null;
-        foreach (var r in frame.GetComponentsInChildren<MeshRenderer>(true)) {
-            var m = r.sharedMaterial;
-            if (m == null || m.mainTexture == null || m.mainTexture.name != "facade") continue;
-            if (glassMat == null) { glassMat = Urp.GlassFacade(false, true); glassMat.SetFloat("_TintFromColour", 0.3f); }
-            r.sharedMaterial = glassMat; glass++;
-        }
+        int built = Facades.Available && city != null && city.data != null ? BuildShenzhenBuildings(frame) : 0;
         szCity = new OpenRoads(city);
-        Debug.Log($"Corridor: lan's city placed ({moved} objects, {szCity.Buildings} buildings, {glass} glass tower chunks)");
+        Debug.Log($"Corridor: lan's city placed ({moved} objects, {szCity.Buildings} buildings, {built} with facades)");
+    }
+
+    // lan's Shenzhen buildings (game_data footprints, heights and satellite roof colours) with
+    // facades of Shenzhen streets (Facades): towers of glass or residential towers, mid-rises,
+    // 1990s tiled blocks, urban-village blocks, low offices and factories (blue roofs), shop fronts
+    // on the ground floor of many blocks. One mesh per 1 km chunk, in lan's frame.
+    int BuildShenzhenBuildings(Transform frame) {
+        var kits = new Dictionary<Vector2Int, MeshKit>();
+        int n = 0; var counts = new Dictionary<string, int>();
+        foreach (var b in city.data.buildings) {
+            if (b.p == null || b.p.Count < 6) continue;
+            var pts = new List<Vector2>();
+            for (int i = 0; i + 1 < b.p.Count; i += 2) {
+                var q = new Vector2(b.p[i], b.p[i + 1]);
+                if (pts.Count == 0 || (q - pts[pts.Count - 1]).sqrMagnitude > 1e-4f) pts.Add(q);
+            }
+            if (pts.Count > 1 && (pts[0] - pts[pts.Count - 1]).sqrMagnitude < 1e-4f) pts.RemoveAt(pts.Count - 1);
+            if (pts.Count < 3) continue;
+            float area = 0; for (int i = 0; i < pts.Count; i++) { var a0 = pts[i]; var c0 = pts[(i + 1) % pts.Count]; area += a0.x * c0.y - c0.x * a0.y; }
+            if (area < 0) { pts.Reverse(); area = -area; }
+            area *= 0.5f;
+            var centre = Vector2.zero; foreach (var q in pts) centre += q; centre /= pts.Count;
+            float g = float.MaxValue; foreach (var q in pts) g = Mathf.Min(g, world.LocalGround(frame, q.x, q.y));
+            float h = Mathf.Max(3f, b.h), top = g + h - 0.5f, baseY = g - 1.5f;
+            uint hh = Facades.Hash(centre.x, centre.y);
+            float pick = (hh % 1000) / 1000f;
+            Color roof = b.c != null && b.c.Count >= 3 ? new Color(b.c[0], b.c[1], b.c[2]) : new Color(0.55f, 0.55f, 0.55f);
+            bool blueRoof = roof.b > roof.r + 0.06f && roof.b > roof.g;   // blue steel roofs: factories and warehouses
+            string kind =
+                h >= 75f ? (pick < 0.55f ? "office" : "tower_res")
+              : h >= 36f ? (pick < 0.3f ? "office" : pick < 0.75f ? "tower_res" : "res")
+              : h >= 15f ? (blueRoof && area > 800f ? "low_office" : pick < 0.55f ? "res" : pick < 0.75f ? (area < 450f ? "village" : "res") : pick < 0.9f ? "low_office" : "tower_res")
+              : (blueRoof || area > 1500f) ? "low_office" : pick < 0.45f && area < 400f ? "village" : pick < 0.85f ? "res" : "low_office";
+            int slice = Facades.Pick(kind, hh >> 10);
+            counts[kind] = counts.TryGetValue(kind, out int c) ? c + 1 : 1;
+            bool shop = h >= 9f && h < 75f && area < 4000f && kind != "low_office" && ((hh >> 20) % 100) < 45;
+            var key = new Vector2Int(Mathf.FloorToInt(centre.x / 1024f), Mathf.FloorToInt(centre.y / 1024f));
+            if (!kits.TryGetValue(key, out var k)) kits[key] = k = new MeshKit();
+            Facades.Building(k, pts, baseY, g, top, slice, shop, Facades.Vary(hh), Facades.TintTo(Facades.Find("roof"), roof, 0.85f), centre, hh);
+            n++;
+        }
+        var mat = Facades.Material(false);
+        foreach (var kv in kits) {
+            if (kv.Value.VertexCount == 0) continue;
+            var mesh = kv.Value.Build("Shenzhen buildings");
+            var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}", mesh, mat, frame);
+            go.GetComponent<MeshRenderer>().receiveShadows = true;
+            mesh.UploadMeshData(true);
+        }
+        var sb = new System.Text.StringBuilder(); foreach (var kv in counts) sb.Append($" {kv.Key} {kv.Value}");
+        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits.Count} chunks, facades:{sb}");
+        return n;
     }
 
     // Peak Road as in the Peak Road map (road, guardrails, lamps) in the HK frame, with the
@@ -1027,7 +1090,21 @@ public class PeakRoadGame : MonoBehaviour {
             for (int i = 0; i < n; i++) if (o[i] && (i == 0 || !o[i - 1])) gaps++;
         }
         BuildRoad(pk, pm, root);
-        BuildRails(pk, root, openL, openR);
+        if (world.Rails != null) {                    // W-beams as everywhere (drawn; the road edges stay walls)
+            var line = new List<Vector3>();
+            foreach (var side in new[] { -1f, 1f }) {
+                var open = side < 0 ? openL : openR;
+                for (int i = 0; i <= n; i++) {
+                    if (i < n && !open[i]) {
+                        var w = world.PeakRoot.TransformPoint(pk.Edge(i, side * (pk.RailOff - 0.05f), PeakTrack.RoadLift));
+                        line.Add(world.transform.InverseTransformPoint(w));
+                        continue;
+                    }
+                    if (line.Count >= 2) { if (side > 0) line.Reverse(); world.Rails.AddLine(line, Rails.WBeamFixed, 0f); }
+                    line.Clear();
+                }
+            }
+        } else BuildRails(pk, root, openL, openR);
         BuildLamps(pk, root, openL, openR);
         Debug.Log($"Corridor: Peak Road built, {gaps} guardrail openings at junctions");
     }
@@ -1272,6 +1349,23 @@ public class PeakRoadGame : MonoBehaviour {
         else if (Urp.HdrSwitchable && bHdr.Contains(p)) { Urp.HdrWanted = !Urp.HdrWanted; Flash(Urp.HdrWanted ? "HDR 显示 开" : "HDR 显示 关"); }
     }
 
+    // HUD styles, made once per screen size (OnGUI runs two or more times a frame, and making
+    // GUIStyles and strings every time cost the phone's main thread and its garbage collector)
+    GUIStyle sPanel, sSmall, sDiag, sBtn, sCredit; int stylesFor = -1; Font stylesFont;
+    string diag1, diag2; float diagNext;
+    void Styles(float u) {
+        int key = Screen.height;
+        if (sPanel != null && stylesFor == key && stylesFont == GUI.skin.font) return;
+        stylesFor = key; stylesFont = GUI.skin.font;
+        sPanel = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
+        sPanel.normal.textColor = Color.white;
+        sSmall = new GUIStyle(sPanel) { fontSize = Mathf.RoundToInt(18 * u) };
+        sDiag = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = Mathf.RoundToInt(15 * u) };
+        sBtn = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
+        sBtn.normal.textColor = Color.white;
+        sCredit = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12 * u), alignment = TextAnchor.MiddleCenter };
+    }
+
     void OnGUI() {
         if (AutoShot.NoGui) return;
         if (!ready) { LoadingScreen(); return; }
@@ -1280,14 +1374,16 @@ public class PeakRoadGame : MonoBehaviour {
         UiFont.Apply();
         Layout();
         float h = Screen.height, u = h / 720f;
-        var panel = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
-        panel.normal.textColor = Color.white;
-        var small = new GUIStyle(panel) { fontSize = Mathf.RoundToInt(18 * u) };
+        Styles(u);
+        var panel = sPanel; var small = sSmall;
         string time = state == State.Ready ? "0:00.00" : Fmt(raceTime);
         GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
-        var diag = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = Mathf.RoundToInt(15 * u) };
-        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 10 * u, 480 * u, 22 * u), $"{fps:0} fps{Urp.QualityTag}", diag);
-        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 30 * u, 480 * u, 22 * u), Urp.DiagLine, diag);   // CPU/GPU time, heat, draw calls
+        if (diag1 == null || Time.unscaledTime >= diagNext) {   // the diagnostics line changes 4 times a second
+            diagNext = Time.unscaledTime + 0.25f;
+            diag1 = $"{fps:0} fps{Urp.QualityTag}"; diag2 = Urp.DiagLine;
+        }
+        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 10 * u, 480 * u, 22 * u), diag1, sDiag);
+        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 30 * u, 480 * u, 22 * u), diag2, sDiag);   // CPU/GPU time, heat, draw calls
         if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
         GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
         // boxes as wide as their text (the bundled font is wider than the old fixed boxes allowed)
@@ -1308,8 +1404,7 @@ public class PeakRoadGame : MonoBehaviour {
             GUI.Box(new Rect(Screen.width / 2 - mw / 2, h * 0.3f, mw, 90 * u), msg, panel);
         }
 
-        var btn = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
-        btn.normal.textColor = Color.white;
+        var btn = sBtn;
         GUI.color = new Color(1, 1, 1, inLeft ? 0.95f : 0.6f); GUI.Box(bLeft, "◀", btn);
         GUI.color = new Color(1, 1, 1, inRight ? 0.95f : 0.6f); GUI.Box(bRight, "▶", btn);
         GUI.color = new Color(1, 0.6f, 0.6f, inBrake ? 0.95f : 0.6f); GUI.Box(bBrake, "刹车", btn);
@@ -1327,7 +1422,7 @@ public class PeakRoadGame : MonoBehaviour {
             world != null
             ? "地形 Copernicus DEM © DLR/Airbus · 香港地形/实景三维 © 地政總署 (CSDI) · 道路/路线 © OpenStreetMap contributors, OSRM · 车模 Ddiaz Design (CC BY-NC-SA)"
             : (map.Photomesh ? "实景三维 © 香港特別行政區政府地政總署 · 來源 CSDI · " : "") + "道路 © OpenStreetMap contributors · 车模 Ddiaz Design (CC BY-NC-SA)",
-            new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12 * u), alignment = TextAnchor.MiddleCenter });
+            sCredit);
     }
 
     void LoadingScreen() {
@@ -1346,7 +1441,8 @@ public class PeakRoadGame : MonoBehaviour {
     public string Status() => !ready ? "loading " + loadingStep : $"s={s:0.0} v={v:0.0} d={d:0.00} y={y:0.0} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}"
         + (world != null ? $" onStruct={onStruct} routeOff={routeOff:0} road={RoadNameAt(s)}" : "")
         + (traffic != null ? $" traffic={traffic.Live} crashes={traffic.Crashes}" : "")
-        + (photoBld != null ? $" buildings={photoBld.Loaded}/{photoBld.Total}" : "");
+        + (photoBld != null ? $" buildings={photoBld.Loaded}/{photoBld.Total}" : "")
+        + (world != null && world.Rails != null ? $" rails={world.Rails.WBeams}/{world.Rails.Count} broken={world.Rails.Broken}" : "");
 
     // points along the route ~150 m ahead (or back to the nearest route point when off it)
     void DirectionArrow(float u) {
@@ -1366,5 +1462,9 @@ public class PeakRoadGame : MonoBehaviour {
 
     // smoke test: jump to a point of the route and report where the car is
     public void TeleportForTest(float atS) => Teleport(atS);
+    public void SetSpeedForTest(float mps) { v = mps; }
+    public CorridorWorld World => world;
+    public Vector2 CarXZ => new Vector2(x, z);
+    public float Yaw => yaw;
     public float RouteLength => track != null ? track.Length : 0f;
 }

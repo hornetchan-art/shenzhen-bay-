@@ -2,7 +2,9 @@
 // normal map, ambient occlusion and roughness, lit by URP's physically based lighting (sun with
 // shadows, sky light, reflection probe). Texture coordinates come from the world position (with
 // the floating origin), so neighbouring chunks line up and no mesh UVs or tangents are needed:
-// the tangent frame is built from the surface normal and the world x axis.
+// the tangent frame is built from the surface normal and the world x axis. With _Walls (bridge
+// parapets, decks, piers) vertical faces take the texture on the plane they face (along the
+// wall and up) instead of the ground plane.
 Shader "PeakRoad/PBRSurface" {
     Properties {
         [MainTexture] _BaseMap ("Albedo", 2D) = "white" {}
@@ -14,6 +16,7 @@ Shader "PeakRoad/PBRSurface" {
         _SmoothMin ("Smoothness at roughness 1", Range(0, 1)) = 0.05
         _SmoothMax ("Smoothness at roughness 0", Range(0, 1)) = 0.7
         _Macro ("Large-scale brightness variation", Range(0, 1)) = 0.35
+        _Walls ("Vertical faces textured upright", Float) = 0
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -25,7 +28,7 @@ Shader "PeakRoad/PBRSurface" {
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
-            float _NormalScale, _Tiling, _SmoothMin, _SmoothMax, _Macro;
+            float _NormalScale, _Tiling, _SmoothMin, _SmoothMax, _Macro, _Walls;
         CBUFFER_END
         float4 _WorldOrigin;   // floating origin (PeakRoadGame)
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
@@ -55,7 +58,18 @@ Shader "PeakRoad/PBRSurface" {
                 return o;
             }
             half4 frag(Varyings i) : SV_Target {
-                float2 uv = (i.positionWS.xz + _WorldOrigin.xz) / _Tiling;
+                half3 n = normalize(i.normalWS);
+                float3 wp = i.positionWS + _WorldOrigin.xyz;
+                float2 uv = wp.xz / _Tiling;
+                half3 t = half3(1, 0, 0) - n * n.x;              // texture u runs along world x
+                t = dot(t, t) > 1e-4 ? normalize(t) : half3(0, 0, 1);   // (a wall facing x: any tangent)
+                half3 b = cross(t, n);                            // texture v along world z
+                UNITY_BRANCH
+                if (_Walls > 0.5 && abs(n.y) < 0.7) {             // walls: u along the wall, v up
+                    if (abs(n.x) > abs(n.z)) { half s = n.x >= 0 ? 1 : -1; uv = float2(wp.z * s, wp.y) / _Tiling; t = half3(0, 0, s); }
+                    else { half s = n.z >= 0 ? 1 : -1; uv = float2(-wp.x * s, wp.y) / _Tiling; t = half3(-s, 0, 0); }
+                    b = half3(0, 1, 0);
+                }
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
                 // break up the tiling: the same texture about 9x larger and blurred, as a brightness
                 // ratio to the texture's average (its last mip level)
@@ -64,10 +78,6 @@ Shader "PeakRoad/PBRSurface" {
                 albedo *= lerp(1, macro / max(mean, 0.01), _Macro);
                 half4 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, uv);
                 half3 nTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv), _NormalScale);
-                half3 n = normalize(i.normalWS);
-                half3 t = half3(1, 0, 0) - n * n.x;              // texture u runs along world x
-                t = dot(t, t) > 1e-4 ? normalize(t) : half3(0, 0, 1);   // (a wall facing x: any tangent)
-                half3 b = cross(t, n);                            // texture v along world z
                 half3 nWS = normalize(t * nTS.x + b * nTS.y + n * nTS.z);
 
                 InputData inputData = (InputData)0;

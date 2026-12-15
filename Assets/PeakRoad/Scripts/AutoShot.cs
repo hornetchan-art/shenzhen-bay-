@@ -59,6 +59,11 @@ public class AutoShot : MonoBehaviour {
         bool merged = game.map != null && game.map.MergedWorld;
         float[] stops = merged ? new[] { 0.011f, 0.12f, 0.39f, 0.56f, 0.74f, 0.87f, 0.91f, 0.97f } : new[] { 8f, 620f, 1650f, 2700f, 3600f };
         if (merged && game.Cam != null) game.Cam.farClipPlane = 3500f;   // software rendering: less to draw
+        // the newest checks first (a guardrail crash, the tunnels, the traffic models), so they are
+        // taken even when the run reaches CI's time limit during the route stops
+        if (merged) yield return RailCrash(dir, game, log, clock);
+        if (merged) yield return Tunnel(dir, game, log, clock);
+        if (merged) yield return Showroom(dir, game, log, clock);
         for (int k = 0; k < stops.Length; k++) {
             phase = "teleport " + k;
             float at = merged ? stops[k] * game.RouteLength : stops[k];
@@ -85,10 +90,58 @@ public class AutoShot : MonoBehaviour {
             yield return Frames(1);
             yield return Shot(dir, $"{k:00}_{(merged ? stops[k] * 100 : stops[k]):000}_driving", game, log, clock);
         }
-        if (merged) yield return Showroom(dir, game, log, clock);
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
         Debug.Log("AUTOSHOT DONE\n" + log);
         Application.Quit(0);
+    }
+
+    // A W-beam guardrail beside the expressway near Shenzhen Bay: drive into it at 100 km/h and
+    // photograph the sections breaking off.
+    IEnumerator RailCrash(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        phase = "rail crash";
+        var rails = game.World != null ? game.World.Rails : null;
+        if (rails == null) yield break;
+        bool found = false;
+        foreach (float f in new[] { 0.0775f, 0.0812f, 0.0849f, 0.0018f, 0.0148f, 0.0664f }) {
+            game.Teleport(f * game.RouteLength);
+            yield return Frames(2);
+            if (rails.Nearest(game.CarXZ, 12f, out _, out _)) { found = true; break; }
+        }
+        if (!found) { log.WriteLine("rail crash: no W-beam found near the route"); yield break; }
+        int before = rails.Broken;
+        game.autoGas = true;
+        game.SetSpeedForTest(28f);
+        int k = 0;
+        for (; k < 60 && rails.Broken == before; k++) {
+            if (rails.Nearest(game.CarXZ, 20f, out var q, out var d)) {
+                var fwd = new Vector2(Mathf.Sin(game.Yaw), Mathf.Cos(game.Yaw));
+                if (Vector2.Dot(d, fwd) < 0) d = -d;
+                var target = q + d * 10f - game.CarXZ;                         // a point on the rail 10 m ahead
+                float err = Mathf.Atan2(fwd.x * target.y - fwd.y * target.x, Vector2.Dot(fwd, target));
+                game.steerOverride = Mathf.Clamp(-err * 3f, -1f, 1f);
+            }
+            yield return Frames(1);
+        }
+        string line = $"rail crash: {(rails.Broken > before ? "broke " + (rails.Broken - before) + " sections" : "no break")} after {k} frames";
+        log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
+        game.steerOverride = 0f;
+        yield return Frames(3);
+        yield return Shot(dir, "93_rail_crash", game, log, clock);
+        game.autoGas = false;
+        yield return Frames(8);
+        yield return Shot(dir, "94_rail_debris", game, log, clock);
+        game.steerOverride = float.NaN;
+    }
+
+    // inside Tai Lam Tunnel (3.7 km): the tunnel's own lighting
+    IEnumerator Tunnel(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        phase = "tunnel";
+        game.Teleport(0.495f * game.RouteLength);
+        yield return Frames(3);
+        yield return Shot(dir, "95_tunnel", game, log, clock);
+        game.Teleport(0.836f * game.RouteLength);                          // Western Harbour Crossing
+        yield return Frames(3);
+        yield return Shot(dir, "96_tunnel_whc", game, log, clock);
     }
 
     // The traffic models up close (VehicleModels): a row of vehicles on the Shenzhen Bay Bridge,
@@ -171,5 +224,6 @@ public class AutoShot : MonoBehaviour {
         string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s{Urp.Stats}";
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
+        File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());   // kept if the run is stopped later
     }
 }
