@@ -6,7 +6,7 @@
 
 | 版本 | 提交 | 安装包（Release） | SHA-256 | 说明 |
 |---|---|---|---|---|
-| `apple-hud`（工作分支） | 4873d4e | `ios-apple-hud`（还没出包） | — | 苹果风格 HUD、小地图、暂停面板、新菜单。CI 还没跑（见“等用户决定”） |
+| `apple-hud`（工作分支） | e76df16 | `ios-apple-hud`（CI 出包中） | — | 苹果风格 HUD、小地图、暂停面板、新菜单；手机上用 iOS 原生界面（Liquid Glass） |
 | `main`（现在） | 合并 `rails-tunnels-facades` | `ios-latest` | 看 Release 页面（合并后 CI 重新出包） | 游戏内容和下一行一样；另外多了 `read/`、保留的蓝玻璃着色器、autoshot 的拍摄顺序 |
 | `rails-tunnels-facades` | d9185e4 | `ios-rails-tunnels-facades`（305,472,554 字节） | `31a6bcde30d65339c5c55ac521d05b994f00882a6bd7e83f5acdcc120fe75afd` | 已下载核对 |
 | `hk-perf-visuals` | 8d62ef0 | `ios-hk-perf-visuals` | `d732cae09ebc6a79959069a9b83d664cf92e6278bdbef7af8c35993ee3e3d340` | 等于合并前的 `main`（a058c2c） |
@@ -41,18 +41,22 @@
 - **菜单和加载画面**：同样的风格（地图卡片、色块）。
 - **性能**：HUD 还是 IMGUI（HDR 输出下颜色正确）。`OnGUI` 只在 Repaint 画、关掉 GUILayout（以前每帧要跑两遍），玻璃纹理按屏幕尺寸只生成一次，常用字符串缓存。没有做真正的背景模糊（IMGUI 拿不到画面，要另写 URP 渲染通道）。
 - **CI**：autoshot 加了 `mode: hud`（按 iPhone 13 的比例 1266 × 585 和安全区拍 HUD：加载、起点、桥上计时、过检查点、港岛、离开路线、暂停面板、山顶道），结果在分支 `hudshot-<分支>`；smoke 会打印一次小地图光栅化的结果。
+- **第二轮：iOS 原生界面**（用户：“可以用ios的ui吧”）。手机上 HUD、菜单、加载画面都改成 iOS 自己的视图（`Plugins/iOS/NativeHud.mm` + `NativeHud.cs`）：iOS 26 上是 Liquid Glass（`UIGlassEffect`，要用 iOS 26 SDK 构建），更早的系统用系统模糊材质；字体是 SF Pro（数字等宽）和苹方；箭头、重来、下一段用 SF Symbols；暂停面板里是真的 `UISwitch`。布局还是 C# 那一套（IMGUI 和原生共用），每帧只把变了的元素送给原生；原生视图不接触摸，触屏还是 Unity 按自己的布局判断。小地图仍由 Unity 画，原生只画边框和上面的小块。暂停面板多了一个开关“iOS 原生界面”，关掉就回到 IMGUI 画的版本（方便对比，也是出问题时的退路）。
+- **iOS 构建**改用 Xcode 26.3（iOS 26.2 SDK，Liquid Glass 需要），失败时自动用 Xcode 16.4 再构建（那样只有模糊材质）。
+- **模拟器截图**：autoshot 加了 `mode: sim`：用模拟器 SDK 出 Xcode 工程，在 macOS 上用 Xcode 26 编译，在模拟的 iPhone 13 里跑 HUD 那一组画面，每张由 `simctl io screenshot` 截整个屏幕（包括原生视图；游戏用 `-autoshot-wait` 等截图完成），结果在分支 `simshot-<分支>`。
 
 ## 已经验证的
 
-- `apple-hud`：本地 C# 编译检查通过（`compile check ok`）。HUD 的设计稿（Python 按同样的尺寸、颜色和线性混合画在 autoshot 截图上，小地图用真实路网数据）看过，玻璃面板在线性混合下要 0.74 的不透明度才够深。其余都还没在 CI 上跑。
+- `apple-hud`：本地 C# 编译检查通过（`compile check ok`，另外按 `UNITY_IOS` 编译一遍也只有那两条已知错误）。HUD 的设计稿（Python 按同样的尺寸、颜色和线性混合画在 autoshot 截图上，小地图用真实路网数据）看过，玻璃面板在线性混合下要 0.74 的不透明度才够深。
+- smoke（提交 4c358c3，IMGUI 版 HUD）：`SMOKE done ok=True errors=0`；三张图的小地图光栅化都正常（山顶道 1,388 段赛道；滨海和深港全程起点 19,500 段路、1,440 段路线，主线程同步做一次 147 ms，游戏里在后台线程做）；网格约 330 MB、711 万顶点，和上一版相同；130 km/h 平顺度和上一版相同。
 - smoke（提交 0541839）：`SMOKE done ok=True errors=0`；路线 400 个点都在路上，最大台阶 0.95 m；130 km/h 平顺度和上一版相同；网格约 329 MB、710 万顶点。
 - autoshot（提交 0541839）：沿路线 16 张图正常，深圳和香港的楼换上了多种外墙，桥墩是混凝土 PBR，桥上能看到栏杆，快速路旁能看到波形护栏。护栏撞断、隧道、车流车模那几张没拍到（软件渲染太慢，CI 到时间限制时还在拍路线）；已改成先拍这几张，时间限制放宽到 75 分钟，重新跑在 run 49490941505。
 - IPA（提交 d9185e4）：下载后 SHA-256 一致，压缩包完整，里面有 `PeakRoad/Facade`、`PeakRoad/Rail`、`PeakRoad/Tunnel`、外墙数组、`Corridor/rails`、`PR_LowPowerMode`。
 
 ## 等验证
 
-- `apple-hud` 的 CI：smoke（要有 `SMOKE done ok=True` 和三张图的 `SMOKE ... minimap:` 行）→ autoshot `mode: hud`（看 `hudshot-apple-hud` 分支的截图：文字基线、小地图方向是不是车头朝上、玻璃深浅）→ iOS Build → 下载 `ios-apple-hud` 的 IPA 核对。
-- 真机：HUD 的 CPU 开销（看诊断行的 CPU 毫秒和改之前比）；按钮大小和位置顺不顺手；HDR 下 HUD 的亮度。
+- `apple-hud` 的 CI：autoshot `mode: hud`（`hudshot-apple-hud`：文字基线、小地图方向是不是车头朝上、玻璃深浅）、autoshot `mode: sim`（`simshot-apple-hud`：原生视图的位置、Liquid Glass、SF 字体）、iOS Build（Xcode 26.3 能不能编过 `NativeHud.mm`）→ 下载 `ios-apple-hud` 的 IPA 核对。
+- 真机：原生 HUD 的 Liquid Glass 会让系统每帧重新模糊下面的画面，要看帧率有没有掉（暂停面板里关掉“iOS 原生界面”对比）；HUD 的 CPU 开销（诊断行的 CPU 毫秒）；按钮大小和位置顺不顺手；HDR 下 HUD 的亮度。
 - autoshot 的 93/94（护栏撞断）、95/96（大榄隧道、西隧）、90–92（车流车模）：在分支 `autoshot-rails-tunnels-facades` 上看，有问题就修。
 - 合并后 `main` 的 smoke 和 iOS 构建（恢复的 `GlassFacade` 着色器和以前通过编译的版本一样）。
 - 真机：港岛玩久了还能不能保持 60 fps；如果还掉，要用户截 HUD 两行（发热状态、CPU/GPU 毫秒、档位、是否“系统限帧”）。
@@ -60,7 +64,8 @@
 
 ## 已知问题
 
-- HUD 的玻璃没有背景模糊（只是深色半透明 + 高光）。
+- IMGUI 版 HUD（电脑、CI、或者关掉“iOS 原生界面”时）的玻璃没有背景模糊（只是深色半透明 + 高光）；原生版有。
+- 原生 HUD 下，小地图下面没有玻璃阴影（原生视图都在 Unity 画面上面，盖住小地图就看不见了）。
 - 单独的山顶道地图（不是深港全程里的那段）护栏还是旧的平板加立柱；它的小地图只有赛道本身（没有路网数据）。
 - 编译检查有两条已知的假错误（`FrameTiming.cpuMainThreadFrameTime`、`cpuRenderThreadFrameTime`），`check.sh` 已经忽略。
 - `road_surface.py` 烘焙时 Triangle 会打印几次 “Internal error in segmentintersection()”，但所有格子都建成了。
@@ -70,12 +75,12 @@
 
 ## 等用户决定
 
-- **CI 谁来触发**：这次的 Kiro 会话里，沙箱拦下了 `gh api ... /dispatches`（在共享仓库上触发工作流）。要么用户在 GitHub 的 Actions 页面对分支 `apple-hud` 手动运行 smoke、Autoshot（选 `hud`）、iOS Build，要么明确允许 Kiro 触发。
+- **CI 由谁触发**：Kiro 沙箱一开始拦下了 `gh api ... /dispatches`（在共享仓库上触发工作流）；用户明确同意后可以触发。新会话里如果又被拦，先问用户。
 - 车辆物理：继续改进自己的操控（漂移、重心转移、胎噪），还是做一个 Randomation Vehicle Physics（MIT）的“物理模式”原型（要给路面做碰撞体、重写驾驶）。问过两次，还没回答。
 
 ## 下一步
 
-1. 跑 `apple-hud` 的 CI，看 HUD 截图，修发现的问题，出 IPA。
+1. 看 `apple-hud` 的 HUD 截图（`hudshot-`、`simshot-`），修发现的问题，出 IPA；真机上比较原生和 IMGUI 两种 HUD 的帧率。
 2. 看 autoshot 新拍的护栏撞断、隧道、车模截图，修发现的问题。
 3. 拿到真机的 HUD 数据后，调帧率保护的档位和预算。
 4. 按用户对车辆物理的选择做操控。

@@ -38,7 +38,8 @@
 ## 2026-12-15：苹果风格 HUD
 
 - 用户：“参考这个ui 用苹果ui”，附一张赛车游戏 HUD 的参考图（左上 LAP 2/3、计时、名次 1/8，上中“竞速赛 - 深圳湾海岸赛道”，右上 189 km/h 和 BOOST 85%，左下小地图，下中“仰望U9X · Xtreme”、GEAR D、漂移 +120，右下 NITRO x3）。
-- 1eb10f4、4873d4e（分支 `apple-hud`）：布局照参考图、样式照 iOS 深色模式和 Liquid Glass 的新 HUD（`Hud.cs`、`PeakRoadHud.cs`）；车头朝上的小地图（`MiniMap.cs`、`PeakRoad/HudMap`）；暂停面板（声音/车流/HDR 开关、车色色块、返回地图选择）；同风格的菜单和加载画面；Inter Display 数字字体（等宽数字）；autoshot `mode: hud`。游戏里没有的名次、漂移分、氮气不显示，BOOST 换成电机功率。先用 Python 按同样的尺寸和线性混合在 autoshot 截图上画了设计稿（玻璃不透明度从 0.62 调到 0.74、小地图改成不透明）。沙箱不让这个会话触发 CI，smoke、HUD 截图、iOS 构建等用户触发或授权。
+- 1eb10f4、4873d4e（分支 `apple-hud`）：布局照参考图、样式照 iOS 深色模式和 Liquid Glass 的新 HUD（`Hud.cs`、`PeakRoadHud.cs`）；车头朝上的小地图（`MiniMap.cs`、`PeakRoad/HudMap`）；暂停面板（声音/车流/HDR 开关、车色色块、返回地图选择）；同风格的菜单和加载画面；Inter Display 数字字体（等宽数字）；autoshot `mode: hud`。游戏里没有的名次、漂移分、氮气不显示，BOOST 换成电机功率。先用 Python 按同样的尺寸和线性混合在 autoshot 截图上画了设计稿（玻璃不透明度从 0.62 调到 0.74、小地图改成不透明）。沙箱一开始不让这个会话触发 CI。
+- 用户：“2 可以用ios的ui吧”（同意 Kiro 触发 CI；问能不能用 iOS 自己的界面）。smoke 通过（4c358c3）。eaead8a、e76df16：手机上 HUD、菜单、加载画面改用 iOS 原生视图（`NativeHud.cs` + `Plugins/iOS/NativeHud.mm`：Liquid Glass、SF Pro / 苹方、SF Symbols、`UISwitch`），布局和 IMGUI 共用；暂停面板可以切回 IMGUI；iOS 构建改用 Xcode 26.3；autoshot 加 `mode: sim`（iOS 模拟器里的 iPhone 13 截图）。
 
 ## 完整提交列表
 
@@ -194,3 +195,6 @@
 - 2026-12-15 `dce5769` Kiro Agent: Merge rails-tunnels-facades: 60 fps (no thermal 30 fps cap), guardrails you can crash through, bridge parapets and tunnels, Shenzhen and Hong Kong facades, read/ handoff [skip ci]
 - 2026-12-15 `1eb10f4` Kiro Agent: Apple-style HUD after the user's reference racing HUD: dark Liquid Glass panels (shadow, sheen, specular rim) in iOS dark-mode colours, Inter Display with tabular digits for numbers (OFL, 23 KB) and Noto…
 - 2026-12-15 `4873d4e` Kiro Agent: HUD: text width cache keyed by (text, size, font) instead of a concatenated string (no allocation per lookup) [skip ci]
+- 2026-12-15 `4c358c3` Kiro Agent: read/: the Apple-style HUD (status, history, system section 10, tools: ui_font.py builds HudFont, hud_mock.py design mock, Inter licence; development: why IMGUI, no blur, 0.74 glass in linear blending, n…
+- 2026-12-15 `eaead8a` Kiro Agent: HUD in iOS's own UI on the phone: every element the HUD, menu and loading screen draw becomes a UIKit view (Plugins/iOS/NativeHud.mm) in drawing order - Liquid Glass (UIGlassEffect) when built with the iOS …
+- 2026-12-15 `e76df16` Kiro Agent: UI font: the characters of the pause sheet's new row (iOS 原生界面, 液态玻璃) [skip ci]

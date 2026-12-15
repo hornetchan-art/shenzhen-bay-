@@ -55,6 +55,8 @@ read/                             交接资料（本文件夹）
 | `PeakRoadHud.cs` | `PeakRoadGame` 的另一半（partial）：HUD 的布局和绘制（第 10 节）、触屏按钮的区域和点按（`Tap`）、暂停面板（`SetPaused`：`Time.timeScale = 0`、`AudioListener.pause`）、加载画面、小地图的创建和更新、autoshot/smoke 用的测试接口 |
 | `Hud.cs` | 苹果风格的绘制工具（IMGUI）：点和安全区（`Hud.S`、`SafeL/R/T/B`、`-safe-insets`）、iOS 系统色、字体（`Num` = HudFont，`Cjk` = UIFont）、按基线画字（`Text`）、玻璃面板（`Glass`，9 宫格纹理按屏幕尺寸生成）、扁平圆角形（`Round`、`Capsule`、`Disc`）、分段条（`Segments`）、旋转、菜单用的透明按钮 |
 | `MiniMap.cs` | 小地图：后台线程把车周围 3.2 km 的路网（r 小路、g 主路）、路线（b）、海（a）画进 640 × 640 的距离纹理（5 m 一格），主线程上传；车快到边缘时重画（约每 1 km）；`Draw` 用 `PeakRoad/HudMap` 画 |
+| `NativeHud.cs` | 手机上把 `Hud` 画的每个元素（玻璃、形状、边框、开关、文字）按绘制顺序变成 iOS 视图：每帧的元素是一串“槽位”，和上一帧比较，只把变了的送到 `Plugins/iOS/NativeHud.mm`；`Measure` 用原生字体量宽度；`Wanted`（PlayerPrefs `hud.native`）= 暂停面板里的“iOS 原生界面” |
+| `Plugins/iOS/NativeHud.mm` | 原生一侧（UIKit）：Unity 视图上面一层不接触摸的容器，槽位 i 是第 i 个视图；玻璃 = `UIVisualEffectView`（iOS 26 SDK + iOS 26：`UIGlassEffect`，带色调；否则系统模糊材质 + 色块）；文字 = `UILabel`（SF Pro 等宽数字 / 系统字体即苹方，按基线摆放），▲◀▶↻⇥› 换成 SF Symbols；开关 = `UISwitch`；坐标按 Unity 像素传入、除以每点像素数 |
 | `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林 |
 | `Rails.cs` | 护栏：快速路波形护栏（`rails.bytes`）、桥栏杆、山顶道护栏；实例化绘制、碰撞、撞断和碎片、复原 |
 | `Facades.cs` | 外墙纹理数组：读 `facades.json`、按类型选外墙、生成墙面/商铺/屋顶网格 |
@@ -145,8 +147,8 @@ read/                             交接资料（本文件夹）
 | 工作流 | 做什么 | 时长 | 结果在哪 |
 |---|---|---|---|
 | `smoke.yml` | GameCI 构建 Linux 播放器，`-batchmode -nographics -smoketest` 运行 | 15–25 分钟 | 作业日志里的 `SMOKE` 行，必须有 `SMOKE done ok=True`；Unity 生成的文件上传为 artifact `unity-generated` |
-| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）或 `hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况） | route 60–95 分钟；hud 预计 45–60 分钟 | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg` |
-| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上 `xcodebuild` 出未签名 IPA | 30–50 分钟 | artifact；完成后自动触发 release-ipa |
+| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）、`hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况，IMGUI 版）或 `sim`（同样的 8 种情况在 iOS 模拟器里拍，原生 HUD，见第 9 节末尾） | route 60–95 分钟；hud 预计 45–60 分钟；sim 预计 50–70 分钟 | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg`；sim：分支 `simshot` / `simshot-<分支>`：`hud/hud_*.jpg` |
+| `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上 `xcodebuild` 出未签名 IPA（Xcode 26.3，失败时 16.4） | 30–50 分钟 | artifact；完成后自动触发 release-ipa |
 | `release-ipa.yml` | 把 IPA 和 SHA-256 发布到 Release：`main` → `ios-latest`，其他分支 → `ios-<分支>` | 1 分钟 | `https://github.com/hornetchan-art/shenzhen-bay-/releases/download/<tag>/ShenzhenBay-unsigned.ipa` |
 | `unity-build.yml` | 旧的 Linux 编译检查 | | |
 
@@ -168,6 +170,7 @@ gh run rerun <run> --failed                                                     
 - Unity 许可证在 secrets（`UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD`）。
 - autoshot 的顺序：护栏撞断（93、94）、隧道（95、96）、车流车模（90–92），然后沿路线 8 处（00–07，停车和行驶各一张）。每张图都会更新 `status.txt`，所以到时间被停也留得下结果。
 - autoshot `mode: hud` 的顺序：加载画面（`hud_00_loading`）、起点（01）、深圳湾大桥上计时 180 km/h（02）、过第 1 个检查点（03）、港岛街道（04）、离开路线 45 m（05）、暂停面板（06）、山顶道（07）；`status.txt` 最后一行是小地图的光栅化统计。
+- autoshot `mode: sim`（iOS 模拟器，原生 HUD）：两个作业。`sim-project`：Ubuntu 上 GameCI 用 `BuildScript.BuildIOSSimulator`（模拟器 SDK、arm64）出 Xcode 工程；`sim-shots`：macOS 15 上用 Xcode 26 编译模拟器版，建一台 iPhone 13 模拟器（没有就用最新的 iPhone），装上后用 `simctl launch` 带 `-corridor -autoshot <应用数据目录> -autoshot-gui -autoshot-hud -autoshot-wait` 启动。游戏每拍一张就写 `pending.txt` 并停住，脚本用 `simctl io screenshot` 截整个屏幕（含原生视图）、转成横屏、写 `taken.txt`，游戏再继续。截图在分支 `simshot-<分支>` 的 `hud/`，`player.log` 是应用的输出。游戏在模拟器里自动转成横屏（`Bootstrap`）。
 
 ## 10. HUD（`Hud.cs`、`PeakRoadHud.cs`、`MiniMap.cs`）
 
@@ -177,3 +180,6 @@ gh run rerun <run> --failed                                                     
 - **文字**：`Hud.Text(x, 基线, …)`，左 / 中 / 右对齐不需要先量宽度；`Hud.Width` 量宽度，固定文字缓存。字体纵向度量：Inter 上 0.969 / 下 0.241 em，Noto Sans SC 上 1.16 / 下 0.288 em。
 - **触屏**：按钮区域在画的时候记下（像素，GUI 坐标），`ReadInput`（按住：方向、刹车、油门）和 `Tap`（点按：工具条、暂停面板）用。暂停时只处理面板：开关、色块、返回地图选择、继续；点面板外面也是继续。
 - **小地图**：车在面板宽度中间、离底 38 %，车头朝上；宽度随车速 650 → 1050 m；纹理覆盖 3.2 km，车离纹理中心够远、视野要出边时在后台重画（中心放在车前方，约每 1 km 一次）；上传 1.6 MB。下一个检查点（或终点）在图内时画黄点（红点）；指北针的 N 跟着转。山顶道单独的地图只有赛道。
+- **两个后端**：每个 HUD 的拥有者（菜单、游戏）在一次 Repaint 外面包 `Hud.BeginFrame()` / `Hud.EndFrame()`。`NativeHud.Active`（iOS 真机或模拟器、原生层初始化成功、玩家没关）时，`Hud.Glass/Round/Text/Dim/Switch/Segments` 变成原生视图，`Hud.Width` 用原生字体量；否则 IMGUI 画。布局代码只有一份。原生模式下小地图仍由 IMGUI 的 `Graphics.DrawTexture` 画在 Unity 画面里（原生视图都在它上面，所以地图下面不画玻璃）。旋转（箭头、指北针）和按下放大用 `Hud.BeginRotate/BeginScale`，两个后端都认。
+- **原生模式的触屏**：原生视图一律不接触摸（容器的 `hitTest` 返回 nil），所以按钮还是 Unity 按自己算的区域判断，菜单还是 IMGUI 的透明按钮。错误提示（`ErrorOverlay`，IMGUI）挪到屏幕中间，免得被原生面板盖住。
+- **构建**：Liquid Glass 要用 iOS 26 SDK 编译（`ios-build.yml` 选 Xcode 26.3，失败时用 16.4 再编一次，那样只有模糊材质）。`NativeHud.mm` 用 `__IPHONE_OS_VERSION_MAX_ALLOWED >= 260000` 和 `@available(iOS 26.0, *)` 两层判断，两种 SDK 都能编。
