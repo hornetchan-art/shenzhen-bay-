@@ -305,12 +305,16 @@ public class AutoShot : MonoBehaviour {
         if (LaunchArgs.Has("-autoshot-wait")) {
             phase = "shot handshake " + name;
             string pending = Path.Combine(dir, "pending.txt"), taken = Path.Combine(dir, "taken.txt");
+            // the game stands still meanwhile (it drove on into a hillside during one 12 s wait)
+            float keepStep = game.fixedStep, keepScale = Time.timeScale;
+            game.fixedStep = 0f; Time.timeScale = 0f;
             File.WriteAllText(pending, name);
             float t0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - t0 < 90f) {
                 if (File.Exists(taken) && File.ReadAllText(taken).Trim() == name) break;
                 yield return null;
             }
+            game.fixedStep = keepStep; Time.timeScale = keepScale;
             Debug.Log($"AUTOSHOT {name}: screen taken after {Time.realtimeSinceStartup - t0:0.0} s");
         }
     }
