@@ -77,7 +77,7 @@ public class GameMenu : MonoBehaviour {
 
     // a map as a glass card: accent dot, name, description, chevron; true when tapped
     static bool Card(float x, float y, float w, float h, string title, string sub, Color accent) {
-        Hud.Glass(x, y, w, h, 20f);
+        Hud.Glass(x, y, w, h, 20f, Hud.Kind.Card);                // dense glass on the menu's dark background
         Hud.Disc(x + 32f, y + h / 2f, 34f, Hud.Alpha(accent, 0.22f));
         Hud.Disc(x + 32f, y + h / 2f, 12f, accent);
         Hud.Text(x + 62f, y + h / 2f - 3f, title, Hud.Cjk, 19f, Hud.Label);

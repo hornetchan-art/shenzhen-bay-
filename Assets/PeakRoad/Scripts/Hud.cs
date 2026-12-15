@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Drawing kit for the HUD, the loading screen and the menu, in the look of Apple's iOS dark mode:
-// dark translucent glass panels drawn from textures (no blur: cheap for the phone) with a soft
-// shadow, a light sheen at the top and a rim that is brighter where the edge faces up; capsules and circles;
+// translucent glass panels drawn from textures (no blur: cheap for the phone; clear in the driving
+// HUD, dense in the menu and the pause sheet) with a soft shadow, a light sheen at the top and a
+// rim that is brighter where the edge faces up; capsules and circles;
 // iOS system colours; SF-like type (Inter Display with tabular digits for numbers and Latin, the
 // bundled Noto Sans SC for Chinese).
 // Layout is in points: S pixels per point, sized so an 844 x 390 pt landscape canvas (iPhone 13)
@@ -11,7 +12,8 @@ using UnityEngine;
 // IMGUI, as before: the HUD shows correctly with the 16-bit HDR output. Everything is drawn in the
 // Repaint event only; textures and styles are made once per screen size. The game blends in linear
 // colour space, where a translucent dark panel over a bright sky looks much lighter than its alpha
-// suggests, hence the fairly opaque glass (0.74).
+// suggests: the dense glass needs 0.74 to look dark, and the clear glass (0.38, which dims what is
+// behind it by about a fifth) relies on text shadows instead.
 public static class Hud {
     // ------------------------------------------------------------ points and the safe area
     public static float S { get; private set; } = 1f;          // pixels per point
@@ -108,6 +110,11 @@ public static class Hud {
     }
     static int PxSize(float pt) => Mathf.Max(4, Mathf.RoundToInt(pt * S));
 
+    // opacity of a black copy drawn ShadowDy points under each text (0: none); the driving HUD
+    // sets it while it draws its clear glass
+    public static float TextShadow;
+    public static float ShadowDy => Mathf.Max(1f, Mathf.Round(0.6f * S)) / S;
+
     // One line of text with its baseline at y (points); align -1 left of x, 0 centred on x, 1 right of x.
     public static void Text(float x, float y, string s, Font f, float pt, Color c, int align = -1) {
         if (string.IsNullOrEmpty(s)) return;
@@ -118,8 +125,14 @@ public static class Hud {
         if (align < 0) { r = new Rect(x * S, top, Wide, lh); a = TextAnchor.UpperLeft; }
         else if (align > 0) { r = new Rect(x * S - Wide, top, Wide, lh); a = TextAnchor.UpperRight; }
         else { r = new Rect(x * S - Wide / 2, top, Wide, lh); a = TextAnchor.UpperCenter; }
-        var keep = GUI.color; GUI.color = c;
-        GUI.Label(r, s, Style(f, px, a));
+        var st = Style(f, px, a);
+        var keep = GUI.color;
+        if (TextShadow > 0f && c.a > 0.02f) {
+            GUI.color = new Color(0f, 0f, 0f, TextShadow * c.a);
+            GUI.Label(new Rect(r.x, r.y + ShadowDy * S, r.width, r.height), s, st);
+        }
+        GUI.color = c;
+        GUI.Label(r, s, st);
         GUI.color = keep;
     }
 
@@ -139,20 +152,25 @@ public static class Hud {
 
     // ------------------------------------------------------------ glass
     // Panel: cards and bars; Chip: small glass inside panels (no shadow); Rim: only the edge (over
-    // the minimap); Sheet: the pause sheet; Button / Green / Red and their pressed (...On) looks
-    public enum Kind { Panel, Chip, Button, Sheet, Green, GreenOn, Red, RedOn, ButtonOn, Rim }
-    struct Spec { public Color fill, tint; public float alpha, tintA, sheen, rim, shadow; }
+    // the minimap); Sheet: the pause sheet; Card: the menu's map cards; Button / Green / Red and
+    // their pressed (...On) looks.
+    // The driving HUD's glass is clear: the game shows through, a little darker, inside a bright
+    // rim; its text gets a shadow (TextShadow) so it stays readable on a bright sky or wall. The
+    // sheet and the menu cards stay dense (0.97 / 0.74) for their lists and switches.
+    public enum Kind { Panel, Chip, Button, Sheet, Green, GreenOn, Red, RedOn, ButtonOn, Rim, Card }
+    struct Spec { public Color fill, tint; public float alpha, tintA, tintMax, sheen, rim, shadow; }
     static Spec SpecOf(Kind k) {
-        var s = new Spec { fill = GlassFill, alpha = 0.74f, sheen = 0.07f, rim = 1f, shadow = 0.28f, tint = Color.white, tintA = 0f };
+        var s = new Spec { fill = GlassFill, alpha = 0.38f, sheen = 0.03f, rim = 1.25f, shadow = 0.12f, tint = Color.white, tintA = 0f, tintMax = 0.62f };
         switch (k) {
-            case Kind.Chip: s.alpha = 0.55f; s.rim = 0.55f; s.shadow = 0f; s.sheen = 0.04f; break;
-            case Kind.Button: s.alpha = 0.64f; break;
-            case Kind.ButtonOn: s.alpha = 0.64f; s.tint = Color.white; s.tintA = 0.24f; s.rim = 1.5f; break;
-            case Kind.Sheet: s.fill = C(30, 31, 36); s.alpha = 0.97f; s.shadow = 0.45f; break;   // the HUD under it must not show through
-            case Kind.Green: s.tint = Green; s.tintA = 0.40f; s.alpha = 0.64f; break;
-            case Kind.GreenOn: s.tint = Green; s.tintA = 0.72f; s.alpha = 0.64f; s.rim = 1.5f; break;
-            case Kind.Red: s.tint = Red; s.tintA = 0.32f; s.alpha = 0.64f; break;
-            case Kind.RedOn: s.tint = Red; s.tintA = 0.66f; s.alpha = 0.64f; s.rim = 1.5f; break;
+            case Kind.Chip: s.alpha = 0.32f; s.rim = 0.7f; s.shadow = 0f; s.sheen = 0.015f; break;
+            case Kind.Button: s.alpha = 0.28f; break;
+            case Kind.ButtonOn: s.alpha = 0.28f; s.tintA = 0.24f; s.rim = 1.8f; break;
+            case Kind.Sheet: s.fill = C(30, 31, 36); s.alpha = 0.97f; s.sheen = 0.07f; s.rim = 1f; s.shadow = 0.45f; break;   // the HUD under it must not show through
+            case Kind.Card: s.alpha = 0.74f; s.sheen = 0.07f; s.rim = 1f; s.shadow = 0.28f; break;
+            case Kind.Green: s.tint = Green; s.tintA = 0.36f; s.alpha = 0.28f; break;
+            case Kind.GreenOn: s.tint = Green; s.tintA = 0.72f; s.alpha = 0.28f; s.rim = 1.8f; break;
+            case Kind.Red: s.tint = Red; s.tintA = 0.30f; s.alpha = 0.28f; break;
+            case Kind.RedOn: s.tint = Red; s.tintA = 0.66f; s.alpha = 0.28f; s.rim = 1.8f; break;
             case Kind.Rim: s.alpha = 0f; s.sheen = 0f; s.shadow = 0f; break;
         }
         return s;
@@ -233,7 +251,7 @@ public static class Hud {
         float c = n * 0.5f;
         var px = new Color32[n * n];
         Color fill = Color.Lerp(g.fill, g.tint, g.tintA);
-        float alpha = Mathf.Lerp(g.alpha, 0.95f, g.tintA);
+        float alpha = Mathf.Lerp(g.alpha, g.tintMax, g.tintA);
         float fr = Lin(fill.r), fg = Lin(fill.g), fb = Lin(fill.b);
         float rimW = Mathf.Max(1f, 0.5f * S), off = 2f * S, blur = 10f * S;
         for (int y = 0; y < n; y++)

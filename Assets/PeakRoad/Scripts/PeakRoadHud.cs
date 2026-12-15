@@ -31,6 +31,10 @@ public partial class PeakRoadGame {
     // sizes (points): the run panel and the minimap share the left column, the speed panel and
     // the toolbar the right one
     const float CardW = 168f, CardH = 66f, CardR = 16f, MapH = 104f, SpeedW = 148f, BarH = 32f, Gap = 8f;
+    // on the clear glass the game shows through, so the grey labels are brighter than iOS's
+    // secondary (0.62) and tertiary (0.34) labels, and every text has a shadow (0.55)
+    static readonly Color Sec = Hud.Alpha(Hud.Secondary, 1.3f), Ter = Hud.Alpha(Hud.Tertiary, 1.6f);
+    const float TextShadow = 0.55f;
     const string Credits = "地形 Copernicus DEM © DLR/Airbus · 香港地形/实景三维 © 地政總署 (CSDI) · 道路/路线 © OpenStreetMap contributors, OSRM · 车模 Ddiaz Design (CC BY-NC-SA)";
 
     void Awake() { useGUILayout = false; }            // no GUILayout: OnGUI skips the Layout event
@@ -112,7 +116,7 @@ public partial class PeakRoadGame {
         UiFont.Apply();
         Hud.Begin();
         if (!ready) LoadingScreen();
-        else if (hud) DrawHud();
+        else if (hud) { try { DrawHud(); } finally { Hud.TextShadow = 0f; } }
     }
 
     void DrawHud() {
@@ -128,6 +132,7 @@ public partial class PeakRoadGame {
             if (tilesLine != null) diagW = Mathf.Max(diagW, Hud.Width(tilesLine, Hud.Cjk, 9f, false));
         }
 
+        Hud.TextShadow = TextShadow;
         RaceCard(eL, top);
         SpeedCard(eR - SpeedW, top);
         float islandBottom = Island(top, eL + CardW + Gap, eR - SpeedW - Gap, dt);
@@ -135,7 +140,8 @@ public partial class PeakRoadGame {
         Toolbar(eR, top + CardH + Gap);
         MapPanel(eL, top + CardH + Gap);
         Controls(eL, eR, bottom, dt);
-        Hud.Text(Hud.W / 2f, bottom + 8f, Credits, Hud.Cjk, 7f, Hud.Alpha(Color.white, 0.5f), 0);
+        Hud.Text(Hud.W / 2f, bottom + 8f, Credits, Hud.Cjk, 7f, Hud.Alpha(Color.white, 0.6f), 0);
+        Hud.TextShadow = 0f;                                    // the sheet is dense glass
         Sheet(dt);
     }
 
@@ -144,23 +150,23 @@ public partial class PeakRoadGame {
         Hud.Glass(px, py, CardW, CardH, CardR);
         float l = px + 12f, r = px + CardW - 12f;
         bool running = state == State.Run, done = state == State.Done;
-        var tc = running ? Hud.Label : done ? Hud.Green : Hud.Tertiary;
+        var tc = running ? Hud.Label : done ? Hud.Green : Ter;
         Hud.Text(l, py + 31f, state == State.Ready ? "0:00.00" : Fmt(raceTime), Hud.Num, 26f, tc);
         int ck = cp * 100 + checkpoints.Length;
         if (ck != cpKey) { cpKey = ck; cpText = $"{cp}/{checkpoints.Length}"; }
-        Hud.Text(r, py + 14f, "检查点", Hud.Cjk, 8.5f, Hud.Secondary, 1);
+        Hud.Text(r, py + 14f, "检查点", Hud.Cjk, 8.5f, Sec, 1);
         Hud.Text(r, py + 31f, cpText, Hud.Num, 15f, Hud.Cyan, 1);
         float bw = CardW - 24f, f = Mathf.Clamp01(s / Mathf.Max(1f, track.Length));
         Hud.Capsule(l, py + 38f, bw, 3f, Hud.Alpha(Color.white, 0.18f));
         if (f > 0.005f) Hud.Capsule(l, py + 38f, Mathf.Max(3f, bw * f), 3f, Hud.Cyan);
-        if (state == State.Free) Hud.Text(l, py + 56f, "自由驾驶", Hud.Cjk, 10.5f, Hud.Tertiary);
+        if (state == State.Free) Hud.Text(l, py + 56f, "自由驾驶", Hud.Cjk, 10.5f, Ter);
         else {
             if (best != bestFor) { bestFor = best; bestText = best > 0 ? "最佳 " + Fmt(best) : "最佳 —"; }
-            Hud.Text(l, py + 56f, bestText, Hud.Cjk, 10.5f, best > 0 ? Hud.Yellow : Hud.Tertiary);
+            Hud.Text(l, py + 56f, bestText, Hud.Cjk, 10.5f, best > 0 ? Hud.Yellow : Ter);
         }
         int dk = Mathf.RoundToInt(s / 100f);
         if (dk != distKey) { distKey = dk; distText = $"{s / 1000f:0.0}/{track.Length / 1000f:0.0} km"; }
-        Hud.Text(r, py + 56f, distText, Hud.Num, 10.5f, Hud.Secondary, 1);
+        Hud.Text(r, py + 56f, distText, Hud.Num, 10.5f, Sec, 1);
     }
 
     // the speed and the power bar (share of the motors' full power: traction-limited below
@@ -171,7 +177,7 @@ public partial class PeakRoadGame {
         int kmh = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(v) * 3.6f), 0, speedText.Length - 1);
         var st = speedText[kmh] ?? (speedText[kmh] = kmh.ToString());
         float uw = Hud.Width("km/h", Hud.Num, 11f);
-        Hud.Text(r, py + 40f, "km/h", Hud.Num, 11f, Hud.Secondary, 1);
+        Hud.Text(r, py + 40f, "km/h", Hud.Num, 11f, Sec, 1);
         Hud.Text(r - uw - 4f, py + 40f, st, Hud.Num, 38f, Hud.Label, 1);
         float av = Mathf.Abs(v);
         float target = inGas && !paused ? Mathf.Clamp01(Propulsion(av, VMax) * av / 650f) : 0f;
@@ -243,7 +249,7 @@ public partial class PeakRoadGame {
             float x1 = cx - msgW1 / 2f + (tone != Tone.Plain ? 7f : 0f);
             if (tone != Tone.Plain) Hud.Disc(x1 - 11f, y1 - 5f, 7f, dot * fade);
             Hud.Text(x1, y1, l1, Hud.Cjk, 14f, (tone == Tone.Warn ? Hud.Red : tone == Tone.Event ? Hud.Yellow : Hud.Label) * fade);
-            if (l2 != null) Hud.Text(cx, top + 40f, l2, Hud.Cjk, 11.5f, Hud.Secondary * fade, 0);
+            if (l2 != null) Hud.Text(cx, top + 40f, l2, Hud.Cjk, 11.5f, Sec * fade, 0);
             return top + islandH;
         }
         float tx = ix + 12f;
@@ -259,8 +265,8 @@ public partial class PeakRoadGame {
         }
         Hud.Text(tx, top + 19.5f, main, Hud.Cjk, 13f, mainCol * fade);
         float mw = Hud.Width(main, Hud.Cjk, 13f, !off);
-        if (off) Hud.Text(tx + mw + 6f, top + 19f, "跟着箭头回到路线", Hud.Cjk, 10.5f, Hud.Secondary * fade);
-        else if (latin != null) Hud.Text(tx + mw + 6f, top + 19f, latin, Hud.Num, 10.5f, Hud.Secondary * fade);
+        if (off) Hud.Text(tx + mw + 6f, top + 19f, "跟着箭头回到路线", Hud.Cjk, 10.5f, Sec * fade);
+        else if (latin != null) Hud.Text(tx + mw + 6f, top + 19f, latin, Hud.Num, 10.5f, Sec * fade);
         return top + islandH;
     }
 
@@ -269,8 +275,8 @@ public partial class PeakRoadGame {
         int lines = tilesLine != null ? 3 : 2;
         float w = diagW + 16f, h = 6f + lines * 11f;
         Hud.Glass(Hud.W / 2f - w / 2f, y, w, h, 9f, Hud.Kind.Chip);
-        Hud.Text(Hud.W / 2f, y + 13.5f, diag1, Hud.Cjk, 9f, Hud.Alpha(Hud.Secondary, 1.25f), 0);
-        Hud.Text(Hud.W / 2f, y + 24.5f, diag2, Hud.Cjk, 9f, Hud.Alpha(Hud.Secondary, 1.25f), 0);
+        Hud.Text(Hud.W / 2f, y + 13.5f, diag1, Hud.Cjk, 9f, Sec, 0);
+        Hud.Text(Hud.W / 2f, y + 24.5f, diag2, Hud.Cjk, 9f, Sec, 0);
         if (tilesLine != null) Hud.Text(Hud.W / 2f, y + 35.5f, tilesLine, Hud.Cjk, 9f, Hud.Yellow, 0);
     }
 
@@ -294,6 +300,11 @@ public partial class PeakRoadGame {
         } else bJump = new Rect();
         bPause = Hud.Px(cx, y, icon, h);
         float px0 = cx + icon / 2f - 5.5f;
+        if (Hud.TextShadow > 0f) {                             // the pause bars get the text's shadow
+            var shade = Hud.Alpha(Color.black, Hud.TextShadow);
+            Hud.Round(px0, y + 10f + Hud.ShadowDy, 4f, 12f, 2f, shade);
+            Hud.Round(px0 + 7f, y + 10f + Hud.ShadowDy, 4f, 12f, 2f, shade);
+        }
         Hud.Round(px0, y + 10f, 4f, 12f, 2f, Hud.Label);
         Hud.Round(px0 + 7f, y + 10f, 4f, 12f, 2f, Hud.Label);
     }
