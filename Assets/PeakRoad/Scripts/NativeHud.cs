@@ -78,7 +78,7 @@ public static class NativeHud {
         if (!Active) return;
         PR_HudBegin(Screen.width);
         used = 0; inFrame = true;
-        Rot = 0f; Scale = 1f;
+        Rot = 0f; Scale = 1f; PivotX = PivotY = 0f;
     }
 
     public static void End() {
@@ -117,10 +117,10 @@ public static class NativeHud {
         ref var s = ref Next();
         if (s.type == 10 && s.font == font && s.w == sizePx && s.align == align && s.x == x && s.y == baseline && s.c == c
             && s.rot == Rot && s.pvx == PivotX && s.pvy == PivotY && s.scale == Scale && s.text == text) return;
-        bool sameText = s.type == 10 && s.text == text;
+        bool sameText = s.type == 10 && s.text == text;   // only moved or recoloured: no text to send
         s.type = 10; s.font = font; s.w = sizePx; s.align = align; s.x = x; s.y = baseline; s.c = c;
         s.rot = Rot; s.pvx = PivotX; s.pvy = PivotY; s.scale = Scale; s.text = text;
-        PR_HudLabel(i, Utf8(text), font, sizePx, align, x, baseline, c.r, c.g, c.b, c.a, Rot, PivotX, PivotY, Scale);
+        PR_HudLabel(i, sameText ? null : Utf8(text), font, sizePx, align, x, baseline, c.r, c.g, c.b, c.a, Rot, PivotX, PivotY, Scale);
     }
 
     // text width in pixels in the native font

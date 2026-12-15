@@ -373,7 +373,7 @@ public static class Hud {
         NativeHud.Rot = deg; NativeHud.PivotX = cx * S; NativeHud.PivotY = cy * S;
         return keep;
     }
-    public static void EndRotate(Matrix4x4 keep) { GUI.matrix = keep; NativeHud.Rot = 0f; }
+    public static void EndRotate(Matrix4x4 keep) { GUI.matrix = keep; NativeHud.Rot = 0f; NativeHud.PivotX = NativeHud.PivotY = 0f; }
 
     // what is drawn between BeginScale and EndScale is scaled about (cx, cy) in points
     public static Matrix4x4 BeginScale(float cx, float cy, float scale) {
@@ -382,7 +382,7 @@ public static class Hud {
         NativeHud.Scale = scale; NativeHud.PivotX = cx * S; NativeHud.PivotY = cy * S;
         return keep;
     }
-    public static void EndScale(Matrix4x4 keep) { GUI.matrix = keep; NativeHud.Scale = 1f; }
+    public static void EndScale(Matrix4x4 keep) { GUI.matrix = keep; NativeHud.Scale = 1f; NativeHud.PivotX = NativeHud.PivotY = 0f; }
 
     // an iOS switch (51 x 31 pt) at (x, y); on the phone a real UISwitch
     public static void Switch(float x, float y, bool on) {
