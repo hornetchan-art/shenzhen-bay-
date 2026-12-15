@@ -111,3 +111,7 @@
 - **macOS 构建机排队失败**（“The job was not acquired by Runner”）：`gh run rerun <id> --failed`。
 - **Triangle 库**在烘焙路面时会打印几次 “Internal error in segmentintersection()”，但所有格子都建成了（`0 failed`），目前无害。
 - **ambientCG** 的下载和缩略图用默认的 Python/curl User-Agent 会返回 403，要带浏览器的 User-Agent（Unity 论坛的 JSON 接口也一样）。
+- **iOS 上的启动参数**：IL2CPP 的 `Environment.GetCommandLineArgs()` 读不到 `simctl launch` 传的参数，游戏停在菜单。读命令行一律用 `LaunchArgs`（iOS 上从 `NSProcessInfo` 读）。
+- **iOS 模拟器没有浮点 MSAA**：URP 开 HDR + 4x MSAA 时每个渲染通道报 “Attachment 0 was created with 1 samples but 4 samples were requested”。`Urp.FitMsaa` 按 `SystemInfo.GetRenderTextureSupportedMSAASampleCount` 降到支持的倍数（真机 4x 不变）。
+- **新的工作流文件不能用 `workflow_dispatch` 触发**，要先在默认分支上存在；所以模拟器截图放进了已有的 `autoshot.yml`（`mode: sim`），没有单独建文件。`ios-build.yml` 的结果会自动触发 release-ipa，不能拿来跑模拟器。
+- **IMGUI 在 Xvfb 下“卡第一帧”是误判**：真正的原因是没焦点暂停（`runInBackground`），`-autoshot-gui` 现在能正常画 HUD。

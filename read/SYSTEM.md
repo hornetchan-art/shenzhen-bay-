@@ -55,6 +55,7 @@ read/                             交接资料（本文件夹）
 | `PeakRoadHud.cs` | `PeakRoadGame` 的另一半（partial）：HUD 的布局和绘制（第 10 节）、触屏按钮的区域和点按（`Tap`）、暂停面板（`SetPaused`：`Time.timeScale = 0`、`AudioListener.pause`）、加载画面、小地图的创建和更新、autoshot/smoke 用的测试接口 |
 | `Hud.cs` | 苹果风格的绘制工具（IMGUI）：点和安全区（`Hud.S`、`SafeL/R/T/B`、`-safe-insets`）、iOS 系统色、字体（`Num` = HudFont，`Cjk` = UIFont）、按基线画字（`Text`）、玻璃面板（`Glass`，9 宫格纹理按屏幕尺寸生成）、扁平圆角形（`Round`、`Capsule`、`Disc`）、分段条（`Segments`）、旋转、菜单用的透明按钮 |
 | `MiniMap.cs` | 小地图：后台线程把车周围 3.2 km 的路网（r 小路、g 主路）、路线（b）、海（a）画进 640 × 640 的距离纹理（5 m 一格），主线程上传；车快到边缘时重画（约每 1 km）；`Draw` 用 `PeakRoad/HudMap` 画 |
+| `LaunchArgs.cs` | 命令行参数（`-corridor`、`-autoshot …`、`-smoketest`、`-safe-insets`、`-nophoto`）：iOS 上从 `NSProcessInfo` 读（`ThermalState.mm` 的 `PR_LaunchArgs`），因为 IL2CPP 的 `GetCommandLineArgs` 读不到模拟器传的参数。所有地方都用它 |
 | `NativeHud.cs` | 手机上把 `Hud` 画的每个元素（玻璃、形状、边框、开关、文字）按绘制顺序变成 iOS 视图：每帧的元素是一串“槽位”，和上一帧比较，只把变了的送到 `Plugins/iOS/NativeHud.mm`；`Measure` 用原生字体量宽度；`Wanted`（PlayerPrefs `hud.native`）= 暂停面板里的“iOS 原生界面” |
 | `Plugins/iOS/NativeHud.mm` | 原生一侧（UIKit）：Unity 视图上面一层不接触摸的容器，槽位 i 是第 i 个视图；玻璃 = `UIVisualEffectView`（iOS 26 SDK + iOS 26：`UIGlassEffect`，带色调；否则系统模糊材质 + 色块）；文字 = `UILabel`（SF Pro 等宽数字 / 系统字体即苹方，按基线摆放），▲◀▶↻⇥› 换成 SF Symbols；开关 = `UISwitch`；坐标按 Unity 像素传入、除以每点像素数 |
 | `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林 |

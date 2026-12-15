@@ -49,6 +49,9 @@
 
 - `apple-hud`：本地 C# 编译检查通过（`compile check ok`，另外按 `UNITY_IOS` 编译一遍也只有那两条已知错误）。HUD 的设计稿（Python 按同样的尺寸、颜色和线性混合画在 autoshot 截图上，小地图用真实路网数据）看过，玻璃面板在线性混合下要 0.74 的不透明度才够深。
 - smoke（提交 4c358c3，IMGUI 版 HUD）：`SMOKE done ok=True errors=0`；三张图的小地图光栅化都正常（山顶道 1,388 段赛道；滨海和深港全程起点 19,500 段路、1,440 段路线，主线程同步做一次 147 ms，游戏里在后台线程做）；网格约 330 MB、711 万顶点，和上一版相同；130 km/h 平顺度和上一版相同。
+- autoshot `mode: hud`（提交 4c358c3，run 49506564296，分支 `hudshot-apple-hud`）：8 张都拍到（IMGUI 在 Xvfb 下不再卡第一帧，以前的“卡住”其实是没焦点暂停），25 分钟。文字基线、车速和 km/h 对齐、小地图车头朝上（桥、港岛路网、山顶道弯道都对）、离开路线时岛变橙色箭头指回路线、检查点消息、暂停面板都正常。暂停面板下面的 HUD 会透出来，已把面板改成 0.97 不透明、背景压暗 45 %（6081803）。
+- autoshot `mode: sim`（提交 02a6022，run 49519605600，分支 `simshot-apple-hud`）：模拟的 iPhone 13（iOS 26.2）里原生 HUD 正常显示，日志 `NativeHud: iOS views, Liquid Glass`；液态玻璃面板、SF Pro / 苹方、SF Symbols、`UISwitch` 都对，布局和 IMGUI 版一致。发现两个问题：IL2CPP 在 iOS 上读不到 simctl 传的启动参数（已改用 `NSProcessInfo`，`LaunchArgs`）；模拟器 GPU 不支持浮点格式的 MSAA，4x MSAA 时每个渲染通道都报错（已改成按 GPU 支持的倍数，a96d34f，真机仍是 4x）。
+- iOS Build（提交 e76df16，run 49509810546）：Xcode 26.3（iOS 26.2 SDK）编过 `NativeHud.mm`；`ios-apple-hud` 的 IPA 305,629,676 字节，SHA-256 `28191807f0b729026e2f48d3e78beb08a1458b91955244b1412aa29fdc8f16f3`，下载核对一致，压缩包完整，`UnityFramework` 里有 `PR_HudInit`、`UIGlassEffect`、SF Symbols 名字，`resources.assets` 里有 HudFont、HudMap，`Info.plist` 是 `DTSDKName iphoneos26.2`、`MinimumOSVersion 15.0`，不是开发版构建。
 - smoke（提交 0541839）：`SMOKE done ok=True errors=0`；路线 400 个点都在路上，最大台阶 0.95 m；130 km/h 平顺度和上一版相同；网格约 329 MB、710 万顶点。
 - autoshot（提交 0541839）：沿路线 16 张图正常，深圳和香港的楼换上了多种外墙，桥墩是混凝土 PBR，桥上能看到栏杆，快速路旁能看到波形护栏。护栏撞断、隧道、车流车模那几张没拍到（软件渲染太慢，CI 到时间限制时还在拍路线）；已改成先拍这几张，时间限制放宽到 75 分钟，重新跑在 run 49490941505。
 - IPA（提交 d9185e4）：下载后 SHA-256 一致，压缩包完整，里面有 `PeakRoad/Facade`、`PeakRoad/Rail`、`PeakRoad/Tunnel`、外墙数组、`Corridor/rails`、`PR_LowPowerMode`。
@@ -65,6 +68,7 @@
 ## 已知问题
 
 - IMGUI 版 HUD（电脑、CI、或者关掉“iOS 原生界面”时）的玻璃没有背景模糊（只是深色半透明 + 高光）；原生版有。
+- 模拟器截图里，`simctl` 截屏的那几秒游戏还在跑（只停住 autoshot 的协程），所以车速比日志里的大一些；`hud_00_loading` 截到时加载可能已经完了。模拟器版是 Unity 的开发版构建（出错时左下角有开发控制台），真机 IPA 不是。
 - 原生 HUD 下，小地图下面没有玻璃阴影（原生视图都在 Unity 画面上面，盖住小地图就看不见了）。
 - 单独的山顶道地图（不是深港全程里的那段）护栏还是旧的平板加立柱；它的小地图只有赛道本身（没有路网数据）。
 - 编译检查有两条已知的假错误（`FrameTiming.cpuMainThreadFrameTime`、`cpuRenderThreadFrameTime`），`check.sh` 已经忽略。
@@ -76,6 +80,7 @@
 ## 等用户决定
 
 - **CI 由谁触发**：Kiro 沙箱一开始拦下了 `gh api ... /dispatches`（在共享仓库上触发工作流）；用户明确同意后可以触发。新会话里如果又被拦，先问用户。
+- **HUD 用哪个版本**：真机上默认原生（Liquid Glass）。如果帧率不如 IMGUI 版，可以把默认改成 IMGUI（`NativeHud.Wanted` 的默认值）。
 - 车辆物理：继续改进自己的操控（漂移、重心转移、胎噪），还是做一个 Randomation Vehicle Physics（MIT）的“物理模式”原型（要给路面做碰撞体、重写驾驶）。问过两次，还没回答。
 
 ## 下一步
