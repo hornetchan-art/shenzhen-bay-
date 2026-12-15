@@ -10,7 +10,8 @@ using UnityEngine;
 // the same as the web version and never falls through the photomesh.
 // Shenzhen drives freely on lan's road network (OpenRoads); the corridor map (Shenzhen Bay ->
 // The Peak, CorridorWorld) drives freely on the whole OSM network of the merged world.
-public class PeakRoadGame : MonoBehaviour {
+// The HUD (drawing, touch areas, pause sheet, minimap) is in PeakRoadHud.cs.
+public partial class PeakRoadGame : MonoBehaviour {
     const float StartS = 24f;
     const float CarHalfW = 1.02f;
     const float VMax = 138.9f, VRev = 7f;   // 500 km/h
@@ -203,6 +204,7 @@ public class PeakRoadGame : MonoBehaviour {
                 traffic.Populate();
             }
         });
+        BuildMiniMap();                    // the HUD's minimap (the first raster is made on a worker thread)
         ready = true;
     }
 
@@ -1188,8 +1190,7 @@ public class PeakRoadGame : MonoBehaviour {
     // ------------------------------------------------------------ camera + loop
     Vector3 camPos, camLook;
     float camYaw, camY, lookY;
-    int view;                                   // 0 near chase, 1 far chase, 2 bonnet
-    static readonly string[] ViewNames = { "近", "远", "车头" };
+    int view;                                   // 0 near chase, 1 far chase, 2 bonnet (HUD: ViewLabels)
     // surface height under q near the car's level (front/rear wheels, camera)
     float SurfaceAt(Vector2 q, float yref) {
         if (world != null) {
@@ -1275,42 +1276,27 @@ public class PeakRoadGame : MonoBehaviour {
         if (fixedStep <= 0) Urp.UpdateFrameGuard();        // lower the render scale if frames drop
         AutoShot.phase = "update";
         ReadInput();
-        float dt = fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);
+        float dt = paused ? 0f : fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);   // (time scale 0 while paused)
         int sub = Mathf.CeilToInt(dt / 0.012f);
-        lastDt = dt / sub;
-        for (int i = 0; i < sub; i++) Step(dt / sub);
+        if (sub > 0) {
+            lastDt = dt / sub;
+            for (int i = 0; i < sub; i++) Step(dt / sub);
+        }
         Recentre(false);
         if (flashT > 0 && (flashT -= dt) <= 0) {
             if (state == State.Run || state == State.Free) msg = null;
             else if (state == State.Ready) msg = "踩油门出发";
         }
         PlaceCar(dt, false);
+        UpdateMiniMap();
         AutoShot.phase = "update done";
     }
 
     void LateUpdate() { AutoShot.phase = "render"; }
 
-    // ------------------------------------------------------------ input + HUD (multi-touch)
-    Rect bLeft, bRight, bBrake, bGas, bReset, bMenu, bView, bJump, bSound, bPaint, bTraffic, bHdr;
-    void Layout() {
-        float h = Screen.height, w = Screen.width, b = Mathf.Max(90, h * 0.2f), m = b * 0.18f;
-        bLeft = new Rect(m, h - b - m, b, b);
-        bRight = new Rect(m * 2 + b, h - b - m, b, b);
-        bGas = new Rect(w - b * 1.15f - m, h - b * 1.15f - m, b * 1.15f, b * 1.15f);
-        bBrake = new Rect(w - b * 2.15f - m * 2, h - b - m, b, b);
-        bReset = new Rect(w - b * 0.9f - m, m + b * 0.45f, b * 0.9f, b * 0.38f);
-        bMenu = new Rect(w - b * 0.9f - m, m + b * 0.9f, b * 0.9f, b * 0.38f);
-        bView = new Rect(w - b * 0.9f - m, m + b * 1.35f, b * 0.9f, b * 0.38f);
-        bSound = new Rect(w - b * 0.9f - m, m + b * 1.8f, b * 0.9f, b * 0.38f);
-        float x2 = w - b * 1.8f - m * 1.5f;                           // second column
-        bJump = new Rect(x2, m + b * 0.45f, b * 0.9f, b * 0.38f);
-        bPaint = new Rect(x2, m + b * (world != null ? 0.9f : 0.45f), b * 0.9f, b * 0.38f);
-        bTraffic = new Rect(x2, m + b * (world != null ? 1.35f : 0.9f), b * 0.9f, b * 0.38f);
-        bHdr = new Rect(x2, m + b * (world != null ? 1.8f : 1.35f), b * 0.9f, b * 0.38f);
-    }
-
+    // ------------------------------------------------------------ input (multi-touch; the touch areas are laid out by the HUD)
+    string diag1, diag2; float diagNext;   // HUD diagnostics lines, updated 4 times a second
     void ReadInput() {
-        Layout();
         bool g = false, br = false, l = false, r = false;
         var points = new List<Vector2>();
         for (int i = 0; i < Input.touchCount; i++) {
@@ -1324,8 +1310,10 @@ public class PeakRoadGame : MonoBehaviour {
             if (Input.GetMouseButtonDown(0)) Tap(p);
             points.Add(p);
         }
+        if (Input.GetKeyDown(KeyCode.Escape)) SetPaused(!paused);
+        if (paused) { inGas = inBrake = inLeft = inRight = false; return; }
         foreach (var p in points) {
-            g |= bGas.Contains(p); br |= bBrake.Contains(p); l |= bLeft.Contains(p); r |= bRight.Contains(p);
+            g |= Hud.Contains(bGas, p); br |= Hud.Contains(bBrake, p); l |= Hud.Contains(bLeft, p); r |= Hud.Contains(bRight, p);
         }
         inGas = g || autoGas || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
         inBrake = br || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.Space);
@@ -1338,127 +1326,12 @@ public class PeakRoadGame : MonoBehaviour {
         if (Input.GetKeyDown(KeyCode.P)) { CarPaint.Next(); CarPaint.Apply(paintMats); Flash("车身颜色：" + CarPaint.Name); }
     }
 
-    void Tap(Vector2 p) {
-        if (bReset.Contains(p)) { ResetRace(8f); Recentre(true); PlaceCar(0, true); tiles.Preload(car.position, 500f); if (traffic != null) traffic.Populate(); }
-        else if (bMenu.Contains(p)) GameMenu.BackToMenu();
-        else if (bView.Contains(p)) { view = (view + 1) % 3; PlaceCar(0, true); }
-        else if (world != null && bJump.Contains(p)) JumpNext();
-        else if (bSound.Contains(p)) CarAudio.Muted = !CarAudio.Muted;
-        else if (bPaint.Contains(p)) { CarPaint.Next(); CarPaint.Apply(paintMats); Flash("车身颜色：" + CarPaint.Name); }
-        else if (traffic != null && bTraffic.Contains(p)) { Traffic.On = !Traffic.On; traffic.SetVisible(Traffic.On); }
-        else if (Urp.HdrSwitchable && bHdr.Contains(p)) { Urp.HdrWanted = !Urp.HdrWanted; Flash(Urp.HdrWanted ? "HDR 显示 开" : "HDR 显示 关"); }
-    }
-
-    // HUD styles, made once per screen size (OnGUI runs two or more times a frame, and making
-    // GUIStyles and strings every time cost the phone's main thread and its garbage collector)
-    GUIStyle sPanel, sSmall, sDiag, sBtn, sCredit; int stylesFor = -1; Font stylesFont;
-    string diag1, diag2; float diagNext;
-    void Styles(float u) {
-        int key = Screen.height;
-        if (sPanel != null && stylesFor == key && stylesFont == GUI.skin.font) return;
-        stylesFor = key; stylesFont = GUI.skin.font;
-        sPanel = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
-        sPanel.normal.textColor = Color.white;
-        sSmall = new GUIStyle(sPanel) { fontSize = Mathf.RoundToInt(18 * u) };
-        sDiag = new GUIStyle(sSmall) { alignment = TextAnchor.MiddleLeft, fontSize = Mathf.RoundToInt(15 * u) };
-        sBtn = new GUIStyle(GUI.skin.box) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
-        sBtn.normal.textColor = Color.white;
-        sCredit = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(12 * u), alignment = TextAnchor.MiddleCenter };
-    }
-
-    void OnGUI() {
-        if (AutoShot.NoGui) return;
-        if (!ready) { LoadingScreen(); return; }
-        if (!hud) return;
-        AutoShot.phase = "gui " + Event.current.type;
-        UiFont.Apply();
-        Layout();
-        float h = Screen.height, u = h / 720f;
-        Styles(u);
-        var panel = sPanel; var small = sSmall;
-        string time = state == State.Ready ? "0:00.00" : Fmt(raceTime);
-        GUI.Box(new Rect(Screen.width / 2 - 110 * u, 12 * u, 220 * u, 50 * u), time, panel);
-        if (diag1 == null || Time.unscaledTime >= diagNext) {   // the diagnostics line changes 4 times a second
-            diagNext = Time.unscaledTime + 0.25f;
-            diag1 = $"{fps:0} fps{Urp.QualityTag}"; diag2 = Urp.DiagLine;
-        }
-        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 10 * u, 480 * u, 22 * u), diag1, sDiag);
-        GUI.Label(new Rect(Screen.width / 2 + 116 * u, 30 * u, 480 * u, 22 * u), diag2, sDiag);   // CPU/GPU time, heat, draw calls
-        if (best > 0) GUI.Box(new Rect(Screen.width / 2 - 90 * u, 66 * u, 180 * u, 28 * u), "最佳 " + Fmt(best), small);
-        GUI.Box(new Rect(Screen.width - 190 * u, 12 * u, 178 * u, 50 * u), $"{Mathf.RoundToInt(Mathf.Abs(v) * 3.6f)} km/h", panel);
-        // boxes as wide as their text (the bundled font is wider than the old fixed boxes allowed)
-        void TextBox(float top, string text) =>
-            GUI.Box(new Rect(12 * u, top * u, Mathf.Max(200 * u, small.CalcSize(new GUIContent(text)).x + 24 * u), 30 * u), text, small);
-        if (world != null) {
-            TextBox(12, $"{map.HudLabel} {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}");
-            string where = routeOff < 25f ? RoadNameAt(s) : $"离开路线 {routeOff:0} m · 跟着箭头回到路线";
-            if (!string.IsNullOrEmpty(where)) TextBox(46, where);
-            DirectionArrow(u);
-        } else
-            TextBox(12, open != null
-                ? $"自由驾驶 · 滨海大道计时 {s / 1000f:0.0}/{track.Length / 1000f:0.0} km · 检查点 {cp}/{checkpoints.Length}"
-                : $"{s / 1000f:0.00} / {track.Length / 1000f:0.00} km · 检查点 {cp}/{checkpoints.Length}");
-        if (tiles != null && tiles.Pending > 30) GUI.Box(new Rect(12 * u, (world != null ? 80 : 46) * u, 330 * u, 28 * u), $"加载实景 {tiles.Loaded}/{tiles.Total}", small);
-        if (!string.IsNullOrEmpty(msg)) {
-            float mw = Mathf.Max(440 * u, panel.CalcSize(new GUIContent(msg)).x + 40 * u);
-            GUI.Box(new Rect(Screen.width / 2 - mw / 2, h * 0.3f, mw, 90 * u), msg, panel);
-        }
-
-        var btn = sBtn;
-        GUI.color = new Color(1, 1, 1, inLeft ? 0.95f : 0.6f); GUI.Box(bLeft, "◀", btn);
-        GUI.color = new Color(1, 1, 1, inRight ? 0.95f : 0.6f); GUI.Box(bRight, "▶", btn);
-        GUI.color = new Color(1, 0.6f, 0.6f, inBrake ? 0.95f : 0.6f); GUI.Box(bBrake, "刹车", btn);
-        GUI.color = new Color(0.6f, 1, 0.7f, inGas ? 0.95f : 0.6f); GUI.Box(bGas, "油门", btn);
-        GUI.color = Color.white;
-        GUI.Box(bReset, "重来", small);
-        GUI.Box(bMenu, "菜单", small);
-        GUI.Box(bView, "视角 " + ViewNames[view], small);
-        if (world != null) GUI.Box(bJump, "跳到下一段", small);
-        GUI.Box(bSound, CarAudio.Muted ? "声音 关" : "声音 开", small);
-        GUI.Box(bPaint, "车色 " + CarPaint.Name, small);
-        if (traffic != null) GUI.Box(bTraffic, Traffic.On ? "车流 开" : "车流 关", small);
-        if (Urp.HdrAvailable) GUI.Box(bHdr, Urp.HdrActive ? "HDR 开" : "HDR 关", small);
-        GUI.Label(new Rect(0, h - 22 * u, Screen.width, 22 * u),
-            world != null
-            ? "地形 Copernicus DEM © DLR/Airbus · 香港地形/实景三维 © 地政總署 (CSDI) · 道路/路线 © OpenStreetMap contributors, OSRM · 车模 Ddiaz Design (CC BY-NC-SA)"
-            : (map.Photomesh ? "实景三维 © 香港特別行政區政府地政總署 · 來源 CSDI · " : "") + "道路 © OpenStreetMap contributors · 车模 Ddiaz Design (CC BY-NC-SA)",
-            sCredit);
-    }
-
-    void LoadingScreen() {
-        UiFont.Apply();
-        float u = Screen.height / 720f;
-        var st = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(30 * u), alignment = TextAnchor.MiddleCenter };
-        st.normal.textColor = Color.white;
-        GUI.color = new Color(0, 0, 0, 0.55f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(0, Screen.height * 0.42f, Screen.width, 50 * u), $"{map.Title}  加载中 {Mathf.Min(loadingIndex, loadingTotal)}/{loadingTotal}", st);
-        GUI.Label(new Rect(0, Screen.height * 0.42f + 50 * u, Screen.width, 40 * u), loadingStep, new GUIStyle(st) { fontSize = Mathf.RoundToInt(20 * u) });
-    }
-
     // debug info for automated runs
     public string Status() => !ready ? "loading " + loadingStep : $"s={s:0.0} v={v:0.0} d={d:0.00} y={y:0.0} state={state} cp={cp} tiles={tiles.Loaded}/{tiles.Total} pending={tiles.Pending} trees={(near != null ? near.TreesShown : 0)}"
         + (world != null ? $" onStruct={onStruct} routeOff={routeOff:0} road={RoadNameAt(s)}" : "")
         + (traffic != null ? $" traffic={traffic.Live} crashes={traffic.Crashes}" : "")
         + (photoBld != null ? $" buildings={photoBld.Loaded}/{photoBld.Total}" : "")
         + (world != null && world.Rails != null ? $" rails={world.Rails.WBeams}/{world.Rails.Count} broken={world.Rails.Broken}" : "");
-
-    // points along the route ~150 m ahead (or back to the nearest route point when off it)
-    void DirectionArrow(float u) {
-        int k = routeOff < 25f ? Mathf.Min(track.Count - 1, idx + 75) : routeNearest;
-        var to = new Vector2(track.P[k].x - x, track.P[k].z - z);
-        if (to.sqrMagnitude < 4f) return;
-        float rel = (Mathf.Atan2(to.x, to.y) - yaw) * Mathf.Rad2Deg;
-        rel = Mathf.DeltaAngle(0, rel);
-        var pivot = new Vector2(Screen.width / 2f, 128 * u);
-        var keep = GUI.matrix;
-        GUIUtility.RotateAroundPivot(rel, pivot);
-        var st = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(44 * u), alignment = TextAnchor.MiddleCenter };
-        st.normal.textColor = routeOff < 25f ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f);
-        GUI.Label(new Rect(pivot.x - 30 * u, pivot.y - 30 * u, 60 * u, 60 * u), "▲", st);
-        GUI.matrix = keep;
-    }
 
     // smoke test: jump to a point of the route and report where the car is
     public void TeleportForTest(float atS) => Teleport(atS);

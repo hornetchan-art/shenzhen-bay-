@@ -1,15 +1,25 @@
 name: Autoshot (Linux visual check)
 
-# Builds the Linux player, runs Peak Road headless under Xvfb with -autoshot, and
-# publishes the screenshots + status log to the `autoshot` branch (single commit,
-# replaced on every run) so they can be reviewed without downloading artifacts.
-on: [workflow_dispatch]
+# Builds the Linux player, runs the corridor map headless under Xvfb with -autoshot, and
+# publishes the screenshots + status log to a branch (single commit, replaced on every run) so
+# they can be reviewed without downloading artifacts.
+#   mode route: shots along the route (960 x 540, no HUD) -> `autoshot` (main) / `autoshot-<branch>`
+#   mode hud:   the HUD in a few situations at the iPhone 13's aspect and safe area (1266 x 585,
+#               IMGUI drawn) -> `hudshot` (main) / `hudshot-<branch>`
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "route = shots along the route; hud = HUD screenshots"
+        type: choice
+        options: [route, hud]
+        default: route
 
 permissions:
   contents: write
 
 concurrency:
-  group: autoshot
+  group: autoshot-${{ github.ref_name }}-${{ inputs.mode || 'route' }}
   cancel-in-progress: true
 
 jobs:
@@ -57,12 +67,13 @@ jobs:
           # Present extension off (XVFB_EXTRA).
           export MESA_VK_WSI_PRESENT_MODE=immediate vblank_mode=0
           XVFB_EXTRA=""
+          SW=960 SH=540
           run() { # name, seconds, extra player args...
             local name=$1 secs=$2; shift 2
             mkdir -p "shots/$name"
             local log="$PWD/shots/$name/player.log"
-            xvfb-run -a -s "-screen 0 960x540x24 $XVFB_EXTRA" \
-              Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width 960 -screen-height 540 \
+            xvfb-run -a -s "-screen 0 ${SW}x${SH}x24 $XVFB_EXTRA" \
+              Build/Linux/ShenzhenBay "$@" -screen-fullscreen 0 -screen-width $SW -screen-height $SH \
               -logFile "$log" -autoshot "$PWD/shots/$name" &
             local pid=$! t0=$SECONDS shown=0 frames=-1 since=$SECONDS
             # progress as it happens; stop when the player is done, after $secs, or when no
@@ -86,6 +97,13 @@ jobs:
             grep -E "GfxDevice|Vulkan (renderer|API)|AUTOSHOT (start|DONE)|Exception" "$log" | head -20 || true
             ls "shots/$name"
           }
+          if [ "${{ inputs.mode }}" = hud ]; then
+            # iPhone 13 landscape at half size (2532 x 1170 / 2) with its safe area: 47 pt left
+            # and right, 21 pt at the bottom (of 844 x 390 pt)
+            SW=1266 SH=585
+            run hud 3600 -corridor -force-vulkan -autoshot-gui -autoshot-hud -safe-insets 0.0557,0.0557,0.0538,0
+            exit 0
+          fi
           run corridor 4500 -corridor -force-vulkan
           # the fallback only when the first run drew nothing at all (the old Present stall);
           # a run stopped at the time limit keeps the shots it took
@@ -103,6 +121,7 @@ jobs:
           echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
-          # main publishes to `autoshot`, other branches to `autoshot-<branch>`
-          dest=autoshot; [ "${{ github.ref_name }}" != main ] && dest="autoshot-${{ github.ref_name }}"
+          # main publishes to `autoshot`, other branches to `autoshot-<branch>` (mode hud: `hudshot...`)
+          base=autoshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot
+          dest=$base; [ "${{ github.ref_name }}" != main ] && dest="$base-${{ github.ref_name }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"
