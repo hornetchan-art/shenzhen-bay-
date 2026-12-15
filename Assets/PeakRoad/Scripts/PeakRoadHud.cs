@@ -11,7 +11,7 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bTraffic, bHdr, bExit, bResume;
+    Rect bSheet, bSound, bTraffic, bHdr, bNative, bExit, bResume;
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
     MiniMap miniMap;
@@ -91,6 +91,7 @@ public partial class PeakRoadGame {
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (traffic != null && Hud.Contains(bTraffic, p)) { Traffic.On = !Traffic.On; traffic.SetVisible(Traffic.On); }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
+            else if (NativeHud.Available && Hud.Contains(bNative, p)) NativeHud.Wanted = !NativeHud.Wanted;
             else for (int i = 0; i < bSwatch.Length; i++)
                 if (Hud.Contains(bSwatch[i], p)) { CarPaint.Index = i; CarPaint.Apply(paintMats); break; }
             return;
@@ -106,9 +107,13 @@ public partial class PeakRoadGame {
         if (AutoShot.NoGui) return;
         if (Event.current.type != EventType.Repaint) return;   // taps are read in Update (ReadInput)
         UiFont.Apply();
-        Hud.Begin();
-        if (!ready) { LoadingScreen(); return; }
-        if (!hud) return;
+        Hud.BeginFrame();                                     // iOS views on the phone, IMGUI elsewhere
+        if (!ready) LoadingScreen();
+        else if (hud) DrawHud();
+        Hud.EndFrame();
+    }
+
+    void DrawHud() {
         AutoShot.phase = "gui";
         float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
         float eL = Hud.SafeL + 14f, eR = Hud.W - Hud.SafeR - 14f, top = Hud.SafeT + 10f, bottom = Hud.H - Hud.SafeB - 12f;
@@ -308,7 +313,8 @@ public partial class PeakRoadGame {
     // the minimap panel at (px, py) points; the car at 38 % up from the bottom, heading up
     void MapPanel(float px, float py) {
         const float w = CardW, h = MapH, r = CardR;
-        Hud.Glass(px, py, w, h, r);                                 // shadow and glass under the map
+        // shadow and glass under the map (IMGUI); iOS views would sit over Unity's map drawing
+        if (!Hud.Native) Hud.Glass(px, py, w, h, r);
         var pivot = new Vector2(0.5f, 0.38f);
         float viewM = MapViewM;
         if (miniMap != null && miniMap.CanDraw) miniMap.Draw(Hud.Px(px, py, w, h), new Vector2(x, z), yaw, viewM, pivot, r * Hud.S, 0.97f);
@@ -361,11 +367,10 @@ public partial class PeakRoadGame {
     // a round glass button that swells a little while pressed (scaled as drawn, so no new glass
     // texture per size); returns its touch area (pixels)
     Rect Round(float x, float y, float d, float press, Hud.Kind kind, string label, Font f, float pt, float grow) {
-        var keep = GUI.matrix;
-        if (press > 0.01f) GUIUtility.ScaleAroundPivot(Vector2.one * (1f + 0.06f * press), new Vector2((x + d / 2f) * Hud.S, (y + d / 2f) * Hud.S));
+        var keep = Hud.BeginScale(x + d / 2f, y + d / 2f, 1f + 0.06f * (press > 0.01f ? press : 0f));
         Hud.Glass(x, y, d, d, d / 2f, kind);
         Hud.Text(x + d / 2f, y + d / 2f + (f == Hud.Num ? 0.36f : 0.385f) * pt, label, f, pt, Hud.Label, 0);
-        GUI.matrix = keep;
+        Hud.EndScale(keep);
         return Hud.Px(x - grow, y - grow, d + 2f * grow, d + 2f * grow);
     }
 
@@ -390,8 +395,8 @@ public partial class PeakRoadGame {
         if (sheetT <= 0f) { bSheet = new Rect(); return; }
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.35f * e));
-        bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 1 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);
+        bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null, nativeRow = NativeHud.Available;
+        int rows = 1 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0) + (nativeRow ? 1 : 0);
         const float w = 340f, rowH = 44f, sd = 26f;
         // title 48, rows, colour label 29, swatches 12 + sd, buttons 18 + 44, margin 16
         float h = 48f + rows * rowH + 29f + 12f + sd + 18f + 44f + 16f;
@@ -410,6 +415,10 @@ public partial class PeakRoadGame {
             bool sw = Urp.HdrSwitchable;
             bHdr = SwitchRow(gx, ry, gw, rowH, "HDR 显示", sw ? Urp.HdrWanted : Urp.HdrActive, sw); ry += rowH;
         } else bHdr = new Rect();
+        if (nativeRow) {                               // iOS's own views (Liquid Glass) or the drawn ones
+            Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
+            bNative = SwitchRow(gx, ry, gw, rowH, NativeHud.LiquidGlass ? "iOS 原生界面（液态玻璃）" : "iOS 原生界面", NativeHud.Wanted, true); ry += rowH;
+        } else bNative = new Rect();
         // body colour
         float py = ry + 14f + 15f;
         float lw = Hud.Width("车身颜色", Hud.Cjk, 13f);
@@ -437,13 +446,8 @@ public partial class PeakRoadGame {
     // a list row with a label and an iOS switch (or, if it cannot change here, the state as text)
     Rect SwitchRow(float x, float y, float w, float h, string label, bool on, bool canChange) {
         Hud.Text(x + 16f, y + h / 2f + 5.5f, label, Hud.Cjk, 15f, Hud.Label);
-        float sx = x + w - 16f - 51f, sy = y + (h - 31f) / 2f;
-        if (canChange) {
-            Hud.Capsule(sx, sy, 51f, 31f, on ? Hud.Green : Hud.Alpha(Color.white, 0.16f));
-            float kx = on ? sx + 51f - 2f - 27f : sx + 2f;
-            Hud.Disc(kx + 13.5f, sy + 15.5f + 1f, 28f, Hud.Alpha(Color.black, 0.18f));
-            Hud.Disc(kx + 13.5f, sy + 15.5f, 27f, Color.white);
-        } else Hud.Text(x + w - 16f, y + h / 2f + 5f, on ? "开" : "关", Hud.Cjk, 15f, Hud.Secondary, 1);
+        if (canChange) Hud.Switch(x + w - 16f - 51f, y + (h - 31f) / 2f, on);
+        else Hud.Text(x + w - 16f, y + h / 2f + 5f, on ? "开" : "关", Hud.Cjk, 15f, Hud.Secondary, 1);
         return Hud.Px(x, y, w, h);
     }
 

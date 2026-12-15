@@ -289,14 +289,29 @@ public class AutoShot : MonoBehaviour {
         yield return new WaitForEndOfFrame();
         phase = "shot read " + name;
         // read the back buffer (the ScreenCapture module is not in this project's packages)
-        var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
-        tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
-        tex.Apply();
-        File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(82));
-        Destroy(tex);
+        try {
+            var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(82));
+            Destroy(tex);
+        } catch (System.Exception e) { Debug.LogWarning($"AUTOSHOT {name}: no back buffer read ({e.Message})"); }
         string line = $"{name}: {game.Status()} frame={Time.frameCount} wall={clock.Elapsed.TotalSeconds:0}s{Urp.Stats}";
         log.WriteLine(line);
         Debug.Log("AUTOSHOT " + line);
         File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());   // kept if the run is stopped later
+        // -autoshot-wait (iOS Simulator, autoshot.yml mode sim): the back buffer has no iOS views, so the runner
+        // takes a screenshot of the simulator's screen; hold this frame until it says it has
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoshot-wait") >= 0) {
+            phase = "shot handshake " + name;
+            string pending = Path.Combine(dir, "pending.txt"), taken = Path.Combine(dir, "taken.txt");
+            File.WriteAllText(pending, name);
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 90f) {
+                if (File.Exists(taken) && File.ReadAllText(taken).Trim() == name) break;
+                yield return null;
+            }
+            Debug.Log($"AUTOSHOT {name}: screen taken after {Time.realtimeSinceStartup - t0:0.0} s");
+        }
     }
 }

@@ -14,6 +14,8 @@ public static class Bootstrap {
             // player pauses after its first frame (the "stalled first frame")
             Application.runInBackground = true;
             AutoShot.NoGui = System.Array.IndexOf(args, "-autoshot-gui") < 0;
+            // iOS Simulator screenshots (autoshot.yml mode sim): the simulated phone stays upright, the game turns
+            if (Application.platform == RuntimePlatform.IPhonePlayer) Screen.orientation = ScreenOrientation.LandscapeLeft;
         }
     }
 

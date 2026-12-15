@@ -36,13 +36,20 @@ public class GameMenu : MonoBehaviour {
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    // Apple-style start screen (Hud.cs): a title, the maps as glass cards, the body colour as a
-    // row of swatches (also in the pause sheet while driving)
+    // Apple-style start screen (Hud.cs; iOS views on the phone): a title, the maps as glass cards,
+    // the body colour as a row of swatches (also in the pause sheet while driving). The taps are
+    // IMGUI buttons over the cards (the iOS views take no touches).
     bool launched;
     void OnGUI() {
         if (launched || AutoShot.NoGui) return;
         UiFont.Apply();
-        Hud.Begin();
+        bool repaint = Event.current.type == EventType.Repaint;
+        if (repaint) Hud.BeginFrame(); else Hud.Begin();
+        Menu();
+        if (repaint && !launched) Hud.EndFrame();
+    }
+
+    void Menu() {
         float W = Hud.W, H = Hud.H;
         Hud.Dim(new Color(0.035f, 0.04f, 0.055f, 1f));
         float cw = Mathf.Min(W - Hud.SafeL - Hud.SafeR - 80f, 660f), x0 = W / 2f - cw / 2f, gap = 16f, colW = (cw - gap) / 2f;
