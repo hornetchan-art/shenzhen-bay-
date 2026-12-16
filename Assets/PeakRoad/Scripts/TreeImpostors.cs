@@ -1,11 +1,14 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Realistic trees for both maps (see PeakRoad/TreeImpostor shader): CC0 Poly Haven trees
-// rendered from 8 directions in Blender, drawn as camera-facing quads. One quad per tree
-// (4 vertices), so tens of thousands of trees cost little; trees are merged into 256 m
-// chunk meshes and, if a follow target is set, chunks beyond DrawRadius are hidden (75 / 55 % of
-// it when the frame-rate guard lowers the detail).
+// Realistic trees for both maps: CC0 Poly Haven trees rendered from 8 directions in Blender, drawn
+// as camera-facing quads. One quad per tree (4 vertices), so tens of thousands of trees cost
+// little; if a follow target is set, chunks beyond DrawRadius are hidden (75 / 55 % of it when the
+// frame-rate guard lowers the detail).
+// HD (default): 24 variants (TreeModels: variant from the tree's position), 512 px views in a
+// texture array (PeakRoad/TreeImpostorHD), 512 m chunks, and a 64 m grid from which TreeModels
+// draws the 3D models near the camera. Legacy (NearScenery's Peak Road trees, or if the HD data is
+// missing): the 4-species tree_atlas (PeakRoad/TreeImpostor) in 256 m chunks.
 public class TreeImpostors : MonoBehaviour {
     // species rows in Resources/PeakRoad/trees/tree_atlas.png (from tree_atlas.json)
     public enum Species { IslandTree01 = 0, IslandTree02 = 1, SmallTree02 = 2, Jacaranda = 3 }
@@ -15,7 +18,10 @@ public class TreeImpostors : MonoBehaviour {
 
     public Transform follow;
     public float DrawRadius = 2500f;
-    const float Cell = 256f;
+    public bool Legacy;            // set before Build(): the old atlas and look
+    const float Cell = 256f, HdCell = 512f, NearCell = 64f;
+    float cell = Cell;             // chunk size of what Build() made
+    bool hd;
     readonly Dictionary<Vector2Int, List<(Vector3 p, float h, int sp, float rot, Color32 tint)>> cells =
         new Dictionary<Vector2Int, List<(Vector3, float, int, float, Color32)>>();
     readonly List<(Vector2 c, GameObject go, int n)> chunks = new List<(Vector2, GameObject, int)>();
@@ -31,7 +37,7 @@ public class TreeImpostors : MonoBehaviour {
     static int keepTest = -1;
     List<Vector4> testTrees;   // local base xyz + height
     void Awake() => All.Add(this);
-    void OnDestroy() => All.Remove(this);
+    void OnDestroy() { All.Remove(this); TreeModels.Unregister(this); }
 
     // pick a species that suits the tree's height (tall crowns use the jacaranda)
     public static Species ForHeight(float h, int seed) {
@@ -61,6 +67,10 @@ public class TreeImpostors : MonoBehaviour {
     }
 
     public void Build() {
+        if (Legacy || !TreeModels.Load()) BuildLegacy(); else BuildHD();
+    }
+
+    void BuildLegacy() {
         mat = new Material(Resources.Load<Material>("PeakRoad/materials/TreeImpostor"));
         mat.mainTexture = Resources.Load<Texture2D>("PeakRoad/trees/tree_atlas");
         mat.SetFloat("_Cutoff", 0.45f);
@@ -93,13 +103,97 @@ public class TreeImpostors : MonoBehaviour {
         Debug.Log($"TreeImpostors: {Count} trees in {chunks.Count} chunks");
     }
 
+    // near grid (HD): the trees sorted by 64 m cell, ~22 bytes each; span = (start, count)
+    Dictionary<Vector2Int, Vector2Int> nearCells;
+    Vector3[] nearPos; float[] nearScale, nearRot; byte[] nearVar, nearTint;
+    static Vector2Int NearKey(Vector3 p) => new Vector2Int(Mathf.FloorToInt(p.x / NearCell), Mathf.FloorToInt(p.z / NearCell));
+
+    void BuildHD() {
+        hd = true; cell = HdCell;
+        mat = TreeModels.ImpostorMat;
+        var vars = TreeModels.Variants;
+        var big = new Dictionary<Vector2Int, List<(Vector3 p, float h, int sp, float rot, Color32 tint)>>();
+        var nearCount = new Dictionary<Vector2Int, int>();
+        int total = 0;
+        foreach (var kv in cells)
+            foreach (var t in kv.Value) {
+                var key = new Vector2Int(Mathf.FloorToInt(t.p.x / HdCell), Mathf.FloorToInt(t.p.z / HdCell));
+                if (!big.TryGetValue(key, out var l)) big[key] = l = new List<(Vector3, float, int, float, Color32)>();
+                l.Add(t);
+                var nk = NearKey(t.p); nearCount.TryGetValue(nk, out int c); nearCount[nk] = c + 1;
+                total++;
+            }
+        nearCells = new Dictionary<Vector2Int, Vector2Int>(nearCount.Count);
+        int o = 0;
+        foreach (var kv in nearCount) { nearCells[kv.Key] = new Vector2Int(o, 0); o += kv.Value; }
+        nearPos = new Vector3[total]; nearScale = new float[total]; nearRot = new float[total]; nearVar = new byte[total]; nearTint = new byte[total];
+
+        foreach (var kv in big) {
+            var v = new List<Vector3>(); var uv0 = new List<Vector4>(); var uv1 = new List<Vector2>(); var col = new List<Color32>(); var tri = new List<int>();
+            float maxH = 0;
+            foreach (var t in kv.Value) {
+                int vi = TreeModels.VariantFor(t.sp, t.p.x, t.p.z);
+                float s = t.h / vars[vi].height;            // scale the variant to this tree's height
+                float w = vars[vi].frame * s, hq = w;
+                maxH = Mathf.Max(maxH, hq);
+                int b = v.Count;
+                foreach (var c in new[] { new Vector2(-0.5f, 0), new Vector2(0.5f, 0), new Vector2(-0.5f, 1), new Vector2(0.5f, 1) }) {
+                    v.Add(t.p); uv0.Add(new Vector4(c.x, c.y, w, hq)); uv1.Add(new Vector2(vi, t.rot)); col.Add(t.tint);
+                }
+                tri.Add(b); tri.Add(b + 2); tri.Add(b + 1); tri.Add(b + 1); tri.Add(b + 2); tri.Add(b + 3);
+                var nk = NearKey(t.p); var span = nearCells[nk]; int i = span.x + span.y; nearCells[nk] = new Vector2Int(span.x, span.y + 1);
+                nearPos[i] = t.p; nearScale[i] = s; nearRot[i] = t.rot; nearVar[i] = (byte)vi; nearTint[i] = t.tint.r;
+            }
+            var m = new Mesh { name = "trees", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.SetVertices(v); m.SetUVs(0, uv0); m.SetUVs(1, uv1); m.SetColors(col); m.SetTriangles(tri, 0);
+            // vertices sit at the tree bases; the shader expands them, so widen the bounds
+            m.RecalculateBounds();
+            var bb = m.bounds; bb.Expand(new Vector3(maxH, maxH * 2, maxH)); bb.center += Vector3.up * maxH * 0.5f; m.bounds = bb;
+            var go = MeshKit.Object($"Trees {kv.Key.x},{kv.Key.y}", m, mat, transform);
+            m.UploadMeshData(true);   // static: drop the CPU copy
+            var r = go.GetComponent<MeshRenderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            go.layer = Urp.NoReflectLayer;            // not in the car's reflections
+            chunks.Add((new Vector2((kv.Key.x + 0.5f) * HdCell, (kv.Key.y + 0.5f) * HdCell), go, kv.Value.Count));
+        }
+        cells.Clear();
+        TreeModels.Register(this);
+        Debug.Log($"TreeImpostors: {Count} trees in {chunks.Count} chunks (HD, 512 m, near grid {nearCells.Count} cells)");
+    }
+
+    // TreeModels: append the trees within radius (horizontal, from camWorld) that are in the frustum
+    public void CollectNear(Vector3 camWorld, float radius, Plane[] planes) {
+        if (nearCells == null) return;
+        var lp = transform.InverseTransformPoint(camWorld);
+        var toWorld = transform.localToWorldMatrix;
+        var vars = TreeModels.Variants;
+        int x0 = Mathf.FloorToInt((lp.x - radius) / NearCell), x1 = Mathf.FloorToInt((lp.x + radius) / NearCell);
+        int z0 = Mathf.FloorToInt((lp.z - radius) / NearCell), z1 = Mathf.FloorToInt((lp.z + radius) / NearCell);
+        float r2 = radius * radius;
+        for (int cz = z0; cz <= z1; cz++)
+            for (int cx = x0; cx <= x1; cx++) {
+                if (!nearCells.TryGetValue(new Vector2Int(cx, cz), out var span)) continue;
+                for (int i = span.x, end = span.x + span.y; i < end; i++) {
+                    var p = nearPos[i];
+                    float dx = p.x - lp.x, dz = p.z - lp.z, d2 = dx * dx + dz * dz;
+                    if (d2 > r2) continue;
+                    int vi = nearVar[i]; float s = nearScale[i];
+                    float w = vars[vi].frame * s, h = vars[vi].height * s;
+                    var wb = toWorld.MultiplyPoint3x4(p);
+                    if (!GeometryUtility.TestPlanesAABB(planes, new Bounds(wb + Vector3.up * (h * 0.5f), new Vector3(w, h, w)))) continue;
+                    var m = toWorld * Matrix4x4.TRS(p, Quaternion.Euler(0, nearRot[i] * Mathf.Rad2Deg, 0), new Vector3(s, s, s));
+                    TreeModels.Append(vi, m, TreeModels.LinearTint(nearTint[i]), Mathf.Sqrt(d2));
+                }
+            }
+    }
+
     float next;
     void Update() {
         if (follow == null || Time.time < next) return;
         next = Time.time + 0.5f;
         var lp = transform.InverseTransformPoint(follow.position);   // chunks are in this object's frame
         var p = new Vector2(lp.x, lp.z);
-        float r = DrawRadius * Urp.DetailScale + Cell * 0.71f;   // nearer on the frame guard's lower rungs
+        float r = DrawRadius * Urp.DetailScale + cell * 0.71f;   // nearer on the frame guard's lower rungs
         int sc = 0, st = 0;
         foreach (var c in chunks) {
             bool on = (c.c - p).sqrMagnitude < r * r; if (c.go.activeSelf != on) c.go.SetActive(on);
@@ -143,10 +237,17 @@ public class TreeImpostors : MonoBehaviour {
         return l;
     }
 
-    // smoke: "<name> <Count> trees fp=<16 hex> chunks <n> atlas <w>x<h>; ..."
+    // smoke: "<name> <Count> trees fp=<16 hex> chunks <n> atlas <w>x<h>; ..." (HD instances:
+    // "... chunks <n> impostors <w> px x <slices> slices")
     public static string Summary() {
         var parts = new List<string>();
         foreach (var t in Sorted()) {
+            if (t.hd) {
+                var arr = TreeModels.Impostors;
+                string imp = arr != null ? $"{arr.width} px x {arr.depth} slices" : "-";
+                parts.Add($"{t.name} {t.Count} trees fp={t.Fingerprint:x16} chunks {t.chunks.Count} impostors {imp}");
+                continue;
+            }
             var tex = t.mat != null ? t.mat.mainTexture : null;
             string atlas = tex != null ? $"{tex.width}x{tex.height}" : "-";
             parts.Add($"{t.name} {t.Count} trees fp={t.Fingerprint:x16} chunks {t.chunks.Count} atlas {atlas}");
@@ -154,10 +255,12 @@ public class TreeImpostors : MonoBehaviour {
         return string.Join("; ", parts);
     }
 
-    // autoshot: "<name> chunks <shown>/<total> trees <shownTrees>; ..."
+    // autoshot: "<name> chunks <shown>/<total> trees <shownTrees>; ...[; <TreeModels.Stats>]"
     public static string StatsLine() {
         var parts = new List<string>();
-        foreach (var t in Sorted()) parts.Add($"{t.name} chunks {t.ShownChunks}/{t.chunks.Count} trees {t.ShownTrees}");
+        bool anyHd = false;
+        foreach (var t in Sorted()) { parts.Add($"{t.name} chunks {t.ShownChunks}/{t.chunks.Count} trees {t.ShownTrees}"); anyHd |= t.hd; }
+        if (anyHd) parts.Add(TreeModels.Stats);
         return string.Join("; ", parts);
     }
 }

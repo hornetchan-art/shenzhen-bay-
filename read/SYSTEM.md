@@ -63,7 +63,8 @@ read/                             交接资料（本文件夹）
 | `VehicleModels.cs` | 车流的细节模型（代码生成）：轿车、的士、SUV、面包车、小巴、双层巴士、巴士、货车，香港涂装 |
 | `PhotoTiles.cs` | 实景网格瓦片的流式加载（PRT1/PRT2），每帧 3 ms 预算 |
 | `NearScenery.cs` | 山顶道路边 62 m 内重建的地形、树、楼 |
-| `TreeImpostors.cs` | 公告板树，256 m 一块，按距离显示 |
+| `TreeImpostors.cs` | 公告板树，按距离显示。默认是高清版：24 个变体（按树的位置选，`TreeModels.VariantFor`），512 px 的视图纹理数组，512 m 一块，另存一张 64 m 的近处网格给 `TreeModels`。`Legacy = true`（NearScenery 的山顶道树，或高清数据缺失时）：旧的 4 种树图集，256 m 一块，样子不变 |
+| `TreeModels.cs` | 近处的 3D 树：读 `tree_models.bytes`（TRM1）和两个纹理数组，每个变体一次实例化绘制；60 / 45 / 33 m（按细节档）以内画模型，最后 10 m × 细节比例和公告板抖动交叉淡化；时速 180–220 km/h 之间近处半径平滑缩到 0，再快全部是公告板 |
 | `Urp.cs` | 材质工厂（各着色器的模板）、Standard 转 URP Lit、相机和后处理、天空、反射探头、HDR 输出、帧率保护、HUD 的诊断数据 |
 | `CarAudio.cs` | 程序生成的声音：电机、风噪胎噪、撞击（护栏是钢铁声） |
 | `CarPaint.cs` | 车漆颜色预设 |
@@ -95,7 +96,9 @@ read/                             交接资料（本文件夹）
 | `Rail` | 护栏和栏杆（实例化）：镀锌钢、反光片 |
 | `Tunnel` | 隧道里：只受隧道灯照明，墙砖和路面有灯带的反光 |
 | `TerrainBlend` | 地面：林地/草地/岩石按坡度混合 |
-| `TreeImpostor` / `Foliage` | 公告板树 / 树叶 |
+| `TreeImpostor` / `Foliage` | 旧的公告板树（只给山顶道的树）/ 树叶 |
+| `TreeImpostorHD` | 高清公告板树：视图来自纹理数组（切片 = 变体行 × 8 + 视图），近处半径内按 `_NearFade` 抖动淡出 |
+| `TreeModel` | 近处 3D 树（实例化，不受光，天光烘在顶点色里）：纹理数组里的树叶卡片和树皮，和 `TreeImpostorHD` 用互补的抖动交叉淡化（每个像素只显示其中一个） |
 | `HudMap` | HUD 小地图（IMGUI 的 `Graphics.DrawTexture` 画）：按车头方向旋转距离纹理，Apple 地图深色配色（陆地、海、小路、主路、蓝色路线和浅色描边），用 `fwidth` 做锐利的抗锯齿边，裁圆角。普通 CG 着色器（不走 URP 的渲染通道） |
 | `PeakRoadURP.hlsl` | 共用函数：顶点色转线性、Lambert、阴影偏移、抖动阈值、哈希、线条抗锯齿、`PR_Reflective` |
 | `Assets/Shaders/FacadeVertexColor` | lan 的外墙着色器（URP 版），也用于车道线 |
@@ -123,7 +126,9 @@ read/                             交接资料（本文件夹）
 
 `PRT1`：u32 nv、u32 ni、f32 中心 xyz、f32 缩放 xyz、u32 宽索引、i16 位置 × 3nv、u16 uv × 2nv、索引；`PRT2` 在“宽索引”后加 u32 楼数，在 UV 后加每顶点 u16 楼号，最后是每栋楼的 f32 (x, z) 中心（`PhotoTiles.Decode`）。`TER1`（山顶道近路地形）：u32 nv、u32 ni、f32 xyz、rgba8、u32 索引。
 
-`Assets/PeakRoad/Resources/PeakRoad`：`tiles/` + `tileindex.json`（山顶道实景瓦片，575 块）、`track.json`、`scene/`（近路地形 `TER1`、树、楼）、`trees/`（公告板树图集）、`textures/`（地面、岩石、隧道瓷砖）、`pbr/`（沥青 2K、人行道和混凝土 1K、海浪法线 1K）、`facades/`（外墙数组 `facade_color_6x4.jpg`、`facade_mask_6x4.jpg`、`facades.json`）、`materials/`、`UIFont.ttf`（Noto Sans SC 子集，OFL）、`HudFont.ttf`（Inter Display SemiBold 子集，数字指向等宽字形，OFL，`HudFont-OFL.txt`）。两个字体都由 `ui_font.py` 生成（TOOLS.md 第 2 节）。
+`Assets/PeakRoad/Resources/PeakRoad`：`tiles/` + `tileindex.json`（山顶道实景瓦片，575 块）、`track.json`、`scene/`（近路地形 `TER1`、树、楼）、`trees/`（旧公告板树图集 `tree_atlas.png/json`；高清树 `tree_models.bytes`、`tree_parts_4x5.png`（树叶和树皮，20 片纹理数组）、`tree_impostors_8x24.png`（24 变体 × 8 视图，512 px 纹理数组），由 `tree_models.py`、`tree_impostors.py`、`tree_pack.py` 生成，导入规则 `Assets/Editor/TreeTextureImport.cs`；来源 `SOURCES.txt`）、`textures/`（地面、岩石、隧道瓷砖）、`pbr/`（沥青 2K、人行道和混凝土 1K、海浪法线 1K）、`facades/`（外墙数组 `facade_color_6x4.jpg`、`facade_mask_6x4.jpg`、`facades.json`）、`materials/`、`UIFont.ttf`（Noto Sans SC 子集，OFL）、`HudFont.ttf`（Inter Display SemiBold 子集，数字指向等宽字形，OFL，`HudFont-OFL.txt`）。两个字体都由 `ui_font.py` 生成（TOOLS.md 第 2 节）。
+
+`TRM1`（`tree_models.bytes`，gzip，小端，`TreeModels.Parse`，参考读取器是 `tree_pack.py`）：`"TRM1"`、u32 变体数（24）、u32 部件切片数（20）、u32 视图数（8）、u32 切片边长（512）；每个变体按 0、1、2、3 号树种排（= 公告板的行 0–23）：u8 树种、u8 种内序号、u16 0、f32 frame（公告板边长 = max(高, 2 × 半径) × 1.04）、f32 高、f32 半径、u32 nv（≤ 65535）、u32 ni、f32 位置 × 3nv（Unity 轴，原点在树干底）、f32 uv × 3nv（u、v、切片号）、u8 光照 × 4nv（线性 rgb × 255，a = 255）、u16 索引 × ni。
 
 ## 8. 帧率保护的档位（`Urp.cs`）
 
@@ -137,7 +142,7 @@ read/                             交接资料（本文件夹）
 | 5 | 0.65 | 2x | 2 | 关 | 60 m | |
 | 6 | 0.60 | 关 | 2 | 关 | 60 m | |
 
-细节 1 / 2：实景楼宇显示到 750 / 550 m（否则 1 km），山林、街道树、路灯、标线、护栏、车流数量或距离为 75 % / 55 %。发热“很热”最低 3 档，“过热”最低 5 档并请求 30 fps。HUD 诊断（顶部中间岛下面的小胶囊）第一行：`帧率 · HDR · 渲染比例 · MSAA · 档 · 发热（· 省电模式 · 系统限帧）`；第二行：`CPU 毫秒 GPU 毫秒（* = 瓶颈）· 绘制次数 · 三角形 · 内存`。
+细节 1 / 2：实景楼宇显示到 750 / 550 m（否则 1 km），山林、街道树、路灯、标线、护栏、车流数量或距离为 75 % / 55 %。近处 3D 树（`TreeModels`）画到 60 / 45 / 33 m（细节 0 / 1 / 2），交叉淡化在 50–60、37.5–45、27.5–33 m；时速 180–220 km/h 之间这些距离平滑缩到 0。发热“很热”最低 3 档，“过热”最低 5 档并请求 30 fps。HUD 诊断（顶部中间岛下面的小胶囊）第一行：`帧率 · HDR · 渲染比例 · MSAA · 档 · 发热（· 省电模式 · 系统限帧）`；第二行：`CPU 毫秒 GPU 毫秒（* = 瓶颈）· 绘制次数 · 三角形 · 内存`。
 
 ## 9. CI 和发布
 

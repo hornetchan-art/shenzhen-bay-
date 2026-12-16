@@ -37,6 +37,17 @@ public partial class AutoShot {
                     string line = $"{sp.name} detail {d}: {Urp.DrawCalls} draw calls, {Urp.Triangles / 1e6f:0.00}M triangles, {Urp.MemoryMB} MB; trees within 60 m {n}; {TreeImpostors.StatsLine()}";
                     log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
                 }
+                // speed rule: below and above the band where the near models give way to impostors
+                foreach (float kmh in new[] { TreeModels.SpeedFrom - 30f, TreeModels.SpeedTo + 30f })
+                    for (int d = 0; d <= 1; d++) {
+                        TreeModels.SpeedForTest = kmh;
+                        Urp.SetDetailForTest(d);
+                        foreach (var t in TreeImpostors.All) t.RefreshForTest();
+                        yield return Frames(2);
+                        string line = $"{sp.name} speed {kmh:0} km/h detail {d}: {Urp.DrawCalls} draw calls, {Urp.Triangles / 1e6f:0.00}M triangles; {TreeModels.Stats}";
+                        log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
+                    }
+                TreeModels.SpeedForTest = -1f;
                 Urp.SetDetailForTest(0);
                 foreach (var t in TreeImpostors.All) t.RefreshForTest();
                 cam.farClipPlane = keep;
