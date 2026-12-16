@@ -10,6 +10,8 @@ Ground heights: the terrain (60 m grid) blended to the height of the nearest roa
 (smoothstep), kept 6.6 m above tunnels; no more digging under roads (that made pits beside roads).
 Road heights are taken along the road at the point's projection; the outlines get vertices where
 the road's height bends (Douglas-Peucker on height), so the asphalt follows crests and dips.
+Widths: the half width per node from corridor_build.py (ctx['halfs'], the roads.bytes HWD1 trailer),
+tapered where ways join end to end; such ways get a variable-width outline and lane markings.
 Overlapping ground roads at different levels get separate outlines (the lower-ranked one is cut
 back from the other). Lane markings are separate strips (edge lines, centre lines, dashed lane
 dividers), cut where other roads cross or overlap and draped on the drawn asphalt; W-beam
@@ -115,7 +117,14 @@ def build(ctx):
     # ------------------------------------------------------------ roads on the ground
     nR = len(roads)
     is_ground = np.array([not r['bridge'] and not r['tunnel'] for r in roads])
-    cls = np.array([r['class'] for r in roads]); half = np.array([r['w'] / 2 for r in roads])
+    cls = np.array([r['class'] for r in roads])
+    # half widths per node (corridor_build.py HW, the roads.bytes HWD1 trailer): tapered where ways
+    # join end to end; None: w/2 everywhere. HN[i] per node, vary[i] where it is not w/2 throughout;
+    # half[i] is the way's largest half (w/2 for the others) wherever one value per way is needed
+    halfs = ctx.get('halfs')
+    HN = [np.asarray(halfs[i], float) if halfs is not None else np.full(len(r['nodes']), r['w'] / 2) for i, r in enumerate(roads)]
+    vary = np.array([bool((HN[i] != r['w'] / 2).any()) for i, r in enumerate(roads)])
+    half = np.array([HN[i].max() if vary[i] else r['w'] / 2 for i, r in enumerate(roads)])
     expressway = is_ground & (cls <= 1)
     in_sz = ctx['in_shenzhen']
     # sidewalks: urban roads (built-up share around the road, or lan's city) that are not expressways
@@ -129,20 +138,21 @@ def build(ctx):
             sw[i] = 3.0 if sz else (2.5 if cls[i] <= 4 else 2.0)
     print(f'surface: {is_ground.sum()} ground roads, {expressway.sum()} expressway ways, {np.count_nonzero(sw)} with sidewalks')
 
-    # centreline samples every 2 m (ground roads; tunnels separately), with the way's lift there
+    # centreline samples every 2 m (ground roads; tunnels separately), with the way's lift and half
+    # width there
     def samples(idx):
-        P, H, Rr, Lf = [], [], [], []
+        P, H, Rr, Lf, Hf = [], [], [], [], []
         for i in idx:
             nd = roads[i]['nodes']; p = XY[nd]; h = Z[nd]
             s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
             if s[-1] < 0.1: continue
             t = np.linspace(0, s[-1], max(2, int(s[-1] / 2.0) + 1))
             P.append(np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])]); H.append(np.interp(t, s, h)); Rr.append(np.full(len(t), i))
-            Lf.append(np.interp(t, s, LW[i]))
-        return np.vstack(P), np.concatenate(H), np.concatenate(Rr), np.concatenate(Lf)
+            Lf.append(np.interp(t, s, LW[i])); Hf.append(np.interp(t, s, HN[i]) if vary[i] else np.full(len(t), half[i]))
+        return np.vstack(P), np.concatenate(H), np.concatenate(Rr), np.concatenate(Lf), np.concatenate(Hf)
     gidx = np.nonzero(is_ground)[0]
-    S_xy, S_h, S_r, S_lift = samples(gidx)
-    S_half = half[S_r]; S_sw = sw[S_r]
+    S_xy, S_h, S_r, S_lift, S_half = samples(gidx)
+    S_sw = sw[S_r]
     # along-road direction, grade and room (half-way to the neighbouring samples of the same road, 0
     # at its first/last sample): a height is the road's height at the point's projection, not the
     # nearest 2 m sample's (that was a staircase of up to grade x 1 m on steep streets)
@@ -263,8 +273,20 @@ def build(ctx):
         p = XY[roads[i]['nodes']]
         ls = LineString(p)
         return ls.simplify(simplify) if simplify else ls
+    def vbuf(i, extra):
+        """outline of a way with tapered halves (vary): the union of the convex hulls of each pair of
+        consecutive node circles (radius node half + extra, quad_segs=3: round joins and caps like
+        buffer) on the unsimplified node line"""
+        p = XY[roads[i]['nodes']]
+        C = shapely.get_coordinates(shapely.buffer(shapely.points(p), HN[i] + extra, quad_segs=3)).reshape(len(p), -1, 2)
+        hulls = shapely.convex_hull(shapely.multipoints(np.concatenate([C[:-1], C[1:]], axis=1)))
+        return shapely.union_all(hulls).simplify(PLAN_SIMPLIFY)
     road_buf = {}; side_buf = {}
     for i in gidx:
+        if vary[i]:
+            road_buf[i] = vbuf(i, 0.0)
+            if sw[i] > 0: side_buf[i] = vbuf(i, sw[i])
+            continue
         ls = line(i)
         road_buf[i] = ls.buffer(half[i], quad_segs=3).simplify(PLAN_SIMPLIFY)
         if sw[i] > 0: side_buf[i] = ls.buffer(half[i] + sw[i], quad_segs=3).simplify(PLAN_SIMPLIFY)
@@ -703,7 +725,8 @@ def build(ctx):
         others = [gi_list[k] for k in road_tree.query(road_buf[i]) if gi_list[k] != i]
         others = [j for j in others if not continuation(i, j) and abs(np.median(Z[roads[j]['nodes']]) - np.median(hz)) < 6]
         block = shapely.union_all([road_buf[j].buffer(1.0, quad_segs=2) for j in others]) if others else None
-        hw = r['w'] / 2; lanes = max(1, r['lanes']); oneway = r['oneway']
+        # tapered ways: the edge lines and lane dividers follow the half per sample
+        hw = np.interp(ts, s, HN[i])[:, None] if vary[i] else r['w'] / 2; lanes = max(1, r['lanes']); oneway = r['oneway']
         sz = in_sz(p[len(p) // 2, 0], p[len(p) // 2, 1])
         lines = []                                                      # (offset, colour, dashed)
         if cls[i] <= 3:
@@ -798,7 +821,7 @@ def build(ctx):
     # ------------------------------------------------------------ expressway guardrails
     eidx = [i for i in gidx if expressway[i]]
     if eidx:
-        E_u = shapely.union_all([line(i).buffer(half[i] + 0.45, quad_segs=3) for i in eidx])
+        E_u = shapely.union_all([vbuf(i, 0.45) if vary[i] else line(i).buffer(half[i] + 0.45, quad_segs=3) for i in eidx])
         N_u = shapely.union_all([road_buf[i].buffer(2.0, quad_segs=2) for i in gidx if not expressway[i]] +
                                 [line(i, 0).buffer(half[i] + 3.0) for i in range(nR) if not is_ground[i]] + holes)
         rails = E_u.boundary.difference(N_u)

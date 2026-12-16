@@ -758,6 +758,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
     }
 
+    // Leaving a ground road, the rise to the ground beside it is measured over at least this run
+    // (m), so kerbs and road edges up to 0.75 m can be driven over at any speed (the user's request
+    // "路沿可以直接开过去"); before, one frame's travel (speed / 60) made a 0.15 m kerb a wall below
+    // about 55 km/h. Off the road the per-frame slope test is unchanged.
+    const float EdgeRun = 1.0f;
+
     // Corridor map: free driving on the merged world's road network. Roads give the height
     // (the one at the car's level where roads are stacked); bridge and tunnel edges are walls,
     // and so are road edges around The Peak (the photomesh there has no ground to drive on);
@@ -799,13 +805,16 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad);
         if (!hit.ok) {
             // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
-            // the ground beside it is water, a steep cut slope (> 37 degrees) or the map edge
-            // (expressways: their guardrails are solid where they stand, Rails.Collide above)
+            // the ground beside it is water, a steep cut slope (> 37 degrees, a rise of more than
+            // 0.75 m per metre; leaving a ground road measured over EdgeRun, so kerbs and road
+            // edges are driven over) or the map edge (expressways: their guardrails are solid
+            // where they stand, Rails.Collide above)
             bool walled = here.ok && (here.structure || world.IsPhoto(p));
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
-                bool cliff = stepLen > 0.01f && (s1 - s0) / stepLen > 0.75f;
+                float run = here.ok ? Mathf.Max(stepLen, EdgeRun) : stepLen;
+                bool cliff = stepLen > 0.01f && (s1 - s0) / run > 0.75f;
                 walled = world.IsWater(np) || world.IsPhoto(np) || !world.InBounds(np) || cliff;
             }
             if (walled && here.ok) {

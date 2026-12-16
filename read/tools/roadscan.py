@@ -20,6 +20,13 @@ Network (skipped with --route-only):
   G holes       ground samples with no drawn surface
   decks/tubes   drawn surface above a bridge deck's underside / inside a tunnel tube, away from the ends
   kinks         grade change at single polyline nodes; mesh budget (SmokeTest.MemoryReport's count)
+  P piers       pier footprints in other roads' carriageways, old and new placement rule (FEAT-007)
+  W joins       drawn width step where two ways join end to end (HWD1 halves vs way widths), lateral slope
+                of the tapers along chains of such ways (FEAT-008)
+  K edges       ground-road edge that stops the car at 10/30/60/130 km/h, old and new edge rule (FEAT-008)
+Half widths: roads.bytes may end in an HWD1 trailer (half width per point, tapered where ways join end to
+end). The route drive uses corridor_check.query (the half at t, as the game). The network checks A, level,
+B/G and P test carriageways at cc.SH (the larger of a segment's two end halves) as before; K uses the half at t.
 --json writes every headline number; --base PATH prints 'name: before -> after' for every number in both.
 """
 import sys, os, json, struct, time, argparse, importlib.util, numpy as np
@@ -55,11 +62,19 @@ for w in range(n):
     cls, lanes, sw, flags, width, npt = struct.unpack_from('<BBBBfI', b, o); o += 12
     p = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
     ROADS.append((cls, flags, width, p))
+# HWD1 trailer: the half width per point (corridor_build.py, tapered where ways join end to end);
+# without it width / 2 (cc.SHA / cc.SHB hold the same per segment)
+HWD1 = len(b) >= o + 8 and b[o:o + 4] == b'HWD1' and struct.unpack_from('<I', b, o + 4)[0] == sum(len(r[3]) for r in ROADS)
+HWP = []
+if HWD1:
+    o += 8
+    for r_ in ROADS: HWP.append(np.frombuffer(b, np.float32, len(r_[3]), o).astype(np.float64)); o += 4 * len(r_[3])
+else: HWP = [np.full(len(r_[3]), r_[2] / 2) for r_ in ROADS]
 PEAK = n - 1                               # the last road is our Peak Road (the game draws it itself)
 FL = np.array([r[1] for r in ROADS])
 seg_of_road = defaultdict(list)
 for k, w in enumerate(cc.SR): seg_of_road[int(w)].append(k)
-print(f'{OUT}: {MAGIC.decode()} {n} roads, {len(cc.SA)} segments')
+print(f'{OUT}: {MAGIC.decode()} {n} roads, {len(cc.SA)} segments, half widths per point (HWD1) {"yes" if HWD1 else "no"}')
 
 # srf: height of the baked surface (surface_XX_YY.bytes, SRF1) under points; submeshes 0 ground,
 # 1 ground (lan's city), 2 asphalt, 3 sidewalk, 4 kerbs/headwalls (vertical: skipped)
@@ -525,9 +540,10 @@ if not A_.route_only:
         put('mesh_start_mb', round(est(act), 1)); put('mesh_all_mb', round(est(allv), 1))
     # ---------------------------------------------------------- P piers (CorridorWorld.LoadRoads, prototypes/piers.py,
     # piers_fix.py): stations every 40 m from 20 m along the 3D polyline where deck underside - Ground + 1 >= 3 m;
-    # two 1.6 m piers at +-half/2 when half > 6 m, else one 1.8 m pier. Old rule: the pier stands there. New rule
-    # (FEAT-007): shifts 0, +-4 ... +-16 m along the deck, at each the original then 0.5 m lateral steps, the first
-    # position whose footprint is clear of other non-tunnel carriageways + 0.3 m (surface between foot and top)
+    # two 1.6 m piers at +-half/2 when half > 6 m, else one 1.8 m pier (half: the HWD1 half at the station). Old
+    # rule: the pier stands there. New rule (FEAT-007): shifts 0, +-4 ... +-16 m along the deck, at each the original
+    # then 0.5 m lateral steps (within the deck's half there), the first position whose footprint is clear of other
+    # non-tunnel carriageways + 0.3 m (surface between foot and top; carriageways at cc.SH, the larger end half)
     from scipy.spatial import cKDTree
     gb = open(f'{OUT}/ground20.bytes', 'rb').read()
     gR, gC = struct.unpack_from('<II', gb, 4); gX0, gZ0, gS = struct.unpack_from('<3f', gb, 12)
@@ -556,23 +572,24 @@ if not A_.route_only:
     cands = []                              # (way, station, segment, size, lateral, x, z, ux, uz, foot, top)
     for w, (cls, flags, width, p) in enumerate(ROADS):
         if not flags & 1 or flags & 2 or flags & 16 or len(p) < 2: continue
-        half = width / 2; acc = 20.0; run0 = 0.0
+        hp_ = HWP[w]; acc = 20.0; run0 = 0.0
         for i in range(len(p) - 1):
             L = np.linalg.norm(p[i + 1] - p[i])
             while acc < L:
                 q = p[i] + (p[i + 1] - p[i]) * (acc / L); top = q[1] - 1.1; h = top - ground(q[0], q[2]) + 1
                 if h >= 3:
+                    half = hp_[i] + (hp_[i + 1] - hp_[i]) * (acc / L)          # the half at the station (FEAT-008)
                     t = p[min(len(p) - 1, i + 1)] - p[max(0, i - 1)]; t = t[[0, 2]]; t = t / max(np.linalg.norm(t), 1e-6)
                     for lat in ((-half * 0.5, half * 0.5) if half > 6 else (0.0,)):
                         c = q[[0, 2]] + np.array([t[1], -t[0]]) * lat
-                        cands.append((w, run0 + acc, i, 1.6 if half > 6 else 1.8, lat, c[0], c[1], t[0], t[1], top - h, top))
+                        cands.append((w, run0 + acc, i, 1.6 if half > 6 else 1.8, lat, c[0], c[1], t[0], t[1], top - h, top, half))
                 acc += 40.0
             acc -= L; run0 += L
-    old_hit = [pier_hit(w, np.array([x, z]), np.array([ux, uz]), s, ft, tp, 0.0, True) for w, sv, i, s, lat, x, z, ux, uz, ft, tp in cands]
+    old_hit = [pier_hit(w, np.array([x, z]), np.array([ux, uz]), s, ft, tp, 0.0, True) for w, sv, i, s, lat, x, z, ux, uz, ft, tp, _ in cands]
     SHIFTS = (0, 4, -4, 8, -8, 12, -12, 16, -16)
     placed = []; outcome = []; nmoved = nside = 0; cum_w = -1
-    for w, sv, i0, s, lat, x, z, ux, uz, ft, tp in cands:
-        p = ROADS[w][3]; half = ROADS[w][2] / 2
+    for w, sv, i0, s, lat, x, z, ux, uz, ft, tp, half in cands:
+        p = ROADS[w][3]; hp_ = HWP[w]
         if cum_w != w: cum_w = w; cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
         lo, hi = (s / 2 + 0.5, half - s / 2) if lat > 0 else (-(half - s / 2), -s / 2 - 0.5) if lat < 0 else (-(half - s / 2), half - s / 2)
         lats = sorted(np.arange(np.ceil(lo * 2) / 2, hi + 1e-9, 0.5), key=lambda v: abs(v - lat)) if hi > lo else []
@@ -582,11 +599,14 @@ if not A_.route_only:
             sv2 = sv + dv
             if sv2 < 0 or sv2 > cum[-1]: continue
             i = int(np.clip(np.searchsorted(cum, sv2, 'right') - 1, 0, len(p) - 2))
-            q = p[i] + (p[i + 1] - p[i]) * ((sv2 - cum[i]) / max(cum[i + 1] - cum[i], 1e-9))
+            f_ = (sv2 - cum[i]) / max(cum[i + 1] - cum[i], 1e-9)
+            q = p[i] + (p[i + 1] - p[i]) * f_
             top = q[1] - 1.1; h = top - ground(q[0], q[2]) + 1
             if h < 3: continue
+            h_st = hp_[i] + (hp_[i + 1] - hp_[i]) * min(max(f_, 0.0), 1.0)   # a tapering deck: stay under it here
             t = p[min(len(p) - 1, i + 1)] - p[max(0, i - 1)]; t = t[[0, 2]]; t = t / max(np.linalg.norm(t), 1e-6)
             for lt in lats:
+                if abs(lt) > h_st - s / 2 + 1e-4: continue
                 c = q[[0, 2]] + np.array([t[1], -t[0]]) * lt
                 if pier_hit(w, c, t, s, top - h, top, 0.3, False) < 0: res = (dv, lt, c, t, top - h, top); break
             if res: break
@@ -611,6 +631,140 @@ if not A_.route_only:
         print(f'   old: s {s_:6d} ({d:4.1f} m off) pier of {rname(c[0])} at x {c[5]:.1f} z {c[6]:.1f} in {rname(old_hit[k])}; {how}')
     for d, s_, k in dr[:8]:
         print(f'   dropped: s {s_:6d} ({d:4.1f} m off) pier of {rname(cands[k][0])} at x {cands[k][5]:.1f} z {cands[k][6]:.1f}')
+    print(f'({time.time() - t0:.0f} s)')
+    # ---------------------------------------------------------- W joins (prototypes/joins.py, taper_proto.py): nodes
+    # where exactly two ways meet end to end (no other way through it, bend <= 120 degrees: corridor_build.py's
+    # chains). The drawn width on each side of the node: 2 x its HWD1 half there (W_jump_*), the way widths before
+    # FEAT-008 (*_oldwidth). Chains of such ways with a width change: the lateral slope per side d half / d s per
+    # segment, over every segment of those chains (W_slope_p99, the prototype's population) and over the tapered ones
+    btree = cKDTree(np.array(json.load(open(f'{OUT}/binhai_track.json', encoding='utf-8'))['points'])[:, :2]) \
+        if os.path.exists(f'{OUT}/binhai_track.json') else None
+    def away_(w, e):
+        p = ROADS[w][3]; d = p[1 if e == 0 else -2] - p[e]; d = d[[0, 2]]; return d / (np.linalg.norm(d) + 1e-9)
+    def kind_(w): return 'tunnel' if ROADS[w][1] & 2 else 'bridge' if ROADS[w][1] & 1 else 'ground'
+    link = {}; jrows = []
+    for kk, l in ends.items():                      # ends / cnt: section D, E (5 cm keys, Peak Road left out)
+        if len(l) != 2 or cnt[kk] != 2 or l[0][0] == l[1][0]: continue
+        (wa, ea), (wb, eb) = l
+        if np.degrees(np.arccos(np.clip(-np.dot(away_(wa, ea), away_(wb, eb)), -1, 1))) > 120: continue
+        link[(wa, ea)] = (wb, eb); link[(wb, eb)] = (wa, ea)
+        jrows.append(('-'.join(sorted((kind_(wa), kind_(wb)))), abs(ROADS[wa][2] - ROADS[wb][2]),
+                      abs(2 * HWP[wa][ea] - 2 * HWP[wb][eb]), wa, wb, ROADS[wa][3][ea]))
+    jo = np.array([r_[1] for r_ in jrows]); jn = np.array([r_[2] for r_ in jrows])
+    print(f'W joins end to end: {len(jrows)}; drawn width step at the node > 0.5 m {int((jn > 0.5).sum())} (way widths: '
+          f'{int((jo > 0.5).sum())}), > 0.02 m {int((jn > 0.02).sum())} ({int((jo > 0.02).sum())}), max {jn.max() if len(jn) else 0:.2f} m '
+          f'({jo.max() if len(jo) else 0:.1f})')
+    for kk in sorted({r_[0] for r_ in jrows}):
+        m_ = np.array([r_[0] == kk for r_ in jrows])
+        print(f'   {kk:16s} {int(m_.sum()):5d} joins: > 0.5 m {int((jn[m_] > 0.5).sum()):4d} (way widths {int((jo[m_] > 0.5).sum()):4d})')
+    put('W_joins', len(jrows)); put('W_jump_gt050', (jn > 0.5).sum()); put('W_jump_gt002', (jn > 0.02).sum())
+    put('W_jump_gt050_oldwidth', (jo > 0.5).sum()); put('W_jump_gt002_oldwidth', (jo > 0.02).sum())
+    rj = sorted((*spot(r_[5][0], r_[5][2]), k) for k, r_ in enumerate(jrows) if r_[1] > 1.0)
+    rj = [x for x in rj if x[0] < 8]
+    print(f'   on the route (within 8 m, way widths differ by > 1 m): {len(rj)}')
+    put('W_route_joins_gt100_oldwidth', len(rj))
+    for d, s_, k in rj[:8]:
+        _, _, _, wa, wb, q = jrows[k]
+        print(f'     s {s_:6d} {rname(wa)} / {rname(wb)}: way widths {ROADS[wa][2]:.1f} / {ROADS[wb][2]:.1f} m, drawn at the node '
+              f'{2 * HWP[wa][0 if pkey(ROADS[wa][3][0]) == pkey(q) else -1]:.2f} / {2 * HWP[wb][0 if pkey(ROADS[wb][3][0]) == pkey(q) else -1]:.2f} m')
+    seen_ = set(); slopes = []; sloc = []; nch = 0
+    for w0 in range(n):
+        if w0 == PEAK or w0 in seen_ or len(ROADS[w0][3]) < 2: continue
+        cur, e = w0, 0; guard = 0
+        while (cur, e) in link and guard < 10000:
+            nw, ne = link[(cur, e)]
+            if nw == w0: break
+            cur, e = nw, (-1 if ne == 0 else 0); guard += 1
+        seq = []; c_, ce = cur, e
+        while True:
+            seq.append((c_, ce)); seen_.add(c_)
+            oe = -1 if ce == 0 else 0
+            if (c_, oe) not in link: break
+            nw, ne = link[(c_, oe)]
+            if nw in seen_: break
+            c_, ce = nw, ne
+        if len(seq) < 2: continue
+        Pc, Ho, Hn, Wc = [], [], [], []
+        for k, (c_, ce) in enumerate(seq):
+            p = ROADS[c_][3][:, [0, 2]]; hn = HWP[c_]
+            if ce == -1: p = p[::-1]; hn = hn[::-1]
+            if k: p = p[1:]; hn = hn[1:]
+            Pc.append(p); Hn.append(hn); Ho.append(np.full(len(p), ROADS[c_][2] / 2)); Wc.append(np.full(len(p), c_))
+        Pc = np.vstack(Pc); Ho = np.concatenate(Ho); Hn = np.concatenate(Hn); Wc = np.concatenate(Wc)
+        if np.ptp(Ho) < 0.05: continue
+        nch += 1
+        ds_ = np.linalg.norm(np.diff(Pc, axis=0), axis=1)
+        slopes.append(np.abs(np.diff(Hn)) / np.maximum(ds_, 0.1)); sloc.append(np.c_[(Pc[:-1] + Pc[1:]) / 2, Wc[1:]])
+    sl = np.concatenate(slopes) if slopes else np.zeros(1); sloc = np.vstack(sloc) if sloc else np.zeros((1, 3))
+    tap = sl > 1e-6
+    print(f'W chains with a width change {nch}, segments {len(sl)} (tapered {int(tap.sum())}): lateral slope per side p99 {np.percentile(sl, 99):.3f} '
+          f'(tapered segments {np.percentile(sl[tap], 99) if tap.any() else 0:.3f}), max {sl.max():.3f}; steeper than 1:10 {int((sl > 0.10).sum())}')
+    put('W_chains', nch); put('W_slope_p99', np.percentile(sl, 99)); put('W_slope_p99_tapered', np.percentile(sl[tap], 99) if tap.any() else 0.0)
+    put('W_slope_max', sl.max()); put('W_slope_gt010', (sl > 0.10).sum())
+    for k in np.argsort(-sl)[:5]:
+        d, s_ = spot(sloc[k, 0], sloc[k, 1])
+        print(f'   slope {sl[k]:.3f} (1:{1 / max(sl[k], 1e-9):.1f}) {rname(sloc[k, 2])} at x {sloc[k, 0]:.1f} z {sloc[k, 1]:.1f} (route s {s_}, {d:.0f} m off)')
+    print(f'({time.time() - t0:.0f} s)')
+    # ---------------------------------------------------------- K edges (prototypes/kerbs.py, PeakRoadGame.StepCorridor):
+    # both edges of every ground road every 2 m (0.05 m outside the carriageway at the half at t), not inside another
+    # road's carriageway at about this level (-2.5 .. +6 m) or in the photo zone; rise = Ground() (20 m raster) -
+    # road height. Water beside the road (Ground < sea + 0.25) is a wall by design and left out. Old rule: a wall when
+    # rise / step > 0.75 (step = one frame's travel, speed / 60 s); new rule (FEAT-008): rise / max(step, 1.0 m) > 0.75
+    geoid_ = json.load(open(f'{OUT}/world.json'))['geoid']
+    kg = np.nonzero((cc.SF == 0) & (cc.SR != PEAK))[0]
+    KA = cc.SA[kg]; KB = cc.SB[kg]; KL = np.linalg.norm(KB[:, [0, 2]] - KA[:, [0, 2]], axis=1)
+    kg, KA, KB, KL = kg[KL > 0.1], KA[KL > 0.1], KB[KL > 0.1], KL[KL > 0.1]
+    km_ = np.maximum(1, (KL / 2).astype(int)); rep = np.repeat(np.arange(len(kg)), km_)
+    tk = (np.arange(len(rep)) - np.repeat(np.cumsum(km_) - km_, km_) + 0.5) / km_[rep]
+    kd = (KB[:, [0, 2]] - KA[:, [0, 2]]) / KL[:, None]; knr = np.c_[kd[:, 1], -kd[:, 0]]
+    KC = KA[rep][:, [0, 2]] + (KB[rep][:, [0, 2]] - KA[rep][:, [0, 2]]) * tk[:, None]
+    KH = KA[rep, 1] + (KB[rep, 1] - KA[rep, 1]) * tk + cc.SL[kg][rep]
+    khalf = cc.SHA[kg][rep] + (cc.SHB[kg][rep] - cc.SHA[kg][rep]) * tk
+    KP = np.vstack([KC + knr[rep] * (sd * (khalf + 0.05))[:, None] for sd in (-1, 1)])
+    KH = np.tile(KH, 2); KR = np.tile(cc.SR[kg][rep], 2)
+    keep = np.ones(len(KP), bool)
+    ck = (np.floor(KP[:, 0] / cc.CELL).astype(np.int64) << 32) ^ (np.floor(KP[:, 1] / cc.CELL).astype(np.int64) & 0xffffffff)
+    order = np.argsort(ck, kind='stable'); cks = ck[order]; bounds = np.r_[0, np.nonzero(np.diff(cks))[0] + 1, len(order)]
+    for bi in range(len(bounds) - 1):
+        idx = order[bounds[bi]:bounds[bi + 1]]
+        segs = cc.grid.get((int(np.floor(KP[idx[0], 0] / cc.CELL)), int(np.floor(KP[idx[0], 1] / cc.CELL))))
+        if not segs: continue
+        segs = np.array(segs); a = cc.SA[segs][:, [0, 2]]; ab = cc.SB[segs][:, [0, 2]] - a; q = KP[idx]
+        tc = np.clip(((q[:, None, :] - a[None]) * ab[None]).sum(2) / np.maximum((ab * ab).sum(1), 1e-4)[None], 0, 1)
+        dd = ((a[None] + ab[None] * tc[..., None] - q[:, None, :]) ** 2).sum(2)
+        hc = cc.SHA[segs][None] + (cc.SHB[segs] - cc.SHA[segs])[None] * tc
+        hy = cc.SA[segs, 1][None] + (cc.SB[segs, 1] - cc.SA[segs, 1])[None] * tc + cc.SL[segs][None]
+        cov = (dd <= hc ** 2) & (cc.SR[segs][None] != KR[idx][:, None]) & (hy - KH[idx][:, None] > -2.5) & (hy - KH[idx][:, None] < 6.0)
+        keep[idx[cov.any(1)]] = False
+    pc_ = np.round((KP[:, 0] - cc.gx0) / cc.gst).astype(int); pr_ = np.round((KP[:, 1] - cc.gz0) / cc.gst).astype(int)
+    inb = (pc_ >= 0) & (pc_ < cc.cols) & (pr_ >= 0) & (pr_ < cc.rows)
+    photo = np.zeros(len(KP), bool); photo[inb] = cc.MASK[pr_[inb] * cc.cols + pc_[inb]] == 2
+    keep &= ~photo
+    KP, KH, KR = KP[keep], KH[keep], KR[keep]
+    u_ = np.clip((KP[:, 0] - gX0) / gS, 0, gC - 1.0); v_ = np.clip((KP[:, 1] - gZ0) / gS, 0, gR - 1.0)
+    c_ = np.minimum(u_.astype(int), gC - 2); r_ = np.minimum(v_.astype(int), gR - 2); fu = u_ - c_; fv = v_ - r_
+    KG = (G20[r_, c_] * (1 - fu) + G20[r_, c_ + 1] * fu) * (1 - fv) + (G20[r_ + 1, c_] * (1 - fu) + G20[r_ + 1, c_ + 1] * fu) * fv
+    rise = KG - KH; water = KG < geoid_ - (KP[:, 0] ** 2 + KP[:, 1] ** 2) / (2 * 6371000.0) + 0.25; lw = ~water
+    ekm = len(KP) * 2 / 1000
+    print(f'K edges: {len(KP)} samples ({ekm:.0f} km of ground road edge outside junctions and the photo zone), water beside '
+          f'{water.sum() * 2 / 1000:.1f} km; rise to Ground() p50 {np.median(rise[lw]):+.2f} p90 {np.percentile(rise[lw], 90):+.2f} '
+          f'p99 {np.percentile(rise[lw], 99):+.2f} m')
+    put('K_edge_km', round(ekm, 1)); put('K_water_km', round(water.sum() * 2 / 1000, 1))
+    dr_ = rtree.query(KP)[0]; db_ = btree.query(KP)[0] if btree is not None else np.full(len(KP), np.inf)
+    for kmh in (10, 30, 60, 130):
+        step = kmh / 3.6 / 60
+        for tag, run in (('_old', step), ('', max(step, 1.0))):
+            wall = lw & (rise / run > 0.75); kerb = wall & (rise < 0.5)
+            put(f'K_wall_kmh{kmh}{tag}', round(wall.sum() * 2 / 1000, 1)); put(f'K_wall_pct_kmh{kmh}{tag}', round(wall.mean() * 100, 2))
+            put(f'K_kerbwall_kmh{kmh}{tag}', round(kerb.sum() * 2 / 1000, 1))
+            if kmh == 30:
+                put(f'K_route_kerbwall_kmh30{tag}', (kerb & (dr_ < 12)).sum()); put(f'K_binhai_kerbwall_kmh30{tag}', (kerb & (db_ < 12)).sum())
+                put(f'K_route_wall_kmh30{tag}', (wall & (dr_ < 12)).sum()); put(f'K_binhai_wall_kmh30{tag}', (wall & (db_ < 12)).sum())
+            print(f'   {kmh:3d} km/h {"old rule" if tag else "new rule"}: walls {wall.sum() * 2 / 1000:7.1f} km = {wall.mean() * 100:4.1f} % '
+                  f'of the edge, with a rise < 0.5 m (kerbs) {kerb.sum() * 2 / 1000:7.1f} km')
+    put('K_route_edge_samples', (dr_ < 12).sum()); put('K_binhai_edge_samples', (db_ < 12).sum())
+    print(f'   edge samples within 12 m of the route {int((dr_ < 12).sum())}: kerb walls at 30 km/h {RES["K_route_kerbwall_kmh30_old"]} -> '
+          f'{RES["K_route_kerbwall_kmh30"]}; Binhai {int((db_ < 12).sum())}: {RES["K_binhai_kerbwall_kmh30_old"]} -> {RES["K_binhai_kerbwall_kmh30"]}')
     print(f'({time.time() - t0:.0f} s)')
 print(f'done ({time.time() - t0:.0f} s)')
 

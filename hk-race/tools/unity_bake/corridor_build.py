@@ -16,7 +16,8 @@ World frame: ENU metres from ORIGIN on the WGS84 ellipsoid; Unity x = east, y = 
 Outputs (OUT):
   roads.bytes        every road as a 3D polyline every <= 10 m (bridges lifted, sub-sea tunnels
                      lowered), with width, lanes, flags; our Peak Road last (RDS2: the heights
-                     include the surface lift)
+                     include the surface lift); then an HWD1 trailer with the half width per
+                     point (tapered where ways join end to end)
   route_track.json   the route every 2 m with road heights (PeakTrack format) + road names
   terrain_XX.bytes   60 m terrain chunks (TER1), lowered under roads so no road is buried
   heightgrid.bytes   the same 60 m grid for the game (off-road driving, camera, water)
@@ -203,6 +204,89 @@ for wi, r in enumerate(road_list):
     r['nodes'] = [n for k_, n in enumerate(r['nodes']) if k_ == 0 or n != r['nodes'][k_ - 1]]
 road_list = [r for r in road_list if len(r['nodes']) >= 2]
 print('joined', snapped, 'loose way ends to the road next to them')
+
+# ---------------------------------------------------------------- half widths per node (V12)
+# Each OSM way has one width (width_of), and OSM splits a road where its lane count changes, so
+# where two ways meet end to end the asphalt bulged, the deck ribbons and parapets stepped sideways
+# and the game's carriageway stepped, by a lane or more. Chains of ways joined end to end (exactly
+# two way ends at the node and no other way through it, bend <= 120 degrees; the Peak Road is not in
+# road_list) get a half width per node: their ways' w/2 as a step function along the chain (each
+# segment its way's), box-filtered over the chain's arc length (HALF_WIN, HALF_WIN_EXPR with a
+# motorway/trunk way in the chain), the window clamped to the chain (rings wrap around). A shared
+# node has one value. Ways in no chain or in a chain of one width keep exactly w/2. HW[ri] goes to
+# roads.bytes (HWD1 trailer) and to road_surface.py; r['w'] and the height solve are unchanged.
+HALF_WIN, HALF_WIN_EXPR = 40.0, 80.0
+def chain_halfs():
+    nW = len(road_list)
+    HW = [np.full(len(r['nodes']), r['w'] / 2) for r in road_list]
+    occ = np.zeros(N, int)
+    for r in road_list: np.add.at(occ, r['nodes'], 1)
+    w_end = defaultdict(list)
+    for wi, r in enumerate(road_list):
+        w_end[r['nodes'][0]].append((wi, 0)); w_end[r['nodes'][-1]].append((wi, -1))
+    def away(wi, e):
+        nd = road_list[wi]['nodes']; d = XY[nd[1 if e == 0 else -2]] - XY[nd[e]]
+        return d / (np.linalg.norm(d) + 1e-9)
+    link = {}                                         # (way, end) -> (way, end) of the continuation
+    for k, l in w_end.items():
+        if len(l) != 2 or occ[k] != 2 or l[0][0] == l[1][0]: continue
+        (a, ea_), (b_, eb_) = l
+        if np.degrees(np.arccos(np.clip(-np.dot(away(a, ea_), away(b_, eb_)), -1, 1))) > 120: continue
+        link[(a, ea_)] = (b_, eb_); link[(b_, eb_)] = (a, ea_)
+    seen = np.zeros(nW, bool); nch = nchg = npt_chg = nring = 0
+    for w0 in range(nW):
+        if seen[w0]: continue
+        # back from w0's first node to the chain's first way and its free end (once around a ring)
+        cur, ent, ring = w0, 0, False
+        while (cur, ent) in link:
+            pw, pe = link[(cur, ent)]
+            if pw == w0: ring = True; break
+            cur, ent = pw, (-1 if pe == 0 else 0)
+        if ring: cur, ent = w0, 0
+        seq = []; c_, ce = cur, ent                   # (way, the end the chain enters it by)
+        while True:
+            seq.append((c_, ce)); seen[c_] = True
+            oe = -1 if ce == 0 else 0
+            if (c_, oe) not in link: break
+            nw_, ne_ = link[(c_, oe)]
+            if seen[nw_]: break
+            c_, ce = nw_, ne_
+        if len(seq) < 2: continue
+        nch += 1
+        hw_ = np.array([road_list[c_]['w'] / 2 for c_, _ in seq])
+        if (hw_ == hw_[0]).all(): continue
+        nchg += 1; nring += ring
+        # the chain's nodes on one polyline (each way after the first without its shared first node)
+        pos, hseg, own = [], [], []
+        for k, (c_, ce) in enumerate(seq):
+            ix = np.arange(len(road_list[c_]['nodes']))
+            if ce == -1: ix = ix[::-1]
+            own.append((c_, ix, sum(len(q) for q in pos) - (1 if k else 0)))
+            q = XY[np.asarray(road_list[c_]['nodes'])[ix]]
+            pos.append(q if k == 0 else q[1:]); hseg.append(np.full(len(ix) - 1, hw_[k]))
+        pos = np.vstack(pos); hseg = np.concatenate(hseg)
+        S_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pos, axis=0), axis=1))]; Lc = S_[-1]
+        if Lc < 1e-6: continue
+        F_ = np.r_[0, np.cumsum(hseg * np.diff(S_))]       # integral of the step function: linear between nodes
+        win = HALF_WIN_EXPR if min(road_list[c_]['class'] for c_, _ in seq) <= 1 else HALF_WIN
+        if ring:
+            def Fx(s): return np.floor(s / Lc) * F_[-1] + np.interp(np.mod(s, Lc), S_, F_)
+            lo, hi = S_ - win / 2, S_ + win / 2
+        else:
+            def Fx(s): return np.interp(s, S_, F_)
+            lo, hi = np.maximum(0, S_ - win / 2), np.minimum(Lc, S_ + win / 2)
+        sm = (Fx(hi) - Fx(lo)) / np.maximum(hi - lo, 1e-9)
+        # rounding: a node whose window holds one width keeps exactly that w/2
+        for hs_ in (np.r_[hseg[:1], hseg], np.r_[hseg, hseg[-1:]]):
+            sm = np.where(np.abs(sm - hs_) < 1e-6, hs_, sm)
+        if ring: sm[-1] = sm[0]
+        for c_, ix, off in own:
+            HW[c_][ix] = sm[off:off + len(ix)]
+        npt_chg += sum(int((HW[c_] != road_list[c_]['w'] / 2).sum()) for c_, _, _ in own)
+    print(f'half widths: {nch} chains of ways joined end to end, {nchg} with a width change ({nring} rings), '
+          f'{npt_chg} way points tapered (window {HALF_WIN:.0f} m, {HALF_WIN_EXPR:.0f} m with a motorway/trunk way)')
+    return HW
+HW = chain_halfs()
 
 # edges
 ea, eb, est, ebr, etu, ehalf = [], [], [], [], [], []
@@ -965,7 +1049,7 @@ if os.environ.get('SURFACE', '1') == '1':
         c = np.clip(np.round((np.asarray(x) - X0) / STEPM).astype(int), 0, cols - 1); r = np.clip(np.round((np.asarray(z) - Z0) / STEPM).astype(int), 0, rows - 1)
         return built_share[r, c]
     bb_env = os.environ.get('SURFACE_BBOX')
-    SURF = road_surface.build(dict(OUT=OUT, roads=road_list, XY=XY, Z=Z, lifts=WL, X0=X0, Z0=Z0, STEPM=STEPM, rows=rows, cols=cols,
+    SURF = road_surface.build(dict(OUT=OUT, roads=road_list, XY=XY, Z=Z, lifts=WL, halfs=HW, X0=X0, Z0=Z0, STEPM=STEPM, rows=rows, cols=cols,
                                    U=U, sea=sea_f, photo_zone=photo_zone, tint3=tint3, rock=rock, geoid=GEOID_N,
                                    in_city=in_city, urban_share=urban_share,
                                    in_shenzhen=lambda x, z: z > 12500 or (x < -6000 and z > 7800),
@@ -1106,6 +1190,9 @@ if bfiles:
 # f32 xyz[points] (x east, y up, z north). y is the road surface the car drives on and the asphalt
 # shows: node height + the surface lift above (WL; the Peak Road + 0.15 m). The game adds no lift to
 # RDS2 data (RDS1 held the node heights, and the game added a lift per segment by its own rules).
+# After the last road: "HWD1" | u32 points | f32 half width per point of every road in file order
+# (HW: the drawn half width, tapered along ways joined end to end; else width / 2). Readers that stop
+# after n roads ignore it; without it the half is width / 2 everywhere.
 with open(f'{OUT}/roads.bytes', 'wb') as f:
     f.write(struct.pack('<4sI', b'RDS2', len(road_list) + 1))
     for ri, r in enumerate(road_list):
@@ -1121,6 +1208,10 @@ with open(f'{OUT}/roads.bytes', 'wb') as f:
     pp = peak[::2]
     f.write(struct.pack('<BBbBfI', 3, 2, 0, 16, 2 * (3.8 + 0.45), len(pp)))
     f.write(np.c_[pp[:, 0], pp[:, 2] + PEAK_LIFT, pp[:, 1]].astype(np.float32).tobytes())
+    # HWD1 trailer: the half width per point of every road in file order (HW, tapered where ways
+    # join end to end; the Peak Road its width / 2)
+    hwd = np.concatenate(HW + [np.full(len(pp), 3.8 + 0.45)]).astype(np.float32)
+    f.write(struct.pack('<4sI', b'HWD1', len(hwd))); f.write(hwd.tobytes())
 print('roads written')
 
 
