@@ -523,6 +523,95 @@ if not A_.route_only:
         est = lambda v: (v[0] * 40 + v[1] * 4) / 2 ** 20
         print(f'mesh: active at the start {act[0]} vertices ~{est(act):.1f} MB; all chunks {allv[0]} vertices ~{est(allv):.1f} MB')
         put('mesh_start_mb', round(est(act), 1)); put('mesh_all_mb', round(est(allv), 1))
+    # ---------------------------------------------------------- P piers (CorridorWorld.LoadRoads, prototypes/piers.py,
+    # piers_fix.py): stations every 40 m from 20 m along the 3D polyline where deck underside - Ground + 1 >= 3 m;
+    # two 1.6 m piers at +-half/2 when half > 6 m, else one 1.8 m pier. Old rule: the pier stands there. New rule
+    # (FEAT-007): shifts 0, +-4 ... +-16 m along the deck, at each the original then 0.5 m lateral steps, the first
+    # position whose footprint is clear of other non-tunnel carriageways + 0.3 m (surface between foot and top)
+    from scipy.spatial import cKDTree
+    gb = open(f'{OUT}/ground20.bytes', 'rb').read()
+    gR, gC = struct.unpack_from('<II', gb, 4); gX0, gZ0, gS = struct.unpack_from('<3f', gb, 12)
+    G20 = np.frombuffer(gb, np.int16, gR * gC, 24).astype(np.float64).reshape(gR, gC) * 0.04 - 120.0
+    def ground(x, z):                       # CorridorWorld.Ground on the 20 m raster (bilinear)
+        u = min(max((x - gX0) / gS, 0.0), gC - 1.0); v = min(max((z - gZ0) / gS, 0.0), gR - 1.0)
+        c = min(int(u), gC - 2); r = min(int(v), gR - 2); fu = u - c; fv = v - r
+        return (G20[r, c] * (1 - fu) + G20[r, c + 1] * fu) * (1 - fv) + (G20[r + 1, c] * (1 - fu) + G20[r + 1, c + 1] * fu) * fv
+    POFF = np.array([(0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1)], float)
+    def pier_hit(w, c, u, s, foot, top, margin, tunnels):
+        """the road whose carriageway (+ margin) holds the footprint deepest at a level between foot and top, else -1"""
+        pts = c + (POFF[:, :1] * u + POFF[:, 1:] * np.array([u[1], -u[0]])) * s / 2
+        sg = set()
+        for q in pts: sg.update(cc.grid.get((int(np.floor(q[0] / cc.CELL)), int(np.floor(q[1] / cc.CELL))), []))
+        if not sg: return -1
+        sg = np.array(sorted(sg)); sg = sg[(cc.SR[sg] != w) & (tunnels | ((cc.SF[sg] & 2) == 0))]
+        if not len(sg): return -1
+        a = cc.SA[sg][:, [0, 2]]; ab = cc.SB[sg][:, [0, 2]] - a
+        tt = np.clip(((pts[:, None, :] - a[None]) * ab[None]).sum(2) / np.maximum((ab * ab).sum(1), 1e-4)[None], 0, 1)
+        dd = np.sqrt(((a[None] + ab[None] * tt[..., None] - pts[:, None, :]) ** 2).sum(2))
+        hy = cc.SA[sg, 1][None] + (cc.SB[sg, 1] - cc.SA[sg, 1])[None] * tt + cc.SL[sg][None]
+        inside = (dd < cc.SH[sg][None] + margin) & (hy > foot) & (hy < top)
+        if not inside.any(): return -1
+        j = np.nonzero(inside.any(0))[0]
+        return int(cc.SR[sg[j[np.argmax((cc.SH[sg][j][None] - dd[:, j]).max(0))]]])
+    cands = []                              # (way, station, segment, size, lateral, x, z, ux, uz, foot, top)
+    for w, (cls, flags, width, p) in enumerate(ROADS):
+        if not flags & 1 or flags & 2 or flags & 16 or len(p) < 2: continue
+        half = width / 2; acc = 20.0; run0 = 0.0
+        for i in range(len(p) - 1):
+            L = np.linalg.norm(p[i + 1] - p[i])
+            while acc < L:
+                q = p[i] + (p[i + 1] - p[i]) * (acc / L); top = q[1] - 1.1; h = top - ground(q[0], q[2]) + 1
+                if h >= 3:
+                    t = p[min(len(p) - 1, i + 1)] - p[max(0, i - 1)]; t = t[[0, 2]]; t = t / max(np.linalg.norm(t), 1e-6)
+                    for lat in ((-half * 0.5, half * 0.5) if half > 6 else (0.0,)):
+                        c = q[[0, 2]] + np.array([t[1], -t[0]]) * lat
+                        cands.append((w, run0 + acc, i, 1.6 if half > 6 else 1.8, lat, c[0], c[1], t[0], t[1], top - h, top))
+                acc += 40.0
+            acc -= L; run0 += L
+    old_hit = [pier_hit(w, np.array([x, z]), np.array([ux, uz]), s, ft, tp, 0.0, True) for w, sv, i, s, lat, x, z, ux, uz, ft, tp in cands]
+    SHIFTS = (0, 4, -4, 8, -8, 12, -12, 16, -16)
+    placed = []; outcome = []; nmoved = nside = 0; cum_w = -1
+    for w, sv, i0, s, lat, x, z, ux, uz, ft, tp in cands:
+        p = ROADS[w][3]; half = ROADS[w][2] / 2
+        if cum_w != w: cum_w = w; cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        lo, hi = (s / 2 + 0.5, half - s / 2) if lat > 0 else (-(half - s / 2), -s / 2 - 0.5) if lat < 0 else (-(half - s / 2), half - s / 2)
+        lats = sorted(np.arange(np.ceil(lo * 2) / 2, hi + 1e-9, 0.5), key=lambda v: abs(v - lat)) if hi > lo else []
+        lats = [lat] + [v for v in lats if abs(v - lat) > 1e-6]
+        res = None
+        for dv in SHIFTS:
+            sv2 = sv + dv
+            if sv2 < 0 or sv2 > cum[-1]: continue
+            i = int(np.clip(np.searchsorted(cum, sv2, 'right') - 1, 0, len(p) - 2))
+            q = p[i] + (p[i + 1] - p[i]) * ((sv2 - cum[i]) / max(cum[i + 1] - cum[i], 1e-9))
+            top = q[1] - 1.1; h = top - ground(q[0], q[2]) + 1
+            if h < 3: continue
+            t = p[min(len(p) - 1, i + 1)] - p[max(0, i - 1)]; t = t[[0, 2]]; t = t / max(np.linalg.norm(t), 1e-6)
+            for lt in lats:
+                c = q[[0, 2]] + np.array([t[1], -t[0]]) * lt
+                if pier_hit(w, c, t, s, top - h, top, 0.3, False) < 0: res = (dv, lt, c, t, top - h, top); break
+            if res: break
+        outcome.append(res)
+        if res:
+            placed.append((w, s, *res)); nmoved += res[0] != 0 or res[1] != lat; nside += res[1] != lat
+    new_hit = [pier_hit(w, c, t, s, ft, tp, 0.0, True) for w, s, dv, lt, c, t, ft, tp in placed]
+    rtree = cKDTree(P[:, :2])
+    def spot(x, z): d, k = rtree.query([x, z]); return d, k * 2
+    oh = sorted((*spot(cands[k][5], cands[k][6]), k) for k in range(len(cands)) if old_hit[k] >= 0)
+    dr = sorted((*spot(cands[k][5], cands[k][6]), k) for k in range(len(cands)) if outcome[k] is None)
+    print(f'P piers: {len(cands)} on {len({c[0] for c in cands})} bridge ways; old rule: footprint in another road\'s carriageway '
+          f'{len(oh)} (within 8 m of the route {sum(1 for r in oh if r[0] < 8)}, 30 m {sum(1 for r in oh if r[0] < 30)}); '
+          f'new rule: placed {len(placed)} (moved {nmoved}, sideways {nside}), dropped {len(dr)} (within 30 m of the route '
+          f'{sum(1 for r in dr if r[0] < 30)}), in a carriageway {sum(1 for h in new_hit if h >= 0)}')
+    put('P_piers_oldrule', len(cands)); put('P_in_road_oldrule', len(oh))
+    put('P_placed', len(placed)); put('P_moved', nmoved); put('P_moved_sideways', nside); put('P_dropped', len(dr))
+    put('P_dropped_route30', sum(1 for r in dr if r[0] < 30)); put('P_in_road', sum(1 for h in new_hit if h >= 0))
+    for d, s_, k in oh[:8]:
+        res = outcome[k]; c = cands[k]
+        how = 'dropped' if res is None else f'now {res[0]:+d} m along, lateral {res[1]:+.1f} m at x {res[2][0]:.1f} z {res[2][1]:.1f}'
+        print(f'   old: s {s_:6d} ({d:4.1f} m off) pier of {rname(c[0])} at x {c[5]:.1f} z {c[6]:.1f} in {rname(old_hit[k])}; {how}')
+    for d, s_, k in dr[:8]:
+        print(f'   dropped: s {s_:6d} ({d:4.1f} m off) pier of {rname(cands[k][0])} at x {cands[k][5]:.1f} z {cands[k][6]:.1f}')
+    print(f'({time.time() - t0:.0f} s)')
 print(f'done ({time.time() - t0:.0f} s)')
 
 if A_.json:

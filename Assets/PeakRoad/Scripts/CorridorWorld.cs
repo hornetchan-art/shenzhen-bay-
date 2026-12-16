@@ -305,6 +305,9 @@ public class CorridorWorld : MonoBehaviour {
         // with a baked surface only bridge/tunnel ribbons are drawn, so only their joins are mitred
         // (square ends left wedge gaps of up to 2.8 m in curved decks); RDS2 lifts are already blended
         JoinContinuations(edgeScale, HasSurface, !baked);
+        // pier candidates (road, walls kit, arc station, segment, size, lateral offset): placed after
+        // this loop, when every road's segments are in the grid
+        var pierCands = new List<(int road, MeshKit kit, float station, int seg, float size, float lat)>();
         for (int w = 0; w < n; w++) {
             var info = Roads[w];
             byte cls = info.cls, lanes = info.lanes, flags = info.flags; float width = info.width;
@@ -434,7 +437,7 @@ public class CorridorWorld : MonoBehaviour {
             }
             if (!tunnel) {   // piers every ~40 m where the deck is well above the ground
                 var wk = Kit(walls, pts[0]);
-                float acc = 20f;
+                float acc = 20f, run0 = 0f;
                 for (int i = 0; i + 1 < np; i++) {
                     float len = Vector3.Distance(pts[i], pts[i + 1]);
                     for (; acc < len; acc += 40f) {
@@ -442,13 +445,61 @@ public class CorridorWorld : MonoBehaviour {
                         float g = Ground(new Vector2(p.x, p.z));
                         float top = p.y - 1.1f, h = top - g + 1f;
                         if (h < 3f) continue;
-                        var rot = Quaternion.LookRotation(new Vector3(rights[i].z, 0, -rights[i].x));
-                        if (half > 6f) foreach (var sd in new[] { -1f, 1f }) wk.Box(p + rights[i] * sd * half * 0.5f + Vector3.up * (top - p.y - h / 2), new Vector3(1.6f, h, 1.6f), rot);
-                        else wk.Box(p + Vector3.up * (top - p.y - h / 2), new Vector3(1.8f, h, 1.8f), rot);
+                        if (half > 6f) foreach (var sd in new[] { -1f, 1f }) pierCands.Add((w, wk, run0 + acc, i, 1.6f, sd * half * 0.5f));
+                        else pierCands.Add((w, wk, run0 + acc, i, 1.8f, 0f));
                     }
-                    acc -= len;
+                    acc -= len; run0 += len;
                 }
             }
+        }
+        // piers off other roads (V11 "柱子不能建在路面上"): a pier whose footprint stands in another
+        // road's carriageway moves along its deck (0, +-4 ... +-16 m) and, at each station, sideways
+        // under the deck in 0.5 m steps (a twin pier stays on its own side); with no clear position
+        // it is dropped
+        int pPlaced = 0, pMoved = 0, pSide = 0, pDropped = 0, cumRoad = -1;
+        float[] cum = null; var lats = new List<float>();
+        foreach (var c in pierCands) {
+            var pts = Roads[c.road].pts; var rights = roadRight[c.road]; int np = pts.Length;
+            float half = Roads[c.road].width / 2f, hs = c.size / 2f;
+            if (cumRoad != c.road) {   // arc length of the 3D polyline, as the station walk above
+                cumRoad = c.road; cum = new float[np];
+                for (int i = 1; i < np; i++) cum[i] = cum[i - 1] + Vector3.Distance(pts[i - 1], pts[i]);
+            }
+            float lo = c.lat > 0f ? hs + 0.5f : -(half - hs), hi = c.lat < 0f ? -hs - 0.5f : half - hs;
+            lats.Clear(); lats.Add(c.lat);
+            if (hi > lo)
+                for (int k = Mathf.CeilToInt(lo * 2f - 1e-4f); k * 0.5f <= hi + 1e-4f; k++)
+                    if (Mathf.Abs(k * 0.5f - c.lat) > 1e-4f) lats.Add(k * 0.5f);
+            for (int a = 2; a < lats.Count; a++) {   // stable insertion sort by distance from the original
+                float v = lats[a], dv = Mathf.Abs(v - c.lat); int j = a - 1;
+                for (; j >= 1 && Mathf.Abs(lats[j] - c.lat) > dv; j--) lats[j + 1] = lats[j];
+                lats[j + 1] = v;
+            }
+            bool done = false;
+            for (int si = 0; si < PierShifts.Length && !done; si++) {
+                float sv = c.station + PierShifts[si];
+                if (sv < 0f || sv > cum[np - 1]) continue;
+                int i = Mathf.Clamp(c.seg, 0, np - 2);
+                while (i > 0 && cum[i] > sv) i--;
+                while (i < np - 2 && cum[i + 1] <= sv) i++;
+                var p = Vector3.Lerp(pts[i], pts[i + 1], (sv - cum[i]) / Mathf.Max(1e-6f, cum[i + 1] - cum[i]));
+                float g = Ground(new Vector2(p.x, p.z));
+                float top = p.y - 1.1f, h = top - g + 1f;
+                if (h < 3f) continue;
+                var right = rights[i]; var along = new Vector2(-right.z, right.x);
+                foreach (var lt in lats) {
+                    var cxz = new Vector2(p.x + right.x * lt, p.z + right.z * lt);
+                    if (!PierClear(cxz, along, c.size, top - h, top, c.road)) continue;
+                    var rot = Quaternion.LookRotation(new Vector3(right.z, 0, -right.x));
+                    c.kit.Box(p + right * lt + Vector3.up * (top - p.y - h / 2), new Vector3(c.size, h, c.size), rot);
+                    AddPier(cxz, hs);
+                    pPlaced++; bool side = lt != c.lat;
+                    if (si > 0 || side) pMoved++;
+                    if (side) pSide++;
+                    done = true; break;
+                }
+            }
+            if (!done) pDropped++;
         }
         Emit(kits, "Roads", asphalt);
         Emit(walls, "Structures", concrete);
@@ -460,7 +511,8 @@ public class CorridorWorld : MonoBehaviour {
         System.Action<MeshRenderer> noShadow = r => { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.gameObject.layer = Urp.NoReflectLayer; };
         Emit(lights, "TunnelLights", MeshKit.Glow(new Color(3.4f, 3.1f, 2.6f)), false, noShadow);
         Emit(signs, "TunnelSigns", MeshKit.Glow(new Color(0.15f, 1.6f, 0.45f)), false, noShadow);
-        Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks");
+        Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks, " +
+                  $"piers {pPlaced} placed ({pMoved} moved, {pSide} sideways), {pDropped} dropped");
     }
 
     static long PointKey(Vector3 p) => ((long)Mathf.RoundToInt(p.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(p.z * 20f);
@@ -1002,6 +1054,59 @@ public class CorridorWorld : MonoBehaviour {
             if ((a + ab * t - p).sqrMagnitude > r * r) continue;
             if (Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) - y) < 3f) return true;
         }
+        return false;
+    }
+
+    // pier placement (LoadRoads): station shifts along the deck, footprint samples (centre, corners,
+    // edge midpoints) as (along, right) in half sizes
+    static readonly float[] PierShifts = { 0f, 4f, -4f, 8f, -8f, 12f, -12f, 16f, -16f };
+    static readonly float[] PierFoot = { 0, 0, 1, 1, 1, -1, -1, 1, -1, -1, 1, 0, -1, 0, 0, 1, 0, -1 };
+
+    // a size x size pier at c (`along` the unit road direction) from foot to top stands clear of
+    // every other road's carriageway + 0.3 m whose surface lies between its foot and top
+    // (tunnels do not count)
+    bool PierClear(Vector2 c, Vector2 along, float size, float foot, float top, int road) {
+        var right = new Vector2(along.y, -along.x);
+        for (int k = 0; k < 9; k++) {
+            var q = c + (along * PierFoot[2 * k] + right * PierFoot[2 * k + 1]) * (size * 0.5f);
+            if (!grid.TryGetValue(Key(Mathf.FloorToInt(q.x / Cell), Mathf.FloorToInt(q.y / Cell)), out var l)) continue;
+            foreach (var i in l) {
+                var s = segs[i];
+                if (s.road == road || (s.flags & TunnelFlag) != 0) continue;
+                var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                float r = s.half + 0.3f;
+                if ((a + ab * t - q).sqrMagnitude >= r * r) continue;
+                float y = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+                if (y > foot && y < top) return false;
+            }
+        }
+        return true;
+    }
+
+    // the placed piers: x, z, half size, in 32 m cells by footprint
+    readonly List<Vector3> piers = new List<Vector3>();
+    readonly Dictionary<long, List<int>> pierGrid = new Dictionary<long, List<int>>();
+    void AddPier(Vector2 c, float hs) {
+        int id = piers.Count; piers.Add(new Vector3(c.x, c.y, hs));
+        for (int gx = Mathf.FloorToInt((c.x - hs) / Cell); gx <= Mathf.FloorToInt((c.x + hs) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((c.y - hs) / Cell); gy <= Mathf.FloorToInt((c.y + hs) / Cell); gy++) {
+                long kk = Key(gx, gy);
+                if (!pierGrid.TryGetValue(kk, out var l)) pierGrid[kk] = l = new List<int>();
+                l.Add(id);
+            }
+    }
+
+    // a pier within r of p (box test on the pier's square footprint; street furniture placement)
+    public bool NearPier(Vector2 p, float r) {
+        for (int gx = Mathf.FloorToInt((p.x - r) / Cell); gx <= Mathf.FloorToInt((p.x + r) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((p.y - r) / Cell); gy <= Mathf.FloorToInt((p.y + r) / Cell); gy++) {
+                if (!pierGrid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    var q = piers[i];
+                    if (Mathf.Abs(p.x - q.x) < r + q.z && Mathf.Abs(p.y - q.y) < r + q.z) return true;
+                }
+            }
         return false;
     }
 
