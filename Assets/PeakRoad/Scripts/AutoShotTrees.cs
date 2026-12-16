@@ -13,6 +13,7 @@ public partial class AutoShot {
         game.hud = false;
         bool traffic = Traffic.On;
         Traffic.On = false;
+        _ = Urp.DrawCalls;   // start the render counters now (the first reading of a new counter is 0)
         var spots = new (string name, float s)[] {
             ("trees_01_dongbin", 3100f),
             ("trees_02_ping_ha", 14400f),
@@ -28,6 +29,10 @@ public partial class AutoShot {
             if (cam != null) {
                 float keep = cam.farClipPlane;
                 cam.farClipPlane = game.map.FogEnd + 500f;
+                // the car's reflection probe renders one cube face per frame (time-sliced) and adds a
+                // different number of draws each frame (trees are not in it): off while measuring
+                var probes = FindObjectsByType<ReflectionProbe>(FindObjectsSortMode.None);
+                foreach (var rp in probes) rp.enabled = false;
                 for (int d = 0; d <= 2; d++) {
                     Urp.SetDetailForTest(d);
                     foreach (var t in TreeImpostors.All) t.RefreshForTest();
@@ -51,6 +56,7 @@ public partial class AutoShot {
                 Urp.SetDetailForTest(0);
                 foreach (var t in TreeImpostors.All) t.RefreshForTest();
                 cam.farClipPlane = keep;
+                foreach (var rp in probes) rp.enabled = true;
                 yield return Frames(2);
             }
             yield return Shot(dir, $"{sp.name}_chase", game, log, clock);
