@@ -230,6 +230,17 @@ public class TreeImpostors : MonoBehaviour {
         return n;
     }
 
+    // shown chunk meshes inside the frustum (one draw each) and their triangles (2 per tree); autoshot
+    public void FrustumForTest(Plane[] planes, out int draws, out long tris) {
+        draws = 0; tris = 0;
+        foreach (var c in chunks) {
+            if (!c.go.activeSelf) continue;
+            var r = c.go.GetComponent<MeshRenderer>();
+            if (r == null || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+            draws++; tris += 2L * c.n;
+        }
+    }
+
     static List<TreeImpostors> Sorted() {
         var l = new List<TreeImpostors>();
         foreach (var t in All) if (t != null) l.Add(t);

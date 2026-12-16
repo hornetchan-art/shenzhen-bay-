@@ -154,6 +154,8 @@ public class TreeModels : MonoBehaviour {
     PeakRoadGame game; float nextFind, kmh;
 
     // autoshot: "near models <n> (<v> variants, <draws> draws, <k>k tris, fade <start>-<end> m, <speed> km/h)"
+    public static int LastDraws => statDraws;      // near-model batches of the last frame (autoshot)
+    public static long LastTris => statTris;
     public static string Stats => ok
         ? $"near models {statN} ({statVariants} variants, {statDraws} draws, {statTris / 1000}k tris, fade {fade.x:0.#}-{fade.y:0.#} m, {statKmh:0} km/h)"
         : "near models off";

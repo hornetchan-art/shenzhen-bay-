@@ -4,7 +4,7 @@
     python tree_compare.py --selftest
 
 Reads <dir>/status.txt of both runs (lines "<spot> detail <d>: <n> draw calls, <t>M triangles,
-<mb> MB; trees within 60 m <n>; <stats>" and shot lines "<name>: ..."), writes <out_dir>/table.md
+<mb> MB; trees within 60 m <n>; [tree draws <d>, <t>k tree triangles; ]<stats>" and shot lines "<name>: ..."), writes <out_dir>/table.md
 (one row per spot and detail) and, for every <name>.jpg present in both dirs, a side-by-side
 <out_dir>/<name>.jpg (before left, after right).
 """
@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 
 STAT = re.compile(r"^(\S+) detail (\d): (\d+) draw calls, ([\d.]+)M triangles, (\d+) MB; "
                   r"trees within 60 m (\d+); ?(.*)$")
+TREE = re.compile(r"^tree draws (\d+), ([\d.]+)k tree triangles;? ?")
 SHOT = re.compile(r"^(\S+): ")
 
 
@@ -29,8 +30,11 @@ def parse(path):
             m = STAT.match(line)
             if m:
                 spot, d = m.group(1), int(m.group(2))
+                tail = m.group(7).strip()
+                t = TREE.match(tail)   # CPU-counted tree draws (since the third CI round)
                 stats[(spot, d)] = dict(draws=int(m.group(3)), tris=float(m.group(4)), mb=int(m.group(5)),
-                                        near=int(m.group(6)), tail=m.group(7).strip())
+                                        near=int(m.group(6)), tail=tail[t.end():] if t else tail,
+                                        tdraws=int(t.group(1)) if t else None, ttris=float(t.group(2)) if t else None)
                 continue
             m = SHOT.match(line)
             if m:
@@ -41,9 +45,9 @@ def parse(path):
 def arrow(a, b, key, fmt):
     if a is None and b is None:
         return "-"
-    if a is None:
-        return "- → " + fmt.format(b[key])
-    if b is None:
+    if a is None or a.get(key) is None:
+        return "- → " + (fmt.format(b[key]) if b and b.get(key) is not None else "-")
+    if b is None or b.get(key) is None:
         return fmt.format(a[key]) + " → -"
     d = b[key] - a[key]
     return f"{fmt.format(a[key])} → {fmt.format(b[key])} ({'+' if d >= 0 else ''}{fmt.format(d)})"
@@ -51,12 +55,12 @@ def arrow(a, b, key, fmt):
 
 def table(before, after):
     keys = sorted(set(before) | set(after))
-    rows = ["| spot | detail | draw calls | triangles (M) | MB | trees within 60 m | tree stats before | tree stats after |",
-            "|---|---|---|---|---|---|---|---|"]
+    rows = ["| spot | detail | tree draws | tree triangles (k) | draw calls | triangles (M) | MB | trees within 60 m | tree stats before | tree stats after |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for k in keys:
         a, b = before.get(k), after.get(k)
-        rows.append("| {} | {} | {} | {} | {} | {} | {} | {} |".format(
-            k[0], k[1], arrow(a, b, "draws", "{}"), arrow(a, b, "tris", "{:.2f}"), arrow(a, b, "mb", "{}"),
+        rows.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+            k[0], k[1], arrow(a, b, "tdraws", "{}"), arrow(a, b, "ttris", "{:.1f}"), arrow(a, b, "draws", "{}"), arrow(a, b, "tris", "{:.2f}"), arrow(a, b, "mb", "{}"),
             arrow(a, b, "near", "{}"), a["tail"] if a else "-", b["tail"] if b else "-"))
     return "\n".join(rows) + "\n"
 
@@ -104,7 +108,7 @@ def selftest():
         lines = []
         for d in range(3):
             lines.append(f"trees_01_dongbin detail {d}: {draws - 20 * d} draw calls, {1.5 - 0.2 * d:.2f}M triangles, "
-                         f"{900 + d} MB; trees within 60 m 37; Forest chunks {30 - d}/120 trees {4000 - 100 * d}")
+                         f"{900 + d} MB; trees within 60 m 37; tree draws {draws // 10}, 12.5k tree triangles; Forest chunks {30 - d}/120 trees {4000 - 100 * d}")
         lines.append("trees_01_dongbin_chase: s=3100 frame=100 wall=10s")
         lines.append("trees_01_dongbin close: no tree within 40 m")
         with open(os.path.join(dirs[k], "status.txt"), "w") as f:
@@ -112,7 +116,8 @@ def selftest():
         Image.new("RGB", (320, 180), col).save(os.path.join(dirs[k], "trees_01_dongbin_chase.jpg"))
     names = compare(dirs["before"], dirs["after"], dirs["out"])
     md = open(os.path.join(dirs["out"], "table.md"), encoding="utf-8").read()
-    assert "| trees_01_dongbin | 0 | 410 → 455 (+45) |" in md, md
+    assert "| trees_01_dongbin | 0 | 41 → 45 (+4) | 12.5 → 12.5 (+0.0) | 410 → 455 (+45) |" in md, md
+    assert "| Forest chunks 30/120" in md, md
     assert "| trees_01_dongbin | 2 |" in md, md
     assert names == ["trees_01_dongbin_chase"], names
     comp = Image.open(os.path.join(dirs["out"], "trees_01_dongbin_chase.jpg"))
