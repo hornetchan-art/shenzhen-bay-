@@ -36,20 +36,22 @@ public partial class AutoShot {
                 for (int d = 0; d <= 2; d++) {
                     Urp.SetDetailForTest(d);
                     foreach (var t in TreeImpostors.All) t.RefreshForTest();
-                    yield return Frames(2);
+                    yield return MeasureFrames();
                     int n = 0;
                     foreach (var t in TreeImpostors.All) n += t.CountWithinForTest(cam.transform.position, 60f);
-                    string line = $"{sp.name} detail {d}: {Urp.DrawCalls} draw calls, {Urp.Triangles / 1e6f:0.00}M triangles, {Urp.MemoryMB} MB; trees within 60 m {n}; {TreeImpostors.StatsLine()}";
+                    string line = $"{sp.name} detail {d}: {meanDraws} draw calls, {meanTris / 1e6f:0.00}M triangles, {Urp.MemoryMB} MB; trees within 60 m {n}; {TreeImpostors.StatsLine()}";
                     log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
                 }
-                // speed rule: below and above the band where the near models give way to impostors
-                foreach (float kmh in new[] { TreeModels.SpeedFrom - 30f, TreeModels.SpeedTo + 30f })
+                // speed rule: above the band where the near models give way to impostors (the detail
+                // lines above are the car standing, below the band: every speed under SpeedFrom
+                // selects the same near models)
+                foreach (float kmh in new[] { TreeModels.SpeedTo + 30f })
                     for (int d = 0; d <= 1; d++) {
                         TreeModels.SpeedForTest = kmh;
                         Urp.SetDetailForTest(d);
                         foreach (var t in TreeImpostors.All) t.RefreshForTest();
-                        yield return Frames(2);
-                        string line = $"{sp.name} speed {kmh:0} km/h detail {d}: {Urp.DrawCalls} draw calls, {Urp.Triangles / 1e6f:0.00}M triangles; {TreeModels.Stats}";
+                        yield return MeasureFrames();
+                        string line = $"{sp.name} speed {kmh:0} km/h detail {d}: {meanDraws} draw calls, {meanTris / 1e6f:0.00}M triangles; {TreeModels.Stats}";
                         log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
                     }
                 TreeModels.SpeedForTest = -1f;
@@ -97,5 +99,27 @@ public partial class AutoShot {
             yield return Frames(1);
         }
         Traffic.On = traffic;
+    }
+
+    // draw calls and triangles of a setting: the mean of MeanFrames frames after 2 settling frames.
+    // In CI (lavapipe, ~20 s a frame) a frame's counters are taken while the render thread may still
+    // be drawing it, so one frame's draws are split with the next (seen: 1292 then 37 at the same
+    // settings); the mean over consecutive frames of a still scene does not depend on the split.
+    const int MeanFrames = 3;
+    static Unity.Profiling.ProfilerRecorder meanDrawRec, meanTriRec;
+    long meanDraws, meanTris;
+    IEnumerator MeasureFrames() {
+        if (!meanDrawRec.Valid) {
+            meanDrawRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count", MeanFrames);
+            meanTriRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count", MeanFrames);
+        }
+        yield return Frames(2 + MeanFrames);
+        meanDraws = Mean(meanDrawRec); meanTris = Mean(meanTriRec);
+    }
+    static long Mean(Unity.Profiling.ProfilerRecorder r) {
+        if (!r.Valid || r.Count == 0) return -1;
+        long sum = 0;
+        for (int i = 0; i < r.Count; i++) sum += r.GetSample(i).Value;
+        return sum / r.Count;
     }
 }
