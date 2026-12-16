@@ -10,8 +10,8 @@ name: Autoshot (Linux visual check)
 #               Metal draw it, at the phone's resolution and safe area) -> `simshot` / `simshot-<branch>`. Jobs
 #               sim-project (Unity on Ubuntu -> Xcode project for the Simulator SDK) and sim-shots
 #               (xcodebuild with Xcode 26, simctl; the game waits for each screenshot: -autoshot-wait)
-#   mode road:  the 12 road-bug spots of the road-fix work (1280 x 720, no HUD; before/after
-#               comparison) -> `roadshot` (main) / `roadshot-<branch>`
+#   mode road:  the 18 road-bug spots of the road-fix work (AutoShot.RoadSpots, 1280 x 720, no HUD;
+#               before/after comparison) -> `roadshot` (main) / `roadshot-<branch>`
 on:
   workflow_dispatch:
     inputs:
