@@ -18,7 +18,9 @@ public class CorridorWorld : MonoBehaviour {
     [Serializable] class WorldJson { public Frame peak, shenzhen; public float geoid; }
 
     public const byte BridgeFlag = 1, TunnelFlag = 2, OneWayFlag = 4, LinkFlag = 8, PeakRoadFlag = 16, ExpresswayFlag = 32;
-    // ground roads lie on the baked road surface (road_surface.py: LIFT, PHOTO_LIFT)
+    // RDS1 fallback only: ground roads lie this far above their polyline on the baked road surface,
+    // more in the photomesh zone. RDS2 data (corridor_build.py) has the lifts in its heights,
+    // continuous along each road (the per-point zone switch was a 0.30 m step)
     public const float SurfaceLift = 0.04f, PhotoLift = 0.3f;
 
     public Transform PeakRoot { get; private set; }      // HK frame (PhotoTiles, NearScenery, Peak Road)
@@ -255,6 +257,9 @@ public class CorridorWorld : MonoBehaviour {
 
     public void LoadRoads() {
         var b = Gunzip(Resources.Load<TextAsset>("Corridor/roads").bytes);
+        // "RDS2": the heights are the road surface (lift included, baked by corridor_build.py);
+        // "RDS1": polyline heights, the lift is added below by class and photomesh zone
+        bool baked = b[3] == (byte)'2';
         int n = BitConverter.ToInt32(b, 4), o = 8;
         var asphalt = MeshKit.Lit(Color.white, 0f, 0.1f);
         asphalt.mainTexture = RoadAtlas();
@@ -282,12 +287,13 @@ public class CorridorWorld : MonoBehaviour {
             for (int i = 0; i < np0; i++, o += 12) pts0[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
             Roads.Add(new RoadInfo { cls = cls0, lanes = lanes0, flags = flags0, width = width0, pts = pts0 });
             if ((flags0 & PeakRoadFlag) != 0) PeakRoadIndex = w;
-            // slight lift by class so overlapping junction ribbons do not flicker; in the photomesh
-            // zone a little more, so the new road shows above the photomesh road surface
+            // RDS1: slight lift by class so overlapping junction ribbons do not flicker; in the
+            // photomesh zone a little more, so the new road shows above the photomesh road surface
             var lift0 = new float[np0]; var rights0 = new Vector3[np0]; var sc0 = new float[np0];
             for (int i = 0; i < np0; i++) {
-                bool photo = IsPhoto(new Vector2(pts0[i].x, pts0[i].z));
-                if ((flags0 & PeakRoadFlag) != 0) lift0[i] = 0.15f;
+                bool photo = !baked && IsPhoto(new Vector2(pts0[i].x, pts0[i].z));
+                if (baked) lift0[i] = 0f;
+                else if ((flags0 & PeakRoadFlag) != 0) lift0[i] = 0.15f;
                 else if (HasSurface && (flags0 & 3) == 0) lift0[i] = SurfaceLift + (photo ? PhotoLift : 0f);   // on the baked surface
                 else lift0[i] = 0.05f + (5 - Mathf.Min(5, (int)cls0)) * 0.012f + ((flags0 & LinkFlag) != 0 ? 0.006f : 0) + (photo ? PhotoLift : 0f);
                 var t = pts0[Mathf.Min(np0 - 1, i + 1)] - pts0[Mathf.Max(0, i - 1)]; t.y = 0;
@@ -296,7 +302,9 @@ public class CorridorWorld : MonoBehaviour {
             }
             roadLift[w] = lift0; roadRight[w] = rights0; edgeScale[w] = sc0;
         }
-        if (!HasSurface) JoinContinuations(edgeScale);
+        // with a baked surface only bridge/tunnel ribbons are drawn, so only their joins are mitred
+        // (square ends left wedge gaps of up to 2.8 m in curved decks); RDS2 lifts are already blended
+        JoinContinuations(edgeScale, HasSurface, !baked);
         for (int w = 0; w < n; w++) {
             var info = Roads[w];
             byte cls = info.cls, lanes = info.lanes, flags = info.flags; float width = info.width;
@@ -459,9 +467,11 @@ public class CorridorWorld : MonoBehaviour {
 
     // Where exactly two ways meet end to end (OSM splits a road at bridges, name or lane changes),
     // their ribbons get one mitred edge (shared right vector, widened by 1 / cos(half the bend)) and
-    // the same lift, blended in over 20 m: before, the square-cut ends left wedge-shaped gaps at
-    // bends and a few-cm step between road classes (the seams on ramps and small roads).
-    void JoinContinuations(float[][] edgeScale) {
+    // (blendLift, RDS1 data) the same lift, blended in over 20 m: before, the square-cut ends left
+    // wedge-shaped gaps at bends and a few-cm step between road classes (the seams on ramps and
+    // small roads). structuresOnly: only pairs of two bridges/tunnels (the baked surface draws the
+    // ground roads; their right vectors stay as they are).
+    void JoinContinuations(float[][] edgeScale, bool structuresOnly, bool blendLift) {
         var ends = new Dictionary<long, List<(int road, bool start)>>();
         var count = new Dictionary<long, int>();
         for (int w = 0; w < Roads.Count; w++) {
@@ -479,6 +489,7 @@ public class CorridorWorld : MonoBehaviour {
             if (kv.Value.Count != 2 || count[kv.Key] != 2) continue;
             var (ra, sa) = kv.Value[0]; var (rb, sb) = kv.Value[1];
             if (ra == rb) continue;
+            if (structuresOnly && ((Roads[ra].flags & 3) == 0 || (Roads[rb].flags & 3) == 0)) continue;
             var A = Roads[ra].pts; var B = Roads[rb].pts;
             int ia = sa ? 0 : A.Length - 1, ib = sb ? 0 : B.Length - 1;
             // directions away from the shared point into each road
@@ -497,6 +508,8 @@ public class CorridorWorld : MonoBehaviour {
             roadRight[ra][ia] = Vector3.Dot(dirA, through) >= 0 ? rt : -rt;
             roadRight[rb][ib] = Vector3.Dot(dirB, through) >= 0 ? rt : -rt;
             edgeScale[ra][ia] = edgeScale[rb][ib] = Mathf.Min(1.6f, 1f / cosHalf);
+            joined++;
+            if (!blendLift) continue;
             float lj = Mathf.Max(roadLift[ra][ia], roadLift[rb][ib]);
             foreach (var (r, s0) in new[] { (ra, sa), (rb, sb) }) {
                 var pts = Roads[r].pts; var lift = roadLift[r]; float run = 0;
@@ -507,7 +520,6 @@ public class CorridorWorld : MonoBehaviour {
                     lift[i] = Mathf.Lerp(lj, lift[i], run / 20f);
                 }
             }
-            joined++;
         }
         Debug.Log($"CorridorWorld: {joined} road continuations mitred");
     }

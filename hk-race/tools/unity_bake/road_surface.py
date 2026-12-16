@@ -35,8 +35,10 @@ from shapely.geometry.polygon import orient
 from scipy.spatial import cKDTree
 import triangle as tr
 
-LIFT = 0.04            # asphalt above the road polyline (C# uses the same for ground roads)
-PHOTO_LIFT = 0.3       # extra in the Peak photomesh zone
+# asphalt of a ground road above its node heights. The lifts come per way and node from
+# corridor_build.py (ctx['lifts']: LIFT, + up to 0.30 m in the Peak photomesh zone, the Peak Road's
+# 0.15 m near it), the same values as in roads.bytes (RDS2), so the asphalt is where the car drives
+LIFT = 0.04
 KERB = 0.15
 BLEND = 30.0           # ground blends to the road height within this distance of the road edge
 TUNNEL_COVER = 6.6     # ground stays this far above a tunnel road (roof 6.2 m)
@@ -79,7 +81,7 @@ def dp_keep(T, Hv, lo, hi, tol):
 
 def build(ctx):
     t0 = time.time()
-    OUT = ctx['OUT']; roads = ctx['roads']; XY = ctx['XY']; Z = ctx['Z']
+    OUT = ctx['OUT']; roads = ctx['roads']; XY = ctx['XY']; Z = ctx['Z']; LW = ctx['lifts']
     X0, Z0, ST, rows, cols = ctx['X0'], ctx['Z0'], ctx['STEPM'], ctx['rows'], ctx['cols']
     U = ctx['U'].reshape(rows, cols); seaG = ctx['sea'].reshape(rows, cols); photoG = ctx['photo_zone'].reshape(rows, cols)
     tint3 = ctx['tint3']; rockG = ctx['rock']; geoid = ctx['geoid']
@@ -119,18 +121,19 @@ def build(ctx):
             sw[i] = 3.0 if sz else (2.5 if cls[i] <= 4 else 2.0)
     print(f'surface: {is_ground.sum()} ground roads, {expressway.sum()} expressway ways, {np.count_nonzero(sw)} with sidewalks')
 
-    # centreline samples every 2 m (ground roads; tunnels separately)
+    # centreline samples every 2 m (ground roads; tunnels separately), with the way's lift there
     def samples(idx):
-        P, H, Rr = [], [], []
+        P, H, Rr, Lf = [], [], [], []
         for i in idx:
             nd = roads[i]['nodes']; p = XY[nd]; h = Z[nd]
             s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
             if s[-1] < 0.1: continue
             t = np.linspace(0, s[-1], max(2, int(s[-1] / 2.0) + 1))
             P.append(np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])]); H.append(np.interp(t, s, h)); Rr.append(np.full(len(t), i))
-        return np.vstack(P), np.concatenate(H), np.concatenate(Rr)
+            Lf.append(np.interp(t, s, LW[i]))
+        return np.vstack(P), np.concatenate(H), np.concatenate(Rr), np.concatenate(Lf)
     gidx = np.nonzero(is_ground)[0]
-    S_xy, S_h, S_r = samples(gidx)
+    S_xy, S_h, S_r, S_lift = samples(gidx)
     S_half = half[S_r]; S_sw = sw[S_r]
     # along-road direction, grade and room (half-way to the neighbouring samples of the same road, 0
     # at its first/last sample): a height is the road's height at the point's projection, not the
@@ -146,11 +149,9 @@ def build(ctx):
 
     def along_h(Q, s):
         return S_h[s] + np.clip(((Q - S_xy[s]) * S_t[s]).sum(1), -S_bk[s], S_fw[s]) * S_g[s]
-    S_photo = grid_near(S_xy[:, 0], S_xy[:, 1], photoG)
-    S_lift = LIFT + np.where(S_photo, PHOTO_LIFT, 0.0)
     gtree = cKDTree(S_xy)
     tidx = [i for i, r in enumerate(roads) if r['tunnel']]
-    T_xy, T_h, T_r = samples(tidx) if tidx else (np.zeros((0, 2)), np.zeros(0), np.zeros(0, int))
+    T_xy, T_h, T_r = samples(tidx)[:3] if tidx else (np.zeros((0, 2)), np.zeros(0), np.zeros(0, int))
     ttree = cKDTree(T_xy) if len(T_xy) else None
     max_half = float(half[is_ground].max())
     # zones where a road's samples are no height candidates (ground roads at different levels,
@@ -623,7 +624,7 @@ def build(ctx):
         P = np.c_[np.interp(ts, s, p[:, 0]), np.interp(ts, s, p[:, 1])]; Hh = np.interp(ts, s, hz)
         tg = np.gradient(P, axis=0); tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9
         nr = np.c_[tg[:, 1], -tg[:, 0]]                                 # right of the way's direction
-        lifts = LIFT + np.where(grid_near(P[:, 0], P[:, 1], photoG), PHOTO_LIFT, 0) + MARK_LIFT
+        lifts = np.interp(ts, s, LW[i]) + MARK_LIFT                   # before the draping below
         is_node = np.isin(ts, s)
         others = [gi_list[k] for k in road_tree.query(road_buf[i]) if gi_list[k] != i]
         others = [j for j in others if not continuation(i, j) and abs(np.median(Z[roads[j]['nodes']]) - np.median(hz)) < 6]

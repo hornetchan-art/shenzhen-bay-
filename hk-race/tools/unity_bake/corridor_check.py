@@ -13,13 +13,14 @@ def is_photo(x, z):
     c = int(round((x - gx0) / gst)); r = int(round((z - gz0) / gst))
     return 0 <= c < cols and 0 <= r < rows and MASK[r * cols + c] == 2
 b = open(f'{OUT}/roads.bytes', 'rb').read(); n = struct.unpack_from('<I', b, 4)[0]; o = 8
+RDS2 = b[:4] == b'RDS2'          # heights include the surface lift (corridor_build.py); RDS1: the game's lift rules
 SA, SB, SH, SF, SL, SR = [], [], [], [], [], []
 for w in range(n):
     cls, lanes, layer, flags, width, npt = struct.unpack_from('<BBbBfI', b, o); o += 12
     p = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
     peak = flags & 16
     for i in range(npt - 1):
-        lift = 0.15 if peak else ((0.04 if not flags & 3 else 0.05 + (5 - min(5, cls)) * 0.012 + (0.006 if flags & 8 else 0)) + (0.3 if is_photo(p[i, 0], p[i, 2]) else 0))
+        lift = 0.0 if RDS2 else 0.15 if peak else ((0.04 if not flags & 3 else 0.05 + (5 - min(5, cls)) * 0.012 + (0.006 if flags & 8 else 0)) + (0.3 if is_photo(p[i, 0], p[i, 2]) else 0))
         SA.append(p[i]); SB.append(p[i + 1]); SH.append(width / 2); SF.append(flags & 3); SL.append(lift); SR.append(w)
 SA = np.array(SA); SB = np.array(SB); SH = np.array(SH); SF = np.array(SF); SL = np.array(SL); SR = np.array(SR)
 CELL = 32.0
