@@ -373,10 +373,18 @@ for wi, r in enumerate(road_list):
     oc_dir.append(d); oc_way.append(np.full(len(n), wi))
 oc_node = np.concatenate(oc_node); oc_layer = np.concatenate(oc_layer); oc_half = np.concatenate(oc_half)
 oc_dir = np.vstack(oc_dir); oc_way = np.concatenate(oc_way)
+oc_tun = np.array([road_list[w]['tunnel'] for w in oc_way], bool)
 oc_tree = cKDTree(XY[oc_node])
+cb_along = [0]                  # bridge nodes whose lb the roads running along under them raised (last call)
 def crossing_bounds(hcur):
-    """lb from roads crossing under each bridge node, ub from roads crossing over each tunnel node"""
-    lbc = np.full(N, -np.inf); ubc = np.full(N, np.inf)
+    """lb from roads crossing under each bridge node, ub from roads crossing over each tunnel node.
+    A lower-layer road (not a tunnel) running along under a bridge (overlapping the deck in plan,
+    any direction; with >= 1 m of overlap 126 such points stayed above the deck underside, most of
+    them roads overlapping by less than that) also counts at bridge nodes >= 60 m (graph distance) from the nearest
+    anchor: with only the crossings, the solve could put a viaduct below the road it runs over
+    (V14). Tunnels left out: a twin tube under a viaduct's portal node gave it a bound above the
+    tunnel's roof limit"""
+    lbc = np.full(N, -np.inf); ubc = np.full(N, np.inf); lbx = np.full(N, -np.inf)    # lbx: crossings only
     sel = np.nonzero(free[oc_node])[0]
     pairs = oc_tree.query_ball_point(XY[oc_node[sel]], r=16.0)
     for k, js in zip(sel, pairs):
@@ -386,12 +394,18 @@ def crossing_bounds(hcur):
         js = js[(oc_way[js] != oc_way[k]) & (oc_node[js] != i)]
         if not len(js): continue
         dd = np.linalg.norm(XY[oc_node[js]] - XY[i], axis=1)
-        js = js[(dd < oc_half[js] + oc_half[k] + 0.5) & (np.abs((oc_dir[js] * oc_dir[k]).sum(1)) < 0.9)]
-        if not len(js): continue
+        cross = (dd < oc_half[js] + oc_half[k] + 0.5) & (np.abs((oc_dir[js] * oc_dir[k]).sum(1)) < 0.9)
+        along = (dd < oc_half[js] + oc_half[k]) & (dist[i] >= 60.0) & bridge_n[i] & ~oc_tun[js]
+        m_ = cross | along
+        if not m_.any(): continue
+        js, cross = js[m_], cross[m_]
         zj = hcur[oc_node[js]] + up0[oc_node[js]] - up0[i]
-        below = oc_layer[js] < oc_layer[k]; above = oc_layer[js] > oc_layer[k]
-        if bridge_n[i] and below.any(): lbc[i] = max(lbc[i], zj[below].max() + 5.5)
+        below = oc_layer[js] < oc_layer[k]; above = cross & (oc_layer[js] > oc_layer[k])
+        if bridge_n[i] and below.any():
+            lbc[i] = max(lbc[i], zj[below].max() + 5.5)
+            if (below & cross).any(): lbx[i] = max(lbx[i], zj[below & cross].max() + 5.5)
         if tunnel_n[i] and above.any(): ubc[i] = min(ubc[i], zj[above].min() - 7.5)
+    cb_along[0] = int((lbc > lbx).sum())
     return lbc, ubc
 se, sl = E[solve_e], Lm[solve_e]
 def smoothstep(x):
@@ -452,7 +466,8 @@ for rnd in range(3):            # crossing clearances depend on the solved heigh
         vl = free & ~fix & (hs < lb - 0.01); vu = free & ~fix & (hs > ub + 0.01)
         if not (vl.any() or vu.any()): break
         hs[vl] = lb[vl]; hs[vu] = ub[vu]; fix |= vl | vu
-    print(f'structure solve round {rnd}: {int(np.isfinite(lb).sum())} bridge and {int(np.isfinite(ub).sum())} tunnel nodes with a clearance, {it + 1} passes')
+    print(f'structure solve round {rnd}: {int(np.isfinite(lb).sum())} bridge and {int(np.isfinite(ub).sum())} tunnel nodes with a clearance '
+          f'({cb_along[0]} bridge nodes raised by a lower road running along under them), {it + 1} passes')
 h = np.where(free, hs, h)
 for _ in range(10):   # soften the kinks where the profile meets a clearance
     h = np.where(free, 0.5 * h + 0.5 * neighbour_mean(h, solve_e), h)
@@ -983,12 +998,14 @@ if LC is not None:
     rock = np.clip(rock + np.where(has, acc_r / np.maximum(acc_n, 1), 0), 0, 1)
 
     # trees on tree-covered land near the roads (not on them, not in the sea or the Peak photomesh zone)
-    hw = np.zeros(N)
-    for r in road_list:
-        if not r['tunnel']: hw[r['nodes']] = np.maximum(hw[r['nodes']], r['w'] / 2)
-    ge = ~is_tunnel
-    mids = (XY[E[ge, 0]] + XY[E[ge, 1]]) / 2
-    samp = np.vstack([XY[hw > 0], mids]); samp_h = np.r_[hw[hw > 0], e_half[ge]]
+    # road samples every <= 2 m along each non-tunnel edge with the edge's half (nodes and edge
+    # midpoints alone were up to 5 m apart on 10 m segments: 4 trees stood on carriageways, V15)
+    ge = np.nonzero(~is_tunnel)[0]
+    _ea = XY[E[ge, 0]]; _ed = XY[E[ge, 1]] - _ea
+    _en = np.maximum(1, np.ceil(np.linalg.norm(_ed, axis=1) / 2.0).astype(int))
+    _es = np.repeat(np.arange(len(ge)), _en + 1)
+    _et = np.concatenate([np.linspace(0, 1, k + 1) for k in _en])
+    samp = _ea[_es] + _ed[_es] * _et[:, None]; samp_h = e_half[ge][_es]; samp_hmax = float(samp_h.max())
     samp_tree = cKDTree(samp)
     rng = np.random.default_rng(42)
     PROB = {10: (0.22, 0.09), 95: (0.15, 0.06), 20: (0.05, 0.02), 30: (0.012, 0.005)}   # per 10 m pixel: within / beyond 70 m
@@ -1005,7 +1022,10 @@ if LC is not None:
         w_ = to_world(lat_, lon_, 0.0)[:, :2]
         dd, ii = samp_tree.query(w_, distance_upper_bound=140.0)
         ok = np.isfinite(dd)
-        ok[ok] &= dd[ok] > samp_h[ii[ok]] + 3.0
+        # clear of every road, not only the nearest sample's (a narrow road's sample can be nearer
+        # than a wide road's carriageway edge): the 16 nearest samples within the widest half + 3 m
+        dk, ik = samp_tree.query(w_[ok], k=16, distance_upper_bound=samp_hmax + 3.0)
+        ok[ok] &= ((dk > samp_h[np.minimum(ik, len(samp_h) - 1)] + 3.0) | ~np.isfinite(dk)).all(1)
         near = dd < 70
         p_ = np.where(near, p_near[cls_], p_far[cls_])
         ok &= rng.random(len(rr)) < p_
