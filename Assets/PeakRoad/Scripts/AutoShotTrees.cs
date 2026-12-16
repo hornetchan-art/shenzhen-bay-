@@ -39,7 +39,7 @@ public partial class AutoShot {
                     yield return MeasureFrames();
                     int n = 0;
                     foreach (var t in TreeImpostors.All) n += t.CountWithinForTest(cam.transform.position, 60f);
-                    string line = $"{sp.name} detail {d}: {meanDraws} draw calls, {meanTris / 1e6f:0.00}M triangles, {Urp.MemoryMB} MB; trees within 60 m {n}; {TreeImpostors.StatsLine()}";
+                    string line = $"{sp.name} detail {d}: {meanDraws} draw calls, {meanTris / 1e6f:0.00}M triangles, {Urp.MemoryMB} MB; trees within 60 m {n}; {TreeDraws(cam)}; {TreeImpostors.StatsLine()}";
                     log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
                 }
                 Urp.SetDetailForTest(0);
@@ -92,6 +92,16 @@ public partial class AutoShot {
     // In CI (lavapipe, ~20 s a frame) a frame's counters are taken while the render thread may still
     // be drawing it, so one frame's draws are split with the next (seen: 1292 then 37 at the same
     // settings); the mean over consecutive frames of a still scene does not depend on the split.
+    // the trees' own draws and triangles, counted on the CPU (the same in every frame, unlike the
+    // frame counters above): shown chunk meshes in the view frustum plus the near-model batches
+    readonly Plane[] treePlanes = new Plane[6];
+    string TreeDraws(Camera cam) {
+        GeometryUtility.CalculateFrustumPlanes(cam, treePlanes);
+        int draws = 0; long tris = 0;
+        foreach (var t in TreeImpostors.All) { t.FrustumForTest(treePlanes, out int d, out long n); draws += d; tris += n; }
+        return $"tree draws {draws}, {tris / 1e3f:0.0}k tree triangles";
+    }
+
     const int MeanFrames = 3;
     static Unity.Profiling.ProfilerRecorder meanDrawRec, meanTriRec;
     long meanDraws, meanTris;
