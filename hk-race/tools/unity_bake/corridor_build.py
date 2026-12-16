@@ -465,6 +465,43 @@ cols = int(round((X1 - X0) / STEPM)) + 1; rows = int(round((Z1 - Z0) / STEPM)) +
 GX, GZ = np.meshgrid(X0 + STEPM * np.arange(cols), Z0 + STEPM * np.arange(rows))   # rows south -> north
 glat, glon = world_to_ll(GX, GZ)
 Hm = ground_h(glat, glon) - GEOID_N                   # metres above the sea
+# viaducts out of the terrain: GLO-30 (used over the sea) is a surface model and the HK DTM
+# follows some viaducts too, so the raw grid holds bridge decks (a 6-21 m green ridge along the
+# Shenzhen Bay Bridge, ground above the West Kowloon Highway deck). Under every bridge (half
+# width + 40 m) the grid is refilled from the terrain beside it (harmonic fill) and only ever
+# lowered, before the blur, so the sea test below restores the water. Not within 60 m of a
+# bridge end that meets a ground road: embankments legitimately rise to the deck there.
+_be = E[is_bridge]; _ba = XY[_be[:, 0]]; _bd = XY[_be[:, 1]] - _ba; _bh = e_half[is_bridge]
+_bn = np.maximum(1, np.ceil(np.linalg.norm(_bd, axis=1) / 10.0).astype(int))      # samples every <= 10 m
+_bs = np.repeat(np.arange(len(_be)), _bn + 1)
+_bt = np.concatenate([np.linspace(0, 1, k + 1) for k in _bn])
+_btree = cKDTree(_ba[_bs] + _bd[_bs] * _bt[:, None])
+_G = np.c_[GX.ravel(), GZ.ravel()]
+_R = float(_bh.max()) + 40.0 + 5.0                    # any segment closer than half + 40 m has a sample within this
+_cand = np.nonzero(np.isfinite(_btree.query(_G, distance_upper_bound=_R)[0]))[0]
+_hits = _btree.query_ball_point(_G[_cand], r=_R)
+_pi = np.repeat(_cand, [len(x) for x in _hits]); _si = _bs[np.concatenate(_hits).astype(int)]
+_t = np.clip(((_G[_pi] - _ba[_si]) * _bd[_si]).sum(1) / np.maximum((_bd[_si] ** 2).sum(1), 1e-9), 0, 1)
+_dd = np.linalg.norm(_G[_pi] - _ba[_si] - _bd[_si] * _t[:, None], axis=1)
+vmask = np.zeros(rows * cols, bool); vmask[_pi[_dd < _bh[_si] + 40.0]] = True
+_ends = np.nonzero(bridge_n & in_ground)[0]           # bridge nodes shared with a ground way
+if len(_ends):
+    _near_end = cKDTree(XY[_ends]).query(_G, distance_upper_bound=60.0)[0] < 60.0
+    vmask &= ~_near_end
+vmask = vmask.reshape(rows, cols)
+_F = Hm.copy()
+for _it in range(400):                                # Jacobi passes, unmasked points fixed
+    _P = np.pad(_F, 1, mode='edge')
+    _nf = 0.25 * (_P[:-2, 1:-1] + _P[2:, 1:-1] + _P[1:-1, :-2] + _P[1:-1, 2:])
+    _ch = np.abs(_nf[vmask] - _F[vmask]).max() if vmask.any() else 0.0
+    _F[vmask] = _nf[vmask]
+    if _ch < 0.01: break
+_Hm0 = Hm
+Hm = np.where(vmask, np.minimum(Hm, _F), Hm)
+_low = _Hm0 - Hm
+print(f'viaducts out of the terrain: {int(vmask.sum())} grid points under bridges, {int((_low > 0.01).sum())} lowered '
+      f'(max {_low.max():.1f} m, {_it + 1} passes), '
+      f'{int(((ndimage.gaussian_filter(_Hm0, 0.6) > 0.6) & (ndimage.gaussian_filter(Hm, 0.6) <= 0.6)).sum())} turn from land to sea')
 Hm = ndimage.gaussian_filter(Hm, 0.6)
 sea = Hm <= 0.6
 Hm = np.where(sea, -6.0, Hm)                          # seabed below the water plane
