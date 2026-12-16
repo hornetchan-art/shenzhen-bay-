@@ -434,9 +434,22 @@ def _hold_branches(h):
                 used = False
                 for k0 in [k for k, n_ in enumerate(nb) if n_ == _node]:
                     for step in (1, -1):                          # along B, away from the shared node
-                        walk = []; s_ = 0.0; k = k0; miss = 0
-                        while 0 <= k + step < len(nb) and s_ < 250.0 and miss < 3:
-                            j = nb[k + step]; s_ += float(np.linalg.norm(XY[j] - XY[nb[k]])); k += step
+                        walk = []; s_ = 0.0; k = k0; miss = 0; seq = nb; cur = B; hops = 0
+                        while s_ < 250.0 and miss < 3:
+                            if not (0 <= k + step < len(seq)):
+                                # B continues into another way end to end (OSM splits roads at name,
+                                # lane or bridge changes: Eastern Street 4 m south of Queen's Road
+                                # West): walk on along it, up to 3 ways, if it is a ground road not
+                                # ranked above the trunk
+                                e = seq[k]; ws_ = set(_own[e])
+                                if len(ws_) != 2 or hops >= 3: break
+                                C = next(iter(ws_ - {cur}))
+                                rc = road_list[C]; nc = rc['nodes']
+                                if C == A or rc['bridge'] or rc['tunnel'] or _rank(rc) < _rank(ra) or e not in (nc[0], nc[-1]): break
+                                seq = nc; cur = C; hops += 1
+                                k = 0 if nc[0] == e else len(nc) - 1; step = 1 if k == 0 else -1
+                                if not (0 <= k + step < len(seq)): break
+                            j = seq[k + step]; s_ += float(np.linalg.norm(XY[j] - XY[seq[k]])); k += step
                             d_, hA = _trunk_at(A, XY[j])
                             w_ = 0.0 if not np.isfinite(d_) or abs(h[j] - hA) > 3.0 else \
                                 float(np.clip((reach + 4.0 - d_) / 5.0, 0, 1))

@@ -909,11 +909,13 @@ public class CorridorWorld : MonoBehaviour {
         var best = new RoadHit();
         if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return best;
         float bestScore = float.MaxValue;
+        int nBlend = 0;
         foreach (var i in l) {
             var s = segs[i];
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
             float tRaw = Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude), t = Mathf.Clamp01(tRaw);
-            if ((a + ab * t - p).sqrMagnitude > s.half * s.half) continue;
+            float dd = (a + ab * t - p).sqrMagnitude;
+            if (dd > s.half * s.half) continue;
             float hy = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift, dy = hy - y;
             bool st = s.flags != 0;
             bool ok = fromStructure || st ? Mathf.Abs(dy) < tolerance : dy > -tolerance && dy < tolerance + 3.5f;
@@ -922,13 +924,47 @@ public class CorridorWorld : MonoBehaviour {
             // the previous segment's flat cap for a few metres after each road point, then
             // jumped up to 35 cm onto the next one - the constant shaking)
             bool cap = tRaw < -0.001f || tRaw > 1.001f;
+            // ground carriageways under p near the car's level, for the at-grade blend below: per
+            // road the segment closest to p
+            if (!st && !cap && s.road != PeakRoadIndex && Mathf.Abs(dy) < BlendBand) {
+                float d = Mathf.Sqrt(dd);
+                int k = 0;
+                while (k < nBlend && blendRoad[k] != s.road) k++;
+                if (k == nBlend && nBlend < BlendMax) { blendRoad[k] = s.road; blendD[k] = float.MaxValue; nBlend++; }
+                if (k < nBlend && d < blendD[k]) { blendD[k] = d; blendH[k] = hy; blendHalf[k] = s.half; }
+            }
             float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f) + (cap ? 1.0f : 0f);
             if (!ok || score >= bestScore) continue;
             bestScore = score;
             best = new RoadHit { ok = true, structure = st, h = hy, half = s.half, seg = i, road = s.road };
         }
+        // At-grade overlaps (junctions, forks, merges): each ground carriageway keeps its own profile,
+        // so the height of the one road picked above jumped (up to 0.66 m at Eastern Street x Queen's
+        // Road West) when the car left one carriageway for another. On a ground road the height is
+        // the blend of every ground carriageway under p within 1.5 m of the car's level, each weighted
+        // by how deep inside its carriageway p lies (0 at its edge), so the height is continuous when
+        // the car moves between overlapping carriageways. The road, its walls and the structure flag
+        // stay those of the picked segment. Same rule in corridor_check.py, simgame.py and the baked
+        // asphalt (road_surface.py).
+        if (best.ok && !best.structure && best.road != PeakRoadIndex && nBlend >= 2) {
+            float sw = 0f, swh = 0f;
+            for (int k = 0; k < nBlend; k++) {
+                float w = Smooth01(1f - blendD[k] / blendHalf[k]) * Smooth01((BlendBand - Mathf.Abs(blendH[k] - y)) / BlendSoft);
+                sw += w; swh += w * blendH[k];
+            }
+            if (sw > 1e-6f) best.h = swh / sw;
+        }
         return best;
     }
+
+    // at-grade blend (Query): carriageways within BlendBand of the car's level, the last BlendSoft
+    // of it fading out; scratch per road (Query runs on the main thread only, no allocations)
+    const float BlendBand = 1.5f, BlendSoft = 0.5f;
+    const int BlendMax = 16;
+    static readonly int[] blendRoad = new int[BlendMax];
+    static readonly float[] blendD = new float[BlendMax], blendH = new float[BlendMax], blendHalf = new float[BlendMax];
+
+    static float Smooth01(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
 
     // keep p inside a segment's carriageway (minus margin); inward = unit vector from the edge into the road
     public Vector2 ClampToSegment(int seg, Vector2 p, float margin, out Vector2 inward) {

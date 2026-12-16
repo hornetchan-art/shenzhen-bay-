@@ -1,4 +1,4 @@
-"""Mirror of CorridorWorld.Query + PeakRoadGame.ProbeRoute (lifts included)."""
+"""Mirror of CorridorWorld.Query + PeakRoadGame.ProbeRoute (lifts and the at-grade blend included)."""
 import json, struct, sys, numpy as np
 from collections import defaultdict
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'out2'
@@ -11,10 +11,12 @@ def is_photo(x, z):
 b = open(f'{OUT}/roads.bytes', 'rb').read(); n = struct.unpack_from('<I', b, 4)[0]; o = 8
 RDS2 = b[:4] == b'RDS2'          # heights include the surface lift (corridor_build.py); RDS1: the game's lift rules
 SA, SB, SH, SF, SL, SR = [], [], [], [], [], []
+PEAK = -1                        # our Peak Road (flag 16, the last road): never in the at-grade blend
 for w in range(n):
     cls, lanes, layer, flags, width, npt = struct.unpack_from('<BBbBfI', b, o); o += 12
     p = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
     peak = flags & 16
+    if peak: PEAK = w
     for i in range(npt - 1):
         lift = 0.0 if RDS2 else 0.15 if peak else ((0.04 if not flags & 3 else 0.05 + (5 - min(5, cls)) * 0.012 + (0.006 if flags & 8 else 0)) + (0.3 if is_photo(p[i, 0], p[i, 2]) else 0))
         SA.append(p[i]); SB.append(p[i + 1]); SH.append(width / 2); SF.append(flags & 3); SL.append(lift); SR.append(w)
@@ -25,6 +27,10 @@ mn = np.minimum(SA[:, [0, 2]], SB[:, [0, 2]]) - SH[:, None]; mx = np.maximum(SA[
 for i in range(len(SA)):
     for gx in range(int(np.floor(mn[i, 0] / CELL)), int(np.floor(mx[i, 0] / CELL)) + 1):
         for gy in range(int(np.floor(mn[i, 1] / CELL)), int(np.floor(mx[i, 1] / CELL)) + 1): grid[(gx, gy)].append(i)
+BLEND_BAND, BLEND_SOFT = 1.5, 0.5   # at-grade blend: roads within 1.5 m of the car's level, the last 0.5 m fading
+def smooth01(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
 def query(p, y, from_struct, tol=2.5, prefer=-1):
     l = grid.get((int(np.floor(p[0] / CELL)), int(np.floor(p[1] / CELL))))
     if not l: return None
@@ -38,7 +44,19 @@ def query(p, y, from_struct, tol=2.5, prefer=-1):
     cap = (traw < -0.001) | (traw > 1.001)                     # past a segment end: last resort (as the game)
     score = np.abs(dy) - np.where(SR[l] == prefer, 0.3, 0.0) + np.where(cap, 1.0, 0.0)
     k = np.argmin(np.where(ok, score, np.inf))
-    return hy[k], bool(st[k]), int(SR[l[k]])
+    if st[k] or SR[l[k]] == PEAK: return hy[k], bool(st[k]), int(SR[l[k]])
+    # at-grade overlaps (as the game): the height is the blend of every ground carriageway under p
+    # within 1.5 m of the car's level (inside a segment, not the Peak Road; per road its closest
+    # segment), each weighted by how deep inside its carriageway p lies (0 at its edge), so leaving
+    # one carriageway for another is continuous; road and structure flag stay the picked segment's
+    cand = (dd <= SH[l] ** 2) & ~st & ~cap & (SR[l] != PEAK) & (np.abs(dy) < BLEND_BAND)
+    ci = np.nonzero(cand)[0]; roads = SR[l[ci]]
+    o_ = np.lexsort((dd[ci], roads)); ci = ci[o_]; roads = roads[o_]
+    ci = ci[np.r_[True, roads[1:] != roads[:-1]]] if len(ci) else ci
+    if len(ci) < 2: return hy[k], False, int(SR[l[k]])
+    w = smooth01(1 - np.sqrt(dd[ci]) / SH[l[ci]]) * smooth01((BLEND_BAND - np.abs(dy[ci])) / BLEND_SOFT)
+    if w.sum() <= 1e-6: return hy[k], False, int(SR[l[k]])
+    return float((w * hy[ci]).sum() / w.sum()), False, int(SR[l[k]])
 if __name__ == '__main__':
     r = json.load(open(f'{OUT}/route_track.json', encoding='utf-8')); P = np.array(r['points']); steps = r['steps']
     def name_at(x):

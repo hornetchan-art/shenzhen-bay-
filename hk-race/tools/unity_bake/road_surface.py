@@ -54,6 +54,14 @@ PROFILE_TOL = np.array([0.02, 0.02, 0.04, 0.04, 0.06, 0.06])
 LEVEL_DH = 1.5         # overlapping ground roads further apart in height are separate levels
 LEVEL_GAP = 0.5        # ... the lower-ranked one's outline stays this far from the other's
 KERB_SMOOTH = 30.0     # kerb strips share vertices where the outline turns by less (degrees)
+# at-grade blend of overlapping carriageways (CorridorWorld.Query's rule): roads within BLEND_BAND
+# of the reference level, the last BLEND_SOFT of it fading out
+BLEND_BAND, BLEND_SOFT = 1.5, 0.5
+# junction vertices: the asphalt has no interior points, so where carriageways overlap its triangles
+# span between their outlines and miss the blend; centreline samples there become vertices where the
+# planar asphalt is off the blend by more than PROFILE_TOL, worst first and JUNCTION_STEP apart per
+# round, at least JUNCTION_GAP inside the outline (the triangulator's retries drop points nearer)
+JUNCTION_STEP, JUNCTION_GAP, JUNCTION_ROUNDS = 3.0, 0.5, 4
 
 
 def smoothstep(x):
@@ -158,7 +166,7 @@ def build(ctx):
     # filled after the outlines): STRtree of the zones, the zones, the excluded road of each
     level = {'tree': None, 'zone': None, 'road': None}
 
-    def pick(Q, k, excl=None):
+    def pick(Q, k, excl=None, blend=True):
         """road_at for one batch; excl = (point index, road): that road's samples are no candidates"""
         d, ii = gtree.query(Q, k=k, distance_upper_bound=BLEND + NEAR + max_half)
         ok = np.isfinite(d); ii = np.where(ok, ii, 0)
@@ -169,14 +177,34 @@ def build(ctx):
         E1 = np.where(ok, d - S_half[ii] - S_sw[ii], np.inf); E2 = np.where(ok, d - S_half[ii], np.inf)
         j1 = np.argmin(E1, axis=1); j2 = np.argmin(E2, axis=1); rr = np.arange(len(Q))
         s1 = ii[rr, j1]; s2 = ii[rr, j2]
-        return (E1[rr, j1], along_h(Q, s1), S_lift[s1], S_sw[s1], E2[rr, j2], along_h(Q, s2), S_lift[s2], S_sw[s2])
+        # the asphalt height where carriageways overlap at grade, with the game's rule
+        # (CorridorWorld.Query), so the drawn junction is where the car drives: the blend of every
+        # road the point lies inside (per road its nearest sample; perpendicular distance to the
+        # road <= half, not past the road's end) within BLEND_BAND of the deepest-inside road's
+        # level, weighted by smoothstep(1 - distance / half); one such road: that road's height
+        ref = along_h(Q, s2) + S_lift[s2]
+        out = (E1[rr, j1], along_h(Q, s1), S_lift[s1], S_sw[s1], E2[rr, j2], along_h(Q, s2), S_lift[s2], S_sw[s2])
+        if not blend: return out + (ref, np.zeros(len(Q)))
+        R_ = np.where(ok, S_r[ii], -1); first = np.ones(R_.shape, bool)
+        for j in range(1, R_.shape[1]): first[:, j] = ~(R_[:, :j] == R_[:, j:j + 1]).any(1)
+        v = Q[:, None, :] - S_xy[ii]; tv = S_t[ii]; hf = S_half[ii]
+        al = (v * tv).sum(2); dp = np.abs(v[..., 0] * tv[..., 1] - v[..., 1] * tv[..., 0])
+        hc = S_h[ii] + np.clip(al, -S_bk[ii], S_fw[ii]) * S_g[ii] + S_lift[ii]
+        cand = ok & first & (dp <= hf) & ~((S_bk[ii] == 0) & (al < -0.01)) & ~((S_fw[ii] == 0) & (al > 0.01)) & \
+            (np.abs(hc - ref[:, None]) < BLEND_BAND)
+        w = np.where(cand, smoothstep(1 - dp / hf) * smoothstep((BLEND_BAND - np.abs(hc - ref[:, None])) / BLEND_SOFT), 0.0)
+        sw_ = w.sum(1); use = (cand.sum(1) >= 2) & (sw_ > 1e-6)
+        hb = np.where(use, (w * hc).sum(1) / np.where(use, sw_, 1.0), ref)
+        return out + (hb, use.astype(float))
 
-    def road_at(P, k=16):
+    def road_at(P, k=16, blend=True):
         """per point: edge distance e (beyond road + sidewalk), and that road's height, lift, sidewalk;
-        e_r: distance beyond the carriageway edge of the road it is on/nearest to"""
-        n = len(P); out = [np.empty(n) for _ in range(8)]
+        e_r: distance beyond the carriageway edge of the road it is on/nearest to, that road's height,
+        lift, sidewalk; the asphalt height (lift included, at-grade blend; blend=False: that road's);
+        1 where the blend applies (2 or more carriageways), else 0"""
+        n = len(P); out = [np.empty(n) for _ in range(10)]
         for a in range(0, n, 400000):
-            Q = P[a:a + 400000]; res = pick(Q, k)
+            Q = P[a:a + 400000]; res = pick(Q, k, blend=blend)
             if level['tree'] is not None:
                 pi, zi = level['tree'].query(shapely.points(Q))
                 ins = np.zeros(len(pi), bool)
@@ -187,14 +215,14 @@ def build(ctx):
                     # inside a zone: again without the excluded road, with more neighbours (its
                     # samples may be all of the nearest 16)
                     u_, inv_ = np.unique(pi, return_inverse=True)
-                    for r_, r2 in zip(res, pick(Q[u_], 3 * k, (inv_, level['road'][zi]))): r_[u_] = r2
+                    for r_, r2 in zip(res, pick(Q[u_], 3 * k, (inv_, level['road'][zi]), blend)): r_[u_] = r2
             for o_, r_ in zip(out, res): o_[a:a + len(Q)] = r_
         return tuple(out)
 
     def ground_at(P):
         """the ground surface (also what the physics raster holds)"""
         g0 = grid_tri(P[:, 0], P[:, 1], U)
-        e, h, lift, swo, *_ = road_at(P)
+        e, h, lift, swo, *_ = road_at(P, blend=False)
         target = h + np.where(swo > 0, lift + KERB, -0.05)
         w = smoothstep(1 - np.maximum(e, 0) / BLEND)
         seabed = g0 < sea_level(P[:, 0], P[:, 1]) - 1.0
@@ -360,7 +388,7 @@ def build(ctx):
     # ------------------------------------------------------------ cells
     ncx = int(np.ceil((X1 - X0) / CELL)); ncz = int(np.ceil((Z1 - Z0) / CELL))
     per_chunk = {}                      # (cx, cz) -> per submesh: list of (V xyz, colours or None, tris)
-    stats = dict(cells=0, tris=0, fail=0, profile=0, profile_fixed=0)
+    stats = dict(cells=0, tris=0, fail=0, profile=0, profile_fixed=0, junction=0)
 
     def ring_coords(geom):
         out = []
@@ -409,8 +437,8 @@ def build(ctx):
         C = A[E] + (B[E] - A[E]) * Tt[:, None]
         keep = fixed[E].copy()
         if len(ef):
-            # runs [edge start, candidates, edge end] per free edge, Douglas-Peucker on hr + liftr
-            nf = int(c_.sum()); ra_ = road_at(np.vstack([C[:nf], A])); hh = ra_[5] + ra_[6]; hv = hh[nf:]
+            # runs [edge start, candidates, edge end] per free edge, Douglas-Peucker on the asphalt height
+            nf = int(c_.sum()); hh = road_at(np.vstack([C[:nf], A]))[8]; hv = hh[nf:]
             rl = c_ + 2; off = np.cumsum(rl) - rl
             RT = np.zeros(rl.sum()); RH = np.zeros(rl.sum())
             RT[off + rl - 1] = 1; RH[off] = hv[ef]; RH[off + rl - 1] = hv[nx[ef]]
@@ -434,6 +462,28 @@ def build(ctx):
         for p in polys:
             n_ = 1 + len(p.interiors); out.append(Polygon(rings[k], rings[k + 1:k + n_])); k += n_
         return shapely.set_precision(shapely.MultiPolygon(out) if len(out) > 1 else out[0], 0.01)
+
+    # junction vertex candidates: ground centreline samples where the blend applies, their blended height
+    # and the profile tolerance of their road's class
+    jr_ = road_at(S_xy); J_s = np.nonzero(jr_[9] > 0)[0]
+    J_xy = S_xy[J_s]; J_h = jr_[8][J_s]; J_tol = PROFILE_TOL[np.minimum(cls[S_r[J_s]], 5)]
+    jtree = cKDTree(J_xy) if len(J_xy) else None
+    print(f'surface: {len(J_s)} centreline samples where carriageways overlap at grade ({time.time() - t0:.0f} s)')
+
+    def planar_at(TV, TT, hv, Q):
+        """height of the triangles (TV x/z, TT, vertex heights hv) at the points Q; NaN outside them"""
+        out = np.full(len(Q), np.nan)
+        if not len(TT) or not len(Q): return out
+        A = TV[TT[:, 0]]; v0 = TV[TT[:, 1]] - A; v1 = TV[TT[:, 2]] - A
+        den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; okd = np.abs(den) > 1e-12; den = np.where(okd, den, 1.0)
+        for a in range(0, len(Q), 256):
+            v2 = Q[a:a + 256, None, :] - A[None]
+            u = (v2[..., 0] * v1[:, 1] - v1[:, 0] * v2[..., 1]) / den; w = (v0[:, 0] * v2[..., 1] - v2[..., 0] * v0[:, 1]) / den
+            ins = okd & (u >= -1e-7) & (w >= -1e-7) & (u + w <= 1 + 1e-7)
+            t = np.argmax(ins, 1); r = np.arange(len(t)); u, w = u[r, t], w[r, t]
+            hh = hv[TT[t, 0]] * (1 - u - w) + hv[TT[t, 1]] * u + hv[TT[t, 2]] * w
+            out[a:a + 256] = np.where(ins.any(1), hh, np.nan)
+        return out
 
     for jz in range(ncz):
         for ix in range(ncx):
@@ -507,18 +557,41 @@ def build(ctx):
                     keepv = np.nonzero(~drop)[0]; remap = -np.ones(len(V), int); remap[keepv] = np.arange(len(keepv))
                     V = V[keepv]; SEG = remap[SEG]
                 return tr.triangulate({'vertices': V, 'segments': SEG}, 'pQ')
-            T = None
-            for attempt, (prec, tol) in enumerate(((0.01, 0.0), (0.01, 0.05), (0.01, 0.3), (0.1, 0.5), (0.25, 1.0))):
-                try:
-                    if attempt >= 3:   # coarser outlines (10 / 25 cm)
-                        R_, S_, H_ = [shapely.set_precision(g_, prec) if not g_.is_empty else g_ for g_ in (R, S, H)]
-                        if not S_.is_empty: S_ = shapely.set_precision(S_.difference(R_), prec)
-                    else: R_, S_, H_ = R, S, H
-                    T = triangulate_cell(R_, S_, H_, Pg, tol)
-                    if attempt >= 3: R, S, H = R_, S_, H_
-                    break
-                except Exception:
-                    T = None
+            def tri_try(Pg_):
+                """the triangulation, and the coarser outlines it needed (None: the outlines as they are)"""
+                for attempt, (prec, tol) in enumerate(((0.01, 0.0), (0.01, 0.05), (0.01, 0.3), (0.1, 0.5), (0.25, 1.0))):
+                    try:
+                        if attempt >= 3:   # coarser outlines (10 / 25 cm)
+                            R_, S_, H_ = [shapely.set_precision(g_, prec) if not g_.is_empty else g_ for g_ in (R, S, H)]
+                            if not S_.is_empty: S_ = shapely.set_precision(S_.difference(R_), prec)
+                        else: R_, S_, H_ = R, S, H
+                        return triangulate_cell(R_, S_, H_, Pg_, tol), ((R_, S_, H_) if attempt >= 3 else None)
+                    except Exception:
+                        pass
+                return None, None
+            # junction candidates in this cell: inside the asphalt, JUNCTION_GAP from its outline
+            Jc = np.zeros(0, int)
+            if jtree is not None and not R.is_empty:
+                Jc = np.array(jtree.query_ball_point([(x0 + x1) / 2, (z0 + z1) / 2], CELL * 0.75), int)
+                if len(Jc): q_ = J_xy[Jc]; Jc = Jc[(q_[:, 0] > x0) & (q_[:, 0] < x1) & (q_[:, 1] > z0) & (q_[:, 1] < z1)]
+                if len(Jc): Jc = Jc[shapely.contains_xy(R, J_xy[Jc, 0], J_xy[Jc, 1])]
+                if len(Jc): Jc = Jc[shapely.distance(R.boundary, shapely.points(J_xy[Jc])) >= JUNCTION_GAP]
+            T, coarse = tri_try(Pg); extra = np.zeros((0, 2))
+            for _ in range(JUNCTION_ROUNDS if len(Jc) else 0):
+                if T is None or coarse is not None: break
+                TV = T['vertices']; TT = T['triangles']
+                cen = TV[TT].mean(axis=1); asph = TT[shapely.contains_xy(R, cen[:, 0], cen[:, 1])]
+                err = np.abs(planar_at(TV, asph, road_at(TV)[8], J_xy[Jc]) - J_h[Jc])
+                bad = np.nonzero(np.isfinite(err) & (err > J_tol[Jc]))[0]
+                if not len(bad): break
+                take = []
+                for k_ in bad[np.argsort(-err[bad])]:          # worst first; one vertex also fixes its neighbours
+                    if not take or (((J_xy[Jc[take]] - J_xy[Jc[k_]]) ** 2).sum(1) >= JUNCTION_STEP ** 2).all(): take.append(k_)
+                T2, c2 = tri_try(np.vstack([Pg, extra, J_xy[Jc[take]]]))
+                if T2 is None or c2 is not None: break         # keep the last triangulation that worked as it is
+                T = T2; extra = np.vstack([extra, J_xy[Jc[take]]]); Jc = np.delete(Jc, take)
+            if coarse is not None: R, S, H = coarse
+            stats['junction'] += len(extra)
             if T is None:
                 stats['fail'] += 1; print(f'surface: cell {x0:.0f},{z0:.0f} failed'); continue
             TV = T['vertices']; TT = T['triangles']
@@ -528,14 +601,15 @@ def build(ctx):
             if not R.is_empty: kind[shapely.contains_xy(R, cen[:, 0], cen[:, 1])] = 2
             if not S.is_empty: kind[(kind == 0) & shapely.contains_xy(S, cen[:, 0], cen[:, 1])] = 3
             if not H.is_empty: kind[shapely.contains_xy(H, cen[:, 0], cen[:, 1])] = -1
-            # heights per vertex: road rule (nearest carriageway), sidewalk (+kerb), ground (blend)
-            e, h, lift, swo, er, hr, liftr, swr = road_at(TV)
+            # heights per vertex: road rule (deepest-inside carriageway, blended where carriageways
+            # overlap at grade), sidewalk (+kerb), ground (blend to the road)
+            e, h, lift, swo, er, hr, liftr, swr, hb, _ = road_at(TV)
             g = ground_at(TV)
             pts_ = shapely.points(TV)
             on_r = shapely.distance(R.boundary, pts_) < 0.02 if not R.is_empty else np.zeros(len(TV), bool)
             on_s = shapely.distance(S.boundary, pts_) < 0.02 if not S.is_empty else np.zeros(len(TV), bool)
-            h_road = hr + liftr
-            h_side = hr + liftr + KERB
+            h_road = hb
+            h_side = hb + KERB
             h_ground = np.where(on_r, h_road, np.where(on_s, h_side, g))
             # satellite (lan's city) or terrain look for the ground
             in_city = ctx['in_city'](cen[:, 0], cen[:, 1]) & (kind == 0)
@@ -563,7 +637,7 @@ def build(ctx):
                     nx_ = np.roll(rg, -1, axis=0)
                     kerb = shapely.distance(Sb, shapely.points((rg + nx_) / 2)) < 0.03   # edge i: vertex i -> i + 1
                     if not kerb.any(): continue
-                    ra_ = road_at(rg); hv = ra_[5] + ra_[6]
+                    hv = road_at(rg)[8]
                     d_ = nx_ - rg; d_ /= np.linalg.norm(d_, axis=1, keepdims=True) + 1e-9
                     kp = np.roll(kerb, 1)                                                # the edge ending at vertex i is a kerb
                     share = kerb & kp & ((d_ * np.roll(d_, 1, axis=0)).sum(1) > cs_)
@@ -580,7 +654,7 @@ def build(ctx):
                     subs[4].append((P3, None, tri_))
             stats['cells'] += 1; stats['tris'] += len(TT)
     print(f'surface: {stats["cells"]} cells, {stats["tris"]} triangles, {stats["profile"]} outline profile vertices '
-          f'({stats["profile_fixed"]} on cell boundaries), {stats["fail"]} failed ({time.time() - t0:.0f} s)')
+          f'({stats["profile_fixed"]} on cell boundaries), {stats["junction"]} junction vertices, {stats["fail"]} failed ({time.time() - t0:.0f} s)')
 
     # headwalls over tunnel mouths, facing the approach
     for (p0, t, wh, yb, yt) in headwalls:
