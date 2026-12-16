@@ -89,6 +89,11 @@ public static class BuildScript {
             if (arch != null && arch.PropertyType.IsEnum && System.Enum.IsDefined(arch.PropertyType, "ARM64")) arch.SetValue(null, System.Enum.Parse(arch.PropertyType, "ARM64"));
             Debug.Log("iOS Simulator SDK, architecture " + (arch != null ? arch.GetValue(null) : "default"));
         }
+        // BaySpeed 湾区极速: product name + acid-green flat icon (U9X side, Ferris wheel)
+        PlayerSettings.productName = "湾区极速";
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AppIcon/BaySpeed-icon-1024.png");
+        if (icon != null) PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.iOS, new[] { icon }, UnityEditor.IconKind.Application);
+        else Debug.LogWarning("BaySpeed icon missing");
         IosThermalFrameRate.DisableThermalCap();   // no 30 fps cap when the phone gets warm (see that file)
         var opts = new BuildPlayerOptions {
             scenes = new[] { "Assets/Main.unity" },
