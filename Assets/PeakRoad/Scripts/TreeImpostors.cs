@@ -18,9 +18,20 @@ public class TreeImpostors : MonoBehaviour {
     const float Cell = 256f;
     readonly Dictionary<Vector2Int, List<(Vector3 p, float h, int sp, float rot, Color32 tint)>> cells =
         new Dictionary<Vector2Int, List<(Vector3, float, int, float, Color32)>>();
-    readonly List<(Vector2 c, GameObject go)> chunks = new List<(Vector2, GameObject)>();
+    readonly List<(Vector2 c, GameObject go, int n)> chunks = new List<(Vector2, GameObject, int)>();
     Material mat;
     public int Count { get; private set; }
+
+    // test hooks (smoke, autoshot -autoshot-trees): every instance, an FNV-1a 64-bit fingerprint of
+    // the trees in Add() order, what Update() shows, and (autoshot only) the tree positions
+    public static readonly List<TreeImpostors> All = new List<TreeImpostors>();
+    public ulong Fingerprint { get; private set; } = 14695981039346656037UL;
+    public int ShownChunks { get; private set; }
+    public int ShownTrees { get; private set; }
+    static int keepTest = -1;
+    List<Vector4> testTrees;   // local base xyz + height
+    void Awake() => All.Add(this);
+    void OnDestroy() => All.Remove(this);
 
     // pick a species that suits the tree's height (tall crowns use the jacaranda)
     public static Species ForHeight(float h, int seed) {
@@ -35,6 +46,18 @@ public class TreeImpostors : MonoBehaviour {
         byte t = (byte)Mathf.Clamp(Mathf.RoundToInt(255 * tint), 0, 255);
         l.Add((basePos, height, (int)sp, rotRadians, new Color32(t, t, t, 255)));
         Count++;
+        // fingerprint: round(v * 100) of x, y, z, height in that order, each int hashed as its
+        // 4 little-endian bytes
+        Hash(Mathf.RoundToInt(basePos.x * 100f)); Hash(Mathf.RoundToInt(basePos.y * 100f));
+        Hash(Mathf.RoundToInt(basePos.z * 100f)); Hash(Mathf.RoundToInt(height * 100f));
+        if (keepTest < 0) keepTest = LaunchArgs.Has("-autoshot-trees") ? 1 : 0;
+        if (keepTest == 1) (testTrees ??= new List<Vector4>()).Add(new Vector4(basePos.x, basePos.y, basePos.z, height));
+    }
+
+    void Hash(int v) {
+        ulong h = Fingerprint;
+        for (int i = 0; i < 4; i++) { h ^= (byte)(v >> (8 * i)); h *= 1099511628211UL; }
+        Fingerprint = h;
     }
 
     public void Build() {
@@ -64,7 +87,7 @@ public class TreeImpostors : MonoBehaviour {
             var r = go.GetComponent<MeshRenderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
             go.layer = Urp.NoReflectLayer;            // not in the car's reflections
-            chunks.Add((new Vector2((kv.Key.x + 0.5f) * Cell, (kv.Key.y + 0.5f) * Cell), go));
+            chunks.Add((new Vector2((kv.Key.x + 0.5f) * Cell, (kv.Key.y + 0.5f) * Cell), go, kv.Value.Count));
         }
         cells.Clear();
         Debug.Log($"TreeImpostors: {Count} trees in {chunks.Count} chunks");
@@ -77,6 +100,64 @@ public class TreeImpostors : MonoBehaviour {
         var lp = transform.InverseTransformPoint(follow.position);   // chunks are in this object's frame
         var p = new Vector2(lp.x, lp.z);
         float r = DrawRadius * Urp.DetailScale + Cell * 0.71f;   // nearer on the frame guard's lower rungs
-        foreach (var c in chunks) { bool on = (c.c - p).sqrMagnitude < r * r; if (c.go.activeSelf != on) c.go.SetActive(on); }
+        int sc = 0, st = 0;
+        foreach (var c in chunks) {
+            bool on = (c.c - p).sqrMagnitude < r * r; if (c.go.activeSelf != on) c.go.SetActive(on);
+            if (on) { sc++; st += c.n; }
+        }
+        ShownChunks = sc; ShownTrees = st;
+    }
+
+    // run the visibility pass now (after Urp.SetDetailForTest)
+    public void RefreshForTest() { next = 0; Update(); }
+
+    // the tree nearest to worldPos within maxDist (horizontal, in this object's frame); -autoshot-trees only
+    public bool NearestForTest(Vector3 worldPos, float maxDist, out Vector3 worldBase, out float h) {
+        worldBase = default; h = 0;
+        if (testTrees == null) return false;
+        var lp = transform.InverseTransformPoint(worldPos);
+        float best = maxDist * maxDist; int bi = -1;
+        for (int i = 0; i < testTrees.Count; i++) {
+            float dx = testTrees[i].x - lp.x, dz = testTrees[i].z - lp.z, d = dx * dx + dz * dz;
+            if (d <= best) { best = d; bi = i; }
+        }
+        if (bi < 0) return false;
+        var t = testTrees[bi];
+        worldBase = transform.TransformPoint(new Vector3(t.x, t.y, t.z)); h = t.w;
+        return true;
+    }
+
+    // trees within r (horizontal, in this object's frame); -autoshot-trees only
+    public int CountWithinForTest(Vector3 worldPos, float r) {
+        if (testTrees == null) return 0;
+        var lp = transform.InverseTransformPoint(worldPos);
+        int n = 0;
+        foreach (var t in testTrees) { float dx = t.x - lp.x, dz = t.z - lp.z; if (dx * dx + dz * dz <= r * r) n++; }
+        return n;
+    }
+
+    static List<TreeImpostors> Sorted() {
+        var l = new List<TreeImpostors>();
+        foreach (var t in All) if (t != null) l.Add(t);
+        l.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        return l;
+    }
+
+    // smoke: "<name> <Count> trees fp=<16 hex> chunks <n> atlas <w>x<h>; ..."
+    public static string Summary() {
+        var parts = new List<string>();
+        foreach (var t in Sorted()) {
+            var tex = t.mat != null ? t.mat.mainTexture : null;
+            string atlas = tex != null ? $"{tex.width}x{tex.height}" : "-";
+            parts.Add($"{t.name} {t.Count} trees fp={t.Fingerprint:x16} chunks {t.chunks.Count} atlas {atlas}");
+        }
+        return string.Join("; ", parts);
+    }
+
+    // autoshot: "<name> chunks <shown>/<total> trees <shownTrees>; ..."
+    public static string StatsLine() {
+        var parts = new List<string>();
+        foreach (var t in Sorted()) parts.Add($"{t.name} chunks {t.ShownChunks}/{t.chunks.Count} trees {t.ShownTrees}");
+        return string.Join("; ", parts);
     }
 }

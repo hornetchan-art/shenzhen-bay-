@@ -40,6 +40,7 @@ public class SmokeTest : MonoBehaviour {
             Debug.Log($"SMOKE {map} ready={ready} in {Time.realtimeSinceStartup - t:0.0}s new errors={errors - before} status={(game != null ? game.Status() : "no game")}");
             if (ready) Debug.Log($"SMOKE {map} memory: {MemoryReport()}");
             if (ready) Debug.Log($"SMOKE {map} minimap: {game.MiniMapCheck()}");
+            if (ready) Debug.Log($"SMOKE {map} trees: {TreeImpostors.Summary()}");
             ok &= ready && errors == before;
             if (ready) {   // drive a little
                 game.autoGas = true; game.autoSteer = true;
