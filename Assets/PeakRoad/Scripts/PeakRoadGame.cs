@@ -1172,16 +1172,18 @@ public partial class PeakRoadGame : MonoBehaviour {
             hits++; if (hq.structure) structs++;
             maxDy = Mathf.Max(maxDy, Mathf.Abs(hq.h - track.P[i].y));
         }
-        int miss = 0, lost = 0, road = -1; bool st = false; float yy = track.P[0].y, worst = 0;
+        int miss = 0, lost = 0, road = -1, worstIdx = 0; bool st = false; float yy = track.P[0].y, worst = 0;
         for (int i = 0; i < track.Count; i++) {
             var pp = new Vector2(track.P[i].x, track.P[i].z);
             var hq = world.Query(pp, yy, st, 2.5f, road);
             if (!hq.ok && st) hq = world.Query(pp, yy, true, 6.5f, road);
             if (!hq.ok) { miss++; if (++lost > 25) { yy = track.P[i].y; lost = 0; } continue; }
-            lost = 0; worst = Mathf.Max(worst, Mathf.Abs(hq.h - yy)); yy = hq.h; st = hq.structure; road = hq.road;
+            lost = 0;
+            if (Mathf.Abs(hq.h - yy) > worst) { worst = Mathf.Abs(hq.h - yy); worstIdx = i; }
+            yy = hq.h; st = hq.structure; road = hq.road;
         }
         return $"probe {n} route points: on a road {hits}, on structures {structs}, max |road - route| {maxDy:0.0} m; " +
-               $"drive along {track.Count} points: no road at the car's level {miss}, largest step {worst:0.00} m";
+               $"drive along {track.Count} points: no road at the car's level {miss}, largest step {worst:0.00} m at s={track.S[worstIdx]:0} m";
     }
 
     void Flash(string t) { msg = t; flashT = 1.8f; }
