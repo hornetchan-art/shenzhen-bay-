@@ -24,6 +24,7 @@ Network (skipped with --route-only):
   W joins       drawn width step where two ways join end to end (HWD1 halves vs way widths), lateral slope
                 of the tapers along chains of such ways (FEAT-008)
   K edges       ground-road edge that stops the car at 10/30/60/130 km/h, old and new edge rule (FEAT-008)
+  L lamps       street lamps clipping through other geometry, old and new skip rules (FEAT-009)
 Half widths: roads.bytes may end in an HWD1 trailer (half width per point, tapered where ways join end to
 end). The route drive uses corridor_check.query (the half at t, as the game). The network checks A, level,
 B/G and P test carriageways at cc.SH (the larger of a segment's two end halves) as before; K uses the half at t.
@@ -57,11 +58,12 @@ b = open(f'{OUT}/roads.bytes', 'rb').read()
 MAGIC = b[:4]
 assert MAGIC in (b'RDS1', b'RDS2'), f'unknown roads.bytes magic {MAGIC!r}'   # RDS2: y includes the lift
 n = struct.unpack_from('<I', b, 4)[0]; o = 8
-ROADS = []
+ROADS = []; SWR = []                       # SWR: sidewalk width per road (byte 2, decimetres)
 for w in range(n):
     cls, lanes, sw, flags, width, npt = struct.unpack_from('<BBBBfI', b, o); o += 12
     p = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
-    ROADS.append((cls, flags, width, p))
+    ROADS.append((cls, flags, width, p)); SWR.append(sw / 10.0)
+SWR = np.array(SWR)
 # HWD1 trailer: the half width per point (corridor_build.py, tapered where ways join end to end);
 # without it width / 2 (cc.SHA / cc.SHB hold the same per segment)
 HWD1 = len(b) >= o + 8 and b[o:o + 4] == b'HWD1' and struct.unpack_from('<I', b, o + 4)[0] == sum(len(r[3]) for r in ROADS)
@@ -765,6 +767,139 @@ if not A_.route_only:
     put('K_route_edge_samples', (dr_ < 12).sum()); put('K_binhai_edge_samples', (db_ < 12).sum())
     print(f'   edge samples within 12 m of the route {int((dr_ < 12).sum())}: kerb walls at 30 km/h {RES["K_route_kerbwall_kmh30_old"]} -> '
           f'{RES["K_route_kerbwall_kmh30"]}; Binhai {int((db_ < 12).sum())}: {RES["K_binhai_kerbwall_kmh30_old"]} -> {RES["K_binhai_kerbwall_kmh30"]}')
+    print(f'({time.time() - t0:.0f} s)')
+    # ---------------------------------------------------------- L lamps (CorridorWorld.BuildLamps, prototypes/lamps.py,
+    # lamps_fix.py): motorway, trunk and primary ways (bridges too, no tunnels) every 45 m from 15 m on alternating
+    # sides at the HWD1 half + 0.9 m (ground) or + 0.25 m and 0.55 m up (bridges); never in the photo zone. Old rule:
+    # ground lamps skipped on another road (OnOtherRoad margin 0.5, |dh| < 3 without lift). New rule (FEAT-009), the
+    # first that holds counts: R1 another non-tunnel carriageway + 0.5 m (+ its sidewalk where its surface is more
+    # than 1 m above the lamp foot) with its surface between the lamp's road - 3 m and the lamp foot + 9.3 m; R2 another bridge deck (carriageway + 0.5 m) over the pole or the
+    # head (1.9 m over the road) with underside < part top + 0.1 m and parapet top > part foot + 0.5 m; R3 an HK
+    # building within 0.3 m (CorridorWorld.NearBuilding: the footprints in the pole's 32 m cell) or one of lan's
+    # (OpenRoads.InBuilding); R4 a pier of section P within 1.2 m (NearPier: axis-aligned box). Categories of
+    # lamps.py on the lamps each rule keeps (carriageways at the half at t): hk / lan pole (r 0.09) touching a
+    # footprint; deck another deck cutting the pole (y .. y + 9.2) or the head (y + 8.75 .. 8.95); road pole in
+    # another carriageway within 1.5 m of its level; barrier pole in another bridge's parapet strip (half .. + 0.47);
+    # pier pole touching a pier box between its foot and top; buried a drawn surface 1 .. 9.2 m above the foot
+    # (ground / bridge lamps); floating ground lamps whose nearest drawn surface below foot + 1 m is > 0.10 m lower
+    # (gt1m: > 1.0 m, the pole now reaches 1 m down)
+    import shapely
+    LG = defaultdict(list)                  # the game's road grid reaches half + VergeW (4.5) + 0.5 m
+    gmn = np.floor((np.minimum(cc.SA[:, [0, 2]], cc.SB[:, [0, 2]]) - (cc.SH + 5.0)[:, None]) / cc.CELL).astype(int)
+    gmx = np.floor((np.maximum(cc.SA[:, [0, 2]], cc.SB[:, [0, 2]]) + (cc.SH + 5.0)[:, None]) / cc.CELL).astype(int)
+    for i in range(len(cc.SA)):
+        for gx in range(gmn[i, 0], gmx[i, 0] + 1):
+            for gy in range(gmn[i, 1], gmx[i, 1] + 1): LG[(gx, gy)].append(i)
+    LG = {k: np.array(v) for k, v in LG.items()}
+    def near_(q, w):                        # other roads' segments in q's cell: ids, distance, half at t, height, + lift
+        l = LG.get((int(np.floor(q[0] / cc.CELL)), int(np.floor(q[1] / cc.CELL))))
+        if l is None: return None
+        l = l[cc.SR[l] != w]
+        if not len(l): return None
+        a = cc.SA[l][:, [0, 2]]; ab = cc.SB[l][:, [0, 2]] - a
+        t = np.clip(((q - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-4), 0, 1)
+        d = np.sqrt(((a + ab * t[:, None] - q) ** 2).sum(1)); ht = cc.SHA[l] + (cc.SHB[l] - cc.SHA[l]) * t
+        y0 = cc.SA[l, 1] + (cc.SB[l, 1] - cc.SA[l, 1]) * t
+        return l, d, ht, y0, y0 + cc.SL[l]
+    def deck_(nr, foot, top, m):            # another bridge deck over the point cutting foot .. top
+        l, d, ht, y0, yl = nr
+        return ((cc.SF[l] & 1) > 0) & (d <= ht + m) & (yl - 1.1 < top) & (yl + 0.85 > foot + 0.5)
+    LMP = []                                # way, x, y, z, over x, over z, bridge, road y
+    for w, (cls, flags, width, p) in enumerate(ROADS):
+        if cls > 2 or flags & (2 | 16) or len(p) < 2: continue
+        hp_ = HWP[w]; acc = 15.0; k = 0; br = bool(flags & 1)
+        for i in range(len(p) - 1):
+            L_ = np.linalg.norm(p[i + 1] - p[i])
+            t = p[min(len(p) - 1, i + 1)] - p[max(0, i - 1)]; t = t[[0, 2]]; tl = np.linalg.norm(t)
+            t = t / tl if tl > 1e-6 else np.array([0.0, 1.0]); right = np.array([t[1], -t[0]])
+            while acc < L_:
+                side = 1.0 if (k & 1) == 0 else -1.0; k += 1
+                f_ = acc / L_; c = p[i] + (p[i + 1] - p[i]) * f_; half = hp_[i] + (hp_[i + 1] - hp_[i]) * f_
+                bxz = c[[0, 2]] + right * side * (half + (0.25 if br else 0.9)); acc += 45.0
+                if cc.is_photo(bxz[0], bxz[1]): continue
+                LMP.append((w, bxz[0], c[1] + (0.55 if br else 0.0), bxz[1], -right[0] * side, -right[1] * side, br, c[1]))
+            acc -= L_
+    LA = np.array(LMP, float); NL = len(LA); LX = LA[:, [1, 3]]
+    hk_polys = []
+    bb = open(f'{OUT}/buildings.bytes', 'rb').read(); nbd = struct.unpack_from('<I', bb, 4)[0]; o = 8; v2 = bb[3:4] == b'2'
+    for _ in range(nbd):
+        npt = struct.unpack_from('<H', bb, o)[0]; o += 8 + (8 if v2 else 0)
+        if npt >= 3: hk_polys.append(np.frombuffer(bb, np.float32, npt * 2, o).reshape(-1, 2).astype(np.float64))
+        o += npt * 8
+    wj = json.load(open(f'{OUT}/world.json'))['shenzhen']   # lan's frame -> world (scanlib.py, ShenzhenToWorld)
+    fz = np.array(wj['fwd']); fz /= np.linalg.norm(fz); uy = np.array(wj['up']); rx = np.cross(uy, fz); rx /= np.linalg.norm(rx); uy = np.cross(fz, rx)
+    lan_polys = []
+    for bl in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../Assets/Resources/game_data.json')))['buildings']:
+        if not bl.get('p') or len(bl['p']) < 6: continue
+        q = np.array(bl['p'], float).reshape(-1, 2)
+        wq = (np.c_[q[:, 0], np.zeros(len(q)), q[:, 1]] * np.array(wj['scale'])) @ np.c_[rx, uy, fz].T + np.array(wj['pos'])
+        lan_polys.append(wq[:, [0, 2]])
+    def ptree(polys):
+        g = [shapely.Polygon(q) for q in polys]; g = [x if x.is_valid else x.buffer(0) for x in g]; return shapely.STRtree(g)
+    hk_t = ptree(hk_polys); lan_t = ptree(lan_polys); pts_ = shapely.points(LX[:, 0], LX[:, 1])
+    def touch(tree, r):
+        li, pi = tree.query(pts_, predicate='dwithin', distance=r); return li, pi
+    li, pi = touch(hk_t, 0.3)               # NearBuilding: only the footprints filed in the pole's cell
+    hk_mn = np.array([np.floor(q.min(0) / cc.CELL) for q in hk_polys]); hk_mx = np.array([np.floor(q.max(0) / cc.CELL) for q in hk_polys])
+    pc = np.floor(LX[li] / cc.CELL)
+    ok_ = ((pc >= hk_mn[pi]) & (pc <= hk_mx[pi])).all(1)
+    r3 = np.zeros(NL, bool); r3[li[ok_]] = True
+    r3[touch(lan_t, 0.3)[0]] = True
+    c_hk = np.zeros(NL, bool); c_hk[touch(hk_t, 0.09)[0]] = True
+    c_lan = np.zeros(NL, bool); c_lan[touch(lan_t, 0.09)[0]] = True
+    PRL = np.array([(c[0], c[1], t_[0], t_[1], s / 2, ft, tp) for w, s, dv, lt, c, t_, ft, tp in placed])   # section P
+    p_tree = cKDTree(PRL[:, :2])
+    r4 = np.zeros(NL, bool); c_pier = np.zeros(NL, bool)
+    for k, js in enumerate(p_tree.query_ball_point(LX, (1.2 + PRL[:, 4].max()) * 1.5)):
+        for j in js:
+            dx, dz = LX[k] - PRL[j, :2]; hs = PRL[j, 4]
+            if abs(dx) < 1.2 + hs and abs(dz) < 1.2 + hs: r4[k] = True
+            ua = abs(dx * PRL[j, 2] + dz * PRL[j, 3]); ur = abs(dx * PRL[j, 3] - dz * PRL[j, 2])
+            if ua < hs + 0.09 and ur < hs + 0.09 and PRL[j, 5] < LA[k, 2] + 9.2 and PRL[j, 6] > LA[k, 2]: c_pier[k] = True
+    old_skip = np.zeros(NL, bool); r1 = np.zeros(NL, bool); r2 = np.zeros(NL, bool)
+    c_deck = np.zeros(NL, bool); c_road = np.zeros(NL, bool); c_bar = np.zeros(NL, bool)
+    for k in range(NL):
+        w, x, y, z, dx, dz, br, cy = LA[k]; w = int(w)
+        nr = near_(LX[k], w)
+        if nr is not None:
+            l, d, ht, y0, yl = nr; nt = (cc.SF[l] & 2) == 0; isb = (cc.SF[l] & 1) > 0
+            old_skip[k] = not br and (nt & (d <= ht + 0.5) & (np.abs(y0 - cy) < 3)).any()
+            r1[k] = (nt & (d <= ht + 0.5 + np.where(yl > y + 1.0, SWR[cc.SR[l]], 0.0)) & (yl > cy - 3) & (yl < y + 9.3)).any()
+            r2[k] = deck_(nr, y, y + 9.4, 0.5).any()
+            c_deck[k] = deck_(nr, y, y + 9.2, 0.47).any()
+            c_road[k] = (nt & (d < ht) & (np.abs(yl - y) < 1.5)).any()
+            c_bar[k] = (isb & (d >= ht) & (d < ht + 0.47) & (np.abs(yl - y) < 1.5)).any()
+        nh = near_(LX[k] + np.array([dx, dz]) * 1.9, w)
+        if nh is not None:
+            r2[k] |= deck_(nh, y + 8.75, y + 9.05, 0.5).any()
+            c_deck[k] |= deck_(nh, y + 8.75, y + 8.95, 0.47).any()
+    hs_ = SURF.heights(LX) if SURF is not None else [[] for _ in range(NL)]
+    c_bur = np.zeros(NL, bool); flo = np.zeros(NL)
+    for k, hk in enumerate(hs_):
+        if not hk: continue
+        y = LA[k, 2]; H = np.array([h for _, h in hk])
+        c_bur[k] = ((H > y + 1.0) & (H < y + 9.2)).any()
+        bl_ = H[H <= y + 1.0]
+        if not LA[k, 6] and len(bl_): flo[k] = y - bl_.max()
+    gnd = LA[:, 6] == 0
+    new_r = [r1, r2 & ~r1, r3 & ~r1 & ~r2, r4 & ~r1 & ~r2 & ~r3]
+    new_skip = r1 | r2 | r3 | r4
+    cats = (('hk', c_hk), ('lan', c_lan), ('road', c_road), ('barrier', c_bar), ('deck', c_deck), ('pier', c_pier),
+            ('buried_ground', c_bur & gnd), ('buried_bridge', c_bur & ~gnd), ('floating_gt010', flo > 0.10), ('floating_gt1m', flo > 1.0))
+    dl_, sl_ = rtree.query(LX); sl_ = sl_ * 2
+    print(f'L lamps: {NL} stations outside the photo zone ({int((~gnd).sum())} on bridges); old rule keeps {int((~old_skip).sum())}, '
+          f'new rule {int((~new_skip).sum())} (skipped: other road R1 {int(new_r[0].sum())}, under a deck R2 {int(new_r[1].sum())}, '
+          f'building R3 {int(new_r[2].sum())}, pier R4 {int(new_r[3].sum())})')
+    put('L_lamps_oldrule', (~old_skip).sum()); put('L_lamps', (~new_skip).sum()); put('L_lamps_bridge', (~new_skip & ~gnd).sum())
+    for nm_, v in zip(('R1', 'R2', 'R3', 'R4'), new_r): put(f'L_skip_{nm_}', v.sum())
+    for cat, m_ in cats:
+        mo = m_ & ~old_skip; mn_ = m_ & ~new_skip
+        put(f'L_{cat}_oldrule', mo.sum()); put(f'L_{cat}', mn_.sum())
+        print(f'   {cat:15s} old rule {int(mo.sum()):5d} (within 30 m of the route {int((mo & (dl_ < 30)).sum()):4d}), '
+              f'new rule {int(mn_.sum()):5d} ({int((mn_ & (dl_ < 30)).sum()):4d})')
+        for kk in np.nonzero(mn_ if mn_.any() else mo)[0][np.argsort(dl_[np.nonzero(mn_ if mn_.any() else mo)[0]])][:8]:
+            print(f'      {"new" if mn_.any() else "old"}: s {sl_[kk]:6d} ({dl_[kk]:4.0f} m off) lamp of {rname(LA[kk, 0])} bridge {int(LA[kk, 6])} '
+                  f'at x {LA[kk, 1]:.1f} z {LA[kk, 3]:.1f} y {LA[kk, 2]:.1f}' + (f' floating {flo[kk]:.2f} m' if cat.startswith('floating') else ''))
     print(f'({time.time() - t0:.0f} s)')
 print(f'done ({time.time() - t0:.0f} s)')
 

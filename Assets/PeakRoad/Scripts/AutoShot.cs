@@ -244,6 +244,7 @@ public class AutoShot : MonoBehaviour {
             ("road_13_eastern_st_n_pier", 47090f, 0, 0, 0, new[] { "chase" }),
             ("road_14_bay_bridge_width", 5770f, 0, 0, 0, new[] { "chase", "high" }),
             ("road_15_tai_lam_toll", 23570f, 0, 0, 0, new[] { "high" }),
+            ("road_16_bay_bridge_lamps", 5600f, 0, 0, 0, new[] { "side" }),
         };
         foreach (var sp in spots) {
             phase = "road " + sp.name;

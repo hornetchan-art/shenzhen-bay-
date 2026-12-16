@@ -33,8 +33,9 @@ public class CorridorWorld : MonoBehaviour {
     public int SegmentCount => segs.Count;
 
     // halfs: the half width per point (roads.bytes HWD1 trailer: tapered where ways join end to end;
-    // width / 2 without it). width stays the way's OSM width (traffic lanes)
-    public struct RoadInfo { public byte cls, lanes, flags; public float width; public Vector3[] pts; public float[] halfs; }
+    // width / 2 without it). width stays the way's OSM width (traffic lanes). sidewalk: the drawn
+    // sidewalk width beside the carriageway (roads.bytes byte 2, decimetres; 0 without one)
+    public struct RoadInfo { public byte cls, lanes, flags; public float width, sidewalk; public Vector3[] pts; public float[] halfs; }
     public readonly List<RoadInfo> Roads = new List<RoadInfo>();
 
     // A road surface under a point. h is the drawn surface height (polyline + ribbon lift).
@@ -285,11 +286,11 @@ public class CorridorWorld : MonoBehaviour {
         roadLift = new float[n][]; roadRight = new Vector3[n][];
         var edgeScale = new float[n][];
         for (int w = 0; w < n; w++) {
-            byte cls0 = b[o], lanes0 = b[o + 1]; byte flags0 = b[o + 3];
+            byte cls0 = b[o], lanes0 = b[o + 1]; byte flags0 = b[o + 3]; float sw0 = b[o + 2] / 10f;
             float width0 = BitConverter.ToSingle(b, o + 4); int np0 = BitConverter.ToInt32(b, o + 8); o += 12;
             var pts0 = new Vector3[np0];
             for (int i = 0; i < np0; i++, o += 12) pts0[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
-            Roads.Add(new RoadInfo { cls = cls0, lanes = lanes0, flags = flags0, width = width0, pts = pts0 });
+            Roads.Add(new RoadInfo { cls = cls0, lanes = lanes0, flags = flags0, width = width0, sidewalk = sw0, pts = pts0 });
             if ((flags0 & PeakRoadFlag) != 0) PeakRoadIndex = w;
             // RDS1: slight lift by class so overlapping junction ribbons do not flicker; in the
             // photomesh zone a little more, so the new road shows above the photomesh road surface
@@ -681,7 +682,18 @@ public class CorridorWorld : MonoBehaviour {
     const float LampCell = 256f;
     public int LampCount { get; private set; }
 
-    public void BuildLamps() {
+    // Lamps clear of other geometry (V13 "路灯穿模"); a lamp is skipped when
+    //   R1 another road's carriageway + 0.5 m holds the pole, with that road's surface between 3 m
+    //      below the lamp's road and the lamp top (bridge lamps included: twin decks); plus its
+    //      sidewalk where that surface is more than 1 m above the lamp's foot
+    //   R2 another road's bridge deck (carriageway + 0.5 m) is over the pole or the head and cuts it:
+    //      underside (deck road - 1.1 m) below the lamp part's top + 0.1 m, parapet top (+ 0.85 m)
+    //      above its foot + 0.5 m
+    //   R3 an HK building within 0.3 m, or `blocked` (lan's buildings, PeakRoadGame)
+    //   R4 a pier within 1.2 m
+    // The pole reaches 1 m below its foot, so ground drawn up to 1 m lower does not leave it floating.
+    public void BuildLamps(Func<Vector2, bool> blocked = null) {
+        int r1 = 0, r2 = 0, r3 = 0, r4 = 0;
         for (int w = 0; w < Roads.Count; w++) {
             var r = Roads[w];
             if (r.cls > 2 || (r.flags & (TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
@@ -696,7 +708,12 @@ public class CorridorWorld : MonoBehaviour {
                     float half = Mathf.Lerp(r.halfs[i], r.halfs[i + 1], acc / len);   // the half at the lamp's station
                     var basePos = c + rights[i] * side * (half + (bridge ? 0.25f : 0.9f)) + Vector3.up * (lift[i] + (bridge ? 0.55f : 0f));
                     var b2 = new Vector2(basePos.x, basePos.z);
-                    if (IsPhoto(b2) || (!bridge && OnOtherRoad(b2, c.y, w, 0.5f))) continue;
+                    if (IsPhoto(b2)) continue;
+                    var over = new Vector2(-rights[i].x * side, -rights[i].z * side);   // the arm's direction
+                    if (LampOnRoad(b2, c.y - 3f, basePos.y + 9.3f, basePos.y + 1f, w)) { r1++; continue; }
+                    if (UnderDeck(b2, basePos.y, basePos.y + 9.3f, w) || UnderDeck(b2 + over * 1.9f, basePos.y + 8.75f, basePos.y + 8.95f, w)) { r2++; continue; }
+                    if (NearBuilding(b2, 0.3f) || (blocked != null && blocked(b2))) { r3++; continue; }
+                    if (NearPier(b2, 1.2f)) { r4++; continue; }
                     var m = Matrix4x4.TRS(basePos, Quaternion.LookRotation(-rights[i] * side), Vector3.one);
                     var cell = new Vector2Int(Mathf.FloorToInt(basePos.x / LampCell), Mathf.FloorToInt(basePos.z / LampCell));
                     if (!lampCells.TryGetValue(cell, out var l)) lampCells[cell] = l = new List<Matrix4x4>();
@@ -708,7 +725,8 @@ public class CorridorWorld : MonoBehaviour {
         lampsOn = SystemInfo.supportsInstancing && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
         if (lampsOn) {
             var pole = new MeshKit();   // local: +z points over the road
-            pole.Box(new Vector3(0, 4.5f, 0), new Vector3(0.18f, 9f, 0.18f), Quaternion.identity);
+            // -1 .. 9 m: hides floats up to 1 m; on bridges the extra metre stays in the parapet and slab
+            pole.Box(new Vector3(0, 4.0f, 0), new Vector3(0.18f, 10f, 0.18f), Quaternion.identity);
             pole.Box(new Vector3(0, 8.95f, 1.0f), new Vector3(0.1f, 0.1f, 2.0f), Quaternion.identity);
             lampPole = pole.Build("lamp pole");
             var head = new MeshKit();
@@ -718,7 +736,44 @@ public class CorridorWorld : MonoBehaviour {
             lampPoleMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampPole")) { enableInstancing = true };
             lampHeadMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampHead")) { enableInstancing = true };
         }
-        Debug.Log($"CorridorWorld: {LampCount} street lamps (instanced: {lampsOn})");
+        Debug.Log($"CorridorWorld: {LampCount} street lamps (instanced: {lampsOn}); skipped: other road {r1}, under a deck {r2}, building {r3}, pier {r4}");
+    }
+
+    // lamp R1: another road's (not `exclude`, not a tunnel) carriageway + 0.5 m holds p with its surface
+    // (lift included) between lo and hi; its sidewalk counts too where that surface is above swAbove
+    // (a higher road's sidewalk cuts the pole; at the lamp's level a pole on a sidewalk is fine, and
+    // counting those removed about 1,700 lamps beside junctions)
+    bool LampOnRoad(Vector2 p, float lo, float hi, float swAbove, int exclude) {
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var s = segs[i];
+            if (s.road == exclude || (s.flags & TunnelFlag) != 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float y = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+            if (y <= lo || y >= hi) continue;
+            // within the grid's verge margin (sidewalks <= 3 m)
+            float r = HalfAt(s, t) + 0.5f + (y > swAbove ? Roads[s.road].sidewalk : 0f);
+            if ((a + ab * t - p).sqrMagnitude <= r * r) return true;
+        }
+        return false;
+    }
+
+    // lamp R2: another road's bridge deck (carriageway + 0.5 m) over p cuts the span foot .. top:
+    // underside (road - 1.1 m) below top + 0.1 m and parapet top (road + 0.85 m) above foot + 0.5 m
+    bool UnderDeck(Vector2 p, float foot, float top, int exclude) {
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var s = segs[i];
+            if (s.road == exclude || (s.flags & BridgeFlag) == 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float r = HalfAt(s, t) + 0.5f;
+            if ((a + ab * t - p).sqrMagnitude > r * r) continue;
+            float h = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+            if (h - 1.1f < top + 0.1f && h + 0.85f > foot + 0.5f) return true;
+        }
+        return false;
     }
 
     void LateUpdate() {

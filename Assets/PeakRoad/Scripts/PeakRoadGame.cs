@@ -130,7 +130,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("香港楼宇", world.LoadBuildings); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
             Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
-            Stage("路灯", world.BuildLamps); yield return null;
+            Stage("路灯", () => world.BuildLamps(LampBlocked)); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
@@ -1027,6 +1027,14 @@ public partial class PeakRoadGame : MonoBehaviour {
         int built = Facades.Available && city != null && city.data != null ? BuildShenzhenBuildings(frame) : 0;
         szCity = new OpenRoads(city);
         Debug.Log($"Corridor: lan's city placed ({moved} objects, {szCity.Buildings} buildings, {built} with facades)");
+    }
+
+    // street lamps (CorridorWorld.BuildLamps): no pole within 0.3 m of one of lan's buildings
+    // (world xz -> lan's frame, as the building collision in StepCorridor)
+    bool LampBlocked(Vector2 p) {
+        if (szCity == null) return false;
+        var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
+        return szCity.InBuilding(new Vector2(l3.x, l3.z), 0.3f);
     }
 
     // lan's Shenzhen buildings (game_data footprints, heights and satellite roof colours) with

@@ -91,6 +91,25 @@ public class OpenRoads {
         return hitN;
     }
 
+    // p inside a building footprint or within r of its edges (street furniture placement); every
+    // grid cell within r of p, so a footprint just across a cell border counts too
+    public bool InBuilding(Vector2 p, float r) {
+        for (int x = Mathf.FloorToInt((p.x - r) / Cell); x <= Mathf.FloorToInt((p.x + r) / Cell); x++)
+            for (int y = Mathf.FloorToInt((p.y - r) / Cell); y <= Mathf.FloorToInt((p.y + r) / Cell); y++) {
+                if (!bldGrid.TryGetValue(Key(x, y), out var l)) continue;
+                foreach (var i in l) {
+                    var poly = blds[i];
+                    if (Inside(poly, p)) return true;
+                    for (int k = 0, j = poly.Length - 1; k < poly.Length; j = k++) {
+                        var a = poly[j]; var ab = poly[k] - a;
+                        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                        if ((a + ab * t - p).sqrMagnitude < r * r) return true;
+                    }
+                }
+            }
+        return false;
+    }
+
     static bool Inside(Vector2[] poly, Vector2 p) {
         bool c = false;
         for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
