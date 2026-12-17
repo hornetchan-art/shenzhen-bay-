@@ -32,13 +32,19 @@ public partial class CorridorWorld : MonoBehaviour {
     public int PeakRoadIndex { get; private set; } = -1;
     public int SegmentCount => segs.Count;
 
-    public struct RoadInfo { public byte cls, lanes, flags; public float width; public Vector3[] pts; }
+    // halfs: the half width per point (roads.bytes HWD1 trailer: tapered where ways join end to end;
+    // width / 2 without it). width stays the way's OSM width (traffic lanes). sidewalk: the drawn
+    // sidewalk width beside the carriageway (roads.bytes byte 2, decimetres; 0 without one)
+    public struct RoadInfo { public byte cls, lanes, flags; public float width, sidewalk; public Vector3[] pts; public float[] halfs; }
     public readonly List<RoadInfo> Roads = new List<RoadInfo>();
 
     // A road surface under a point. h is the drawn surface height (polyline + ribbon lift).
-    public struct RoadHit { public bool ok, structure; public float h, half; public int seg, road; }
+    // lead: the road whose carriageway weighs most in the at-grade blend (Query), else road
+    public struct RoadHit { public bool ok, structure; public float h, half; public int seg, road, lead; }
 
-    struct Seg { public Vector3 a, b; public float half, lift; public int road, idx; public byte flags; }
+    // half / halfB: the half width at a / b (the carriageway at t is Lerp(half, halfB, t), HalfAt)
+    struct Seg { public Vector3 a, b; public float half, halfB, lift; public int road, idx; public byte flags; }
+    static float HalfAt(in Seg s, float t) => s.half + (s.halfB - s.half) * t;
     readonly List<Seg> segs = new List<Seg>();
     readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
     const float Cell = 32f;
@@ -281,11 +287,11 @@ public partial class CorridorWorld : MonoBehaviour {
         roadLift = new float[n][]; roadRight = new Vector3[n][];
         var edgeScale = new float[n][];
         for (int w = 0; w < n; w++) {
-            byte cls0 = b[o], lanes0 = b[o + 1]; byte flags0 = b[o + 3];
+            byte cls0 = b[o], lanes0 = b[o + 1]; byte flags0 = b[o + 3]; float sw0 = b[o + 2] / 10f;
             float width0 = BitConverter.ToSingle(b, o + 4); int np0 = BitConverter.ToInt32(b, o + 8); o += 12;
             var pts0 = new Vector3[np0];
             for (int i = 0; i < np0; i++, o += 12) pts0[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
-            Roads.Add(new RoadInfo { cls = cls0, lanes = lanes0, flags = flags0, width = width0, pts = pts0 });
+            Roads.Add(new RoadInfo { cls = cls0, lanes = lanes0, flags = flags0, width = width0, sidewalk = sw0, pts = pts0 });
             if ((flags0 & PeakRoadFlag) != 0) PeakRoadIndex = w;
             // RDS1: slight lift by class so overlapping junction ribbons do not flicker; in the
             // photomesh zone a little more, so the new road shows above the photomesh road surface
@@ -302,25 +308,42 @@ public partial class CorridorWorld : MonoBehaviour {
             }
             roadLift[w] = lift0; roadRight[w] = rights0; edgeScale[w] = sc0;
         }
+        // "HWD1" | u32 points | f32 half width per point of every road in file order, after the
+        // roads (corridor_build.py: tapered along ways joined end to end, so the carriageway, the
+        // ribbons and the walls do not step where OSM splits a road at a lane change); without it,
+        // or if its count does not match, width / 2 everywhere
+        int total = 0;
+        for (int w = 0; w < n; w++) total += Roads[w].pts.Length;
+        bool hwd = o + 8 <= b.Length && b[o] == (byte)'H' && b[o + 1] == (byte)'W' && b[o + 2] == (byte)'D' && b[o + 3] == (byte)'1'
+                   && BitConverter.ToInt32(b, o + 4) == total && o + 8 + 4L * total <= b.Length;
+        if (hwd) o += 8;
+        for (int w = 0; w < n; w++) {
+            var info = Roads[w]; int np0 = info.pts.Length;
+            info.halfs = new float[np0];
+            for (int i = 0; i < np0; i++) info.halfs[i] = hwd ? BitConverter.ToSingle(b, o + 4 * i) : info.width / 2f;
+            if (hwd) o += 4 * np0;
+            Roads[w] = info;
+        }
         // with a baked surface only bridge/tunnel ribbons are drawn, so only their joins are mitred
         // (square ends left wedge gaps of up to 2.8 m in curved decks); RDS2 lifts are already blended
         JoinContinuations(edgeScale, HasSurface, !baked);
-        // pier candidates (road, walls kit, arc station, segment, size, lateral offset): placed after
-        // this loop, when every road's segments are in the grid
-        var pierCands = new List<(int road, MeshKit kit, float station, int seg, float size, float lat)>();
+        // pier candidates (road, walls kit, arc station, segment, size, lateral offset, half width at
+        // the station): placed after this loop, when every road's segments are in the grid
+        var pierCands = new List<(int road, MeshKit kit, float station, int seg, float size, float lat, float half)>();
         for (int w = 0; w < n; w++) {
             var info = Roads[w];
-            byte cls = info.cls, lanes = info.lanes, flags = info.flags; float width = info.width;
+            byte cls = info.cls, lanes = info.lanes, flags = info.flags;
             var pts = info.pts; int np = pts.Length;
             bool peak = (flags & PeakRoadFlag) != 0;
-            float half = width / 2f;
+            var halfs = info.halfs;   // per point (HWD1), not width / 2
             var lift = roadLift[w]; var rights = roadRight[w]; var esc = edgeScale[w];
             for (int i = 0; i + 1 < np; i++) {
-                var s = new Seg { a = pts[i], b = pts[i + 1], half = half, lift = lift[i], road = w, idx = i, flags = (byte)(flags & 3) };
+                var s = new Seg { a = pts[i], b = pts[i + 1], half = halfs[i], halfB = halfs[i + 1], lift = lift[i], road = w, idx = i, flags = (byte)(flags & 3) };
                 int id = segs.Count; segs.Add(s);
-                // cells cover the verge too (VergeHeight)
-                Vector2 mn = new Vector2(Mathf.Min(s.a.x, s.b.x), Mathf.Min(s.a.z, s.b.z)) - Vector2.one * (half + VergeW + 0.5f);
-                Vector2 mx = new Vector2(Mathf.Max(s.a.x, s.b.x), Mathf.Max(s.a.z, s.b.z)) + Vector2.one * (half + VergeW + 0.5f);
+                // cells cover the verge too (VergeHeight), at the larger half
+                float hc = Mathf.Max(s.half, s.halfB) + VergeW + 0.5f;
+                Vector2 mn = new Vector2(Mathf.Min(s.a.x, s.b.x), Mathf.Min(s.a.z, s.b.z)) - Vector2.one * hc;
+                Vector2 mx = new Vector2(Mathf.Max(s.a.x, s.b.x), Mathf.Max(s.a.z, s.b.z)) + Vector2.one * hc;
                 for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
                     for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
                         long k = Key(gx, gy);
@@ -342,8 +365,8 @@ public partial class CorridorWorld : MonoBehaviour {
                 if (i > 0) run += Vector3.Distance(pts[i], pts[i - 1]);
                 float v = run / 12f;
                 var white = new Color32(255, 255, 255, 255);
-                int l = kit.Vertex(pts[i] - rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uL, v), white);
-                int r = kit.Vertex(pts[i] + rights[i] * (half * esc[i]) + Vector3.up * lift[i], new Vector2(uR, v), white);
+                int l = kit.Vertex(pts[i] - rights[i] * (halfs[i] * esc[i]) + Vector3.up * lift[i], new Vector2(uL, v), white);
+                int r = kit.Vertex(pts[i] + rights[i] * (halfs[i] * esc[i]) + Vector3.up * lift[i], new Vector2(uR, v), white);
                 if (prevL >= 0) kit.Quad(prevL, l, prevR, r);   // Cross(forward, right) = up
                 prevL = l; prevR = r;
             }
@@ -363,18 +386,19 @@ public partial class CorridorWorld : MonoBehaviour {
                         Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
                         Vector3 r0 = rights[i] * side, r1 = rights[i + 1] * side;
                         if ((p1 - p0).sqrMagnitude < 1e-4f) continue;
-                        Vector3 L(Vector3 p, Vector3 r, float off, float y) => p + r * (half + off) + Vector3.up * y;
+                        float h0 = halfs[i], h1 = halfs[i + 1];   // the half width at each end (tapers)
+                        Vector3 L(Vector3 p, Vector3 r, float hh, float off, float y) => p + r * (hh + off) + Vector3.up * y;
                         var inward0 = -r0;
-                        Face4(wk, L(p0, r0, 0, 0.01f), L(p1, r1, 0, 0.01f), L(p0, r0, Foot, 0.01f), L(p1, r1, Foot, 0.01f), Vector3.up);
-                        Face4(wk, L(p0, r0, Foot, 0), L(p1, r1, Foot, 0), L(p0, r0, Slope, 0.25f), L(p1, r1, Slope, 0.25f), inward0 + Vector3.up * 0.6f);
-                        Face4(wk, L(p0, r0, Slope, 0.25f), L(p1, r1, Slope, 0.25f), L(p0, r0, Face, Top), L(p1, r1, Face, Top), inward0);
-                        Face4(wk, L(p0, r0, Face, Top), L(p1, r1, Face, Top), L(p0, r0, Out, Top), L(p1, r1, Out, Top), Vector3.up);
-                        Face4(wk, L(p0, r0, Out, -Deck), L(p1, r1, Out, -Deck), L(p0, r0, Out, Top), L(p1, r1, Out, Top), r0);
-                        if (side > 0) Face4(wk, L(p0, -r0, Out, -Deck), L(p1, -r1, Out, -Deck), L(p0, r0, Out, -Deck), L(p1, r1, Out, -Deck), Vector3.down);
+                        Face4(wk, L(p0, r0, h0, 0, 0.01f), L(p1, r1, h1, 0, 0.01f), L(p0, r0, h0, Foot, 0.01f), L(p1, r1, h1, Foot, 0.01f), Vector3.up);
+                        Face4(wk, L(p0, r0, h0, Foot, 0), L(p1, r1, h1, Foot, 0), L(p0, r0, h0, Slope, 0.25f), L(p1, r1, h1, Slope, 0.25f), inward0 + Vector3.up * 0.6f);
+                        Face4(wk, L(p0, r0, h0, Slope, 0.25f), L(p1, r1, h1, Slope, 0.25f), L(p0, r0, h0, Face, Top), L(p1, r1, h1, Face, Top), inward0);
+                        Face4(wk, L(p0, r0, h0, Face, Top), L(p1, r1, h1, Face, Top), L(p0, r0, h0, Out, Top), L(p1, r1, h1, Out, Top), Vector3.up);
+                        Face4(wk, L(p0, r0, h0, Out, -Deck), L(p1, r1, h1, Out, -Deck), L(p0, r0, h0, Out, Top), L(p1, r1, h1, Out, Top), r0);
+                        if (side > 0) Face4(wk, L(p0, -r0, h0, Out, -Deck), L(p1, -r1, h1, Out, -Deck), L(p0, r0, h0, Out, -Deck), L(p1, r1, h1, Out, -Deck), Vector3.down);
                     }
                     // the railing on top, as a line with the road on its right
                     railLine.Clear();
-                    for (int i = 0; i < np; i++) railLine.Add(pts[i] + rights[i] * side * (half + (Face + Out) * 0.5f) + Vector3.up * (lift[i] + Top));
+                    for (int i = 0; i < np; i++) railLine.Add(pts[i] + rights[i] * side * (halfs[i] + (Face + Out) * 0.5f) + Vector3.up * (lift[i] + Top));
                     if (side > 0) railLine.Reverse();
                     Rails.AddLine(railLine, global::Rails.Railing, 0f);
                 }
@@ -387,26 +411,27 @@ public partial class CorridorWorld : MonoBehaviour {
                     Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
                     float len = Vector3.Distance(p0, p1);
                     if (len < 0.01f) continue;
+                    float h0 = halfs[i], h1 = halfs[i + 1];   // the half width at each end (tapers)
                     foreach (var side in new[] { -1f, 1f }) {
                         Vector3 r0 = rights[i] * side, r1 = rights[i + 1] * side;
-                        Vector3 L(Vector3 p, Vector3 r, float off, float y) => p + r * (half + off) + Vector3.up * y;
+                        Vector3 L(Vector3 p, Vector3 r, float hh, float off, float y) => p + r * (hh + off) + Vector3.up * y;
                         var inward = -r0;
-                        Face4(wk, L(p0, r0, 0, 0), L(p1, r1, 0, 0), L(p0, r0, 0, KerbH), L(p1, r1, 0, KerbH), inward, dado);                       // kerb
-                        Face4(wk, L(p0, r0, 0, KerbH), L(p1, r1, 0, KerbH), L(p0, r0, Walk, KerbH), L(p1, r1, Walk, KerbH), Vector3.up, walk);     // walkway
-                        Face4(wk, L(p0, r0, Walk, KerbH), L(p1, r1, Walk, KerbH), L(p0, r0, Walk, Dado), L(p1, r1, Walk, Dado), inward, dado);    // dado
-                        Face4(tk, L(p0, r0, Walk, Dado), L(p1, r1, Walk, Dado), L(p0, r0, Walk, TileTop), L(p1, r1, Walk, TileTop), inward,      // tiles
+                        Face4(wk, L(p0, r0, h0, 0, 0), L(p1, r1, h1, 0, 0), L(p0, r0, h0, 0, KerbH), L(p1, r1, h1, 0, KerbH), inward, dado);                       // kerb
+                        Face4(wk, L(p0, r0, h0, 0, KerbH), L(p1, r1, h1, 0, KerbH), L(p0, r0, h0, Walk, KerbH), L(p1, r1, h1, Walk, KerbH), Vector3.up, walk);     // walkway
+                        Face4(wk, L(p0, r0, h0, Walk, KerbH), L(p1, r1, h1, Walk, KerbH), L(p0, r0, h0, Walk, Dado), L(p1, r1, h1, Walk, Dado), inward, dado);    // dado
+                        Face4(tk, L(p0, r0, h0, Walk, Dado), L(p1, r1, h1, Walk, Dado), L(p0, r0, h0, Walk, TileTop), L(p1, r1, h1, Walk, TileTop), inward,      // tiles
                               new Color32(255, 255, 255, 255), new Vector2(trun / 2f, Dado / 2f), new Vector2((trun + len) / 2f, TileTop / 2f));
-                        Face4(wk, L(p0, r0, Walk, TileTop), L(p1, r1, Walk, TileTop), L(p0, r0, Walk, WallTop), L(p1, r1, Walk, WallTop), inward, dado);
-                        Face4(wk, L(p0, r0, Walk, WallTop), L(p1, r1, Walk, WallTop), L(p0, r0, Walk - Chamfer, Ceil), L(p1, r1, Walk - Chamfer, Ceil), inward - Vector3.up, dark);   // chamfer
+                        Face4(wk, L(p0, r0, h0, Walk, TileTop), L(p1, r1, h1, Walk, TileTop), L(p0, r0, h0, Walk, WallTop), L(p1, r1, h1, Walk, WallTop), inward, dado);
+                        Face4(wk, L(p0, r0, h0, Walk, WallTop), L(p1, r1, h1, Walk, WallTop), L(p0, r0, h0, Walk - Chamfer, Ceil), L(p1, r1, h1, Walk - Chamfer, Ceil), inward - Vector3.up, dark);   // chamfer
                     }
-                    Vector3 c0 = p0 + Vector3.up * Ceil, c1 = p1 + Vector3.up * Ceil; float e = half + Walk - Chamfer;
-                    Face4(wk, c0 - rights[i] * e, c1 - rights[i + 1] * e, c0 + rights[i] * e, c1 + rights[i + 1] * e, Vector3.down, dark);       // ceiling
+                    Vector3 c0 = p0 + Vector3.up * Ceil, c1 = p1 + Vector3.up * Ceil; float e0 = h0 + Walk - Chamfer, e1 = h1 + Walk - Chamfer;
+                    Face4(wk, c0 - rights[i] * e0, c1 - rights[i + 1] * e1, c0 + rights[i] * e0, c1 + rights[i + 1] * e1, Vector3.down, dark);       // ceiling
                     var fwd = (p1 - p0) / len;
                     for (; lampRun < len; lampRun += 3f) {                                 // luminaires on both chamfers
                         float t = lampRun / len;
-                        var c = Vector3.Lerp(p0, p1, t); var rr = Vector3.Lerp(rights[i], rights[i + 1], t);
+                        var c = Vector3.Lerp(p0, p1, t); var rr = Vector3.Lerp(rights[i], rights[i + 1], t); float ht = Mathf.Lerp(h0, h1, t);
                         foreach (var side in new[] { -1f, 1f }) {
-                            var q = c + rr * side * (half + Walk - Chamfer * 0.55f) + Vector3.up * (WallTop + (Ceil - WallTop) * 0.55f);
+                            var q = c + rr * side * (ht + Walk - Chamfer * 0.55f) + Vector3.up * (WallTop + (Ceil - WallTop) * 0.55f);
                             var nrm = (-rr * side - Vector3.up).normalized * 0.04f;
                             var acr = Vector3.Cross(fwd, nrm).normalized * 0.09f;
                             Face4(lk, q + nrm - fwd * 0.7f - acr, q + nrm + fwd * 0.7f - acr, q + nrm - fwd * 0.7f + acr, q + nrm + fwd * 0.7f + acr, nrm);
@@ -414,20 +439,20 @@ public partial class CorridorWorld : MonoBehaviour {
                     }
                     lampRun -= len;
                     for (; fanRun < len; fanRun += 150f) {                                // a pair of jet fans under the ceiling
-                        var c = Vector3.Lerp(p0, p1, fanRun / len);
+                        var c = Vector3.Lerp(p0, p1, fanRun / len); float ht = Mathf.Lerp(h0, h1, fanRun / len);
                         var rot = Quaternion.LookRotation(new Vector3(rights[i].z, 0, -rights[i].x)) * Quaternion.Euler(0, 90, 0);
                         foreach (var side in new[] { -0.45f, 0.45f }) {
                             int v0 = wk.VertexCount;
-                            wk.Cylinder(c + rights[i] * side * half + Vector3.up * (Ceil - 0.75f), 0.6f, 4f, rot, 12);
+                            wk.Cylinder(c + rights[i] * side * ht + Vector3.up * (Ceil - 0.75f), 0.6f, 4f, rot, 12);
                             wk.SetColorFrom(v0, new Color32(92, 94, 96, 120));
                         }
                     }
                     fanRun -= len;
                     for (; signRun < len; signRun += 100f) {                              // illuminated exit signs
-                        var c = Vector3.Lerp(p0, p1, signRun / len);
+                        var c = Vector3.Lerp(p0, p1, signRun / len); float ht = Mathf.Lerp(h0, h1, signRun / len);
                         foreach (var side in new[] { -1f, 1f }) {
                             var rr = rights[i] * side;
-                            var q = c + rr * (half + Walk - 0.03f) + Vector3.up * 2.6f;
+                            var q = c + rr * (ht + Walk - 0.03f) + Vector3.up * 2.6f;
                             Face4(sk, q - fwd * 0.45f, q + fwd * 0.45f, q - fwd * 0.45f + Vector3.up * 0.35f, q + fwd * 0.45f + Vector3.up * 0.35f, -rr);
                         }
                     }
@@ -445,8 +470,9 @@ public partial class CorridorWorld : MonoBehaviour {
                         float g = Ground(new Vector2(p.x, p.z));
                         float top = p.y - 1.1f, h = top - g + 1f;
                         if (h < 3f) continue;
-                        if (half > 6f) foreach (var sd in new[] { -1f, 1f }) pierCands.Add((w, wk, run0 + acc, i, 1.6f, sd * half * 0.5f));
-                        else pierCands.Add((w, wk, run0 + acc, i, 1.8f, 0f));
+                        float hp = Mathf.Lerp(halfs[i], halfs[i + 1], acc / len);   // the half at the station
+                        if (hp > 6f) foreach (var sd in new[] { -1f, 1f }) pierCands.Add((w, wk, run0 + acc, i, 1.6f, sd * hp * 0.5f, hp));
+                        else pierCands.Add((w, wk, run0 + acc, i, 1.8f, 0f, hp));
                     }
                     acc -= len; run0 += len;
                 }
@@ -459,8 +485,8 @@ public partial class CorridorWorld : MonoBehaviour {
         int pPlaced = 0, pMoved = 0, pSide = 0, pDropped = 0, cumRoad = -1;
         float[] cum = null; var lats = new List<float>();
         foreach (var c in pierCands) {
-            var pts = Roads[c.road].pts; var rights = roadRight[c.road]; int np = pts.Length;
-            float half = Roads[c.road].width / 2f, hs = c.size / 2f;
+            var pts = Roads[c.road].pts; var rights = roadRight[c.road]; var halfs = Roads[c.road].halfs; int np = pts.Length;
+            float half = c.half, hs = c.size / 2f;   // the half at the candidate's station (tapers)
             if (cumRoad != c.road) {   // arc length of the 3D polyline, as the station walk above
                 cumRoad = c.road; cum = new float[np];
                 for (int i = 1; i < np; i++) cum[i] = cum[i - 1] + Vector3.Distance(pts[i - 1], pts[i]);
@@ -482,17 +508,21 @@ public partial class CorridorWorld : MonoBehaviour {
                 int i = Mathf.Clamp(c.seg, 0, np - 2);
                 while (i > 0 && cum[i] > sv) i--;
                 while (i < np - 2 && cum[i + 1] <= sv) i++;
-                var p = Vector3.Lerp(pts[i], pts[i + 1], (sv - cum[i]) / Mathf.Max(1e-6f, cum[i + 1] - cum[i]));
+                float f = (sv - cum[i]) / Mathf.Max(1e-6f, cum[i + 1] - cum[i]);
+                var p = Vector3.Lerp(pts[i], pts[i + 1], f);
                 float g = Ground(new Vector2(p.x, p.z));
                 float top = p.y - 1.1f, h = top - g + 1f;
                 if (h < 3f) continue;
+                float hSt = Mathf.Lerp(halfs[i], halfs[i + 1], f);   // a tapering deck: stay under it here
                 var right = rights[i]; var along = new Vector2(-right.z, right.x);
                 foreach (var lt in lats) {
+                    if (Mathf.Abs(lt) > hSt - hs + 1e-4f) continue;
                     var cxz = new Vector2(p.x + right.x * lt, p.z + right.z * lt);
                     if (!PierClear(cxz, along, c.size, top - h, top, c.road)) continue;
                     var rot = Quaternion.LookRotation(new Vector3(right.z, 0, -right.x));
-                    c.kit.Box(p + right * lt + Vector3.up * (top - p.y - h / 2), new Vector3(c.size, h, c.size), rot);
-                    AddPier(cxz, hs);
+                    // sides only: the top is under the deck's underside, the bottom 1 m in the ground
+                    c.kit.Box(p + right * lt + Vector3.up * (top - p.y - h / 2), new Vector3(c.size, h, c.size), rot, false);
+                    AddPier(cxz, hs, along, top - h, top);
                     pPlaced++; bool side = lt != c.lat;
                     if (si > 0 || side) pMoved++;
                     if (side) pSide++;
@@ -594,7 +624,6 @@ public partial class CorridorWorld : MonoBehaviour {
             var r = Roads[w];
             if ((r.flags & (BridgeFlag | TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
             var pts = r.pts; var lift = roadLift[w]; var rights = roadRight[w];
-            float half = r.width / 2f;
             bool useSat = false;
             if (sat != null) { var uv0 = SatUV(pts[0]); useSat = uv0.x >= 0 && uv0.x <= 1 && uv0.y >= 0 && uv0.y <= 1; }
             var kit = Kit(useSat ? satKits : kits, pts[0]);
@@ -602,6 +631,7 @@ public partial class CorridorWorld : MonoBehaviour {
             for (int i = 0; i < pts.Length; i++) {
                 var c = new Vector2(pts[i].x, pts[i].z);
                 if (IsPhoto(c)) { pinL = poutL = pinR = poutR = -1; continue; }
+                float half = r.halfs[i];   // the edge at this point (VergeHeight's half at t)
                 foreach (var side in new[] { -1f, 1f }) {
                     var inner = pts[i] + rights[i] * side * half; inner.y += lift[i] - 0.03f;
                     var o2 = c + new Vector2(rights[i].x, rights[i].z) * side * (half + W);
@@ -654,21 +684,38 @@ public partial class CorridorWorld : MonoBehaviour {
     const float LampCell = 256f;
     public int LampCount { get; private set; }
 
+    // Lamps clear of other geometry (V13 "路灯穿模"); a lamp is skipped when
+    //   R1 another road's carriageway + 0.5 m holds the pole, with that road's surface between 3 m
+    //      below the lamp's road and the lamp top (bridge lamps included: twin decks); plus its
+    //      sidewalk where that surface is more than 1 m above the lamp's foot
+    //   R2 another road's bridge deck (carriageway + 0.5 m) is over the pole or the head and cuts it:
+    //      underside (deck road - 1.1 m) below the lamp part's top + 0.1 m, parapet top (+ 0.85 m)
+    //      above its foot + 0.5 m
+    //   R3 an HK building within 0.3 m, or `blocked` (lan's buildings, PeakRoadGame)
+    //   R4 a pier within 1.2 m
+    // The pole reaches 1 m below its foot, so ground drawn up to 1 m lower does not leave it floating.
     public void BuildLamps(Func<Vector2, bool> blocked = null) {
+        int r1 = 0, r2 = 0, r3 = 0, r4 = 0;
         for (int w = 0; w < Roads.Count; w++) {
             var r = Roads[w];
             if (r.cls > 2 || (r.flags & (TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
             var pts = r.pts; var rights = roadRight[w]; var lift = roadLift[w];
-            float half = r.width / 2f, acc = 15f; int k = 0;
+            float acc = 15f; int k = 0;
             bool bridge = (r.flags & BridgeFlag) != 0;
             for (int i = 0; i + 1 < pts.Length; i++) {
                 float len = Vector3.Distance(pts[i], pts[i + 1]);
                 for (; acc < len; acc += 45f) {
                     float side = (k++ & 1) == 0 ? 1f : -1f;
                     var c = Vector3.Lerp(pts[i], pts[i + 1], acc / len);
+                    float half = Mathf.Lerp(r.halfs[i], r.halfs[i + 1], acc / len);   // the half at the lamp's station
                     var basePos = c + rights[i] * side * (half + (bridge ? 0.25f : 0.9f)) + Vector3.up * (lift[i] + (bridge ? 0.55f : 0f));
                     var b2 = new Vector2(basePos.x, basePos.z);
-                    if (IsPhoto(b2) || (!bridge && OnOtherRoad(b2, c.y, w, 0.5f)) || (blocked != null && blocked(b2))) continue;
+                    if (IsPhoto(b2)) continue;
+                    var over = new Vector2(-rights[i].x * side, -rights[i].z * side);   // the arm's direction
+                    if (LampOnRoad(b2, c.y - 3f, basePos.y + 9.3f, basePos.y + 1f, w)) { r1++; continue; }
+                    if (UnderDeck(b2, basePos.y, basePos.y + 9.3f, w) || UnderDeck(b2 + over * 1.9f, basePos.y + 8.75f, basePos.y + 8.95f, w)) { r2++; continue; }
+                    if (NearBuilding(b2, 0.3f) || (blocked != null && blocked(b2))) { r3++; continue; }
+                    if (NearPier(b2, 1.2f)) { r4++; continue; }
                     var m = Matrix4x4.TRS(basePos, Quaternion.LookRotation(-rights[i] * side), Vector3.one);
                     var cell = new Vector2Int(Mathf.FloorToInt(basePos.x / LampCell), Mathf.FloorToInt(basePos.z / LampCell));
                     if (!lampCells.TryGetValue(cell, out var l)) lampCells[cell] = l = new List<Matrix4x4>();
@@ -680,7 +727,8 @@ public partial class CorridorWorld : MonoBehaviour {
         lampsOn = SystemInfo.supportsInstancing && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
         if (lampsOn) {
             var pole = new MeshKit();   // local: +z points over the road
-            pole.Box(new Vector3(0, 4.5f, 0), new Vector3(0.18f, 9f, 0.18f), Quaternion.identity);
+            // -1 .. 9 m: hides floats up to 1 m; on bridges the extra metre stays in the parapet and slab
+            pole.Box(new Vector3(0, 4.0f, 0), new Vector3(0.18f, 10f, 0.18f), Quaternion.identity);
             pole.Box(new Vector3(0, 8.95f, 1.0f), new Vector3(0.1f, 0.1f, 2.0f), Quaternion.identity);
             lampPole = pole.Build("lamp pole");
             var head = new MeshKit();
@@ -690,7 +738,44 @@ public partial class CorridorWorld : MonoBehaviour {
             lampPoleMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampPole")) { enableInstancing = true };
             lampHeadMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampHead")) { enableInstancing = true };
         }
-        Debug.Log($"CorridorWorld: {LampCount} street lamps (instanced: {lampsOn})");
+        Debug.Log($"CorridorWorld: {LampCount} street lamps (instanced: {lampsOn}); skipped: other road {r1}, under a deck {r2}, building {r3}, pier {r4}");
+    }
+
+    // lamp R1: another road's (not `exclude`, not a tunnel) carriageway + 0.5 m holds p with its surface
+    // (lift included) between lo and hi; its sidewalk counts too where that surface is above swAbove
+    // (a higher road's sidewalk cuts the pole; at the lamp's level a pole on a sidewalk is fine, and
+    // counting those removed about 1,700 lamps beside junctions)
+    bool LampOnRoad(Vector2 p, float lo, float hi, float swAbove, int exclude) {
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var s = segs[i];
+            if (s.road == exclude || (s.flags & TunnelFlag) != 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float y = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+            if (y <= lo || y >= hi) continue;
+            // within the grid's verge margin (sidewalks <= 3 m)
+            float r = HalfAt(s, t) + 0.5f + (y > swAbove ? Roads[s.road].sidewalk : 0f);
+            if ((a + ab * t - p).sqrMagnitude <= r * r) return true;
+        }
+        return false;
+    }
+
+    // lamp R2: another road's bridge deck (carriageway + 0.5 m) over p cuts the span foot .. top:
+    // underside (road - 1.1 m) below top + 0.1 m and parapet top (road + 0.85 m) above foot + 0.5 m
+    bool UnderDeck(Vector2 p, float foot, float top, int exclude) {
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var s = segs[i];
+            if (s.road == exclude || (s.flags & BridgeFlag) == 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float r = HalfAt(s, t) + 0.5f;
+            if ((a + ab * t - p).sqrMagnitude > r * r) continue;
+            float h = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+            if (h - 1.1f < top + 0.1f && h + 0.85f > foot + 0.5f) return true;
+        }
+        return false;
     }
 
     void LateUpdate() {
@@ -913,13 +998,13 @@ public partial class CorridorWorld : MonoBehaviour {
             if (s.flags != 0 || (Roads[s.road].flags & PeakRoadFlag) != 0) continue;   // bridges, tunnels, Peak Road: no verge
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
             float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-            var c = a + ab * t; float d = Vector2.Distance(p, c);
-            if (d <= s.half || d > s.half + VergeW) continue;
+            var c = a + ab * t; float d = Vector2.Distance(p, c), ht = HalfAt(s, t);
+            if (d <= ht || d > ht + VergeW) continue;
             float inner = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - 0.03f;
-            if (Mathf.Abs(inner - y) > 4f || d - s.half >= best) continue;
-            var o2 = c + (p - c) / d * (s.half + VergeW);
+            if (Mathf.Abs(inner - y) > 4f || d - ht >= best) continue;
+            var o2 = c + (p - c) / d * (ht + VergeW);
             float g = Mathf.Clamp(Ground(o2) - 0.05f, inner - VergeW * 1.5f, inner + VergeW * 1.5f);
-            best = d - s.half;
+            best = d - ht;
             h = Mathf.Lerp(inner, g, best / VergeW);
         }
         return best < float.MaxValue;
@@ -957,7 +1042,8 @@ public partial class CorridorWorld : MonoBehaviour {
     // ramp starts beside its road at the same height the car stays on its own carriageway until
     // it really drives onto the ramp. From a structure (bridge/tunnel) or onto one, only within
     // `tolerance`; ground roads may also be up to 3.5 m higher (climbing back onto an embankment).
-    public RoadHit Query(Vector2 p, float y, bool fromStructure, float tolerance = 2.5f, int preferRoad = -1) {
+    // preferLead: the car's current blend lead, kept until another road weighs 1.5 times as much.
+    public RoadHit Query(Vector2 p, float y, bool fromStructure, float tolerance = 2.5f, int preferRoad = -1, int preferLead = -1) {
         var best = new RoadHit();
         if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return best;
         float bestScore = float.MaxValue;
@@ -966,8 +1052,8 @@ public partial class CorridorWorld : MonoBehaviour {
             var s = segs[i];
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
             float tRaw = Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude), t = Mathf.Clamp01(tRaw);
-            float dd = (a + ab * t - p).sqrMagnitude;
-            if (dd > s.half * s.half) continue;
+            float dd = (a + ab * t - p).sqrMagnitude, ht = HalfAt(s, t);   // the half width at t (tapers)
+            if (dd > ht * ht) continue;
             float hy = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift, dy = hy - y;
             bool st = s.flags != 0;
             bool ok = fromStructure || st ? Mathf.Abs(dy) < tolerance : dy > -tolerance && dy < tolerance + 3.5f;
@@ -983,12 +1069,12 @@ public partial class CorridorWorld : MonoBehaviour {
                 int k = 0;
                 while (k < nBlend && blendRoad[k] != s.road) k++;
                 if (k == nBlend && nBlend < BlendMax) { blendRoad[k] = s.road; blendD[k] = float.MaxValue; nBlend++; }
-                if (k < nBlend && d < blendD[k]) { blendD[k] = d; blendH[k] = hy; blendHalf[k] = s.half; }
+                if (k < nBlend && d < blendD[k]) { blendD[k] = d; blendH[k] = hy; blendHalf[k] = ht; }
             }
             float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f) + (cap ? 1.0f : 0f);
             if (!ok || score >= bestScore) continue;
             bestScore = score;
-            best = new RoadHit { ok = true, structure = st, h = hy, half = s.half, seg = i, road = s.road };
+            best = new RoadHit { ok = true, structure = st, h = hy, half = ht, seg = i, road = s.road, lead = s.road };
         }
         // At-grade overlaps (junctions, forks, merges): each ground carriageway keeps its own profile,
         // so the height of the one road picked above jumped (up to 0.66 m at Eastern Street x Queen's
@@ -997,14 +1083,18 @@ public partial class CorridorWorld : MonoBehaviour {
         // by how deep inside its carriageway p lies (0 at its edge), so the height is continuous when
         // the car moves between overlapping carriageways. The road, its walls and the structure flag
         // stay those of the picked segment. Same rule in corridor_check.py, simgame.py and the baked
-        // asphalt (road_surface.py).
+        // asphalt (road_surface.py). lead = the road with the largest weight (the car eases the
+        // step when it changes: a road joins the blend at full weight where the car crosses the
+        // end of its last segment, PeakRoadGame.StepCorridor).
         if (best.ok && !best.structure && best.road != PeakRoadIndex && nBlend >= 2) {
-            float sw = 0f, swh = 0f;
+            float sw = 0f, swh = 0f, wLead = -1f; int lead = best.road;
             for (int k = 0; k < nBlend; k++) {
                 float w = Smooth01(1f - blendD[k] / blendHalf[k]) * Smooth01((BlendBand - Mathf.Abs(blendH[k] - y)) / BlendSoft);
                 sw += w; swh += w * blendH[k];
+                float wl = blendRoad[k] == preferLead ? w * 1.5f : w;
+                if (wl > wLead) { wLead = wl; lead = blendRoad[k]; }
             }
-            if (sw > 1e-6f) best.h = swh / sw;
+            if (sw > 1e-6f) { best.h = swh / sw; best.lead = lead; }
         }
         return best;
     }
@@ -1024,7 +1114,7 @@ public partial class CorridorWorld : MonoBehaviour {
         var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
         float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
         var c = a + ab * t; var off = p - c; float d = off.magnitude;
-        float lim = Mathf.Max(0.05f, s.half - margin);
+        float lim = Mathf.Max(0.05f, HalfAt(s, t) - margin);
         inward = d > 1e-4f ? -off / d : Vector2.zero;
         return d > lim ? c + off / d * lim : p;
     }
@@ -1050,7 +1140,7 @@ public partial class CorridorWorld : MonoBehaviour {
             if (s.road == exclude || (s.flags & TunnelFlag) != 0) continue;
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
             float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-            float r = s.half + margin;
+            float r = HalfAt(s, t) + margin;
             if ((a + ab * t - p).sqrMagnitude > r * r) continue;
             if (Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) - y) < 3f) return true;
         }
@@ -1075,7 +1165,7 @@ public partial class CorridorWorld : MonoBehaviour {
                 if (s.road == road || (s.flags & TunnelFlag) != 0) continue;
                 var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
                 float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-                float r = s.half + 0.3f;
+                float r = HalfAt(s, t) + 0.3f;
                 if ((a + ab * t - q).sqrMagnitude >= r * r) continue;
                 float y = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
                 if (y > foot && y < top) return false;
@@ -1084,17 +1174,60 @@ public partial class CorridorWorld : MonoBehaviour {
         return true;
     }
 
-    // the placed piers: x, z, half size, in 32 m cells by footprint
+    // the placed piers: x, z, half size, in 32 m cells by footprint (turned with the deck, so the
+    // cells cover up to the half diagonal); pierBox: the deck's along direction (x, z), the pier's
+    // foot and top heights (collision)
     readonly List<Vector3> piers = new List<Vector3>();
+    readonly List<Vector4> pierBox = new List<Vector4>();
     readonly Dictionary<long, List<int>> pierGrid = new Dictionary<long, List<int>>();
-    void AddPier(Vector2 c, float hs) {
+    public int PierCount => piers.Count;
+    void AddPier(Vector2 c, float hs, Vector2 along, float foot, float top) {
         int id = piers.Count; piers.Add(new Vector3(c.x, c.y, hs));
-        for (int gx = Mathf.FloorToInt((c.x - hs) / Cell); gx <= Mathf.FloorToInt((c.x + hs) / Cell); gx++)
-            for (int gy = Mathf.FloorToInt((c.y - hs) / Cell); gy <= Mathf.FloorToInt((c.y + hs) / Cell); gy++) {
+        along = along.sqrMagnitude > 1e-8f ? along.normalized : Vector2.up;
+        pierBox.Add(new Vector4(along.x, along.y, foot, top));
+        float e = hs * 1.415f;
+        for (int gx = Mathf.FloorToInt((c.x - e) / Cell); gx <= Mathf.FloorToInt((c.x + e) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((c.y - e) / Cell); gy <= Mathf.FloorToInt((c.y + e) / Cell); gy++) {
                 long kk = Key(gx, gy);
                 if (!pierGrid.TryGetValue(kk, out var l)) pierGrid[kk] = l = new List<int>();
                 l.Add(id);
             }
+    }
+
+    // Piers are solid for the car, like walls (user: "树和桥墩跟墙一样"). Push a circle (the car, at
+    // height y) out of the piers' square footprints, as CollideBuildings does; returns the outward
+    // normal of the last contact, or zero. Only while the pier rises above the car's road (its top
+    // more than 0.1 m above y): a car on the deck it carries, or on a deck beside it whose slab
+    // hides the pier's top (West Kowloon Hwy 40.7 km, ways 2709/2710), never touches it.
+    public Vector2 CollidePiers(ref Vector2 p, float y, float radius) {
+        Vector2 hitN = Vector2.zero;
+        float reach = radius + 1.3f;
+        for (int gx = Mathf.FloorToInt((p.x - reach) / Cell); gx <= Mathf.FloorToInt((p.x + reach) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((p.y - reach) / Cell); gy <= Mathf.FloorToInt((p.y + reach) / Cell); gy++) {
+                if (!pierGrid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    var b = pierBox[i];
+                    if (y < b.z - 0.5f || y > b.w - 0.1f) continue;
+                    var q = piers[i]; float hs = q.z;
+                    var c = new Vector2(q.x, q.y); var ax = new Vector2(b.x, b.y); var az = new Vector2(-ax.y, ax.x);
+                    var d = p - c;
+                    float lx = Vector2.Dot(d, ax), lz = Vector2.Dot(d, az);
+                    float cx = Mathf.Clamp(lx, -hs, hs), cz = Mathf.Clamp(lz, -hs, hs);
+                    Vector2 nLocal;
+                    if (cx == lx && cz == lz) {   // the centre inside the pier: out through the nearest side
+                        if (hs - Mathf.Abs(lx) < hs - Mathf.Abs(lz)) { nLocal = new Vector2(Mathf.Sign(lx), 0); cx = Mathf.Sign(lx) * hs; }
+                        else { nLocal = new Vector2(0, Mathf.Sign(lz)); cz = Mathf.Sign(lz) * hs; }
+                    } else {
+                        var dl = new Vector2(lx - cx, lz - cz); float dd = dl.magnitude;
+                        if (dd >= radius) continue;
+                        nLocal = dl / dd;
+                    }
+                    var nW = ax * nLocal.x + az * nLocal.y;
+                    p = c + ax * cx + az * cz + nW * (radius + 0.01f);
+                    hitN = nW;
+                }
+            }
+        return hitN;
     }
 
     // a pier within r of p (box test on the pier's square footprint; street furniture placement)
@@ -1118,7 +1251,7 @@ public partial class CorridorWorld : MonoBehaviour {
             if ((s.flags & TunnelFlag) != 0) continue;
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
             float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-            float r = s.half + margin;
+            float r = HalfAt(s, t) + margin;
             if ((a + ab * t - p).sqrMagnitude <= r * r) return true;
         }
         return false;

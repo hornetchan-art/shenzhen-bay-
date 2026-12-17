@@ -26,6 +26,7 @@ public partial class PeakRoadGame {
     string roadFor, roadMain, roadLatin;
     string msgFor, msgL1, msgL2; Tone msgTone; float msgW1, msgW2;
     string offText; int offKey = -1;
+    string rpmText = ""; int rpmTextKey = -1;
     bool pressedLooks; float preparedFor;
 
     // sizes (points): the run panel and the minimap share the left column, the speed panel and
@@ -86,7 +87,7 @@ public partial class PeakRoadGame {
         x = xz.x; z = xz.y; yaw = yawDeg * Mathf.Deg2Rad; v = 0;
         var hit = world.Query(xz, 1000f, true, 2000f);
         y = (hit.ok ? hit.h : world.OffSurface(xz, 0)) - PeakTrack.RoadLift;
-        onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1;
+        onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; curLead = hit.ok ? hit.lead : -1;
         state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
@@ -195,6 +196,12 @@ public partial class PeakRoadGame {
         Hud.Text(r, py + 40f, "km/h", Hud.Num, 11f, Sec, 1);
         Hud.Text(r - uw - 4f, py + 40f, st, Hud.Num, 38f, Hud.Label, 1);
         float av = Mathf.Abs(v);
+        // generic V12: gear + revs (same gearbox model as the synthesised engine sound)
+        float rpm = CarAudio.ComputeRpm(av * 3.6f, inGas && !paused ? 1f : 0f, out int gear);
+        int rpmKey = gear * 100 + Mathf.RoundToInt(rpm / 100f);
+        if (rpmKey != rpmTextKey) { rpmTextKey = rpmKey; rpmText = $"V12 {gear}档 {rpm / 1000f:0.0}k"; }
+        Hud.Text(px + 12f, py + 18f, rpmText, Hud.Cjk, 11f,
+                 rpm > CarAudio.RedlineRpm - 600f ? Hud.Yellow : Sec, -1);
         float target = inGas && !paused ? Mathf.Clamp01(Propulsion(av, VMax) * av / 650f) : 0f;
         power = Mathf.Lerp(power, target, 1f - Mathf.Exp(-Mathf.Min(0.1f, Time.unscaledDeltaTime) * 8f));
         Hud.Segments(px + 12f, py + 50f, SpeedW - 24f, 5f, 20, power);

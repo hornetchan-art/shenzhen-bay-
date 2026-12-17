@@ -124,6 +124,28 @@ writes PRT2 tiles that carry each vertex's building centre. The game shows the b
 the photomesh in between, switching per building with a dithered cross-fade (`PeakRoad/BuildingNear`,
 `PeakRoad/BuildingFar`).
 
+## HD trees (深港全程 near models + impostors, Blender 5.3.1)
+
+Source: the CC0 Poly Haven trees island_tree_01, island_tree_02, island_tree_03 and jacaranda_tree. `W` is a work
+dir outside the repo (here `/projects/sandbox/work/trees`); `blender` is Blender 5.3.1, Cycles on the CPU (4 threads).
+
+```bash
+python tree_fetch.py $W/src
+# -> $W/src/<asset>/<asset>_1k.blend + textures/, SHA256SUMS, sources.json (urls, sha256, authors, CC0)
+blender --background --factory-startup --python tree_models.py -- $W/src $W/out [--only <asset>]
+# -> 24 variants (island_tree_01 x10, island_tree_02 x2, island_tree_03 x2, jacaranda_tree x10): re-seeded leaf
+#    scatter, one textured card per leaf cluster, decimated trunk, crown scale/lean/mirror/leaf colour, sky light
+#    baked into vertex colours. out/variants/*.blend|npz|json, sprites/, bark/, parts.json, models.json,
+#    tree_models.trm (raw TRM1), preview/<variant>.png and preview/contact.png (with each Poly Haven LOD1)
+blender --background --factory-startup --python tree_impostors.py -- $W/out
+# -> out/views/<row>_<view>.png (24 x 8 orthographic views, 1024 px, view k from (sin a, -cos a), a = k * 45 deg),
+#    out/impostors.json
+python tree_pack.py $W/out --install ../../../Assets/PeakRoad/Resources/PeakRoad/trees
+# -> tree_parts_4x5.png (2048x2560), tree_impostors_8x24.png (4096x12288, 512 px per view), tree_models.bytes
+#    (gzip -n TRM1; tree_pack.py's read_trm is the reference reader), report.md/json; exits 1 if a check fails
+#    (TRM1 layout, budgets <= 3000 / 5500 tris, mean <= 4000, colour and coverage within 0.9-1.1 of tree_atlas.png)
+```
+
 ## Road signs (sign_inputs.py, sign_models.py, sign_faces.py, road_signs.py)
 
 Direction, street-name and speed-limit signs on the corridor world, placed offline on the installed

@@ -40,15 +40,22 @@ public class SmokeTest : MonoBehaviour {
             Debug.Log($"SMOKE {map} ready={ready} in {Time.realtimeSinceStartup - t:0.0}s new errors={errors - before} status={(game != null ? game.Status() : "no game")}");
             if (ready) Debug.Log($"SMOKE {map} memory: {MemoryReport()}");
             if (ready) Debug.Log($"SMOKE {map} minimap: {game.MiniMapCheck()}");
+            if (ready) Debug.Log($"SMOKE {map} trees: {TreeImpostors.Summary()}");
             ok &= ready && errors == before;
             if (ready) {   // drive a little
                 game.autoGas = true; game.autoSteer = true;
                 yield return Frames(120);
                 game.autoGas = false;
                 Debug.Log($"SMOKE {map} after driving: {game.Status()} errors={errors}");
-                if (map == "binhai") Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
+                if (map == "binhai") {
+                    Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
+                    Debug.Log("SMOKE binhai " + game.ProbeObstacles(out int blockedB));   // piers and trunks are solid
+                    ok &= blockedB == 0;
+                }
                 if (map == "corridor") {
                     Debug.Log("SMOKE corridor " + game.ProbeRoute(400));
+                    Debug.Log("SMOKE corridor " + game.ProbeObstacles(out int blockedC));
+                    ok &= blockedC == 0;
                     // road signs: the game's own re-check of the bake (no sign on a carriageway, in a
                     // building, on another bridge deck, off its ground or deck, or in a tunnel tube)
                     // and signs of every kind in both regions

@@ -4,9 +4,8 @@ using UnityEngine;
 // Same 32 m segment grid as OnOtherRoad; the grid cells cover each carriageway + VergeW + 0.5 m,
 // so one cell lookup finds every segment within the sign rules' margins (<= 1.3 m).
 public partial class CorridorWorld {
-    // a segment's half width at t (0..1 along it). After merging road-fix (per-point half widths,
-    // HWD1) this returns HalfAt(s, t).
-    static float SegHalf(in Seg s, float t) => s.half;
+    // a segment's half width at t (0..1 along it): road-fix's per-point half widths (HWD1, tapers)
+    static float SegHalf(in Seg s, float t) => HalfAt(s, t);
 
     // A carriageway surface within margin of q (distance to the clamped segment point <=
     // SegHalf + margin) whose surface height (polyline + lift) lies in [yLo, yHi]. Segments of

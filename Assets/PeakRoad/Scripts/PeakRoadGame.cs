@@ -130,7 +130,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("香港楼宇", world.LoadBuildings); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
             Stage("山林", () => forestTrees = world.LoadForest(p => InSign(p, 1))); yield return null;
-            Stage("路灯", () => world.BuildLamps(p => InSign(p, 2))); yield return null;
+            Stage("路灯", () => world.BuildLamps(p => LampBlocked(p) || InSign(p, 2))); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
             Stage("路牌", BuildSigns); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
@@ -477,6 +477,28 @@ public partial class PeakRoadGame : MonoBehaviour {
     // no manufacturer meshes or logos.
     GameObject BuildHypercar() {
         var root = new GameObject("PlayerHypercar");
+        // BaySpeed's own car first (Assets/Resources/bayspeed_car.fbx: original acid-green
+        // hypercar generated in Hunyuan3D from our own three-view, multi-view 50k, converted
+        // to FBX at 4.68 x 2.03 x 1.12 m, textures 2K; wheels are fused into the body, so no
+        // wheel spin/steer animation). Falls back to the U9X below, then the procedural car.
+        var bsCar = Resources.Load<GameObject>("bayspeed_car");
+        if (bsCar != null) {
+            var inst = Instantiate(bsCar);
+            CityBuilder.NormalizeCarModel(inst, 4.68f);
+            inst.transform.SetParent(root.transform, false);
+            foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+            // One textured material for the whole car. Assign the 2K base-colour map from
+            // Resources directly (FBX-embedded textures are unreliable on import, as the
+            // U9X showed); the paint is baked into the texture, so 车色 does not recolour it.
+            var tex = Resources.Load<Texture2D>("bayspeed_car_tex");
+            var mat = Urp.Lit(Color.white, 0.15f, 0.65f);
+            if (tex != null) mat.mainTexture = tex;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = mat;
+            paintMats = new List<Material>();
+            AddBlobShadow(root);
+            Debug.Log($"PeakRoad: using BaySpeed car, texture {(tex != null ? "2K" : "MISSING")}");
+            return root;
+        }
         // Prefer the U9X model (Assets/Resources/u9x.fbx: "2024 BYD Yangwang U9" by Ddiaz Design,
         // Sketchfab, CC BY-NC-SA 4.0 - personal, non-commercial use with attribution).
         var u9x = Resources.Load<GameObject>("u9x");
@@ -621,7 +643,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (world != null) {
             var hit = world.Query(new Vector2(x, z), track.P[i].y, false, 4f);
             y = (hit.ok ? hit.h : track.P[i].y) - PeakTrack.RoadLift;
-            onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; routeOff = 0; routeNearest = i;
+            onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; curLead = hit.ok ? hit.lead : -1; routeOff = 0; routeNearest = i;
         }
     }
 
@@ -760,6 +782,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
     }
 
+    // Leaving a ground road, the rise to the ground beside it is measured over at least this run
+    // (m), so kerbs and road edges up to 0.75 m can be driven over at any speed (the user's request
+    // "路沿可以直接开过去"); before, one frame's travel (speed / 60) made a 0.15 m kerb a wall below
+    // about 55 km/h. Off the road the per-frame slope test is unchanged.
+    const float EdgeRun = 1.0f;
+
     // Corridor map: free driving on the merged world's road network. Roads give the height
     // (the one at the car's level where roads are stacked); bridge and tunnel edges are walls,
     // and so are road edges around The Peak (the photomesh there has no ground to drive on);
@@ -796,24 +824,27 @@ public partial class PeakRoadGame : MonoBehaviour {
             else if (rn != Vector2.zero) { SolidHit(rn, fwd2, Mathf.Abs(v)); if (across > 3f && engine != null) engine.Impact(Mathf.Clamp01(across / 12f) * 0.6f, true); }
         }
 
-        var hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
+        var hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead);
         // OSM junctions where a structure ends a few metres off the level of the road it meets
-        if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad);
+        if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad, curLead);
         if (!hit.ok) {
             // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
-            // the ground beside it is water, a steep cut slope (> 37 degrees) or the map edge
-            // (expressways: their guardrails are solid where they stand, Rails.Collide above)
+            // the ground beside it is water, a steep cut slope (> 37 degrees, a rise of more than
+            // 0.75 m per metre; leaving a ground road measured over EdgeRun, so kerbs and road
+            // edges are driven over) or the map edge (expressways: their guardrails are solid
+            // where they stand, Rails.Collide above)
             bool walled = here.ok && (here.structure || world.IsPhoto(p));
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
-                bool cliff = stepLen > 0.01f && (s1 - s0) / stepLen > 0.75f;
+                float run = here.ok ? Mathf.Max(stepLen, EdgeRun) : stepLen;
+                bool cliff = stepLen > 0.01f && (s1 - s0) / run > 0.75f;
                 walled = world.IsWater(np) || world.IsPhoto(np) || !world.InBounds(np) || cliff;
             }
             if (walled && here.ok) {
                 np = world.ClampToSegment(here.seg, np, CarHalfW + 0.05f, out var inward);
                 WallHit(inward, world.SegmentDir(here.seg), dt);
-                hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
+                hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead);
             } else if (walled) {
                 if (Mathf.Abs(v) > 4f) shake = Mathf.Max(shake, 0.3f);
                 np = p; v *= 0.3f; hit = here;
@@ -827,26 +858,55 @@ public partial class PeakRoadGame : MonoBehaviour {
                 var w3 = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(lp.x, l3.y, lp.y)); np = new Vector2(w3.x, w3.z);
                 var nw = world.ShenzhenToWorld.MultiplyVector(new Vector3(n.x, 0, n.y));
                 SolidHit(new Vector2(nw.x, nw.z).normalized, fwd2, Mathf.Abs(v));
-                hit = world.Query(np, ys, onStruct, 2.5f, curRoad);
+                hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead);
             }
         }
         var nb = world.CollideBuildings(ref np, ys, CarHalfW + 0.2f);        // Hong Kong buildings
-        if (nb != Vector2.zero) { SolidHit(nb, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad); }
+        if (nb != Vector2.zero) { SolidHit(nb, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
+        var no = CollideObstacles(ref np, ys, fwd2);                           // bridge piers, tree trunks
+        if (no != Vector2.zero) { SolidHit(no, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         if (traffic != null) {                                              // traffic
             var nt = traffic.CollidePlayer(ref np, ys, fwd2, v, out float impact);
-            if (nt != Vector2.zero) { SolidHit(nt, fwd2, impact); hit = world.Query(np, ys, onStruct, 2.5f, curRoad); }
+            if (nt != Vector2.zero) { SolidHit(nt, fwd2, impact); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         }
         x = np.x; z = np.y;
         float ty = hit.ok ? hit.h : world.OffSurface(np, ys);
-        bool switched = (hit.ok ? hit.road : -1) != curRoad;
+        // another road, or another road leading the at-grade blend (a road joins it at full weight
+        // where the car crosses the end of its last segment: 2 cm in one frame beside Mosque
+        // Street on Robinson Road, s 48,857, which made the smoke probe at 0.90 2.8 mm)
+        bool switched = (hit.ok ? hit.road : -1) != curRoad || (hit.ok ? hit.lead : -1) != curLead;
         onStruct = hit.ok && hit.structure;
         curRoad = hit.ok ? hit.road : -1;
+        curLead = hit.ok ? hit.lead : -1;
         // follow the surface exactly; big steps (junction data) are eased, and when the car moves
-        // onto another road the body eases over the small step between their levels (stepOff)
+        // onto another road the body eases over the small step between their levels (stepOff).
+        // Only the step: the body keeps the vertical speed it had on the surface (surfaceVy, the
+        // last step without a switch). Before, it stood still for one step at every switch on a
+        // slope; the slope from the axles (grade) is no measure here, the front axle sees the step first
         float ny = Mathf.Abs(ty - ys) < 0.6f ? ty : Mathf.Lerp(ys, ty, 1 - Mathf.Exp(-dt * 12));
-        if (switched) stepOff = Mathf.Clamp(stepOff + ys - ny, -0.8f, 0.8f);
+        if (switched) stepOff = Mathf.Clamp(stepOff + ys + surfaceVy * dt - ny, -0.8f, 0.8f);
+        else surfaceVy = (ny - ys) / dt;
         y = ny - PeakTrack.RoadLift;
         RouteProgress();
+    }
+
+    // Bridge piers and tree trunks are solid, like walls (user: "树和桥墩跟墙一样"). The car is three
+    // circles along its length, as against traffic, so its nose stops at a trunk instead of a
+    // metre into it. Pushes p (the car centre) out; returns the normal of the deepest push, or zero.
+    static readonly float[] ObstacleCircles = { -1.5f, 0f, 1.5f };
+    const float ObstacleR = 1.05f;
+    Vector2 CollideObstacles(ref Vector2 p, float ys, Vector2 fwd2) {
+        Vector2 best = Vector2.zero; float bestPush = 0f;
+        foreach (float off in ObstacleCircles) {
+            var c0 = p + fwd2 * off; var c = c0;
+            var n = world.CollidePiers(ref c, ys, ObstacleR);
+            if (streetTrees != null) { var t = streetTrees.Collide(ref c, ys, ObstacleR); if (t != Vector2.zero) n = t; }
+            if (forestTrees != null) { var t = forestTrees.Collide(ref c, ys, ObstacleR); if (t != Vector2.zero) n = t; }
+            if (n == Vector2.zero) continue;
+            var push = c - c0; p += push;
+            if (push.sqrMagnitude >= bestPush) { bestPush = push.sqrMagnitude; best = n; }
+        }
+        return best;
     }
 
     // scrape along a wall whose road runs along dir; inward points from the wall into the road
@@ -905,10 +965,12 @@ public partial class PeakRoadGame : MonoBehaviour {
     bool onRoadNow = true;
     float offF;                // 0 on the road .. 1 off it, eased
     float stepOff;             // body offset easing out a step between road levels
+    float surfaceVy;           // vertical speed of the surface under the car (m/s, StepCorridor)
     float pitch1, pitch2, roll1;   // body pitch/roll filters (suspension feel)
     Traffic traffic;
     List<Material> paintMats;
     int curRoad = -1;          // the road the car is on (level lookups prefer it)
+    int curLead = -1;          // the road leading the at-grade blend there (CorridorWorld.RoadHit.lead)
 
     TreeImpostors forestTrees;
     Transform worldRoot;       // merged world: parent of everything placed in world coordinates
@@ -1020,6 +1082,14 @@ public partial class PeakRoadGame : MonoBehaviour {
         int built = Facades.Available && city != null && city.data != null ? BuildShenzhenBuildings(frame) : 0;
         szCity = new OpenRoads(city);
         Debug.Log($"Corridor: lan's city placed ({moved} objects, {szCity.Buildings} buildings, {built} with facades)");
+    }
+
+    // street lamps (CorridorWorld.BuildLamps): no pole within 0.3 m of one of lan's buildings
+    // (world xz -> lan's frame, as the building collision in StepCorridor)
+    bool LampBlocked(Vector2 p) {
+        if (szCity == null) return false;
+        var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
+        return szCity.InBuilding(new Vector2(l3.x, l3.z), 0.3f);
     }
 
     // lan's Shenzhen buildings (game_data footprints, heights and satellite roof colours) with
@@ -1191,6 +1261,40 @@ public partial class PeakRoadGame : MonoBehaviour {
                $"drive along {track.Count} points: no road at the car's level {miss}, largest step {worst:0.00} m at s={track.S[worstIdx]:0} m";
     }
 
+    // smoke: can a car follow the route without touching a pier or a tree trunk? The car's body
+    // circles at every route point (2 m apart), at the road's level there, heading along the route
+    public string ProbeObstacles(out int blocked) {
+        blocked = 0;
+        if (world == null) return "no corridor";
+        int nPier = 0, nTree = 0, shown = 0, road = -1, lost = 0; bool st = false; float yy = track.P[0].y;
+        var first = new System.Text.StringBuilder();
+        for (int i = 0; i < track.Count; i++) {
+            var pp = new Vector2(track.P[i].x, track.P[i].z);
+            var hq = world.Query(pp, yy, st, 2.5f, road);
+            if (!hq.ok && st) hq = world.Query(pp, yy, true, 6.5f, road);
+            if (!hq.ok) { if (++lost > 25) { yy = track.P[i].y; lost = 0; } continue; }
+            lost = 0; yy = hq.h; st = hq.structure; road = hq.road;
+            var tn = track.Tan[i]; var f = new Vector2(tn.x, tn.z);
+            f = f.sqrMagnitude > 1e-8f ? f.normalized : Vector2.up;
+            bool pier = false, tree = false;
+            foreach (float off in ObstacleCircles) {
+                var c = pp + f * off;
+                if (world.CollidePiers(ref c, yy, ObstacleR) != Vector2.zero) pier = true;
+                c = pp + f * off;
+                if (streetTrees != null && streetTrees.Collide(ref c, yy, ObstacleR) != Vector2.zero) tree = true;
+                c = pp + f * off;
+                if (forestTrees != null && forestTrees.Collide(ref c, yy, ObstacleR) != Vector2.zero) tree = true;
+            }
+            if (pier) nPier++;
+            if (tree) nTree++;
+            if ((pier || tree) && shown < 8) { first.Append($" s={track.S[i]:0}{(pier ? " pier" : "")}{(tree ? " tree" : "")}"); shown++; }
+        }
+        blocked = nPier + nTree;
+        int trunks = (streetTrees != null ? streetTrees.Trunks : 0) + (forestTrees != null ? forestTrees.Trunks : 0);
+        return $"obstacles: {world.PierCount} piers, {trunks} tree trunks solid; route points of {track.Count} where the car " +
+               $"touches a pier {nPier}, a trunk {nTree}" + (first.Length > 0 ? ";" + first : "");
+    }
+
     void Flash(string t) { msg = t; flashT = 1.8f; }
     static string Fmt(float t) => $"{(int)(t / 60)}:{t % 60:00.00}";
 
@@ -1221,7 +1325,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (world != null) grade = slope;
         float pitchT = -Mathf.Atan(slope) * Mathf.Rad2Deg;
         float rollT = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 2f;
-        if (snap) { pitch1 = pitch2 = pitchT; roll1 = rollT; stepOff = 0; }
+        if (snap) { pitch1 = pitch2 = pitchT; roll1 = rollT; stepOff = 0; surfaceVy = 0; }
         else {
             float k = 1 - Mathf.Exp(-dt * 12f);
             pitch1 += (pitchT - pitch1) * k; pitch2 += (pitch1 - pitch2) * k;

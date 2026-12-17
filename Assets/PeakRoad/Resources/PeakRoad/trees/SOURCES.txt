@@ -4,3 +4,13 @@ soft sky light) by hk-race/tools/unity_bake/render_impostors.py. Rows top to bot
   island_tree_02   https://polyhaven.com/a/island_tree_02   CC0
   tree_small_02    https://polyhaven.com/a/tree_small_02    CC0
   jacaranda_tree   https://polyhaven.com/a/jacaranda_tree   CC0
+
+HD trees (深港全程): tree_models.bytes (24 mobile tree models, TRM1), tree_parts_4x5.png (leaf
+sprites and bark tiles) and tree_impostors_8x24.png (8 views of each model) are derived from
+four CC0 Poly Haven tree models (1k .blend and textures) with hk-race/tools/unity_bake/
+tree_fetch.py, tree_models.py, tree_impostors.py and tree_pack.py in Blender 5.3.1:
+  island_tree_01   https://polyhaven.com/a/island_tree_01   CC0 (Rob Tuytel, Rico Cilliers)
+  island_tree_02   https://polyhaven.com/a/island_tree_02   CC0 (Rob Tuytel, Rico Cilliers)
+  island_tree_03   https://polyhaven.com/a/island_tree_03   CC0 (Rob Tuytel, Rico Cilliers)
+  jacaranda_tree   https://polyhaven.com/a/jacaranda_tree   CC0 (Rob Tuytel, Rico Cilliers)
+The derived models and textures are our own work and are also released as CC0.
