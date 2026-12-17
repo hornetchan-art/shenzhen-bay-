@@ -107,13 +107,13 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out19 && ls 
 WT=<仓库>; S=/projects/sandbox/work/signs; C=$WT/Assets/PeakRoad/Resources/Corridor
 OMP_NUM_THREADS=4 MPLCONFIGDIR=$S/tmp $S/venv/bin/python $WT/hk-race/tools/unity_bake/road_signs.py \
   --corridor $C --osm /projects/sandbox/work/inputs/corridor-inputs --nodes $S/inputs/sign-inputs/sign_nodes.json \
-  --lan $WT/Assets/Resources/game_data.json --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out05   # 约 1 分钟
-$S/venv/bin/python $WT/read/tools/signscan.py $C $S/bake/out05 --json $S/bake/out05/signscan.json   # 必须 road 0, building 0, deck 0
-gzip -9 -n -c $S/bake/out05/signs.bytes > $C/signs.bytes
-cp $S/bake/out05/sign_atlas_0.png $S/bake/out05/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
+  --lan $WT/Assets/Resources/game_data.json --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out07   # 约 1 分钟
+$S/venv/bin/python $WT/read/tools/signscan.py $C $S/bake/out07 --json $S/bake/out07/signscan.json   # 必须 road 0, building 0, deck 0
+gzip -9 -n -c $S/bake/out07/signs.bytes > $C/signs.bytes
+cp $S/bake/out07/sign_atlas_0.png $S/bake/out07/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
 ```
 
-out05（2026-12-17，装在游戏里）：5,807 块路牌（去向 231、路名 5,196、限速 380；深圳 3,410、香港 2,397；228 块立在自己的桥面上，7 块从隧道挪出来），丢掉的 755 个候选按原因：路面 484、楼 136、隧道 65、放不下 35、实景区 30、海 3、桥面 1、支撑 1、限速值不在系列里 1；signscan 0 违规（road、building、deck、support、tunnel、water、photo）。每次换一个新的 `outNN` 目录，和上一次的 `signs_report.json` 比数字。
+out07（2026-12-17，合并 `main` 00c7236 后在 road-fix 的最终数据 out19 上烘焙，装在游戏里）：5,811 块路牌（去向 234、路名 5,196、限速 381；深圳 3,410、香港 2,401；231 块立在自己的桥面上，7 块从隧道挪出来），丢掉的 752 个候选按原因：路面 482、楼 135、隧道 65、放不下 35、实景区 30、海 3、支撑 2、限速值不在系列里 1；signscan 0 违规（road、building、deck、support、tunnel、water、photo）。路宽按 `HWD1` 的每点半宽沿路段插值（同游戏的 `HalfAt`）；支撑规则留 1 cm 余量（`SUPPORT_EPS`：离 5 m、4 m 或最近路段的边界 1 cm 以内的路段两种算法都要通过），因为游戏用 float32 重新检查。每次换一个新的 `outNN` 目录，和上一次的 `signs_report.json` 比数字。
 
 ## 4. `read/tools/` 里的工具
 
