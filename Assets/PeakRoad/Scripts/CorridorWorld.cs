@@ -39,7 +39,8 @@ public class CorridorWorld : MonoBehaviour {
     public readonly List<RoadInfo> Roads = new List<RoadInfo>();
 
     // A road surface under a point. h is the drawn surface height (polyline + ribbon lift).
-    public struct RoadHit { public bool ok, structure; public float h, half; public int seg, road; }
+    // lead: the road whose carriageway weighs most in the at-grade blend (Query), else road
+    public struct RoadHit { public bool ok, structure; public float h, half; public int seg, road, lead; }
 
     // half / halfB: the half width at a / b (the carriageway at t is Lerp(half, halfB, t), HalfAt)
     struct Seg { public Vector3 a, b; public float half, halfB, lift; public int road, idx; public byte flags; }
@@ -1040,7 +1041,8 @@ public class CorridorWorld : MonoBehaviour {
     // ramp starts beside its road at the same height the car stays on its own carriageway until
     // it really drives onto the ramp. From a structure (bridge/tunnel) or onto one, only within
     // `tolerance`; ground roads may also be up to 3.5 m higher (climbing back onto an embankment).
-    public RoadHit Query(Vector2 p, float y, bool fromStructure, float tolerance = 2.5f, int preferRoad = -1) {
+    // preferLead: the car's current blend lead, kept until another road weighs 1.5 times as much.
+    public RoadHit Query(Vector2 p, float y, bool fromStructure, float tolerance = 2.5f, int preferRoad = -1, int preferLead = -1) {
         var best = new RoadHit();
         if (!grid.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return best;
         float bestScore = float.MaxValue;
@@ -1071,7 +1073,7 @@ public class CorridorWorld : MonoBehaviour {
             float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f) + (cap ? 1.0f : 0f);
             if (!ok || score >= bestScore) continue;
             bestScore = score;
-            best = new RoadHit { ok = true, structure = st, h = hy, half = ht, seg = i, road = s.road };
+            best = new RoadHit { ok = true, structure = st, h = hy, half = ht, seg = i, road = s.road, lead = s.road };
         }
         // At-grade overlaps (junctions, forks, merges): each ground carriageway keeps its own profile,
         // so the height of the one road picked above jumped (up to 0.66 m at Eastern Street x Queen's
@@ -1080,14 +1082,18 @@ public class CorridorWorld : MonoBehaviour {
         // by how deep inside its carriageway p lies (0 at its edge), so the height is continuous when
         // the car moves between overlapping carriageways. The road, its walls and the structure flag
         // stay those of the picked segment. Same rule in corridor_check.py, simgame.py and the baked
-        // asphalt (road_surface.py).
+        // asphalt (road_surface.py). lead = the road with the largest weight (the car eases the
+        // step when it changes: a road joins the blend at full weight where the car crosses the
+        // end of its last segment, PeakRoadGame.StepCorridor).
         if (best.ok && !best.structure && best.road != PeakRoadIndex && nBlend >= 2) {
-            float sw = 0f, swh = 0f;
+            float sw = 0f, swh = 0f, wLead = -1f; int lead = best.road;
             for (int k = 0; k < nBlend; k++) {
                 float w = Smooth01(1f - blendD[k] / blendHalf[k]) * Smooth01((BlendBand - Mathf.Abs(blendH[k] - y)) / BlendSoft);
                 sw += w; swh += w * blendH[k];
+                float wl = blendRoad[k] == preferLead ? w * 1.5f : w;
+                if (wl > wLead) { wLead = wl; lead = blendRoad[k]; }
             }
-            if (sw > 1e-6f) best.h = swh / sw;
+            if (sw > 1e-6f) { best.h = swh / sw; best.lead = lead; }
         }
         return best;
     }

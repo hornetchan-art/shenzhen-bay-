@@ -86,7 +86,7 @@ public partial class PeakRoadGame {
         x = xz.x; z = xz.y; yaw = yawDeg * Mathf.Deg2Rad; v = 0;
         var hit = world.Query(xz, 1000f, true, 2000f);
         y = (hit.ok ? hit.h : world.OffSurface(xz, 0)) - PeakTrack.RoadLift;
-        onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1;
+        onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; curLead = hit.ok ? hit.lead : -1;
         state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
