@@ -36,9 +36,13 @@ public class GameMenu : MonoBehaviour {
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    // Apple-style start screen (Hud.cs): a title, the maps as glass cards, the body colour as a
-    // row of swatches (also in the pause sheet while driving); the taps are IMGUI buttons over them
+    // Welcome screen over lan's BaySpeed poster (Assets/Resources/welcome_bg.jpg, landscape
+    // 2048x945): the poster's own 湾区极速 BaySpeed title fills the left half, so the map cards
+    // stack down the right side instead of covering it, with the body colour swatches under
+    // them (also in the pause sheet while driving); the taps are IMGUI buttons over them.
+    // Without the poster it falls back to the plain dark background with the game title.
     bool launched;
+    static Texture2D bg; static bool bgTried;
     void OnGUI() {
         if (launched || AutoShot.NoGui) return;
         UiFont.Apply();
@@ -46,25 +50,44 @@ public class GameMenu : MonoBehaviour {
         Menu();
     }
 
+    // the poster cover-filling the screen (centre-cropped, never stretched) under a light
+    // dark wash so the white text stays readable; false when the texture is missing
+    static bool Background() {
+        if (!bgTried) { bgTried = true; bg = Resources.Load<Texture2D>("welcome_bg"); }
+        if (bg == null) { Hud.Dim(new Color(0.035f, 0.04f, 0.055f, 1f)); return false; }
+        if (Event.current.type == EventType.Repaint) {
+            float scale = Mathf.Max(Screen.width / (float)bg.width, Screen.height / (float)bg.height);
+            float w = bg.width * scale, h = bg.height * scale;
+            var keep = GUI.color; GUI.color = Color.white;
+            GUI.DrawTexture(new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h), bg);
+            GUI.color = keep;
+        }
+        Hud.Dim(new Color(0.02f, 0.03f, 0.05f, 0.16f));
+        return true;
+    }
+
     void Menu() {
         float W = Hud.W, H = Hud.H;
-        Hud.Dim(new Color(0.035f, 0.04f, 0.055f, 1f));
-        float cw = Mathf.Min(W - Hud.SafeL - Hud.SafeR - 80f, 660f), x0 = W / 2f - cw / 2f, gap = 16f, colW = (cw - gap) / 2f;
-        float ty = Mathf.Max(Hud.SafeT + 52f, H * 0.16f);
-        Hud.Text(W / 2f, ty, "港深实景驾驶", Hud.Cjk, 32f, Hud.Label, 0);
-        Hud.Text(W / 2f, ty + 26f, "选择地图", Hud.Cjk, 15f, Hud.Secondary, 0);
-        float cy = ty + 46f, ch = 84f;
-        if (Card(x0, cy, colW, ch, "香港 · 山顶道", "照片级实景 · 3.8 km 计时赛", Hud.Blue)) Launch("peak");
-        if (Card(x0 + colW + gap, cy, colW, ch, "深圳湾 · 滨海大道", "开放地图 · 7.4 km 计时赛", Hud.Cyan)) Launch("binhai");
-        if (Card(x0, cy + ch + gap, cw, ch, "深港全程 · 深圳湾→山顶", "开放地图 · 54 km · 跨海大桥 · 隧道 · 山顶道", Hud.Green)) Launch("corridor");
+        bool poster = Background();
+        Hud.TextShadow = 0.55f;                                    // white text over a bright poster
+        const float cw = 320f, ch = 68f, gap = 12f;
+        float x0 = W - Hud.SafeR - cw - 8f;
+        float top = Mathf.Max(Hud.SafeT + 10f, (H - (poster ? 308f : 340f)) / 2f);   // heading + 3 cards + colour row
+        if (!poster) Hud.Text(x0 + 4f, top + 16f, "港深实景驾驶", Hud.Cjk, 28f, Hud.Label);
+        Hud.Text(x0 + 4f, top + (poster ? 16f : 40f), "选择地图", Hud.Cjk, 16f, Hud.Label);
+        float cy = top + (poster ? 30f : 54f);
+        if (Card(x0, cy, cw, ch, "香港 · 山顶道", "照片级实景 · 3.8 km 计时赛", Hud.Blue)) Launch("peak");
+        if (Card(x0, cy + ch + gap, cw, ch, "深圳湾 · 滨海大道", "开放地图 · 7.4 km 计时赛", Hud.Cyan)) Launch("binhai");
+        if (Card(x0, cy + 2f * (ch + gap), cw, ch, "深港全程 · 深圳湾→山顶", "54 km · 跨海大桥 · 隧道", Hud.Green)) Launch("corridor");
         // body colour: tap a swatch
-        float py = cy + 2f * (ch + gap) + 12f;
+        float py = cy + 3f * ch + 2f * gap + 22f;
         float lw = Hud.Width("车身颜色", Hud.Cjk, 13f), nw = Hud.Width(CarPaint.Name, Hud.Cjk, 13f);
-        Hud.Text(W / 2f - (lw + 6f + nw) / 2f, py, "车身颜色", Hud.Cjk, 13f, Hud.Secondary);
-        Hud.Text(W / 2f - (lw + 6f + nw) / 2f + lw + 6f, py, CarPaint.Name, Hud.Cjk, 13f, Hud.Label);
+        float pcx = x0 + cw / 2f;
+        Hud.Text(pcx - (lw + 6f + nw) / 2f, py, "车身颜色", Hud.Cjk, 13f, Hud.Secondary);
+        Hud.Text(pcx - (lw + 6f + nw) / 2f + lw + 6f, py, CarPaint.Name, Hud.Cjk, 13f, Hud.Label);
         int n = CarPaint.Colors.Length;
         const float sd = 26f, sg = 12f;
-        float sx0 = W / 2f - (n * sd + (n - 1) * sg) / 2f, sy = py + 10f;
+        float sx0 = pcx - (n * sd + (n - 1) * sg) / 2f, sy = py + 10f;
         for (int i = 0; i < n; i++) {
             float cx = sx0 + i * (sd + sg) + sd / 2f, cyy = sy + sd / 2f;
             bool on = i == CarPaint.Index;
@@ -73,15 +96,16 @@ public class GameMenu : MonoBehaviour {
             Hud.Disc(cx, cyy, sd - 3f, CarPaint.Colors[i]);
             if (Hud.Clicked(cx - sd / 2f - sg / 2f, sy - 4f, sd + sg, sd + 8f)) CarPaint.Index = i;
         }
+        Hud.TextShadow = 0f;
     }
 
     // a map as a glass card: accent dot, name, description, chevron; true when tapped
     static bool Card(float x, float y, float w, float h, string title, string sub, Color accent) {
-        Hud.Glass(x, y, w, h, 20f, Hud.Kind.Card);                // dense glass on the menu's dark background
-        Hud.Disc(x + 32f, y + h / 2f, 34f, Hud.Alpha(accent, 0.22f));
-        Hud.Disc(x + 32f, y + h / 2f, 12f, accent);
-        Hud.Text(x + 62f, y + h / 2f - 3f, title, Hud.Cjk, 19f, Hud.Label);
-        Hud.Text(x + 62f, y + h / 2f + 19f, sub, Hud.Cjk, 12.5f, Hud.Secondary);
+        Hud.Glass(x, y, w, h, 18f, Hud.Kind.Card);                // dense glass, readable over the poster
+        Hud.Disc(x + 28f, y + h / 2f, 30f, Hud.Alpha(accent, 0.22f));
+        Hud.Disc(x + 28f, y + h / 2f, 12f, accent);
+        Hud.Text(x + 54f, y + h / 2f - 2f, title, Hud.Cjk, 18f, Hud.Label);
+        Hud.Text(x + 54f, y + h / 2f + 17f, sub, Hud.Cjk, 11.5f, Hud.Secondary);
         Hud.Text(x + w - 20f, y + h / 2f + 8f, "›", Hud.Num, 26f, Hud.Tertiary, 1);
         return Hud.Clicked(x, y, w, h);
     }
