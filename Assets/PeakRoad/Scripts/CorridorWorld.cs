@@ -282,6 +282,71 @@ public class CorridorWorld : MonoBehaviour {
     struct Apron { public Vector2 c, a0, o; public byte mask; }
     readonly Dictionary<long, Apron> aprons = new Dictionary<long, Apron>();
 
+    // ---- apron shape: the half disc minus the other roads' carriageway quads (convex polygons in xz)
+    // the part of convex polygon p on the left of the line a -> b (inside = true) or on its right
+    static List<Vector2> ClipHalf(List<Vector2> p, Vector2 a, Vector2 b, bool inside) {
+        var r = new List<Vector2>(p.Count + 2); var d = b - a;
+        float S(Vector2 q) { float c = d.x * (q.y - a.y) - d.y * (q.x - a.x); return inside ? c : -c; }
+        for (int i = 0; i < p.Count; i++) {
+            Vector2 u = p[i], v = p[(i + 1) % p.Count]; float su = S(u), sv = S(v);
+            if (su >= 0f) r.Add(u);
+            if ((su >= 0f) != (sv >= 0f)) r.Add(u + (v - u) * (su / (su - sv)));
+        }
+        return r;
+    }
+    static float Area2(List<Vector2> p) {
+        float s = 0f;
+        for (int i = 0; i < p.Count; i++) { Vector2 u = p[i], v = p[(i + 1) % p.Count]; s += u.x * v.y - v.x * u.y; }
+        return s;
+    }
+    // pieces minus convex quad q (counter-clockwise): per piece the parts outside each edge in turn
+    static void Subtract(List<List<Vector2>> pieces, Vector2[] q) {
+        Vector2 qmn = Vector2.Min(Vector2.Min(q[0], q[1]), Vector2.Min(q[2], q[3])), qmx = Vector2.Max(Vector2.Max(q[0], q[1]), Vector2.Max(q[2], q[3]));
+        var outp = new List<List<Vector2>>();
+        foreach (var p in pieces) {
+            Vector2 mn = p[0], mx = p[0];
+            foreach (var v in p) { mn = Vector2.Min(mn, v); mx = Vector2.Max(mx, v); }
+            if (mx.x <= qmn.x || mn.x >= qmx.x || mx.y <= qmn.y || mn.y >= qmx.y) { outp.Add(p); continue; }
+            var rest = p;
+            for (int e = 0; e < 4 && rest.Count >= 3; e++) {
+                var o = ClipHalf(rest, q[e], q[(e + 1) % 4], false);
+                if (o.Count >= 3 && Area2(o) > 1e-4f) outp.Add(o);
+                rest = ClipHalf(rest, q[e], q[(e + 1) % 4], true);
+            }
+        }
+        pieces.Clear(); pieces.AddRange(outp);
+    }
+
+    readonly List<List<Vector2>> apronPieces = new List<List<Vector2>>();
+    readonly Vector2[] cutQuad = new Vector2[4];
+    // apronPieces minus the carriageway quad (as its ribbon: the per-point half times the mitre scale) of
+    // every segment of another road (not `road`, not the Peak Road) within r of c whose surface range comes
+    // within BarrierLevel of y
+    void CutOthers(Vector2 c, float r, float y, int road, float[][] edgeScale) {
+        stamp++;
+        for (int gx = Mathf.FloorToInt((c.x - r) / Cell); gx <= Mathf.FloorToInt((c.x + r) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((c.y - r) / Cell); gy <= Mathf.FloorToInt((c.y + r) / Cell); gy++) {
+                if (!grid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    if (candStamp[i] == stamp) continue;
+                    candStamp[i] = stamp;
+                    var s = segs[i];
+                    if (s.road == road || s.road == PeakRoadIndex) continue;
+                    if (Mathf.Min(s.a.y, s.b.y) + s.lift - BarrierLevel > y || Mathf.Max(s.a.y, s.b.y) + s.lift + BarrierLevel < y) continue;
+                    var rr = roadRight[s.road]; var hs = Roads[s.road].halfs; var es = edgeScale[s.road]; int k = s.idx;
+                    Vector2 a = new Vector2(s.a.x, s.a.z), b = new Vector2(s.b.x, s.b.z);
+                    Vector2 r0 = new Vector2(rr[k].x, rr[k].z) * (hs[k] * es[k]), r1 = new Vector2(rr[k + 1].x, rr[k + 1].z) * (hs[k + 1] * es[k + 1]);
+                    cutQuad[0] = a - r0; cutQuad[1] = b - r1; cutQuad[2] = b + r1; cutQuad[3] = a + r0;
+                    float ar = 0f;
+                    for (int e = 0; e < 4; e++) { Vector2 u = cutQuad[e], v = cutQuad[(e + 1) % 4]; ar += u.x * v.y - v.x * u.y; }
+                    if (Mathf.Abs(ar) < 1e-4f) continue;
+                    if (ar < 0f) { var t = cutQuad[1]; cutQuad[1] = cutQuad[3]; cutQuad[3] = t; }
+                    Subtract(apronPieces, cutQuad);
+                    if (apronPieces.Count == 0) return;
+                }
+            }
+    }
+
     static int BarrierSamples(Vector3 a, Vector3 b) => Mathf.Clamp(Mathf.CeilToInt(new Vector2(b.x - a.x, b.z - a.z).magnitude), 1, 16);
     // the point at u between a and b, exactly a at 0 and b at 1 (a run over the whole segment is its quad)
     static Vector3 Between(Vector3 a, Vector3 b, float u) => u <= 0f ? a : u >= 1f ? b : a + (b - a) * u;
@@ -294,12 +359,43 @@ public class CorridorWorld : MonoBehaviour {
         foreach (var i in l) {
             var s = segs[i];
             if (s.road == road || s.road == pa || s.road == pb || s.road == PeakRoadIndex) continue;
-            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
-            float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude)), ht = HalfAt(s, t);
-            if ((a + ab * t - q).sqrMagnitude > ht * ht) continue;
-            if (Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - y) < BarrierLevel) return true;
+            if (OtherHolds(s, q, y)) return true;
         }
         return false;
+    }
+
+    static bool OtherHolds(in Seg s, Vector2 q, float y) {
+        var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+        float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude)), ht = HalfAt(s, t);
+        if ((a + ab * t - q).sqrMagnitude > ht * ht) return false;
+        return Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - y) < BarrierLevel;
+    }
+
+    // OtherCarriageway's candidates for all barrier samples of one segment (both sides): the other roads'
+    // segments in the grid cells under the samples' box whose box (grown by their half) meets it and whose
+    // surface range comes within BarrierLevel of the samples' heights. Every segment that holds a sample is
+    // one of them, so testing the samples against this short list (usually empty) gives OtherCarriageway's
+    // result at a fraction of the cost (load time: one grid pass per segment instead of one per sample)
+    readonly List<int> barrierCands = new List<int>();
+    int[] candStamp; int stamp;
+    void BarrierCandidates(Vector2 mn, Vector2 mx, float y0, float y1, int road) {
+        barrierCands.Clear(); stamp++;
+        int pa = contStart[road], pb = contEnd[road];
+        for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
+            for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
+                if (!grid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    if (candStamp[i] == stamp) continue;
+                    candStamp[i] = stamp;
+                    var s = segs[i];
+                    if (s.road == road || s.road == pa || s.road == pb || s.road == PeakRoadIndex) continue;
+                    float h = Mathf.Max(s.half, s.halfB);
+                    if (Mathf.Max(s.a.x, s.b.x) + h < mn.x || Mathf.Min(s.a.x, s.b.x) - h > mx.x ||
+                        Mathf.Max(s.a.z, s.b.z) + h < mn.y || Mathf.Min(s.a.z, s.b.z) - h > mx.y) continue;
+                    if (Mathf.Min(s.a.y, s.b.y) + s.lift - BarrierLevel > y1 || Mathf.Max(s.a.y, s.b.y) + s.lift + BarrierLevel < y0) continue;
+                    barrierCands.Add(i);
+                }
+            }
     }
 
     // deck draw order (J3): a lower class, then not a link, then more lanes, then the lower road index
@@ -321,6 +417,7 @@ public class CorridorWorld : MonoBehaviour {
         foreach (var i in l) {
             var s = segs[i];
             if (s.flags == 0 || s.road == road || s.road == pa || s.road == pb) continue;
+            if (Mathf.Min(s.a.y, s.b.y) + s.lift - BarrierLevel > v.y || Mathf.Max(s.a.y, s.b.y) + s.lift + BarrierLevel < v.y) continue;
             var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
             float t = Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude);
             if (t < 0f || t > 1f) continue;
@@ -430,13 +527,21 @@ public class CorridorWorld : MonoBehaviour {
             int ns = BarrierSamples(pts[i], pts[i + 1]);
             float sl = new Vector2(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z).magnitude / ns;
             uint bits = 0;
+            // the samples' box (both sides) and height range: OtherCarriageway's candidates once per segment
+            Vector3 l0 = pts[i] - rights[i] * (halfs[i] + off), l1 = pts[i + 1] - rights[i + 1] * (halfs[i + 1] + off);
+            Vector3 q0 = pts[i] + rights[i] * (halfs[i] + off), q1 = pts[i + 1] + rights[i + 1] * (halfs[i + 1] + off);
+            var bmn = new Vector2(Mathf.Min(Mathf.Min(l0.x, l1.x), Mathf.Min(q0.x, q1.x)), Mathf.Min(Mathf.Min(l0.z, l1.z), Mathf.Min(q0.z, q1.z)));
+            var bmx = new Vector2(Mathf.Max(Mathf.Max(l0.x, l1.x), Mathf.Max(q0.x, q1.x)), Mathf.Max(Mathf.Max(l0.z, l1.z), Mathf.Max(q0.z, q1.z)));
+            BarrierCandidates(bmn, bmx, Mathf.Min(p0.y, p1.y), Mathf.Max(p0.y, p1.y), w);
             for (int side = 0; side < 2; side++) {
                 float sd = side == 0 ? -1f : 1f;
                 Vector3 e0 = pts[i] + rights[i] * (sd * (halfs[i] + off)), e1 = pts[i + 1] + rights[i + 1] * (sd * (halfs[i + 1] + off));
                 for (int k = 0; k < ns; k++) {
                     float t = (k + 0.5f) / ns;
                     var q = new Vector2(e0.x + (e1.x - e0.x) * t, e0.z + (e1.z - e0.z) * t);
-                    if (OtherCarriageway(q, p0.y + (p1.y - p0.y) * t, w)) dropped += sl;
+                    float y = p0.y + (p1.y - p0.y) * t; bool held = false;   // = OtherCarriageway(q, y, w)
+                    foreach (var c in barrierCands) if (OtherHolds(segs[c], q, y)) { held = true; break; }
+                    if (held) dropped += sl;
                     else { bits |= 1u << (side * 16 + k); drawn += sl; }
                 }
             }
@@ -548,7 +653,8 @@ public class CorridorWorld : MonoBehaviour {
                     }
             }
         }
-        segBarrier = new uint[segs.Count];
+        segBarrier = new uint[segs.Count]; candStamp = new int[segs.Count];
+        var swLoad = System.Diagnostics.Stopwatch.StartNew(); long tBarrier = 0, tDeck = 0, tApron = 0, t0;
         double bridgeDrawn = 0, bridgeDropped = 0, tubeDrawn = 0, tubeDropped = 0; int lowered = 0;
         // the bridge parapet's profile (offset beyond the half, height above the deck)
         const float Foot = 0.02f, Slope = 0.17f, Face = 0.22f, Out = 0.47f, Top = 0.85f, Deck = 1.1f;
@@ -613,8 +719,12 @@ public class CorridorWorld : MonoBehaviour {
                 Vector3 vl = pts[i] - rights[i] * (halfs[i] * esc[i]) + Vector3.up * lift[i], vr = pts[i] + rights[i] * (halfs[i] * esc[i]) + Vector3.up * lift[i];
                 // decks overlapping at the same level (J3): drawn a little lower inside a higher-priority
                 // road's deck, so its surface and markings show (draw only: the car keeps the segment heights)
-                if (structure && UnderHigherDeck(vl, w)) { vl.y -= DeckDrop; lowered++; }
-                if (structure && UnderHigherDeck(vr, w)) { vr.y -= DeckDrop; lowered++; }
+                if (structure) {
+                    t0 = swLoad.ElapsedTicks;
+                    if (UnderHigherDeck(vl, w)) { vl.y -= DeckDrop; lowered++; }
+                    if (UnderHigherDeck(vr, w)) { vr.y -= DeckDrop; lowered++; }
+                    tDeck += swLoad.ElapsedTicks - t0;
+                }
                 int l = kit.Vertex(vl, new Vector2(uL, v), white);
                 int r = kit.Vertex(vr, new Vector2(uR, v), white);
                 if (prevL >= 0) kit.Quad(prevL, l, prevR, r);   // Cross(forward, right) = up
@@ -632,7 +742,7 @@ public class CorridorWorld : MonoBehaviour {
                 var wk = Kit(walls, pts[0]);
                 // the parapet over its drawn runs only (a run over a whole segment is the quad as before),
                 // closed with its cross-section where it stops, the railing per run (joined across segments)
-                BarrierBits(w, BridgeBarrierOff, ref bridgeDrawn, ref bridgeDropped);
+                t0 = swLoad.ElapsedTicks; BarrierBits(w, BridgeBarrierOff, ref bridgeDrawn, ref bridgeDropped); tBarrier += swLoad.ElapsedTicks - t0;
                 foreach (var side in new[] { -1f, 1f }) {
                     int sh = side > 0 ? 16 : 0;
                     Vector3 Rail(int j) => pts[j] + rights[j] * side * (halfs[j] + (Face + Out) * 0.5f) + Vector3.up * (lift[j] + Top);
@@ -675,7 +785,7 @@ public class CorridorWorld : MonoBehaviour {
                 var dado = new Color32(62, 64, 66, 255); var dark = new Color32(46, 47, 49, 255); var walk = new Color32(128, 126, 120, 40);
                 // a side over its drawn runs only (as the parapets): kerb, walkway, dado, tiles, wall and
                 // chamfer, the walkway closed where it stops; its luminaires and exit signs where it is drawn
-                BarrierBits(w, TunnelBarrierOff, ref tubeDrawn, ref tubeDropped);
+                t0 = swLoad.ElapsedTicks; BarrierBits(w, TunnelBarrierOff, ref tubeDrawn, ref tubeDropped); tBarrier += swLoad.ElapsedTicks - t0;
                 float trun = 0;
                 for (int i = 0; i + 1 < np; i++) {
                     Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
@@ -772,7 +882,7 @@ public class CorridorWorld : MonoBehaviour {
         // radii x 9 angles) no other ribbon or ground carriageway covers at its level: a half disc of deck
         // 5 cm under the end (ribbons over it win), its slab underside, and the parapet along the arc
         // where its centre line is not in another carriageway (as along the way), with the railing
-        int nApron = 0;
+        int nApron = 0; float apronArea = 0f, apronDisc = 0f; t0 = swLoad.ElapsedTicks;
         for (int w = 0; w < n; w++) {
             var info = Roads[w]; var pts = info.pts; int np = pts.Length;
             if ((info.flags & (BridgeFlag | TunnelFlag | PeakRoadFlag)) != BridgeFlag || np < 2) continue;
@@ -806,16 +916,32 @@ public class CorridorWorld : MonoBehaviour {
                 nApron++;
                 var top = pe + Vector3.up * roadLift[w][ie];   // the end's deck surface
                 var ak = Kit(kits, pe); var wk = Kit(walls, pe);
-                var auv = new Vector2(0.02f / Templates, 0f);   // template 0's outer column: plain asphalt
-                int vc = ak.Vertex(top + Vector3.down * DeckDrop, auv, cutCol), uc = wk.Vertex(top + Vector3.down * Deck, Vector2.zero, cutCol);
-                for (int j = 0; j < ApronArc; j++) {
-                    Vector3 d0 = Dir(j), d1 = Dir(j + 1);
-                    int v0 = ak.Vertex(top + d0 * hh + Vector3.down * DeckDrop, auv, cutCol), v1 = ak.Vertex(top + d1 * hh + Vector3.down * DeckDrop, auv, cutCol);
-                    if (Vector3.Dot(Vector3.Cross(d0, d1), Vector3.up) >= 0f) ak.Tri(vc, v0, v1); else ak.Tri(vc, v1, v0);         // the deck, up
-                    int w0 = wk.Vertex(top + d0 * (hh + Out) + Vector3.down * Deck, Vector2.zero, cutCol), w1 = wk.Vertex(top + d1 * (hh + Out) + Vector3.down * Deck, Vector2.zero, cutCol);
-                    if (Vector3.Dot(Vector3.Cross(d0, d1), Vector3.up) >= 0f) wk.Tri(uc, w1, w0); else wk.Tri(uc, w0, w1);         // its underside, down
-                    if ((mask >> j & 1) != 0) Parapet(wk, top, d0, hh, top, d1, hh, 0f, 1f);
+                // the deck and its underside only where no other road's carriageway is drawn at its level (the
+                // half disc minus the quads of every other road's segment within BarrierLevel of the end:
+                // a ribbon over or under it by a few cm would fight it or be hidden by it)
+                apronPieces.Clear();
+                var disc = new List<Vector2>(ApronArc + 1);
+                for (int j = 0; j <= ApronArc; j++) { var dj = Dir(j); disc.Add(c + new Vector2(dj.x, dj.z) * hh); }
+                if (Area2(disc) < 0f) disc.Reverse();
+                apronPieces.Add(disc);
+                CutOthers(c, hh + 0.01f, y, w, edgeScale);
+                // planar UVs in template 0's plain band (0.5-3.7 m of its 4.2 m; the grain as on the decks)
+                Vector2 AUv(Vector2 q) { var d = q - c; return new Vector2((0.5f + 3.2f * Mathf.Clamp01((Vector2.Dot(d, a0) / hh + 1f) * 0.5f)) / 4.2f / Templates, Vector2.Dot(d, od) / 12f); }
+                foreach (var pc in apronPieces) {
+                    int v0 = ak.VertexCount, u0 = wk.VertexCount;
+                    foreach (var q in pc) {
+                        ak.Vertex(new Vector3(q.x, top.y - DeckDrop, q.y), AUv(q), cutCol);
+                        wk.Vertex(new Vector3(q.x, top.y - Deck, q.y), Vector2.zero, cutCol);
+                    }
+                    for (int j = 1; j + 1 < pc.Count; j++) {   // counter-clockwise in xz (x, z): clockwise seen from above
+                        ak.Tri(v0, v0 + j + 1, v0 + j);   // the deck, up
+                        wk.Tri(u0, u0 + j, u0 + j + 1);   // its underside, down
+                    }
+                    apronArea += Area2(pc) * 0.5f;
                 }
+                apronDisc += Area2(disc) * 0.5f;
+                for (int j = 0; j < ApronArc; j++)
+                    if ((mask >> j & 1) != 0) Parapet(wk, top, Dir(j), hh, top, Dir(j + 1), hh, 0f, 1f);
                 // the parapet's cross-section where it stops on the arc, or where the arc meets the way's
                 // parapets (angle 0: side +1 at a last point, -1 at a first; angle pi: the other side)
                 for (int j = 0; j <= ApronArc; j++) {
@@ -839,7 +965,8 @@ public class CorridorWorld : MonoBehaviour {
                 }
             }
         }
-        pointUse = null;   // only the apron test reads it: let the ~280k keys go
+        tApron = swLoad.ElapsedTicks - t0;
+        pointUse = null; candStamp = null;   // only the apron test and the barrier candidates read them
         // piers off other roads (V11 "柱子不能建在路面上"): a pier whose footprint stands in another
         // road's carriageway moves along its deck (0, +-4 ... +-16 m) and, at each station, sideways
         // under the deck in 0.5 m steps (a twin pier stays on its own side); with no clear position
@@ -906,7 +1033,9 @@ public class CorridorWorld : MonoBehaviour {
         Debug.Log($"CorridorWorld: {Roads.Count} roads, {segs.Count} segments, {kits.Count} road chunks, " +
                   $"piers {pPlaced} placed ({pMoved} moved, {pSide} sideways), {pDropped} dropped; barriers (both sides) " +
                   $"bridges {bridgeDrawn / 1000:F2} km drawn, {bridgeDropped / 1000:F2} km not (another carriageway at their level), " +
-                  $"tunnels {tubeDrawn / 1000:F2} / {tubeDropped / 1000:F2} km; {nApron} cap aprons; {lowered} deck ribbon vertices drawn lower");
+                  $"tunnels {tubeDrawn / 1000:F2} / {tubeDropped / 1000:F2} km; {nApron} cap aprons ({apronArea:F0} of {apronDisc:F0} m2 drawn, the rest under other carriageways); " +
+                  $"{lowered} deck ribbon vertices drawn lower; geometry {swLoad.ElapsedMilliseconds} ms (barrier tests {tBarrier * 1000 / System.Diagnostics.Stopwatch.Frequency} ms, " +
+                  $"deck order {tDeck * 1000 / System.Diagnostics.Stopwatch.Frequency} ms, aprons {tApron * 1000 / System.Diagnostics.Stopwatch.Frequency} ms)");
     }
 
     static long PointKey(Vector3 p) => ((long)Mathf.RoundToInt(p.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(p.z * 20f);

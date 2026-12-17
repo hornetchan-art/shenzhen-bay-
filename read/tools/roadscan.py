@@ -1238,6 +1238,16 @@ if not A_.route_only:
     put('J4_new_ends', len(notl)); put('J4_new_ends_route', int((nl_r[0] < 15).sum())); put('J4_new_ends_binhai', int((nl_b[0] < 15).sum()))
     for a, w, i, na in capl:
         xz = jend_xz(w, i); print(f'    left: {rname(w)} ({IXS.kind(w)}) end {i}: {a:5.1f} m2 x {xz[0]:.1f} z {xz[1]:.1f}')
+    # the drawn apron shapes (the half disc minus other carriageways at its level) against the other roads' drawn
+    # surfaces: an apron over a ribbon showed as a flat patch hiding the decks' markings (road-fix-2 CI, road_11)
+    apc = ix.apron_check(IXS, IXR)
+    print(f'J2 aprons drawn (half disc minus the other carriageways within {ix.BARRIER_LEVEL} m): {apc["drawn_m2"]:.0f} of {apc["disc_m2"]:.0f} m2 '
+          f'in {sum(len(p) for p in IXR.pieces.values())} pieces; 0.25 m samples in them where another road\'s drawn surface is within '
+          f'{ix.BARRIER_LEVEL} m and the apron is not 1 cm under it: {apc["above"]} of {apc["samples"]} (max {apc["above_max"]:.2f} m); '
+          f'uncovered cap samples the pieces miss {apc["bare_missed"]} of {apc["bare"]}')
+    for w, i, v, x, z, ex in apc['above_rows'][:10]:
+        print(f'    above: {rname(w)} end {i} over {rname(v)} ({IXS.kind(v)}) by {ex:.2f} m x {x:.1f} z {z:.1f}')
+    jm2('J2_new_apron_drawn_m2', apc['drawn_m2']); put('J2_new_apron_above', apc['above']); put('J2_new_apron_missed', apc['bare_missed'])
     print(f'({time.time() - t0:.0f} s)')
     j35 = ix.j3_j5(IXS); ar = j35['area']; dp = j35['deck_pts']
     print(f'J3 deck ribbons ({j35["tot_m2"] / 1e6:.3f} km2 of structure ribbon, 5 samples per 2 m) inside another structure ribbon\'s interior '
@@ -1286,7 +1296,8 @@ if not A_.route_only:
               + ', '.join(f'{s} ({v:.0f} m)' for s, v in sorted(spots_.items())))
     print(f'CorridorWorld log line expected (new rules): barriers (both sides) bridges {IXR.km["bridge"][0] / 1000:.2f} km drawn, '
           f'{IXR.km["bridge"][1] / 1000:.2f} km not (another carriageway at their level), tunnels {IXR.km["tunnel"][0] / 1000:.2f} / '
-          f'{IXR.km["tunnel"][1] / 1000:.2f} km; {len(IXR.aprons)} cap aprons; {IXR.lowered} deck ribbon vertices drawn lower')
+          f'{IXR.km["tunnel"][1] / 1000:.2f} km; {len(IXR.aprons)} cap aprons ({apc["drawn_m2"]:.0f} of {apc["disc_m2"]:.0f} m2 drawn, the rest under other carriageways); '
+          f'{IXR.lowered} deck ribbon vertices drawn lower')
     print(f'({time.time() - t0:.0f} s)')
 print(f'done ({time.time() - t0:.0f} s)')
 

@@ -34,7 +34,7 @@ jobs:
   autoshot:
     if: inputs.mode != 'sim'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.mode == 'trees' && 150 || 120 }}   # trees: ~18 min build + up to 105 min run
+    timeout-minutes: ${{ (inputs.mode == 'trees' || inputs.mode == 'road') && 150 || 120 }}   # trees / road: ~18 min build + up to 105 / 110 min run
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -113,7 +113,7 @@ jobs:
             run hud 3600 -corridor -force-vulkan -autoshot-gui -autoshot-hud -safe-insets 0.0557,0.0557,0.0538,0
             exit 0
           fi
-          if [ "${{ inputs.mode }}" = road ]; then SW=1280 SH=720; run road 3600 -corridor -force-vulkan -autoshot-road; exit 0; fi
+          if [ "${{ inputs.mode }}" = road ]; then SW=1280 SH=720; run road 6600 -corridor -force-vulkan -autoshot-road; exit 0; fi
           if [ "${{ inputs.mode }}" = trees ]; then SW=1280 SH=720; run trees 6300 -corridor -force-vulkan -autoshot-trees; exit 0; fi
           run corridor 4500 -corridor -force-vulkan
           # the fallback only when the first run drew nothing at all (the old Present stall);

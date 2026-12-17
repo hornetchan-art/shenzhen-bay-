@@ -399,6 +399,81 @@ def route_drive(cc, P):
     return rec
 
 
+def area2(p):
+    """twice the signed area of polygon p (xz points; > 0 counter-clockwise)"""
+    return sum(float(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1]) for i in range(len(p)))
+
+
+def clip_half(p, a, b, inside):
+    """CorridorWorld.ClipHalf: the part of convex polygon p left of a -> b (inside) or right of it"""
+    d = b - a; out = []
+    def sd(q):
+        cr = float(d[0] * (q[1] - a[1]) - d[1] * (q[0] - a[0])); return cr if inside else -cr
+    for i in range(len(p)):
+        u = p[i]; v = p[(i + 1) % len(p)]; su = sd(u); sv = sd(v)
+        if su >= 0: out.append(u)
+        if (su >= 0) != (sv >= 0): out.append(u + (v - u) * (su / (su - sv)))
+    return out
+
+
+def subtract(pieces, q):
+    """CorridorWorld.Subtract: convex pieces minus convex counter-clockwise quad q"""
+    qa = np.array(q); qmn = qa.min(0); qmx = qa.max(0); out = []
+    for p in pieces:
+        pa = np.array(p); mn = pa.min(0); mx = pa.max(0)
+        if mx[0] <= qmn[0] or mn[0] >= qmx[0] or mx[1] <= qmn[1] or mn[1] >= qmx[1]: out.append(p); continue
+        rest = p
+        for e in range(4):
+            if len(rest) < 3: break
+            o = clip_half(rest, q[e], q[(e + 1) % 4], False)
+            if len(o) >= 3 and area2(o) > 1e-4: out.append(o)
+            rest = clip_half(rest, q[e], q[(e + 1) % 4], True)
+    return out
+
+
+def apron_check(S, R, step=0.25):
+    """the drawn aprons (Rules.pieces, flat at the end's surface - DECK_DROP) against the other roads' drawn
+    surfaces: samples every `step` m in the pieces where another road's ribbon (a structure segment's interior,
+    drawn height with its J3 drop) or a ground carriageway (the baked surface, caps included) is within
+    BARRIER_LEVEL and the apron is not at least 1 cm under it (must be 0: no apron over a ribbon); and the J2 cap
+    samples (CAP_R x CAP_A) no other road covers that the pieces do not hold (holes: must be 0)"""
+    res = dict(aprons=len(R.pieces), disc_m2=0.0, drawn_m2=0.0, samples=0, above=0, above_max=0.0, above_rows=[],
+               bare=0, bare_missed=0)
+    for (w, i), pcs in R.pieces.items():
+        c, a0, o, mask, hh, y = R.aprons[(w, i)]
+        res['disc_m2'] += np.pi * hh * hh / 2; ya = y - DECK_DROP
+        for pc in pcs:
+            res['drawn_m2'] += area2(pc) / 2
+            P = np.array(pc); mn = P.min(0); mx = P.max(0)
+            for x in np.arange(mn[0] + step / 2, mx[0], step):
+                for z in np.arange(mn[1] + step / 2, mx[1], step):
+                    q = np.array([x, z])
+                    if any(area2([pc[j], pc[(j + 1) % len(pc)], q]) < 0 for j in range(len(pc))): continue
+                    res['samples'] += 1
+                    for v, (hy, inter, s, d2) in S.holds(q, {w}).items():
+                        if v == S.PEAK or abs(hy - y) >= BARRIER_LEVEL: continue
+                        if S.ROADS[v][1] & 3:
+                            if not inter: continue
+                            j = s - S.seg0[v]; a = S.SA2[s]; ab = S.AB2[s]; tv = min(max(float((q - a) @ ab / S.L2[s]), 0.0), 1.0)
+                            sd = -(ab[0] * (q[1] - a[1]) - ab[1] * (q[0] - a[0])) / np.sqrt(S.L2[s])
+                            hv = (1 - tv) * S.HWP[v][j] * S.esc[v][j] + tv * S.HWP[v][j + 1] * S.esc[v][j + 1]
+                            dr = hy - R.drop_at(v, j, tv, min(max((sd / max(hv, 1e-6) + 1) / 2, 0.0), 1.0))
+                        else: dr = hy
+                        ex = ya - (dr - 0.01)
+                        if ex > 0:
+                            res['above'] += 1; res['above_max'] = max(res['above_max'], ex)
+                            if len(res['above_rows']) < 20: res['above_rows'].append((w, i, v, float(x), float(z), ex))
+        lat = np.array([o[1], -o[0]])
+        for r in CAP_R:
+            for an in CAP_A:
+                q = c + (o * np.cos(an) + lat * np.sin(an)) * (r * hh)
+                if R.cap_covered(q, y, w): continue
+                res['bare'] += 1
+                if not any(all(area2([pc[j], pc[(j + 1) % len(pc)], q]) >= -1e-6 for j in range(len(pc))) for pc in pcs):
+                    res['bare_missed'] += 1
+    return res
+
+
 class Rules:
     """The new rules on State S (lanes: per road, roads.bytes byte 1), as CorridorWorld.LoadRoads builds them:
     bits = drawn barrier samples per segment (left side bits 0-15, right 16-31: segBarrier), km = {kind: [drawn,
@@ -416,7 +491,7 @@ class Rules:
         self.bits = np.zeros(len(cc.SA), np.int64)
         self.km = {'bridge': [0.0, 0.0], 'tunnel': [0.0, 0.0]}; self.dropped = defaultdict(float)
         self._barriers()
-        self.aprons = {}; self._aprons()
+        self.aprons = {}; self.pieces = {}; self._aprons()
         self.arcs = sum(bin(a[3]).count('1') for a in self.aprons.values())
         self.drops = {}; self.lowered = 0; self._drops()
 
@@ -564,6 +639,34 @@ class Rules:
                 ph = (kk + 0.5) * np.pi / ARC
                 if self.other(c + (a0 * np.cos(ph) + o * np.sin(ph)) * (hh + BRIDGE_OFF), y, excl) is None: mask |= 1 << kk
             self.aprons[(w, i)] = (c, a0, o, mask, hh, y)
+            self.pieces[(w, i)] = self.apron_shape(c, a0, o, hh, y, w)
+
+    def apron_shape(self, c, a0, o, hh, y, w):
+        """CorridorWorld.CutOthers: the apron's half disc (ARC pieces) minus the carriageway quad (per-point half
+        x mitre scale, as the ribbon) of every segment of another road (not the Peak Road) within hh of c whose
+        surface range comes within BARRIER_LEVEL of y; convex polygons (lists of xz points, counter-clockwise)"""
+        S = self.S; cc = S.cc
+        disc = [c + (a0 * np.cos(j * np.pi / ARC) + o * np.sin(j * np.pi / ARC)) * hh for j in range(ARC + 1)]
+        if area2(disc) < 0: disc.reverse()
+        pieces = [disc]; r = hh + 0.01; seen = set()
+        for gx in range(int(np.floor((c[0] - r) / CELL)), int(np.floor((c[0] + r) / CELL)) + 1):
+            for gy in range(int(np.floor((c[1] - r) / CELL)), int(np.floor((c[1] + r) / CELL)) + 1):
+                for s in S.grid.get((gx, gy), ()):
+                    s = int(s)
+                    if s in seen: continue
+                    seen.add(s); v = int(cc.SR[s])
+                    if v == w or v == S.PEAK: continue
+                    ya = cc.SA[s, 1] + cc.SL[s]; yb = cc.SB[s, 1] + cc.SL[s]
+                    if min(ya, yb) - BARRIER_LEVEL > y or max(ya, yb) + BARRIER_LEVEL < y: continue
+                    k = s - S.seg0[v]; rr = S.rights[v]; h = S.HWP[v] * S.esc[v]
+                    a = S.SA2[s]; b = a + S.AB2[s]; r0 = rr[k] * h[k]; r1 = rr[k + 1] * h[k + 1]
+                    q = [a - r0, b - r1, b + r1, a + r0]
+                    ar = area2(q)
+                    if abs(ar) < 1e-4: continue
+                    if ar < 0: q = [q[0], q[3], q[2], q[1]]
+                    pieces = subtract(pieces, q)
+                    if not pieces: return pieces
+        return pieces
 
     def _drops(self):
         S = self.S
