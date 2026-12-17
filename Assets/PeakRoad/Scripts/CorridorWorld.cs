@@ -13,7 +13,7 @@ using UnityEngine;
 //   Corridor/terrain_XX  60 m ground (HK 5 m DTM / Copernicus GLO-30), cut under every road
 //   Corridor/heightgrid  the same grid for off-road driving, the camera and the sea test
 //   Corridor/world       where the Peak Road map (HK frame) and lan's Shenzhen city sit
-public class CorridorWorld : MonoBehaviour {
+public partial class CorridorWorld : MonoBehaviour {
     [Serializable] public class Frame { public float[] pos, fwd, up, scale; }
     [Serializable] class WorldJson { public Frame peak, shenzhen; public float geoid; }
 
@@ -1017,7 +1017,7 @@ public class CorridorWorld : MonoBehaviour {
     // ------------------------------------------------------------ forest
     // Trees where ESA WorldCover maps tree cover (country parks, hillsides, parks) near the roads,
     // positions from corridor_build.py: "TRE1" | n | (x, z float, height cm uint16, seed, rotation byte)
-    public TreeImpostors LoadForest() {
+    public TreeImpostors LoadForest(Func<Vector2, bool> blocked = null) {
         var asset = Resources.Load<TextAsset>("Corridor/trees");
         if (asset == null) return null;
         var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
@@ -1027,7 +1027,7 @@ public class CorridorWorld : MonoBehaviour {
         trees.DrawRadius = 2000f;
         for (int i = 0; i < n; i++, o += 12) {
             float x = BitConverter.ToSingle(b, o), z = BitConverter.ToSingle(b, o + 4);
-            if (NearBuilding(new Vector2(x, z), 1.5f)) continue;
+            if (NearBuilding(new Vector2(x, z), 1.5f) || (blocked != null && blocked(new Vector2(x, z)))) continue;
             float h = BitConverter.ToUInt16(b, o + 8) / 100f;
             int seed = b[o + 10], rot = b[o + 11];
             trees.Add(new Vector3(x, Ground(new Vector2(x, z)) - 0.3f, z), h, TreeImpostors.ForHeight(h, seed),
