@@ -150,7 +150,7 @@ OMP_NUM_THREADS=4 MPLCONFIGDIR=$S/tmp $S/venv/bin/python $WT/hk-race/tools/unity
   --nodes $S/inputs/sign-inputs/sign_nodes.json --lan $WT/Assets/Resources/game_data.json \
   --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out01
 $S/venv/bin/python $WT/read/tools/signscan.py $WT/Assets/PeakRoad/Resources/Corridor $S/bake/out01 \
-  --json $S/bake/out01/signscan.json          # 'violations: road 0, building 0, deck 0, water 0, photo 0'
+  --json $S/bake/out01/signscan.json          # 'violations: road 0, building 0, deck 0, support 0, tunnel 0, water 0, photo 0'
 gzip -9 -n -c $S/bake/out01/signs.bytes > $WT/Assets/PeakRoad/Resources/Corridor/signs.bytes
 cp $S/bake/out01/sign_atlas_0.png $S/bake/out01/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
 
@@ -160,5 +160,6 @@ $S/venv/bin/python $WT/read/tools/signcompare.py $S/shots/sign $S/refs $S/bake/o
 
 Fonts in `$S/fonts` (OFL, rendered into the atlases only): `NotoSansSC[wght].ttf`, `NotoSansTC[wght].ttf`,
 `NotoSans[wdth,wght].ttf` from `https://github.com/google/fonts/raw/main/ofl/`. Re-run step 4 after every road
-re-bake (step 1-3 outputs stay). Bake out01: 5,861 signs (direction 242, street 5,201, speed 418; Shenzhen 3,435,
-Hong Kong 2,426), 6,205 structure instances of 10 models, two 4096² atlases. Formats SGM1 / SGN1: `read/SYSTEM.md` §7.
+re-bake (step 1-3 outputs stay). road_signs.py exits 1 if a sign text line is only brackets, punctuation or one
+letter, or has one language missing (sign_faces.text_problems). Bake out03 (installed): 5,807 signs (direction 231,
+street 5,196, speed 380; 228 mounted on bridge decks, 7 shifted out of tunnels), two 4096² atlases. Formats SGM1 / SGN1: `read/SYSTEM.md` §7.

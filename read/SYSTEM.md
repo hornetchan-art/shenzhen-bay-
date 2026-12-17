@@ -72,7 +72,7 @@ read/                             交接资料（本文件夹）
 | `OpenRoads.cs` | lan 城市的路网和楼宇碰撞（滨海大道、深港全程的深圳部分） |
 | `MapConfig.cs` | 三张地图的配置 |
 | `AutoShot.cs` | CI 自动截图（第 9 节） |
-| `RoadSigns.cs` | 路牌：读 `sign_models.bytes`（SGM1）和 `signs.bytes`（SGN1），加载时用游戏自己的查询重新检查每块路牌（压路面、楼、桥面、海、实景区、桥墩、出界的丢掉并按规则计数），结构按模型 GPU 实例化绘制（256 m 一格；去向牌 1,500 m、其他 450 m，乘 `Urp.DetailScale`；不投影，NoReflect 层），牌面合并成网格（近 256 m、远 1,024 m 一块，正面用图集，背面和边是钢材材质），每 0.25 s 按距离开关。接口：`Visible`、`Count`、`Dropped`、`Report`、`OwnBytes`、`Unload`、`Find` |
+| `RoadSigns.cs` | 路牌：读 `sign_models.bytes`（SGM1）和 `signs.bytes`（SGN1），加载时用游戏自己的查询重新检查每块路牌（压路面、进楼、立在别的桥面上、脚不在地面或自己的桥面上（0.3 m 内）、进隧道管、海、实景区、桥墩、出界的丢掉并按规则计数），结构按模型 GPU 实例化绘制（256 m 一格；去向牌 1,500 m、其他 450 m，乘 `Urp.DetailScale`；不投影，NoReflect 层），牌面合并成网格（近 512 m、远 1,024 m 一块，每块每页一个材质、一次绘制：正面用图集，背面和边用图集里的铝灰色块），每 0.25 s 按距离开关。接口：`Visible`、`Count`、`Dropped`、`Report`、`OwnBytes`、`Unload`、`Find` |
 | `CorridorWorldSigns.cs` | `CorridorWorld` 的 partial：路牌检查用的 `SurfaceHit`、`RoadIsGround`、`OverheadClear`（32 m 路段格子） |
 | `PeakRoadSigns.cs` | `PeakRoadGame` 的 partial：加载阶段“路牌”（`BuildSigns`）、`Signs`、测试接口 `PlaceOnRoadForTest`（把车放在离给定高度最近的那层路上） |
 | `AutoShotSigns.cs` | `AutoShot` 的 partial：autoshot `mode: sign` 的 11 个地点（第 9 节） |
@@ -124,7 +124,7 @@ read/                             交接资料（本文件夹）
 | `world.json` | `{origin, geoid, peak{pos, fwd, up}, shenzhen{pos, fwd, up, scale}}` | 两个框架 | corridor_build.py |
 | `route_track.json`、`binhai_track.json` | `{name, steps: [[s, 路名]...], source, origin, frame, step, points: [[东, 北, 上]...]}` | 路线（2 m 一点） | corridor_build.py |
 | `sign_models.bytes` | `SGM1` u32 模型数；每个：u8 名字长度、名字、u8 类型（0 立柱 1 悬臂 2 门架）、u8 腿数、u16 0、f32 跨度、高度、挂牌区 y0、y1、悬臂端 x；腿 × (f32 x、z、半径)；u32 nv、u32 ni、f32 位置[3nv]、法线[3nv]、u32 索引[ni] | 路牌结构 12 个（立柱 2、悬臂 4、门架 6），原点在脚下，+z = 行车方向 | sign_models.py（Blender） |
-| `signs.bytes` | `SGN1` u32 路牌数、u16 图集页数、u16 0、页 × (u8 长度、Resources 路径)；每块：u8 类型（0 去向 1 路名 2 限速）、u8 地区（0 深圳 1 香港）、u8 结构数、u8 牌面数、u32 id（`signs.json` 的序号）、f32 锚点 xyz（路中心线、路面高度）、f32 行车方向；结构 × (u8 模型、u8 0、u16 0、f32 xyz、f32 朝向)；牌面 × (u8 页、u8 形状（0 矩形 1 圆）、u8 双面、u8 门架/悬臂上、f32 中心 xyz、f32 法线朝向、f32 宽高、f32 u0 v0 u1 v1（v 向上）) | 5,861 块路牌 | road_signs.py |
+| `signs.bytes` | `SGN1` u32 路牌数、u16 图集页数、u16 标志（位 0：每页后面跟铝灰色块的 f32 u v）、页 × (u8 长度、Resources 路径[、f32 u v])；每块：u8 类型（0 去向 1 路名 2 限速）、u8 地区（0 深圳 1 香港）、u8 结构数、u8 牌面数、u32 id（`signs.json` 的序号）、f32 锚点 xyz（路中心线、路面高度）、f32 行车方向；结构 × (u8 模型、u8 支撑（0 地面，1 自己的桥面：立柱在护栏里）、u16 0、f32 xyz（脚的高度）、f32 朝向)；牌面 × (u8 页、u8 形状（0 矩形 1 圆）、u8 双面、u8 门架/悬臂上、f32 中心 xyz、f32 法线朝向、f32 宽高、f32 u0 v0 u1 v1（v 向上）) | 5,807 块路牌（out03） | road_signs.py |
 | `photo/tileindex.json`、`photo/tiles/` | 瓦片索引（id、贴图、带、中心、半径、三角形数）；`PRT2` 瓦片 + jpg | 香港实景网格楼宇（1,542 块） | bake_buildings.mjs |
 
 `PRT1`：u32 nv、u32 ni、f32 中心 xyz、f32 缩放 xyz、u32 宽索引、i16 位置 × 3nv、u16 uv × 2nv、索引；`PRT2` 在“宽索引”后加 u32 楼数，在 UV 后加每顶点 u16 楼号，最后是每栋楼的 f32 (x, z) 中心（`PhotoTiles.Decode`）。`TER1`（山顶道近路地形）：u32 nv、u32 ni、f32 xyz、rgba8、u32 索引。

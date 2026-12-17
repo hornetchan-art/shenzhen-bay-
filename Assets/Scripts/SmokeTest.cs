@@ -49,11 +49,13 @@ public class SmokeTest : MonoBehaviour {
                 if (map == "binhai") Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
                 if (map == "corridor") {
                     Debug.Log("SMOKE corridor " + game.ProbeRoute(400));
-                    // road signs: the game's own re-check of the bake (no sign on a carriageway,
-                    // in a building or on a bridge deck) and signs of every kind in both regions
+                    // road signs: the game's own re-check of the bake (no sign on a carriageway, in a
+                    // building, on another bridge deck, off its ground or deck, or in a tunnel tube)
+                    // and signs of every kind in both regions
                     var sg = game.Signs;
                     Debug.Log("SMOKE corridor signs: " + (sg != null ? sg.Report : "none"));
-                    bool signsOk = sg != null && sg.Dropped("road") == 0 && sg.Dropped("building") == 0 && sg.Dropped("deck") == 0;
+                    bool signsOk = sg != null && sg.Dropped("road") == 0 && sg.Dropped("building") == 0 && sg.Dropped("deck") == 0
+                                   && sg.Dropped("support") == 0 && sg.Dropped("tunnel") == 0;
                     for (int kind = 0; kind < 3 && signsOk; kind++)
                         for (int region = 0; region < 2; region++) signsOk &= sg.Count(kind, region) > 0;
                     ok &= signsOk;

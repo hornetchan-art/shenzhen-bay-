@@ -377,35 +377,114 @@ except Exception:
 try:
     from opencc import OpenCC
     _s2hk = OpenCC('s2hk')
+    _t2s = OpenCC('t2s')
 except Exception:
-    _s2hk = None
+    _s2hk = _t2s = None
 
 import re
 _CJK = re.compile(r'[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]')
 
 def has_cjk(s): return bool(_CJK.search(s or ''))
 
+_HAN = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
+_LATIN_RUN = re.compile(r'[A-Za-z]{2,}')
+
+text_ok = sf.text_ok
+
 def split_cjk_latin(s):
-    """'中區 Central' -> ('中區', 'Central'); keeps bracketed qualifiers with their script run"""
-    s = (s or '').strip()
+    """'中區 Central' -> ('中區', 'Central'), '沙河西路 (北)' -> ('沙河西路 (北)', ''),
+    'Tin Shui Wai (S)' -> ('', 'Tin Shui Wai (S)'). Splits on whitespace: a token with Han
+    characters goes to the Chinese side (so 'A号路' stays one Chinese name), a token without
+    to the English side; a qualifier token like '(北)' / '(S)' follows its script. Only a token
+    that glues Han to a Latin word ('沙田Sha') is split by script. A side left with no letters
+    (only brackets or punctuation) or a single Latin letter is returned empty."""
+    s = (s or '').replace('（', '(').replace('）', ')').strip()
     if not s:
         return '', ''
-    zh = ''.join(ch for ch in s if has_cjk(ch) or ch in '（）()／/ ·、').strip()
-    en = s
-    for ch in list(zh):
-        pass
-    # English = the run with no CJK letters
-    en = re.sub(r'[\u3000-\u9fff\uf900-\ufaff]', '', s)
-    # strip stray CJK brackets left in en
-    en = en.replace('（', '(').replace('）', ')').strip(' /·、')
-    zh = zh.replace('(', '（').replace(')', '）') if False else zh
-    return zh.strip(), en.strip()
+    zh, en = [], []
+    for tok in s.split():
+        if _HAN.search(tok):
+            if _LATIN_RUN.search(tok):
+                zh.append(re.sub(r'[A-Za-z][A-Za-z\'\-\.]*', '', tok))
+                en.append(re.sub(r'[\u3400-\u9fff\uf900-\ufaff]', '', tok))
+            else:
+                zh.append(tok)
+        else:
+            en.append(tok)
+    z = ' '.join(t for t in zh if t).strip(' /·、;')
+    e = ' '.join(t for t in en if t).strip(' /·、;')
+    return (z if text_ok(z) else ''), (e if text_ok(e) else '')
+
+# a trailing qualifier: '南海大道(南)', '沙河西路 (北)', 'Tsing Yi (S)', 'Wan Chai(N)', '广州(黄埔)'
+_QUAL = re.compile(r'^(.*?)\s*\(([^()]+)\)$')
+
+def split_qualifier(s):
+    """('base', 'inner') for a name with a trailing bracketed qualifier, else (s, '')"""
+    m = _QUAL.match((s or '').strip())
+    if m and m.group(1).strip():
+        return m.group(1).strip(), m.group(2).strip()
+    return (s or '').strip(), ''
+
+# generic name parts in English as the Shenzhen OSM English writes them (科发路 Kefa Road, 南海大道
+# Nanhai Boulevard, 皇岗立交 Huanggang Interchange); longest first
+_PY_GENERIC = [('立交桥', 'Interchange'), ('立交', 'Interchange'), ('大道', 'Boulevard'), ('公路', 'Highway'),
+               ('港区', 'Port Area'), ('口岸', 'Port'), ('大街', 'Street'), ('路', 'Road'), ('街', 'Street'),
+               ('巷', 'Lane')]
+_PY_DIR = {'东': 'East', '西': 'West', '南': 'South', '北': 'North', '中': 'Middle'}
+_PY_NUM = {'一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10}
+_PY_TOKEN = re.compile('(?P<ord>[一二三四五六七八九十]号?)(?P<gen1>' + '|'.join(g for g, _ in _PY_GENERIC) + ')'
+                       '|(?P<gen>' + '|'.join(g for g, _ in _PY_GENERIC) + ')')
+
+def _ordinal(n):
+    return f'{n}{"th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")}'
+
+def _py_word(han):
+    syl = lazy_pinyin(han)
+    w = syl[0] + ''.join(("'" if x[:1] in 'aoe' else '') + x for x in syl[1:])   # 宝安 Bao'an
+    return w[:1].upper() + w[1:]
 
 def to_pinyin(zh):
+    """English for a Shenzhen name with no English: specific parts in Hanyu Pinyin written as one
+    capitalised word (蛇口 Shekou, 宝安 Bao'an, GB/T 16159), generic parts in English, ordinals as
+    numbers and a direction after a generic as a word: 兴华一路南八巷 -> 'Xinghua 1st Road South 8th
+    Lane', 云海北路 -> 'Yunhai North Road', 大铲湾港区 -> 'Dachanwan Port Area'; Latin letters and
+    digits kept"""
     if not lazy_pinyin or not zh:
         return ''
-    syl = lazy_pinyin(zh)
-    return ' '.join(w[:1].upper() + w[1:] for w in syl if w).strip()
+    gen = dict(_PY_GENERIC)
+    words, pos, after_generic = [], 0, False
+    zh = re.sub(r'([A-Za-z0-9]+)号', r'\1', zh.strip())    # A号路 -> A Road
+    tail = ''
+    if zh.endswith('桥') and not zh.endswith('立交桥') and len(zh) > 1:
+        zh, tail = zh[:-1], 'Bridge'                   # 桥 only as the last generic (大板桥巷 Dabanqiao Lane)
+    def specific(t, before_generic):
+        nonlocal after_generic
+        for run in re.findall(r'[\u3400-\u9fff\uf900-\ufaff]+|[A-Za-z0-9]+', t):
+            if after_generic and run in _PY_DIR:
+                words.append(_PY_DIR[run])
+            elif _HAN.match(run):
+                d = ''
+                if before_generic and len(run) > 2 and run[-1] in _PY_DIR:
+                    run, d = run[:-1], _PY_DIR[run[-1]]     # 云海北路 Yunhai North Road, as 沙河西路 Shahe West Road
+                words.append(_py_word(run))
+                if d:
+                    words.append(d)
+            else:
+                words.append(run)
+            after_generic = False
+    for m in _PY_TOKEN.finditer(zh):
+        if m.end() == m.start():
+            continue
+        if not m.group('ord') and m.start() == 0 and m.end() == len(zh):
+            break                                      # the whole name is a generic word: pinyin
+        specific(zh[pos:m.start()], True)
+        if m.group('ord'):
+            words.append(_ordinal(_PY_NUM[m.group('ord')[0]]) + ' ' + gen[m.group('gen1')])
+        else:
+            words.append(gen[m.group('gen')])
+        pos, after_generic = m.end(), True
+    specific(zh[pos:], bool(tail))
+    return ' '.join(words + ([tail] if tail else [])).strip()
 
 def s2hk(zh):
     return _s2hk.convert(zh) if (_s2hk and zh) else zh
@@ -417,9 +496,36 @@ class Terms:
         self.conn = {e['en']: e['zh'] for e in d.get('connectors', [])}
         self.terms = {e['en'].lower(): e['zh'] for e in d.get('terms', [])}
         self.fix_en = {e['en']: e['fixed'] for e in d.get('fix_en', [])}
+        self.fix_zh = {e['zh']: e['fixed'] for e in d.get('fix_zh', [])}
+        # direction qualifiers by the bracket's inner text: English letter <-> Chinese character
+        # (HK: '(N)' <-> '(北)' per the OSM pairs; Shenzhen signs abbreviate the same way, e.g.
+        # 宝安大道 北 / Bao'an Blvd N on the Bao'an guide sign photo in W/refs)
+        self.qual_en2zh = {}
+        self.qual_zh2en = {}
+        for e in d.get('qualifiers', []):
+            ie, iz = e['en'].strip('()'), e['zh'].strip('()')
+            self.qual_en2zh[ie] = iz
+            if len(ie) == 1:
+                self.qual_zh2en[iz] = ie
+                self.qual_zh2en[s2hk(iz)] = ie
+                if _t2s is not None:
+                    self.qual_zh2en[_t2s.convert(iz)] = ie
 
     def fix(self, en):
-        return self.fix_en.get(en, en)
+        """an English OSM value corrected by the fix_en list (also inside 'A & B' and before a qualifier)"""
+        if en in self.fix_en:
+            return self.fix_en[en]
+        parts = re.split(r'(\s+(?:&|and)\s+)', en or '')
+        out = []
+        for p in parts:
+            b, q = split_qualifier(p)
+            if b in self.fix_en:
+                p = self.fix_en[b] + (f' ({q})' if q else '')
+            out.append(p)
+        return ''.join(out)
+
+    def fix_z(self, zh):
+        return self.fix_zh.get(zh, zh)
 
     def lookup(self, en):
         """Hong Kong Chinese for an English destination via the term list (exact, then with the
@@ -436,9 +542,9 @@ class Terms:
             if base and q:
                 return base + q
         # "Container Terminal(s) N" -> "N號貨櫃碼頭"
-        m = re.match(r'^Container Terminals?\s+(\d+)$', s)
+        m = re.match(r'^Container Terminals?\s+(\d+(?:\s*-\s*\d+)?)$', s)
         if m:
-            return m.group(1) + '號貨櫃碼頭'
+            return re.sub(r'\s+', '', m.group(1)) + '號貨櫃碼頭'
         return ''
 
 class Lexicon:
@@ -485,54 +591,99 @@ def build_lexicon(ways, nodes):
     return lex
 
 # ---------------------------------------------------------------- shared text fill
-def _fill_connected(en, lex, terms):
-    """'Lok Ma Chau & Sheung Shui' -> '落馬洲及上水': split on the connector, translate each part
-    (osm_other then the term list), join with 及 only when every part resolves"""
-    m = re.split(r'\s+(?:&|and)\s+', en)
-    if len(m) < 2:
-        return ''
-    parts = []
-    for p in m:
-        z = lex.zh_for(p.strip()) or terms.lookup(p.strip())
-        if not z:
-            return ''
-        parts.append(z)
-    return '及'.join(parts)
+def _worst(*srcs):
+    """the source label of a line assembled from parts: pinyin > manual > osm_other"""
+    for k in ('pinyin', 'manual', 'osm_other'):
+        if k in srcs:
+            return k
+    return 'osm'
+
+def _zh_part(en, lex, terms):
+    """(Chinese, source) for one English name: osm_other (exact), then the term list; a name with
+    a trailing qualifier ('Tsing Yi (S)', 'Kowloon (W)') gets its base name translated and the
+    qualifier from the term list in the HK style 青衣(南)"""
+    z = lex.zh_for(en)
+    if z:
+        return z, 'osm_other'
+    z = terms.lookup(en)
+    if z:
+        return z, 'manual'
+    base, q = split_qualifier(en)
+    if q and q in terms.qual_en2zh:
+        zb, sb = _zh_part(base, lex, terms)
+        if zb:
+            return f'{zb}({terms.qual_en2zh[q]})', _worst(sb, 'manual')
+    return '', ''
+
+def zh_for_en(en, lex, terms):
+    """Chinese for an English destination; 'Tin Shui Wai (N) & Lau Fau Shan' -> '天水圍(北)及流浮山':
+    split on the connector and join with 及 only when every part resolves"""
+    z, src = _zh_part(en, lex, terms)
+    if z:
+        return z, src
+    parts = re.split(r'\s+(?:&|and)\s+', en)
+    if len(parts) >= 2:
+        got = [_zh_part(p.strip(), lex, terms) for p in parts]
+        if all(g[0] for g in got):
+            return '及'.join(g[0] for g in got), _worst('manual', *[g[1] for g in got])
+    parts = [p.strip() for p in en.split(',')]         # 'Container Terminal 1-8, Lantau' -> '1-8號貨櫃碼頭、大嶼山'
+    if len(parts) >= 2:
+        got = [zh_for_en(p, lex, terms) for p in parts]
+        if all(g[0] for g in got):
+            return '、'.join(g[0] for g in got), _worst('manual', *[g[1] for g in got])
+    return '', ''
+
+def en_for_zh(zh, lex, terms, pinyin_ok):
+    """English for a Chinese name: osm_other (exact); a name with a trailing qualifier
+    ('南海大道(南)', '沙河西路辅路 (北)', '广州(黄埔)') gets its base name and the qualifier separately,
+    a direction as one letter ('Nanhai Boulevard (S)', the style of the Shenzhen guide signs and of
+    the HK OSM pairs), another qualifier translated as a name; then (Shenzhen only) Hanyu Pinyin"""
+    e = lex.en_for(zh)
+    if e:
+        return e, 'osm_other'
+    base, q = split_qualifier(zh)
+    if q:
+        eb, sb = en_for_zh(base, lex, terms, pinyin_ok)
+        if eb:
+            if q in terms.qual_zh2en:
+                return f'{eb} ({terms.qual_zh2en[q]})', _worst(sb, 'manual')
+            eq, sq = en_for_zh(q, lex, terms, pinyin_ok)
+            if eq:
+                return f'{eb} ({eq})', _worst(sb, sq)
+        return '', ''
+    if pinyin_ok:
+        e = to_pinyin(zh)
+        if text_ok(e):
+            return e, 'pinyin'
+    return '', ''
 
 def fill_line(zh, en, region, lex, terms, counts):
-    """return (zh, en, source) with the missing side filled; counts updated by source"""
+    """return (zh, en, source) with the missing side filled; counts updated by source.
+    A line that still has one side missing is counted 'untranslated' (HK: drawn English-only)."""
     src = 'osm'
-    if region == 'hk':
-        en = terms.fix(en)
-        if not zh and en:
-            z = lex.zh_for(en)
-            if z:
-                zh = z; src = 'osm_other'
-            else:
-                z = terms.lookup(en)
-                if z:
-                    zh = z; src = 'manual'
-                else:
-                    z = _fill_connected(en, lex, terms)      # "A & B" -> "甲及乙"
-                    if z:
-                        zh = z; src = 'manual'
-        if zh and has_cjk(zh):
-            conv = s2hk(zh)
-            if conv != zh:
-                zh = conv
-                counts['converted'] += 1
-        if not zh:
-            counts['untranslated'] += 1
-            src = 'untranslated'
-    else:
-        if not en and zh:
-            e = lex.en_for(zh)
-            if e:
-                en = e; src = 'osm_other'
-            else:
-                e = to_pinyin(zh)
-                if e:
-                    en = e; src = 'pinyin'
+    z0, e0 = zh or '', en or ''
+    zh, en = terms.fix_z(z0), terms.fix(e0)
+    if (zh, en) != (z0, e0):
+        src = 'manual'                                 # an OSM typo corrected by the term list
+    zh = zh if text_ok(zh) else ''
+    en = en if text_ok(en) else ''
+    if not zh and en:
+        z, s = zh_for_en(en, lex, terms)
+        if z:
+            zh = z if region == 'hk' or _t2s is None else _t2s.convert(z)
+            src = _worst(src, s)
+    elif zh and not en:
+        e, s = en_for_zh(zh, lex, terms, region != 'hk')
+        if e:
+            en = e
+            src = _worst(src, s)
+    if region == 'hk' and zh and has_cjk(zh):
+        conv = s2hk(zh)
+        if conv != zh:
+            zh = conv
+            counts['converted'] += 1
+    if not zh or not en:
+        src = 'untranslated'
     counts[src] += 1
     return zh, en, src
 
@@ -542,20 +693,35 @@ def destinations(tags):
     def splitlist(v): return [x.strip() for x in v.split(';')] if v else []
     zh_l = tags.get('destination:lang:zh') or tags.get('destination:zh')
     en_l = tags.get('destination:lang:en') or tags.get('destination:en')
+    dv = tags.get('destination')
+    if en_l and not zh_l and dv and has_cjk(dv):
+        # Shenzhen: 'destination' holds the Chinese, 'destination:en' the English
+        zh_l = ';'.join(split_cjk_latin(x)[0] for x in splitlist(dv))
     if zh_l or en_l:
         zs = splitlist(zh_l); es = splitlist(en_l)
+        if len(zs) == 1 and len(es) > 1 and '、' in zs[0]:
+            zs = [x.strip() for x in zs[0].split('、')]          # '沙田、觀塘' / 'Sha Tin;Kwun Tong'
         m = max(len(zs), len(es))
-        out = []
-        for i in range(m):
-            out.append((zs[i] if i < len(zs) else '', es[i] if i < len(es) else ''))
-        return out
-    dv = tags.get('destination')
+        return [(zs[i] if i < len(zs) else '', es[i] if i < len(es) else '') for i in range(m)]
     if not dv:
         return []
-    out = []
-    for item in splitlist(dv):
-        z, e = split_cjk_latin(item)
-        out.append((z, e))
+    items = [split_cjk_latin(x) for x in splitlist(dv)]
+    items = [it for it in items if it[0] or it[1]]
+    # one language per item: '中環;Central;九龍;Kowloon' or all Chinese then all English
+    zs = [z for z, e in items if z and not e]
+    es = [e for z, e in items if e and not z]
+    if zs and es and len(zs) == len(es) and len(zs) + len(es) == len(items):
+        return list(zip(zs, es))
+    out, i = [], 0
+    while i < len(items):
+        z, e = items[i]
+        if i + 1 < len(items):
+            z2, e2 = items[i + 1]
+            if z and not e and e2 and not z2:
+                out.append((z, e2)); i += 2; continue
+            if e and not z and z2 and not e2:
+                out.append((z2, e)); i += 2; continue
+        out.append((z, e)); i += 1
     return out
 
 # ---------------------------------------------------------------- the bake
@@ -631,12 +797,49 @@ def main():
     builder.run()
 
     write_outputs(args.out, builder, share, mapped, len(want))
+    bad = text_check(builder)
+    if bad:
+        sys.exit(1)
 
 def _has_sign_tags(t):
     return ('destination' in t or any(k.startswith('destination') for k in t)
             or 'maxspeed' in t or 'name' in t)
 
 # ---------------------------------------------------------------- vertex graph + sign generation
+# panels hang in front of their structure (towards oncoming traffic, -travel), clear of it:
+# gantry chords at z = +-0.45 with r 0.07 (sign_models.py make_gantry), cantilever arm chords at
+# z = 0 with r 0.07, post caps r x 1.12 (post_76 0.043, post_114 0.064); + 0.03 half panel
+# thickness + 0.02 bracket. Without it the truss cut through the gantry faces in CI (run 49964636186)
+PANEL_FRONT = {'gantry': 0.45 + 0.07 + 0.05, 'cantilever': 0.07 + 0.05 + 0.03,
+               'post_114': 0.064 + 0.05, 'post_76': 0.043 + 0.05}
+
+# supports (the same constants in signscan.py and RoadSigns.cs):
+# - a structure stands on the ground, foot within SUPPORT_TOL of it. The drawn ground blends to the
+#   road height over 30 m (road_surface.py BLEND) while CorridorWorld.Ground is the 20 m physics
+#   raster, so within half + SUPPORT_NEAR of a ground carriageway (and within 4 m of its level, as
+#   CorridorWorld.VergeHeight) the ground is that carriageway's surface, further out Ground. Gantry
+#   legs reach 3 m below the reference: their ground lies in [foot - TOL, reference + GANTRY_UP]
+#   or, on a bridge road, on its own deck: bridge decks have no shoulder outside the carriageway,
+#   the concrete barrier starts at the edge (CorridorWorld.LoadRoads: inner face half + 0.02 ..
+#   0.22, top to half + 0.47 = the deck edge), so deck-mounted posts and cantilever poles stand in the
+#   barrier on its top centre line (half + DECK_POST) with the foot on the deck surface; their base
+#   plate is inside the barrier, so the road rule counts their axis (radius 0)
+# - no part of a structure inside a tunnel tube: within half + TUBE_SIDE + r of a tunnel segment
+#   and overlapping [surface - 0.5, surface + TUBE_TOP] (walkway 0.9 + wall 0.6; ceiling 5.6 + slab)
+SUPPORT_TOL = 0.3
+DECK_POST = 0.345
+DECK_REACH = 0.5            # a deck supports a leg within half + 0.5 of its carriageway
+TUBE_SIDE, TUBE_TOP = 1.5, 6.1
+SUPPORT_NEAR = 5.0          # = CorridorWorld.VergeW + 0.5, what its segment grid cell covers
+GANTRY_UP = 1.0
+TUNNEL_SHIFT = {0: 300.0, 1: 100.0, 2: 100.0}   # kind -> metres upstream out of a tunnel
+
+def panels_in_front(cand, tdir, d):
+    for p in cand['panels']:
+        p['cx'] -= tdir[0] * d
+        p['cz'] -= tdir[1] * d
+    return cand
+
 def round_key(x, z):
     return (round(x, 1), round(z, 1))
 
@@ -766,6 +969,42 @@ class SignBuilder:
         outs = [rj for (rj, j) in self.vmap.get(key, ()) if rj != ri]
         return outs[0] if len(outs) == 1 else None
 
+    def single_predecessor(self, ri):
+        """the road that ends where ri starts and continues in ri's direction (the most aligned one)"""
+        pts = self.roads[ri]['pts']
+        key = round_key(pts[0, 0], pts[0, 2])
+        d0 = self.seg_dir(ri, 0, 1)
+        best = None
+        for (rj, j) in self.vmap.get(key, ()):
+            p = self.roads[rj]['pts']
+            if rj == ri or rj == self.peak_idx or j != len(p) - 1 or len(p) < 2:
+                continue
+            a = float(np.dot(self.seg_dir(rj, j - 1, j), d0))
+            if a > 0.7 and (best is None or a > best[0]):
+                best = (a, rj)
+        return best[1] if best else None
+
+    def upstream(self, ri, arc, limit, step=10.0):
+        """stations against the travel direction from (ri, arc), crossing into predecessor roads:
+        yields (road, arc, metres back) every `step` up to `limit`, skipping tunnel roads"""
+        back = step
+        road, a = ri, arc
+        seen = {ri}
+        while back <= limit + 1e-6:
+            a -= step
+            while a < 0:
+                pr = self.single_predecessor(road)
+                if pr is None or pr in seen:
+                    return
+                seen.add(pr)
+                road = pr; a += self.roads[pr]['len']
+            if not (self.roads[road]['flags'] & 2):
+                yield road, a, back
+            back += step
+
+    def in_tunnel(self, ri):
+        return bool(self.roads[ri]['flags'] & 2)
+
     def place_direction(self, ri, i, key, approach_dir, branches):
         r = self.roads[ri]; pts = r['pts']
         node_arc = r['arc'][i]
@@ -802,7 +1041,8 @@ class SignBuilder:
                         dropped_lines += 1
                         continue
                     zh2, en2, src = fill_line(zh, en, reg, self.lex, self.terms, tcounts)
-                    lines.append((zh2, en2))
+                    if (zh2 or en2) and (zh2, en2) not in lines:
+                        lines.append((zh2, en2))
             elif b['through']:
                 # through branch: ref + name
                 nm = t.get('name:en') or t.get('name') or ''
@@ -850,34 +1090,45 @@ class SignBuilder:
             return self.jrefs[k]
         return None
 
+    def stations(self, ri, arc0, offsets, kind):
+        """(road, arc, metres upstream of arc0) to try: the ladder's offsets on the sign's road, or,
+        when that road is a tunnel, every 10 m upstream (into predecessor roads) to the first
+        ground or bridge stations, up to TUNNEL_SHIFT[kind]"""
+        if not self.in_tunnel(ri):
+            L = self.roads[ri]['len']
+            return [(ri, arc0 + ds, -ds) for ds in offsets if 0 <= arc0 + ds <= L]
+        return list(self.upstream(ri, arc0, TUNNEL_SHIFT[kind]))
+
     def try_place_direction(self, ri, anchor_arc, node_arc, region, reg, style, content, branches):
-        r = self.roads[ri]
-        oneway = self.oneway(ri)
         clamp_over = (8.0, 4.0); clamp_side = (6.0, 3.5)
-        last_reason = 'nofit'
-        for ds in self.DIR_STATIONS:
-            arc = anchor_arc + ds
-            if arc < 0:
-                continue
-            ax, az, surfy, tdir = self.at_arc(ri, arc)
+        last_reason = 'tunnel' if self.in_tunnel(ri) else 'nofit'
+        for road, arc, back in self.stations(ri, anchor_arc, self.DIR_STATIONS, self.KIND_DIR):
+            ax, az, surfy, tdir = self.at_arc(road, arc)
             if tdir is None:
                 continue
-            half = self.half_at(ri, arc)
-            mounts = self.dir_mounts(oneway, r['cls'], half, style, content, clamp_over, clamp_side, reg)
+            half = self.half_at(road, arc)
+            r = self.roads[road]
+            deck = bool(r['flags'] & 1)
+            # the advance distance on the face: from this station to the fork
+            c2 = dict(content, distance=round(node_arc - anchor_arc + back))
+            mounts = self.dir_mounts(self.oneway(road), r['cls'], half, style, c2, clamp_over, clamp_side, reg, deck)
             for mount in mounts:
-                for lat in self.LATS:
-                    cand = self.build_direction_candidate(ri, arc, ax, az, surfy, tdir, half, region, reg, style, content, mount, lat)
+                for lat in (self.LATS[:1] if mount.get('deck') else self.LATS):
+                    cand = self.build_direction_candidate(road, arc, ax, az, surfy, tdir, half, region, reg, style, c2, mount, lat)
                     if cand is None:
                         continue
-                    ok, reason = self.validate(cand, ri, arc)
+                    ok, reason = self.validate(cand, road, arc)
                     if ok:
-                        self.commit(cand, ri, arc, anchor_arc, node_arc, region, reg, self.KIND_DIR, style, content, mount['name'])
+                        self.commit(cand, road, arc, anchor_arc, node_arc, region, reg, self.KIND_DIR, style, c2, mount['name'],
+                                    shift=(back if road != ri or self.in_tunnel(ri) else None))
                         return
                     last_reason = reason
         self.drop(ri, self.KIND_DIR, reg, last_reason, content)
 
-    def dir_mounts(self, oneway, cls, half, style, content, clamp_over, clamp_side, reg):
-        """ordered mount options for a direction sign"""
+    def dir_mounts(self, oneway, cls, half, style, content, clamp_over, clamp_side, reg, deck=False):
+        """ordered mount options for a direction sign. On a bridge (deck): a gantry only where its
+        legs reach the ground beside the deck (validate), a cantilever with its pole in the barrier,
+        or one post_114 in the barrier for a panel up to 3 m wide; never a post on the carriageway"""
         out = []
         # face size for overhead vs roadside (metres)
         w_o, h_o, _, _ = sf.layout_direction(reg, style, content, 64, clamp_over)
@@ -886,9 +1137,17 @@ class SignBuilder:
             span = self.pick_gantry(2 * half + 3.6)
             if span:
                 out.append(dict(kind='gantry', name=span, w=w_o, h=h_o))
+        side = 'L' if reg == 'sz' else 'R'
+        if deck:
+            reach = 6 if (1.8 + w_s) <= 6 else 9
+            if f'cantilever_{reach}_{side}' in self.models and half >= 2.5:
+                out.append(dict(kind='cantilever', name=f'cantilever_{reach}_{side}', reach=reach, w=w_s, h=h_s, deck=True))
+            if w_s <= 3.0:
+                out.append(dict(kind='roadside', name='post_114', w=w_s, h=h_s, deck=True))
+            return out
         if oneway and cls <= 2 and half >= 3.4:
             reach = 6 if (1.8 + w_s) <= 6 else 9
-            nm = f'cantilever_{reach}_' + ('L' if reg == 'sz' else 'R')
+            nm = f'cantilever_{reach}_{side}'
             if nm in self.models:
                 out.append(dict(kind='cantilever', name=nm, reach=reach, w=w_s, h=h_s))
         out.append(dict(kind='roadside', name='post_114', w=w_s, h=h_s))
@@ -902,55 +1161,75 @@ class SignBuilder:
                     best = (m['span'], nm)
         return best[1] if best else None
 
+    def foot(self, x, z, surfy, deck):
+        """(foot y, support): the deck surface for a deck mount, else the ground under the leg"""
+        return (surfy, 'deck') if deck else (self.ground_support(x, z, surfy), 'ground')
+
+    def ground_support(self, x, z, yhint):
+        """the drawn ground at (x, z): the surface of the nearest ground carriageway within half +
+        SUPPORT_NEAR and 4 m of yhint, else CorridorWorld.Ground"""
+        idx = self.seg.near(x, z, SUPPORT_NEAR + 6.0)
+        if len(idx):
+            t, d, y = self.seg.proj(idx, x, z)
+            e = d - self.seg.half[idx]
+            ok = (self.seg.bridge[idx] == 0) & (self.seg.tunnel[idx] == 0) & (e <= SUPPORT_NEAR) & (np.abs(y - yhint) <= 4.0)
+            if ok.any():
+                k = np.nonzero(ok)[0]
+                return float(y[k[np.argmin(e[k])]])
+        return float(self.world.ground(x, z))
+
+    def post_struct(self, model, x, z, surfy, yaw, deck):
+        m = self.models[model]
+        fy, sup = self.foot(x, z, surfy, deck)
+        return dict(model=model, x=x, y=fy, z=z, yaw=yaw, legs=m['legs'], top=fy + m['height'],
+                    footy=fy, ref=fy, support=sup)
+
     def build_direction_candidate(self, ri, arc, ax, az, surfy, tdir, half, region, reg, style, content, mount, lat):
         right = np.array([tdir[1], -tdir[0]])         # right of travel (CorridorWorld)
         near = right if region == self.REGION_SZ else -right
-        off = self.post_offset(ri, half, lat)
+        deck = bool(mount.get('deck'))
+        off = half + DECK_POST if deck else self.post_offset(ri, half, lat)
         structs = []; panels = []
-        twoSided = 0
         normal_yaw = math.atan2(-tdir[0], -tdir[1])    # face oncoming traffic
         struct_yaw = math.atan2(tdir[0], tdir[1])      # model +z along travel
         if mount['kind'] == 'gantry':
             m = self.models[mount['name']]
             base = np.array([ax, az])                  # one structure at the centreline (model origin
             foot_y = surfy                             # at the reference surface; the two legs extend
-            structs.append(dict(model=mount['name'], x=base[0], y=foot_y, z=base[1], yaw=struct_yaw,
-                                legs=m['legs'], top=foot_y + m['height'], footy=foot_y - 3.0, ref=foot_y))
+            structs.append(dict(model=mount['name'], x=base[0], y=foot_y, z=base[1], yaw=struct_yaw,   # 3 m below it)
+                                legs=m['legs'], top=foot_y + m['height'], footy=foot_y - 3.0, ref=foot_y, support='ground'))
             pb = surfy + 5.5
             w, h = mount['w'], mount['h']
-            cx = ax; cz = az; cy = pb + h / 2
-            panels.append(dict(page=0, shape=0, twoSided=0, overhead=1, cx=cx, cy=cy, cz=cz,
+            panels.append(dict(page=0, shape=0, twoSided=0, overhead=1, cx=ax, cy=pb + h / 2, cz=az,
                                yaw=normal_yaw, w=w, h=h, bottom=pb, along=tdir, lateral=right, span=m['span']))
         elif mount['kind'] == 'cantilever':
             m = self.models[mount['name']]
             pole = np.array([ax, az]) + near * off
-            foot_y = surfy
-            structs.append(dict(model=mount['name'], x=pole[0], y=foot_y, z=pole[1], yaw=struct_yaw,
-                                legs=m['legs'], top=foot_y + m['height'], footy=foot_y, ref=foot_y))
-            pb = surfy + 5.5
+            st = self.post_struct(mount['name'], pole[0], pole[1], surfy, struct_yaw, deck)
+            structs.append(st)
+            pb = surfy + 5.5                           # overhead: 5.5 m over the road
             w, h = mount['w'], mount['h']
             # panel hangs near the arm tip, over the carriageway
-            tip = np.array([ax, az]) + near * off + (-near) * (abs(m['mountX']) * 0.5)
-            cx, cz = tip
-            panels.append(dict(page=0, shape=0, twoSided=0, overhead=1, cx=cx, cy=pb + h / 2, cz=cz,
+            tip = pole + (-near) * (abs(m['mountX']) * 0.5)
+            panels.append(dict(page=0, shape=0, twoSided=0, overhead=1, cx=tip[0], cy=pb + h / 2, cz=tip[1],
                                yaw=normal_yaw, w=w, h=h, bottom=pb, along=tdir, lateral=right, span=0))
         else:  # roadside
             w, h = mount['w'], mount['h']
-            nposts = 3 if w > 4.5 else 2
-            pb = surfy + 2.0
+            nposts = 1 if deck else (3 if w > 4.5 else 2)
             inner = np.array([ax, az]) + near * off
-            # posts spread laterally under the board (inner edge on the post line)
+            # posts spread laterally under the board (inner edge on the post line); on a deck one
+            # post in the barrier
             for pi in range(nposts):
-                f = pi / (nposts - 1)
+                f = 0.0 if nposts == 1 else pi / (nposts - 1)
                 ppos = inner + near * (f * min(w, 4.5))
-                fy = self.world.ground(ppos[0], ppos[1])
-                m = self.models['post_114']
-                structs.append(dict(model='post_114', x=ppos[0], y=surfy, z=ppos[1], yaw=struct_yaw,
-                                    legs=m['legs'], top=surfy + m['height'], footy=surfy, ref=surfy))
+                st = self.post_struct('post_114', ppos[0], ppos[1], surfy, struct_yaw, deck)
+                structs.append(st)
+            pb = min(st['footy'] for st in structs) + 2.0
             cpt = inner + near * (w / 2)
             panels.append(dict(page=0, shape=0, twoSided=0, overhead=0, cx=cpt[0], cy=pb + h / 2, cz=cpt[1],
                                yaw=normal_yaw, w=w, h=h, bottom=pb, along=tdir, lateral=near, span=0))
-        return dict(structs=structs, panels=panels, kind=self.KIND_DIR)
+        front = PANEL_FRONT['post_114'] if mount['kind'] not in PANEL_FRONT else PANEL_FRONT[mount['kind']]
+        return panels_in_front(dict(structs=structs, panels=panels, kind=self.KIND_DIR), tdir, front)
 
     def rotxz(self, v, yaw):
         c, s = math.cos(yaw), math.sin(yaw)
@@ -1023,46 +1302,46 @@ class SignBuilder:
             return
         w, h, img = sf.layout_plate(reg, zh, en, 128)
         twoSided = 1 if reg == 'hk' else 0
-        last_reason = 'nofit'
-        for ds in (-20.0, -15.0, -25.0, -10.0, -30.0, -5.0, -35.0):
-            arc = node_arc + ds
-            if arc < 0 or node_arc - arc < 5 or node_arc - arc > 35:
-                continue
-            ax, az, surfy, tdir = self.at_arc(ri, arc)
+        last_reason = 'tunnel' if self.in_tunnel(ri) else 'nofit'
+        for road, arc, back in self.stations(ri, node_arc, (-20.0, -15.0, -25.0, -10.0, -30.0, -5.0, -35.0), self.KIND_STREET):
+            ax, az, surfy, tdir = self.at_arc(road, arc)
             if tdir is None:
                 continue
-            half = self.half_at(ri, arc)
-            for lat in self.LATS:
-                cand = self.build_post_candidate(ri, arc, ax, az, surfy, tdir, half, region, w, h, 2.2, twoSided, 'post_76', page=1)
-                ok, reason = self.validate(cand, ri, arc)
+            half = self.half_at(road, arc)
+            deck = bool(self.roads[road]['flags'] & 1)
+            for lat in (self.LATS[:1] if deck else self.LATS):
+                cand = self.build_post_candidate(road, arc, ax, az, surfy, tdir, half, region, w, h, 2.2, twoSided, 'post_76', 1, lat, deck)
+                if cand is None:
+                    continue
+                ok, reason = self.validate(cand, road, arc)
                 if ok:
                     content = {'zh': zh, 'en': en, 'cross_way': self.way_of[cross]}
-                    self.commit(cand, ri, arc, arc, node_arc, region, reg, self.KIND_STREET, 'street', content,
-                                'post_76', img=img, src=src)
+                    self.commit(cand, road, arc, arc, node_arc, region, reg, self.KIND_STREET, 'street', content,
+                                'post_76', img=img, src=src, shift=(back if self.in_tunnel(ri) else None))
                     return
                 last_reason = reason
         self.drop(ri, self.KIND_STREET, reg, last_reason, {'zh': zh, 'en': en})
 
-    def build_post_candidate(self, ri, arc, ax, az, surfy, tdir, half, region, w, h, bottom_h, twoSided, model, page):
+    def build_post_candidate(self, ri, arc, ax, az, surfy, tdir, half, region, w, h, bottom_h, twoSided, model, page, lat=0.0, deck=False):
+        """street-name plate on post_76 (2 posts for plates wider than 1.4 m on the ground; on a
+        deck one post in the barrier with the plate reaching outward)"""
         right = np.array([tdir[1], -tdir[0]])
         near = right if region == self.REGION_SZ else -right
-        off = self.post_offset(ri, half, 0.0)
-        nposts = 2 if (w > 1.4 and model == 'post_76') else 1
+        off = half + DECK_POST if deck else self.post_offset(ri, half, lat)
+        nposts = 2 if (w > 1.4 and model == 'post_76' and not deck) else 1
         structs = []
         inner = np.array([ax, az]) + near * off
-        m = self.models[model]
         for pi in range(nposts):
             f = 0 if nposts == 1 else pi / (nposts - 1)
             ppos = inner + near * (f * min(w, 1.4))
-            structs.append(dict(model=model, x=ppos[0], y=surfy, z=ppos[1], yaw=math.atan2(tdir[0], tdir[1]),
-                                legs=m['legs'], top=surfy + m['height'], footy=surfy, ref=surfy))
-        pb = surfy + bottom_h
+            st = self.post_struct(model, ppos[0], ppos[1], surfy, math.atan2(tdir[0], tdir[1]), deck)
+            structs.append(st)
+        pb = min(st['footy'] for st in structs) + bottom_h
         normal_yaw = math.atan2(-tdir[0], -tdir[1])
         cpt = inner + near * (w / 2 if nposts == 1 else 0.0)
-        shape = 0
-        panels = [dict(page=page, shape=shape, twoSided=twoSided, overhead=0, cx=cpt[0], cy=pb + h / 2, cz=cpt[1],
+        panels = [dict(page=page, shape=0, twoSided=twoSided, overhead=0, cx=cpt[0], cy=pb + h / 2, cz=cpt[1],
                        yaw=normal_yaw, w=w, h=h, bottom=pb, along=tdir, lateral=near, span=0)]
-        return dict(structs=structs, panels=panels, kind=self.KIND_STREET)
+        return panels_in_front(dict(structs=structs, panels=panels, kind=self.KIND_STREET), tdir, PANEL_FRONT[model])
 
     # -------------------------------------------------- speed-limit signs
     def gen_speed(self):
@@ -1122,39 +1401,36 @@ class SignBuilder:
     def place_speed(self, ri, s0, v, region, reg):
         D = sf.disc_size(v)
         w, h, img = sf.layout_speed(reg, v, 256)
-        last_reason = 'nofit'
-        for ds in (0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0):
-            arc = s0 + ds
-            if arc >= self.roads[ri]['len']:
-                break
-            ax, az, surfy, tdir = self.at_arc(ri, arc)
+        last_reason = 'tunnel' if self.in_tunnel(ri) else 'nofit'
+        for road, arc, back in self.stations(ri, s0, (0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0), self.KIND_SPEED):
+            ax, az, surfy, tdir = self.at_arc(road, arc)
             if tdir is None:
                 continue
-            half = self.half_at(ri, arc)
-            for lat in self.LATS:
-                cand = self.build_disc_candidate(ri, arc, ax, az, surfy, tdir, half, region, D)
-                ok, reason = self.validate(cand, ri, arc)
+            half = self.half_at(road, arc)
+            deck = bool(self.roads[road]['flags'] & 1)
+            for lat in (self.LATS[:1] if deck else self.LATS):
+                cand = self.build_disc_candidate(road, arc, ax, az, surfy, tdir, half, region, D, lat, deck)
+                if cand is None:
+                    continue
+                ok, reason = self.validate(cand, road, arc)
                 if ok:
-                    self.commit(cand, ri, arc, s0, s0, region, reg, self.KIND_SPEED, 'speed', {'value': v},
-                                'post_76', img=img, src='osm')
+                    self.commit(cand, road, arc, s0, s0, region, reg, self.KIND_SPEED, 'speed', {'value': v},
+                                'post_76', img=img, src='osm', shift=(back if self.in_tunnel(ri) else None))
                     return
                 last_reason = reason
         self.drop(ri, self.KIND_SPEED, reg, last_reason, {'value': v})
 
-    def build_disc_candidate(self, ri, arc, ax, az, surfy, tdir, half, region, D):
+    def build_disc_candidate(self, ri, arc, ax, az, surfy, tdir, half, region, D, lat=0.0, deck=False):
         right = np.array([tdir[1], -tdir[0]])
         near = right if region == self.REGION_SZ else -right
-        off = self.post_offset(ri, half, 0.0)
-        m = self.models['post_76']
+        off = half + DECK_POST if deck else self.post_offset(ri, half, lat)
         ppos = np.array([ax, az]) + near * off
-        structs = [dict(model='post_76', x=ppos[0], y=surfy, z=ppos[1], yaw=math.atan2(tdir[0], tdir[1]),
-                        legs=m['legs'], top=surfy + m['height'], footy=surfy, ref=surfy)]
-        pb = surfy + 2.0
+        st = self.post_struct('post_76', ppos[0], ppos[1], surfy, math.atan2(tdir[0], tdir[1]), deck)
+        pb = st['footy'] + 2.0
         normal_yaw = math.atan2(-tdir[0], -tdir[1])
-        cpt = ppos
-        panels = [dict(page=1, shape=1, twoSided=0, overhead=0, cx=cpt[0], cy=pb + D / 2, cz=cpt[1],
+        panels = [dict(page=1, shape=1, twoSided=0, overhead=0, cx=ppos[0], cy=pb + D / 2, cz=ppos[1],
                        yaw=normal_yaw, w=D, h=D, bottom=pb, along=tdir, lateral=near, span=0)]
-        return dict(structs=structs, panels=panels, kind=self.KIND_SPEED)
+        return panels_in_front(dict(structs=[st], panels=panels, kind=self.KIND_SPEED), tdir, PANEL_FRONT['post_76'])
 
     # -------------------------------------------------- geometry helpers
     def at_arc(self, ri, arc):
@@ -1183,35 +1459,37 @@ class SignBuilder:
 
     # -------------------------------------------------- validity rules
     def validate(self, cand, own_road, own_arc):
-        own_ground = (self.roads[own_road]['flags'] & 3) == 0
-        # bounds / water / photo on every structure foot
+        """first failed rule (or 'ok'), in the order bounds, photo, water, support, building, road,
+        deck, tunnel. Rules and constants as signscan.py and RoadSigns.cs"""
+        # bounds / photo on every structure foot; water for ground-mounted feet
         for s in cand['structs']:
             x, z = s['x'], s['z']
             if not self.world.in_bounds(x, z):
                 return False, 'bounds'
             if self.world.is_photo(x, z):
                 return False, 'photo'
-            if self.world.is_water(x, z):
+            if s.get('support') != 'deck' and self.world.is_water(x, z):
                 return False, 'water'
-            # gantry leg ground clearance: each leg's ground no more than 3 m below the reference
-            if self.models[s['model']]['mount'] == 'gantry':
-                for (lx, lz, rr) in s['legs']:
-                    wx, wz = self.leg_world(s, lx, lz)
-                    if self.world.ground(wx, wz) < s['ref'] - 3.0:
-                        return False, 'ground'
+        # support: every leg on its ground or its deck
+        for s in cand['structs']:
+            gantry = self.models[s['model']]['mount'] == 'gantry'
+            for (lx, lz, rr) in s['legs']:
+                wx, wz = self.leg_world(s, lx, lz)
+                if not self.supported(wx, wz, s['footy'], s['ref'], gantry, s.get('support') == 'deck'):
+                    return False, ('ground' if gantry else 'support')
         # building: every leg/post and roadside panel sample
         for samp, ylo, yhi in self.samples(cand):
             if self.bld.near(samp[0], samp[1], 0.3):
                 return False, 'building'
-        # road / deck on legs
+        # road / deck on legs (a deck-mounted leg counts its axis: its base plate is in the barrier)
         for s in cand['structs']:
-            legs = s['legs']
-            for (lx, lz, rr) in legs:
+            on_deck = s.get('support') == 'deck'
+            for (lx, lz, rr) in s['legs']:
                 wx, wz = self.leg_world(s, lx, lz)
                 foot = s['footy']; top = s['top']
-                if self.hit_road(wx, wz, rr, foot - 0.5, top + 0.5, own_road):
+                if self.hit_road(wx, wz, 0.0 if on_deck else rr, foot - 0.5, top + 0.5, own_road):
                     return False, 'road'
-                if own_ground and self.hit_deck(wx, wz, rr, foot, top):
+                if not on_deck and self.hit_deck(wx, wz, rr, foot, top):
                     return False, 'deck'
         # road on roadside panel samples; clearance on overhead panels
         for p in cand['panels']:
@@ -1222,7 +1500,45 @@ class SignBuilder:
                 for q in self.panel_samples(p):
                     if self.hit_road(q[0], q[1], 0.0, p['bottom'] - 0.5, p['bottom'] + p['h'] + 0.5, own_road):
                         return False, 'road'
+        # tunnel tubes: legs over [foot, top], panel samples over [bottom, top]
+        for samp, ylo, yhi, rr in self.tube_samples(cand):
+            if self.hit_tube(samp[0], samp[1], rr, ylo, yhi):
+                return False, 'tunnel'
         return True, 'ok'
+
+    def supported(self, x, z, foot, ref, gantry, deck):
+        """a leg's foot on its supporting surface within SUPPORT_TOL: the deck surface of a bridge
+        carriageway within half + DECK_REACH, or the ground (gantry: ground in [foot, ref])"""
+        if deck:
+            idx = self.seg.near(x, z, 6.0)
+            if len(idx) == 0:
+                return False
+            t, d, y = self.seg.proj(idx, x, z)
+            ok = (self.seg.bridge[idx] > 0) & (d <= self.seg.half[idx] + DECK_REACH) & (np.abs(y - foot) <= SUPPORT_TOL)
+            return bool(ok.any())
+        g = self.ground_support(x, z, ref)
+        if gantry:
+            return foot - SUPPORT_TOL <= g <= ref + GANTRY_UP
+        return abs(g - foot) <= SUPPORT_TOL
+
+    def tube_samples(self, cand):
+        out = []
+        for s in cand['structs']:
+            for (lx, lz, rr) in s['legs']:
+                out.append((self.leg_world(s, lx, lz), s['footy'], s['top'], rr))
+        for p in cand['panels']:
+            for q in self.panel_samples(p):
+                out.append((q, p['bottom'], p['bottom'] + p['h'], 0.0))
+        return out
+
+    def hit_tube(self, x, z, rr, ylo, yhi):
+        idx = self.seg.near(x, z, 6.0 + rr)
+        if len(idx) == 0:
+            return False
+        t, d, y = self.seg.proj(idx, x, z)
+        tun = self.seg.tunnel[idx] > 0
+        hit = tun & (d <= self.seg.half[idx] + TUBE_SIDE + rr) & (yhi >= y - 0.5) & (ylo <= y + TUBE_TOP)
+        return bool(hit.any())
 
     def leg_world(self, s, lx, lz):
         v = self.rotxz(np.array([lx, lz]), s['yaw'])
@@ -1288,13 +1604,14 @@ class SignBuilder:
         return True
 
     # -------------------------------------------------- commit / drop / dedupe
-    def commit(self, cand, ri, arc, anchor_arc, node_arc, region, reg, kind, style, content, mount, img=None, src=None):
+    def commit(self, cand, ri, arc, anchor_arc, node_arc, region, reg, kind, style, content, mount, img=None, src=None, shift=None):
         ax, az, surfy, tdir = self.at_arc(ri, arc)
         travel_yaw = math.atan2(tdir[0], tdir[1])
         sign = dict(id=len(self.signs), kind=kind, region=region, mount=mount, style=style,
                     road=ri, way=self.way_of[ri], arc=round(arc, 2), anchor=[round(ax, 3), round(surfy, 3), round(az, 3)],
                     travelYaw=round(travel_yaw, 5), station_shift=round(arc - anchor_arc, 2),
-                    structs=cand['structs'], panels=cand['panels'], content=content, src=src)
+                    structs=cand['structs'], panels=cand['panels'], content=content, src=src,
+                    tunnel_shift=shift, on_deck=any(st.get('support') == 'deck' for st in cand['structs']))
         if kind == self.KIND_DIR and content.get('distance'):
             self.text_counts[reg]['computed'] += 1      # the advance distance figure
         self.signs.append(sign)
@@ -1330,6 +1647,9 @@ class SignBuilder:
         return ('dir', json.dumps([b.get('lines') for b in c.get('branches', [])], ensure_ascii=False, sort_keys=True))
 
 # ---------------------------------------------------------------- face rendering + atlases
+STEEL_KEY = '__steel__'
+STEEL_RGB = (178, 182, 185)
+
 def render_faces(builder):
     """render each sign's panel face; identical faces are packed once and shared. Page 0 holds
     direction faces (64 px/m), page 1 the street plates (128) and speed discs (256). A page that
@@ -1354,6 +1674,11 @@ def render_faces(builder):
         h = hashlib.md5(img.tobytes() + bytes(str(img.size), 'ascii')).hexdigest()
         uniq[page].setdefault(h, img)
         sign_face[s['id']] = (page, h)
+    # a block of the panels' aluminium grey on every page: the backs and edges of the panels use it,
+    # so a panel cell is one mesh with one material per page (one draw call); LampPole.mat base
+    # colour (0.45, 0.47, 0.49) linear, as sRGB
+    for page in (0, 1):
+        uniq[page][STEEL_KEY] = Image.new('RGBA', (16, 16), STEEL_RGB + (255,))
     pages = {}; uvs = {}
     for page in (0, 1):
         imgs = uniq[page]
@@ -1374,7 +1699,11 @@ def render_faces(builder):
         for p in s['panels']:
             p['page'] = page
             p['u0'], p['v0'], p['u1'], p['v1'] = [round(float(x), 6) for x in uv]
-    print(f'atlas: page 0 {len(uniq[0])} unique faces, page 1 {len(uniq[1])} unique faces')
+    builder.steel_uv = {}
+    for page in (0, 1):
+        u0, v0, u1, v1 = uvs[page][STEEL_KEY]
+        builder.steel_uv[page] = ((u0 + u1) / 2, (v0 + v1) / 2)
+    print(f'atlas: page 0 {len(uniq[0]) - 1} unique faces, page 1 {len(uniq[1]) - 1} unique faces (+ the steel block)')
     return pages, {p: d for p, (im, d) in pages.items()}
 
 def _dir_content(s):
@@ -1398,17 +1727,19 @@ def write_sgn1(path, builder, pages):
     npages = len(pages)
     page_paths = [f'PeakRoad/signs/sign_atlas_{p}' for p in sorted(pages)]
     buf = bytearray()
-    buf += struct.pack('<4sIHH', b'SGN1', len(builder.signs), npages, 0)
-    for pp in page_paths:
+    # flags bit 0: every page entry carries the steel block's uv (f32 u, v) after its path
+    buf += struct.pack('<4sIHH', b'SGN1', len(builder.signs), npages, 1)
+    for k, pp in enumerate(page_paths):
         enc = pp.encode()
         buf += struct.pack('<B', len(enc)) + enc
+        buf += struct.pack('<2f', *builder.steel_uv[sorted(pages)[k]])
     for s in builder.signs:
         buf += struct.pack('<BBBB', s['kind'], s['region'], len(s['structs']), len(s['panels']))
         buf += struct.pack('<I', s['id'])
         ax, ay, az = s['anchor']
         buf += struct.pack('<4f', ax, ay, az, s['travelYaw'])
         for st in s['structs']:
-            buf += struct.pack('<BBH', models[st['model']]['idx'], 0, 0)
+            buf += struct.pack('<BBH', models[st['model']]['idx'], 1 if st.get('support') == 'deck' else 0, 0)
             buf += struct.pack('<4f', float(st['x']), float(st['y']), float(st['z']), float(st['yaw']))
         for p in s['panels']:
             page_i = sorted(pages).index(p['page'])
@@ -1433,6 +1764,7 @@ def write_signs_json(path, builder):
                    region=['Shenzhen', 'Hong Kong'][s['region']], mount=s['mount'], style=s['style'],
                    road=s['road'], way_id=(builder.ways[s['way']]['id'] if s['way'] is not None else None),
                    anchor=s['anchor'], travelYaw=s['travelYaw'], station_shift=s['station_shift'],
+                   tunnel_shift=s.get('tunnel_shift'), on_deck=s.get('on_deck', False),
                    src=s.get('src'), texts=texts,
                    value=c.get('value'), refs=sum([b.get('refs', []) for b in c.get('branches', [])], []),
                    exit=next((b.get('exit') for b in c.get('branches', []) if b.get('exit')), None),
@@ -1461,15 +1793,49 @@ def build_report(builder, share, mapped, want, dens):
         filled = c['pinyin'] + c['manual']
         total = osm + filled + c['untranslated']
         shares[reg] = dict(osm=osm, filled=filled, untranslated=c['untranslated'],
-                           converted=c['converted'], total=total,
+                           converted=c['converted'], computed=c['computed'], total=total,
                            osm_pct=round(100 * osm / max(1, total), 1),
                            filled_pct=round(100 * filled / max(1, total), 1))
+    K = ['direction', 'street', 'speed']; R = ['Shenzhen', 'Hong Kong']
+    deck = defaultdict(int); shifted = defaultdict(int); drops_kr = defaultdict(int)
+    for s in builder.signs:
+        k = f'{K[s["kind"]]}|{R[s["region"]]}'
+        if s.get('on_deck'):
+            deck[k] += 1
+        if s.get('tunnel_shift') is not None:
+            shifted[k] += 1
+    for d in builder.dropped:
+        drops_kr[f'{K[d["kind"]]}|{"Shenzhen" if d["region"] == "sz" else "Hong Kong"}|{d["reason"]}'] += 1
     return dict(signs=len(builder.signs), dropped=len(builder.dropped),
+                on_deck=dict(sorted(deck.items())), tunnel_shifted=dict(sorted(shifted.items())),
+                drops_by_kind_region=dict(sorted(drops_kr.items())),
                 counts=dict(sorted(by.items())), kind_region=dict(sorted(kindreg.items())),
                 drops=dict(sorted(builder.drop_counts.items())),
                 text_shares=shares, atlas_density=dens,
                 mapping=dict(mapped=mapped, roads=want, share=round(100 * share, 2)),
                 runtime_s=round(time.time() - T0, 1))
+
+def text_check(builder):
+    """sign_faces.text_problems on every text line of every placed sign; prints the count by
+    kind x region and the first offenders; returns the number of bad lines"""
+    by = defaultdict(int); ex = []
+    for s in builder.signs:
+        c = s['content']
+        if s['kind'] == SignBuilder.KIND_DIR:
+            lines = [l for b in c.get('branches', []) for l in b.get('lines', [])]
+        elif s['kind'] == SignBuilder.KIND_STREET:
+            lines = [(c.get('zh') or '', c.get('en') or '')]
+        else:
+            lines = []
+        for zh, en in lines:
+            p = sf.text_problems(zh, en)
+            if p:
+                by[f'{["direction","street","speed"][s["kind"]]}|{["Shenzhen","Hong Kong"][s["region"]]}'] += 1
+                ex.append((s['id'], zh, en, '; '.join(p)))
+    print(f'text check: {len(ex)} bad lines', dict(by))
+    for e in ex[:40]:
+        print('   #%d %r / %r: %s' % e)
+    return len(ex)
 
 def print_summary(builder, rep):
     print('=' * 60)
@@ -1479,6 +1845,8 @@ def print_summary(builder, rep):
     for k, v in rep['counts'].items():
         print('  ', k, v)
     print('drops by reason:', dict(rep['drops']))
+    print('mounted on bridge decks:', sum(rep['on_deck'].values()), rep['on_deck'])
+    print('shifted out of tunnels:', sum(rep['tunnel_shifted'].values()), rep['tunnel_shifted'])
     print('text shares:', json.dumps(rep['text_shares'], ensure_ascii=False))
     print('atlas density:', rep['atlas_density'])
     print(f'mapping share: {rep["mapping"]["share"]} % ({rep["mapping"]["mapped"]}/{rep["mapping"]["roads"]})')

@@ -27,16 +27,26 @@ public class RoadSigns : MonoBehaviour {
     const float BuildingMargin = 0.3f;    // inside or within 0.3 m of a footprint
     const float PierMargin = 0.2f;        // NearPier(foot, r + 0.2), runtime only
     const float GantryBelow = 3f;         // gantry legs extend 3 m below the reference height
+    // supports and tunnel tubes (road_signs.py SUPPORT_TOL .. TUBE_TOP, signscan.py): every leg's
+    // foot within 0.3 m of its ground (the nearest ground carriageway's surface within 5 m of its
+    // edge, else Ground; gantry: ground in [foot - 0.3, reference + 1]) or of its own bridge deck
+    // (SGN1 support byte 1: posts and cantilever poles in the deck's barrier, counted by their
+    // axis in the road rule); no leg or panel within half + 1.5 m of a tunnel carriageway over
+    // [surface - 0.5, surface + 6.1]
+    const float SupportTol = 0.3f, SupportNear = 5f, GantryUp = 1f, DeckReach = 0.5f;
+    const float TubeSide = 1.5f, TubeTop = 6.1f;
     const float PanelHalfThick = 0.03f;   // panels are 0.06 m thick
     const int DiscSides = 24;
 
     // draw distances (plan budgets): direction structures and panels 1500 m, the rest 450 m,
     // both x Urp.DetailScale
     const float FarRadius = 1500f, NearRadius = 450f;
-    const float InstCell = 256f, NearPanelCell = 256f, FarPanelCell = 1024f;
+    // panel cells: one mesh per cell and atlas page (backs and edges use the page's steel block),
+    // so a cell costs one draw call; near cells 512 m (about 8 within the 450 m radius + a cell)
+    const float InstCell = 256f, NearPanelCell = 512f, FarPanelCell = 1024f;
 
-    public static readonly string[] Rules = { "road", "building", "deck", "water", "photo", "pier", "bounds" };
-    enum Rule { Road, Building, Deck, Water, Photo, Pier, Bounds }
+    public static readonly string[] Rules = { "road", "building", "deck", "support", "tunnel", "water", "photo", "pier", "bounds" };
+    enum Rule { Road, Building, Deck, Support, Tunnel, Water, Photo, Pier, Bounds }
     public static readonly string[] Kinds = { "direction", "street", "speed" };
 
     class Model {
@@ -44,7 +54,7 @@ public class RoadSigns : MonoBehaviour {
         public Vector3[] legs;        // x, z, radius
         public Mesh mesh;
     }
-    struct Inst { public byte model; public Vector3 p; public float yaw; }
+    struct Inst { public byte model; public bool deck; public Vector3 p; public float yaw; }
     struct Panel { public byte page, shape, twoSided, overhead; public Vector3 c; public float yaw, w, h; public Vector4 uv; }
 
     // what AutoShot needs to frame a sign
@@ -71,7 +81,7 @@ public class RoadSigns : MonoBehaviour {
     Matrix4x4[][] buf = new Matrix4x4[0][];
     int[] bufN = new int[0];
     // panel meshes: (draw class, cell centre, object)
-    readonly List<(int cls, Vector2 c, GameObject go, Mesh mesh)> panelCells = new List<(int, Vector2, GameObject, Mesh)>();
+    readonly List<(int cls, Vector2 c, GameObject go, Mesh mesh, int tris)> panelCells = new List<(int, Vector2, GameObject, Mesh, int)>();
 
     public int Count(int kind, int region) => counts[kind, region];
     public int Dropped(string rule) { int k = Array.IndexOf(Rules, rule); return k < 0 ? 0 : dropped[k]; }
@@ -94,7 +104,7 @@ public class RoadSigns : MonoBehaviour {
         $"{kept.Count} signs (direction {counts[0, 0] + counts[0, 1]}, street {counts[1, 0] + counts[1, 1]}, speed {counts[2, 0] + counts[2, 1]}; " +
         $"Shenzhen {counts[0, 0] + counts[1, 0] + counts[2, 0]}, Hong Kong {counts[0, 1] + counts[1, 1] + counts[2, 1]}), " +
         $"structures {instances} instances of {modelsUsed} models, panels {panelCount} in {panelCells.Count} cells; " +
-        $"dropped road {dropped[0]} building {dropped[1]} deck {dropped[2]} water {dropped[3]} photo {dropped[4]} pier {dropped[5]} bounds {dropped[6]}; " +
+        $"dropped road {dropped[0]} building {dropped[1]} deck {dropped[2]} support {dropped[3]} tunnel {dropped[4]} water {dropped[5]} photo {dropped[6]} pier {dropped[7]} bounds {dropped[8]}; " +
         $"own {OwnBytes / (1024f * 1024f):0.0} MB; {loadMs:0} ms";
 
     // the signs' own memory: atlases, structure and panel meshes, instance matrices
@@ -119,10 +129,12 @@ public class RoadSigns : MonoBehaviour {
         var b = CorridorWorld.Gunzip(sa.bytes); Resources.UnloadAsset(sa);
         if (b.Length < 12 || b[0] != 'S' || b[1] != 'G' || b[2] != 'N' || b[3] != '1') { Debug.LogWarning("RoadSigns: signs is not SGN1"); return; }
 
-        int n = BitConverter.ToInt32(b, 4), nPages = BitConverter.ToUInt16(b, 8), o = 12;
+        int n = BitConverter.ToInt32(b, 4), nPages = BitConverter.ToUInt16(b, 8), flags = BitConverter.ToUInt16(b, 10), o = 12;
         pages = new Texture2D[nPages]; faceMats = new Material[nPages];
+        var steelUv = (flags & 1) != 0 ? new Vector2[nPages] : null;   // flags bit 0: the page's steel block uv
         for (int k = 0; k < nPages; k++) {
             int len = b[o]; string path = System.Text.Encoding.UTF8.GetString(b, o + 1, len); o += 1 + len;
+            if (steelUv != null) { steelUv[k] = new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)); o += 8; }
             pages[k] = Resources.Load<Texture2D>(path);
             if (pages[k] == null) Debug.LogWarning("RoadSigns: atlas missing: " + path);
             faceMats[k] = Urp.Lit(Color.white, 0f, 0.35f);
@@ -132,6 +144,7 @@ public class RoadSigns : MonoBehaviour {
         // with GPU instancing so the instanced variants are in the build
         steel = new Material(Resources.Load<Material>("PeakRoad/materials/LampPole")) { enableInstancing = true };
 
+        float msTex = (float)sw.Elapsed.TotalMilliseconds;
         var structs = new List<Inst>(); var panels = new List<Panel>();
         var kits = new Dictionary<(int cls, Vector2Int cell), PanelKit>();
         var used = new bool[models.Count];
@@ -143,7 +156,7 @@ public class RoadSigns : MonoBehaviour {
             o += 24;
             structs.Clear(); panels.Clear();
             for (int k = 0; k < ns; k++, o += 20)
-                structs.Add(new Inst { model = b[o], p = new Vector3(BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8), BitConverter.ToSingle(b, o + 12)), yaw = BitConverter.ToSingle(b, o + 16) });
+                structs.Add(new Inst { model = b[o], deck = b[o + 1] == 1, p = new Vector3(BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8), BitConverter.ToSingle(b, o + 12)), yaw = BitConverter.ToSingle(b, o + 16) });
             for (int k = 0; k < np; k++, o += 44)
                 panels.Add(new Panel {
                     page = b[o], shape = b[o + 1], twoSided = b[o + 2], overhead = b[o + 3],
@@ -168,7 +181,7 @@ public class RoadSigns : MonoBehaviour {
             foreach (var p in panels) {
                 if (p.page >= nPages) continue;
                 var key = (cls, new Vector2Int(Mathf.FloorToInt(p.c.x / pc), Mathf.FloorToInt(p.c.z / pc)));
-                if (!kits.TryGetValue(key, out var kit)) kits[key] = kit = new PanelKit();
+                if (!kits.TryGetValue(key, out var kit)) kits[key] = kit = new PanelKit(steelUv);
                 kit.Add(p); panelCount++;
             }
             var view = new SignView { id = id, kind = kind, region = region, anchor = anchor, travelYaw = travelYaw };
@@ -176,10 +189,11 @@ public class RoadSigns : MonoBehaviour {
             kept.Add(view);
         }
         foreach (var u in used) if (u) modelsUsed++;
+        float msCheck = (float)sw.Elapsed.TotalMilliseconds;
 
         foreach (var kv in kits) {
             float pc = kv.Key.cls == 1 ? FarPanelCell : NearPanelCell;
-            var mesh = kv.Value.Build("sign panels", nPages, out var subPages);
+            var mesh = kv.Value.Build("sign panels", nPages, out var subPages, out int tris);
             var mats = new Material[subPages.Count];
             for (int k = 0; k < mats.Length; k++) mats[k] = subPages[k] < 0 ? steel : faceMats[subPages[k]];
             var go = new GameObject($"Signs {kv.Key.cls} {kv.Key.cell.x},{kv.Key.cell.y}");
@@ -189,7 +203,7 @@ public class RoadSigns : MonoBehaviour {
             r.shadowCastingMode = ShadowCastingMode.Off;
             go.layer = Urp.NoReflectLayer;
             mesh.UploadMeshData(true);             // static: drop the CPU copy
-            panelCells.Add((kv.Key.cls, new Vector2((kv.Key.cell.x + 0.5f) * pc, (kv.Key.cell.y + 0.5f) * pc), go, mesh));
+            panelCells.Add((kv.Key.cls, new Vector2((kv.Key.cell.x + 0.5f) * pc, (kv.Key.cell.y + 0.5f) * pc), go, mesh, tris));
         }
 
         buf = new Matrix4x4[models.Count][]; bufN = new int[models.Count];
@@ -198,7 +212,7 @@ public class RoadSigns : MonoBehaviour {
         drawOn = SystemInfo.supportsInstancing && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
         loaded = true;
         loadMs = (float)sw.Elapsed.TotalMilliseconds;
-        Debug.Log("RoadSigns: " + Report);
+        Debug.Log("RoadSigns: " + Report + $" (models + atlases {msTex:0} ms, read + check {msCheck - msTex:0} ms, panel meshes {loadMs - msCheck:0} ms)");
     }
 
     void ReadModels(byte[] b) {
@@ -222,6 +236,7 @@ public class RoadSigns : MonoBehaviour {
             m.mesh.RecalculateBounds();
             m.mesh.UploadMeshData(true);
             models.Add(m);
+            Array.Resize(ref modelTris, models.Count); modelTris[models.Count - 1] = ni / 3;
         }
     }
 
@@ -229,8 +244,6 @@ public class RoadSigns : MonoBehaviour {
     // Samples: every leg/post disc with its radius, over [foot, top]; for roadside panels 5 points
     // along the panel's ground projection over [bottom, top]. Returns the first failed rule, or -1.
     int Validate(CorridorWorld w, OpenRoads szCity, Vector3 anchor, List<Inst> structs, List<Panel> panels) {
-        // the deck rule applies when the sign's own road at the station is a ground road
-        bool ownGround = !w.SurfaceHit(new Vector2(anchor.x, anchor.z), 0f, anchor.y - 1f, anchor.y + 1f, -1, out int own, out _, out _) || w.RoadIsGround(own);
         float span = 0f;
         foreach (var s in structs) {
             if (s.model >= models.Count) continue;
@@ -239,7 +252,21 @@ public class RoadSigns : MonoBehaviour {
             var f = new Vector2(s.p.x, s.p.z);
             if (!w.InBounds(f)) return (int)Rule.Bounds;
             if (w.IsPhoto(f)) return (int)Rule.Photo;
-            if (w.IsWater(f)) return (int)Rule.Water;
+            if (!s.deck && w.IsWater(f)) return (int)Rule.Water;     // a deck-mounted foot stands on the deck
+        }
+        // support: every leg on its ground or its own deck
+        foreach (var s in structs) {
+            if (s.model >= models.Count) continue;
+            var m = models[s.model];
+            var rot = Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f);
+            bool gantry = m.mount == 2;
+            float foot = s.p.y - (gantry ? GantryBelow : 0f);
+            foreach (var leg in m.legs) {
+                var x = Leg(s, rot, leg);
+                if (s.deck) { if (!w.DeckAt(x, DeckReach, foot, SupportTol)) return (int)Rule.Support; continue; }
+                float g = w.SignGround(x, s.p.y, SupportNear);
+                if (gantry ? g < foot - SupportTol || g > s.p.y + GantryUp : Mathf.Abs(g - foot) > SupportTol) return (int)Rule.Support;
+            }
         }
         // building: legs and roadside panel samples
         foreach (var s in structs) {
@@ -254,7 +281,8 @@ public class RoadSigns : MonoBehaviour {
             PanelSamples(p, q);
             foreach (var x in q) if (InBuilding(w, szCity, x)) return (int)Rule.Building;
         }
-        // road and deck: legs; road: roadside panel samples; clearance under overhead panels
+        // road and deck: legs (a deck-mounted leg stands in the barrier: its axis counts, and it is
+        // on a deck by design); road: roadside panel samples; clearance under overhead panels
         foreach (var s in structs) {
             if (s.model >= models.Count) continue;
             var m = models[s.model];
@@ -262,8 +290,8 @@ public class RoadSigns : MonoBehaviour {
             float foot = s.p.y - (m.mount == 2 ? GantryBelow : 0f), top = s.p.y + m.height;
             foreach (var leg in m.legs) {
                 var x = Leg(s, rot, leg);
-                if (w.SurfaceHit(x, RoadMargin + leg.z, foot - RoadBelow, top + RoadAbove, -1, out _, out _, out _)) return (int)Rule.Road;
-                if (ownGround && w.SurfaceHit(x, DeckMargin + leg.z, foot - DeckBelow, top + DeckAbove, -1, out _, out bool deck, out _) && deck) return (int)Rule.Deck;
+                if (w.SurfaceHit(x, RoadMargin + (s.deck ? 0f : leg.z), foot - RoadBelow, top + RoadAbove, -1, out _, out _, out _)) return (int)Rule.Road;
+                if (!s.deck && w.SurfaceHit(x, DeckMargin + leg.z, foot - DeckBelow, top + DeckAbove, -1, out _, out bool deck, out _) && deck) return (int)Rule.Deck;
             }
         }
         foreach (var p in panels) {
@@ -274,9 +302,24 @@ public class RoadSigns : MonoBehaviour {
                 else if (w.SurfaceHit(x, RoadMargin, bottom - RoadBelow, top + RoadAbove, -1, out _, out _, out _)) return (int)Rule.Road;
             }
         }
-        // piers are placed at run time (CorridorWorld.LoadRoads): reported, not part of smoke's ok
+        // tunnel tubes: legs over [foot, top], panel samples over [bottom, top]
         foreach (var s in structs) {
             if (s.model >= models.Count) continue;
+            var m = models[s.model];
+            var rot = Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f);
+            float foot = s.p.y - (m.mount == 2 ? GantryBelow : 0f), top = s.p.y + m.height;
+            foreach (var leg in m.legs)
+                if (w.InTunnelTube(Leg(s, rot, leg), TubeSide + leg.z, TubeTop, foot, top)) return (int)Rule.Tunnel;
+        }
+        foreach (var p in panels) {
+            PanelSamples(p, q);
+            foreach (var x in q)
+                if (w.InTunnelTube(x, TubeSide, TubeTop, p.c.y - p.h * 0.5f, p.c.y + p.h * 0.5f)) return (int)Rule.Tunnel;
+        }
+        // piers are placed at run time (CorridorWorld.LoadRoads): reported, not part of smoke's ok;
+        // a deck-mounted leg stands on the deck above them
+        foreach (var s in structs) {
+            if (s.model >= models.Count || s.deck) continue;
             var rot = Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f);
             foreach (var leg in models[s.model].legs)
                 if (w.NearPier(Leg(s, rot, leg), leg.z + PierMargin)) return (int)Rule.Pier;
@@ -339,6 +382,7 @@ public class RoadSigns : MonoBehaviour {
     }
 
     void LateUpdate() {
+        lastDraws = 0; lastTris = 0; frameDraws = 0; frameTris = 0;
         if (!drawOn || !visible || follow == null) return;
         var c = transform.InverseTransformPoint(follow.position);
         var p = new Vector2(c.x, c.z);
@@ -362,11 +406,26 @@ public class RoadSigns : MonoBehaviour {
                 }
         }
         for (int k = 0; k < bufN.Length; k++) if (bufN[k] > 0) Draw(k);
+        lastDraws = frameDraws; lastTris = frameTris;
     }
 
     void Draw(int k) {
         Graphics.DrawMeshInstanced(models[k].mesh, 0, steel, buf[k], bufN[k], null, ShadowCastingMode.Off, false, Urp.NoReflectLayer);
+        frameDraws++; frameTris += (long)bufN[k] * modelTris[k];
         bufN[k] = 0;
+    }
+
+    // what the signs themselves submitted in the last frame (before camera culling of the panel
+    // cells): instanced batches + one draw per submesh of every active panel cell, and triangles.
+    // AutoShot logs it next to the full-view A/B, which also moves with streaming and traffic.
+    int frameDraws, lastDraws; long frameTris, lastTris;
+    int[] modelTris = new int[0];
+    public string FrameStats {
+        get {
+            int cells = 0, subs = 0; long tris = 0;
+            foreach (var p in panelCells) if (p.go != null && p.go.activeInHierarchy) { cells++; subs += p.mesh.subMeshCount; tris += p.tris; }
+            return $"{lastDraws + subs} draw calls ({lastDraws} instanced, {subs} in {cells} panel cells), {(lastTris + tris) / 1e3f:0.0}k triangles";
+        }
     }
 
     // ------------------------------------------------------------ unload
@@ -385,7 +444,7 @@ public class RoadSigns : MonoBehaviour {
         foreach (var t in pages) if (t != null) Resources.UnloadAsset(t);
         pages = new Texture2D[0];
         foreach (var d in instCells) d.Clear();
-        buf = new Matrix4x4[0][]; bufN = new int[0];
+        buf = new Matrix4x4[0][]; bufN = new int[0]; modelTris = new int[0];
         instances = 0;
     }
 
@@ -398,6 +457,12 @@ public class RoadSigns : MonoBehaviour {
         readonly List<Vector3> v = new List<Vector3>(), nr = new List<Vector3>();
         readonly List<Vector2> uv = new List<Vector2>();
         readonly Dictionary<int, List<int>> sub = new Dictionary<int, List<int>>();   // page, -1 steel
+        readonly Vector2[] steelUv;          // per page: the steel block (null: a separate steel submesh)
+        public PanelKit(Vector2[] steelUv) { this.steelUv = steelUv; }
+        int page;                            // the page of the panel being added
+        // backs and edges: the page's steel block (one material per cell), else the steel submesh
+        int SteelSub => steelUv != null ? page : -1;
+        Vector2 SteelUv => steelUv != null ? steelUv[page] : Vector2.zero;
 
         List<int> Sub(int k) { if (!sub.TryGetValue(k, out var l)) sub[k] = l = new List<int>(); return l; }
 
@@ -421,33 +486,38 @@ public class RoadSigns : MonoBehaviour {
             var up = Vector3.up;
             var F = p.c + n * PanelHalfThick; var B = p.c - n * PanelHalfThick;
             float u0 = p.uv.x, v0 = p.uv.y, u1 = p.uv.z, v1 = p.uv.w;
-            int back = p.twoSided != 0 ? p.page : -1;
-            if (p.shape == 1) { Disc(p, n, right, F, B, back); return; }
+            page = p.page;
+            int back = p.twoSided != 0 ? p.page : SteelSub;
+            if (p.shape == 1) { Disc(p, n, right, F, B, back, p.twoSided != 0); return; }
             float hw = p.w * 0.5f, hh = p.h * 0.5f;
             var r = right * hw; var h = up * hh;
             Quad(p.page, F - r - h, F - r + h, F + r + h, F + r - h, n,
                  new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
             // from behind the viewer's left is +right: u0 there, so the text reads correctly
-            Quad(back, B + r - h, B + r + h, B - r + h, B - r - h, -n,
-                 new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
-            var z = Vector2.zero;
-            Quad(-1, F - r + h, B - r + h, B + r + h, F + r + h, up, z, z, z, z);
-            Quad(-1, F - r - h, B - r - h, B + r - h, F + r - h, -up, z, z, z, z);
-            Quad(-1, F - r - h, B - r - h, B - r + h, F - r + h, -right, z, z, z, z);
-            Quad(-1, F + r - h, B + r - h, B + r + h, F + r + h, right, z, z, z, z);
+            var z = SteelUv;
+            if (p.twoSided != 0)
+                Quad(back, B + r - h, B + r + h, B - r + h, B - r - h, -n,
+                     new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
+            else Quad(back, B + r - h, B + r + h, B - r + h, B - r - h, -n, z, z, z, z);
+            int e = SteelSub;
+            Quad(e, F - r + h, B - r + h, B + r + h, F + r + h, up, z, z, z, z);
+            Quad(e, F - r - h, B - r - h, B + r - h, F + r - h, -up, z, z, z, z);
+            Quad(e, F - r - h, B - r - h, B - r + h, F - r + h, -right, z, z, z, z);
+            Quad(e, F + r - h, B + r - h, B + r + h, F + r + h, right, z, z, z, z);
         }
 
-        void Disc(Panel p, Vector3 n, Vector3 right, Vector3 F, Vector3 B, int back) {
+        void Disc(Panel p, Vector3 n, Vector3 right, Vector3 F, Vector3 B, int back, bool twoSided) {
             float rad = p.w * 0.5f, du = p.uv.z - p.uv.x, dv = p.uv.w - p.uv.y;
             var uc = new Vector2(p.uv.x + du * 0.5f, p.uv.y + dv * 0.5f);
             var tf = Sub(p.page); var tb = Sub(back);
-            int cf = V(F, n, uc), cb = V(B, -n, back >= 0 ? uc : Vector2.zero);
+            var su = SteelUv;
+            int cf = V(F, n, uc), cb = V(B, -n, twoSided ? uc : su);
             int f0 = v.Count;
             for (int k = 0; k < DiscSides; k++) {
                 float a = k * (2f * Mathf.PI / DiscSides), ca = Mathf.Cos(a), sa = Mathf.Sin(a);
                 var d = right * ca + Vector3.up * sa;
                 V(F + d * rad, n, new Vector2(p.uv.x + du * (0.5f + 0.5f * ca), p.uv.y + dv * (0.5f + 0.5f * sa)));
-                V(B + d * rad, -n, back >= 0 ? new Vector2(p.uv.x + du * (0.5f - 0.5f * ca), p.uv.y + dv * (0.5f + 0.5f * sa)) : Vector2.zero);
+                V(B + d * rad, -n, twoSided ? new Vector2(p.uv.x + du * (0.5f - 0.5f * ca), p.uv.y + dv * (0.5f + 0.5f * sa)) : su);
             }
             for (int k = 0; k < DiscSides; k++) {
                 int a = f0 + 2 * k, b = f0 + 2 * ((k + 1) % DiscSides);
@@ -455,12 +525,12 @@ public class RoadSigns : MonoBehaviour {
                 Tri(tb, cb, a + 1, b + 1, -n);
                 float m0 = (k + 0.5f) * (2f * Mathf.PI / DiscSides);
                 var rn = right * Mathf.Cos(m0) + Vector3.up * Mathf.Sin(m0);
-                Quad(-1, v[a], v[b], v[b + 1], v[a + 1], rn, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+                Quad(SteelSub, v[a], v[b], v[b + 1], v[a + 1], rn, su, su, su, su);
             }
         }
 
         // one submesh per page used, then steel; subPages[i] = page of submesh i (-1 steel)
-        public Mesh Build(string name, int nPages, out List<int> subPages) {
+        public Mesh Build(string name, int nPages, out List<int> subPages, out int tris) {
             var m = new Mesh { name = name };
             if (v.Count > 65535) m.indexFormat = IndexFormat.UInt32;
             m.SetVertices(v); m.SetNormals(nr); m.SetUVs(0, uv);
@@ -468,7 +538,8 @@ public class RoadSigns : MonoBehaviour {
             for (int k = 0; k < nPages; k++) if (sub.ContainsKey(k)) subPages.Add(k);
             if (sub.ContainsKey(-1)) subPages.Add(-1);
             m.subMeshCount = subPages.Count;
-            for (int i = 0; i < subPages.Count; i++) m.SetTriangles(sub[subPages[i]], i);
+            tris = 0;
+            for (int i = 0; i < subPages.Count; i++) { m.SetTriangles(sub[subPages[i]], i); tris += sub[subPages[i]].Count / 3; }
             m.RecalculateBounds();
             return m;
         }

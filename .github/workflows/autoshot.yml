@@ -12,13 +12,13 @@ name: Autoshot (Linux visual check)
 #               (xcodebuild with Xcode 26, simctl; the game waits for each screenshot: -autoshot-wait)
 #   mode road:  the 12 road-bug spots of the road-fix work (1280 x 720, no HUD; before/after
 #               comparison) -> `roadshot` (main) / `roadshot-<branch>`
-#   mode sign:  the road signs at 11 real places, chase + face shots and draw-call/triangle/memory A/B
+#   mode sign:  the road signs at 13 real places, chase + face shots and draw-call/triangle/memory A/B
 #               (1280 x 720, no HUD) -> `signshot` (main) / `signshot-<branch>`
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator; road = the road-bug spots (Linux); sign = the road signs at 11 real places (Linux)"
+        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator; road = the road-bug spots (Linux); sign = the road signs at 13 real places (Linux)"
         type: choice
         options: [route, hud, sim, road, sign]
         default: route
@@ -114,7 +114,7 @@ jobs:
             exit 0
           fi
           if [ "${{ inputs.mode }}" = road ]; then SW=1280 SH=720; run road 3600 -corridor -force-vulkan -autoshot-road; exit 0; fi
-          if [ "${{ inputs.mode }}" = sign ]; then SW=1280 SH=720; run sign 3600 -corridor -force-vulkan -autoshot-signs; exit 0; fi
+          if [ "${{ inputs.mode }}" = sign ]; then SW=1280 SH=720; run sign 5400 -corridor -force-vulkan -autoshot-signs; exit 0; fi
           run corridor 4500 -corridor -force-vulkan
           # the fallback only when the first run drew nothing at all (the old Present stall);
           # a run stopped at the time limit keeps the shots it took

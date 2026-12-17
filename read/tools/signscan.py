@@ -7,9 +7,12 @@ It re-implements the placement validity rules of the plan with shapely polygons 
   - building footprints (buildings.bytes BLD2 for Hong Kong + the corridor; lan's Shenzhen footprints
     from game_data.json mapped with the world.json shenzhen frame, as CorridorWorld.MakeFrame does);
   - a disc for every structure leg (SGM1 legs, transformed by the sign's placement).
+  - tunnel quads (the tube: half + 1.5 m, surface - 0.5 .. + 6.1 m) and ground carriageways (the
+    drawn ground within 5 m of their edge is their surface) for the support rule: every leg's foot
+    within 0.3 m of its ground, or of its own bridge deck when SGN1 marks it deck-mounted.
 It reconstructs each sign's structures and panels from SGN1 + SGM1 and reports the counts by kind and
-region and 'violations: road N, building N, deck N, water N, photo N' (counted per sign). Exit 1 if a
-road, building or deck violation is found. --selftest moves one sign onto a carriageway in memory and
+region and 'violations: road N, building N, deck N, support N, tunnel N, water N, photo N' (counted
+per sign). Exit 1 if a road, building, deck, support or tunnel violation is found. --selftest moves one sign onto a carriageway in memory and
 must report exactly 1 road violation.
 
     python signscan.py <corridor dir> <bake OUT> [--json PATH] [--selftest]
@@ -69,19 +72,21 @@ def read_models(path):
 def read_signs(path):
     b = read_maybe_gz(path)
     assert b[:4] == b'SGN1', b[:4]
-    n, npages, _ = struct.unpack_from('<IHH', b, 4); o = 12
+    n, npages, flags = struct.unpack_from('<IHH', b, 4); o = 12
     pages = []
     for _ in range(npages):
         L = b[o]; pages.append(b[o + 1:o + 1 + L].decode()); o += 1 + L
+        if flags & 1:
+            o += 8                            # the page's steel block uv (f32 u, v)
     signs = []
     for _ in range(n):
         kind, region, ns, npn = struct.unpack_from('<BBBB', b, o); sid = struct.unpack_from('<I', b, o + 4)[0]; o += 8
         ax, ay, az, yaw = struct.unpack_from('<4f', b, o); o += 16
         structs = []
         for _ in range(ns):
-            mi = b[o]; o += 4
+            mi, sup = b[o], b[o + 1]; o += 4
             x, y, z, syaw = struct.unpack_from('<4f', b, o); o += 16
-            structs.append(dict(model=mi, x=x, y=y, z=z, yaw=syaw))
+            structs.append(dict(model=mi, x=x, y=y, z=z, yaw=syaw, deck=sup == 1))
         panels = []
         for _ in range(npn):
             page, shape, two, over = struct.unpack_from('<BBBB', b, o); o += 4
@@ -155,6 +160,15 @@ def read_lan_buildings(path, frame):
         polys.append(wld[:, [0, 2]])
     return polys
 
+# supports and tunnel tubes (the same constants as road_signs.py and RoadSigns.cs): a leg stands on
+# the ground (foot within SUPPORT_TOL; gantry legs reach 3 m below the reference: ground in
+# [foot - TOL, reference + GANTRY_UP]) or, when SGN1 marks it deck-mounted, on a bridge deck within
+# DECK_REACH (in the barrier: the road rule counts its axis, radius 0). No leg or panel inside a
+# tunnel tube (within half + TUBE_SIDE + r, overlapping [surface - 0.5, surface + TUBE_TOP]).
+SUPPORT_TOL, SUPPORT_NEAR, GANTRY_UP = 0.3, 5.0, 1.0
+DECK_REACH = 0.5
+TUBE_SIDE, TUBE_TOP = 1.5, 6.1
+
 # ---------------------------------------------------------------- geometry model
 class Geom:
     def __init__(self, corridor, lan_path):
@@ -167,6 +181,8 @@ class Geom:
         self.peak = next((i for i, r in enumerate(roads) if r['flags'] & 16), -1)
         quads = []; self.qmeta = []
         bridges = []; self.bmeta = []
+        tubes = []; self.tmeta = []
+        grounds = []; self.gmeta = []
         for ri, r in enumerate(roads):
             pts = r['pts']; flags = r['flags']; cls = r['cls']
             lift = self._lift(rds2, flags, cls, pts)
@@ -184,6 +200,12 @@ class Geom:
                 if not tun:
                     quads.append(poly)
                     self.qmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
+                else:
+                    tubes.append(poly)
+                    self.tmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
+                if not tun and not br and not (flags & 16):
+                    grounds.append(poly)
+                    self.gmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
                 if br:
                     bridges.append(poly)
                     self.bmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
@@ -192,6 +214,10 @@ class Geom:
         self.qtree = STRtree(quads) if quads else None
         self.bridges = bridges
         self.btree = STRtree(bridges) if bridges else None
+        self.tubes = tubes
+        self.ttree = STRtree(tubes) if tubes else None
+        self.grounds = grounds
+        self.gtree = STRtree(grounds) if grounds else None
         blds = read_buildings(os.path.join(corridor, 'buildings.bytes')) + read_lan_buildings(lan_path, wj.get('shenzhen'))
         self.blds = [Polygon(p) for p in blds if len(p) >= 3]
         self.bldtree = STRtree(self.blds) if self.blds else None
@@ -287,6 +313,48 @@ class Geom:
                     return True
         return False
 
+    def ground_support(self, x, z, yhint):
+        """the drawn ground: the nearest ground carriageway's surface within SUPPORT_NEAR of its edge
+        (distance to the clamped segment point - half, as road_signs.py and CorridorWorld) and 4 m of
+        yhint (the surface blends to the road over 30 m), else the physics raster"""
+        if self.gtree is not None:
+            pt = Point(x, z); best = None
+            q = np.array([x, z])
+            for i in self.gtree.query(pt.buffer(SUPPORT_NEAR + 0.01)):
+                ri, _, _, c0, c1 = self.gmeta[i]
+                ab = c1 - c0; t = max(0.0, min(1.0, ((q - c0) @ ab) / (ab @ ab + 1e-9)))
+                e = float(np.linalg.norm(c0 + ab * t - q)) - self.roads[ri]['half']   # beyond the edge, radial
+                if e <= SUPPORT_NEAR:
+                    y = self._surf_at(self.gmeta[i], x, z)
+                    if abs(y - yhint) <= 4.0 and (best is None or e < best[0]):
+                        best = (e, y)
+            if best is not None:
+                return best[1]
+        return self.ground(x, z)
+
+    def deck_support(self, x, z, foot):
+        """a bridge deck within DECK_REACH of (x, z) whose surface is within SUPPORT_TOL of foot"""
+        if self.btree is None:
+            return False
+        pt = Point(x, z)
+        for i in self.btree.query(pt.buffer(DECK_REACH + 0.01)):
+            if self.bridges[i].distance(pt) <= DECK_REACH and abs(self._surf_at(self.bmeta[i], x, z) - foot) <= SUPPORT_TOL:
+                return True
+        return False
+
+    def tube_hit(self, x, z, r, ylo, yhi):
+        """inside a tunnel tube: within TUBE_SIDE + r of a tunnel carriageway, [ylo, yhi] overlapping
+        [surface - 0.5, surface + TUBE_TOP]"""
+        if self.ttree is None:
+            return False
+        pt = Point(x, z)
+        for i in self.ttree.query(pt.buffer(TUBE_SIDE + r + 0.01)):
+            if self.tubes[i].distance(pt) <= TUBE_SIDE + r:
+                y = self._surf_at(self.tmeta[i], x, z)
+                if yhi >= y - 0.5 and ylo <= y + TUBE_TOP:
+                    return True
+        return False
+
     def bld_hit(self, x, z, r=0.3):
         if self.bldtree is None:
             return False
@@ -332,6 +400,8 @@ def panel_samples(p):
     half = p['w'] / 2
     return [(p['cx'] + wx * half * f, p['cz'] + wz * half * f) for f in (-1.0, -0.5, 0.0, 0.5, 1.0)]
 
+RULES = ('road', 'building', 'deck', 'support', 'tunnel', 'water', 'photo')
+
 def scan(geom, models, signs):
     counts = defaultdict(int)
     viol = defaultdict(int)
@@ -340,51 +410,50 @@ def scan(geom, models, signs):
         kind = ['direction', 'street', 'speed'][s['kind']]
         reg = ['Shenzhen', 'Hong Kong'][s['region']]
         counts[f'{kind}|{reg}'] += 1
-        # the deck rule applies only when the sign's own road (nearest carriageway) is a ground road
-        own_ground = geom.own_is_ground(s['ax'], s['az'])
-        rv = bv = dv = wv = pv = False
+        v = set()
         for st in s['structs']:
             m = models[st['model']]
-            foot = st['y'] - (3.0 if m['mount'] == GANTRY else 0.0)
+            gantry = m['mount'] == GANTRY
+            foot = st['y'] - (3.0 if gantry else 0.0)
             top = st['y'] + m['height']
-            if not geom.in_bounds(st['x'], st['z']):
-                pass
             if geom.is_photo(st['x'], st['z']):
-                pv = True
-            if geom.is_water(st['x'], st['z']):
-                wv = True
+                v.add('photo')
+            if not st['deck'] and geom.is_water(st['x'], st['z']):
+                v.add('water')
             for (lx, lz, r) in m['legs']:
                 dx, dz = rotxz(lx, lz, st['yaw'])
                 wx, wz = st['x'] + dx, st['z'] + dz
-                if geom.road_hit(wx, wz, r, foot - 0.5, top + 0.5):
-                    rv = True
-                if own_ground and geom.deck_hit(wx, wz, r, foot, top):
-                    dv = True
+                if st['deck']:
+                    if not geom.deck_support(wx, wz, foot):
+                        v.add('support')
+                else:
+                    g = geom.ground_support(wx, wz, st['y'])
+                    if not (foot - SUPPORT_TOL <= g <= st['y'] + GANTRY_UP if gantry else abs(g - foot) <= SUPPORT_TOL):
+                        v.add('support')
+                    if geom.deck_hit(wx, wz, r, foot, top):
+                        v.add('deck')
+                if geom.road_hit(wx, wz, 0.0 if st['deck'] else r, foot - 0.5, top + 0.5):
+                    v.add('road')
                 if geom.bld_hit(wx, wz, 0.3):
-                    bv = True
+                    v.add('building')
+                if geom.tube_hit(wx, wz, r, foot, top):
+                    v.add('tunnel')
         for p in s['panels']:
             top = p['cy'] + p['h'] / 2; bottom = p['cy'] - p['h'] / 2
-            if p['over']:
-                for (qx, qz) in panel_samples(p):
+            for (qx, qz) in panel_samples(p):
+                if p['over']:
                     if geom.overhead_block(qx, qz, bottom, top):
-                        rv = True
-            else:
-                for (qx, qz) in panel_samples(p):
+                        v.add('road')
+                else:
                     if geom.road_hit(qx, qz, 0.0, bottom - 0.5, top + 0.5):
-                        rv = True
+                        v.add('road')
                     if geom.bld_hit(qx, qz, 0.3):
-                        bv = True
-        if rv:
-            viol['road'] += 1
-        if bv:
-            viol['building'] += 1
-        if dv:
-            viol['deck'] += 1
-        if wv:
-            viol['water'] += 1
-        if pv:
-            viol['photo'] += 1
-        per.append((s, rv, bv, dv, wv, pv))
+                        v.add('building')
+                if geom.tube_hit(qx, qz, 0.0, bottom, top):
+                    v.add('tunnel')
+        for k in v:
+            viol[k] += 1
+        per.append((s, v))
     return counts, viol, per
 
 def selftest(geom, models, signs):
@@ -418,13 +487,13 @@ def main():
     print('signs', len(signs))
     for k in sorted(counts):
         print('  ', k, counts[k])
-    line = (f"violations: road {viol['road']}, building {viol['building']}, deck {viol['deck']}, "
-            f"water {viol['water']}, photo {viol['photo']}")
+    line = 'violations: ' + ', '.join(f'{k} {viol[k]}' for k in RULES)
     print(line)
     if args.json:
-        json.dump(dict(counts=dict(counts), violations=dict(viol), signs=len(signs)),
+        json.dump(dict(counts=dict(counts), violations={k: viol[k] for k in RULES}, signs=len(signs),
+                       offenders={k: [s['id'] for s, v in per if k in v][:50] for k in RULES}),
                   open(args.json, 'w'), ensure_ascii=False, indent=1)
-    bad = viol['road'] + viol['building'] + viol['deck']
+    bad = sum(viol[k] for k in ('road', 'building', 'deck', 'support', 'tunnel'))
     if args.selftest:
         ok = viol['road'] == 1
         print('selftest:', 'ok (1 road violation)' if ok else f'FAIL (road {viol["road"]})')

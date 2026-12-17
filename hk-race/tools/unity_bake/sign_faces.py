@@ -18,7 +18,7 @@ pack(): shelf packing into 4096 x 4096 pages with an 8 px gutter of edge colour 
 page that overflows lowers its density in 10 % steps.
     python sign_faces.py OUT [FONTS]     writes OUT/faces_samples.jpg (every kind x region)
 """
-import json, math, os, sys
+import json, math, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -26,6 +26,27 @@ FONTS = os.environ.get('SIGN_FONTS', '/projects/sandbox/work/signs/fonts')
 SS = 3                 # supersampling of every face (box filter down)
 PAGE = 4096
 GUTTER = 8
+
+# ---------------------------------------------------------------- text check
+# Every text line on a face must be a name: not only brackets, punctuation or one Latin letter
+# (the '()' / 'A' / 'w' lines of bake out01), and a bilingual line needs both sides. road_signs.py
+# checks every placed sign with text_problems() and exits 1 if any line fails.
+_HAN = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
+
+def text_ok(s):
+    """a drawable name: not empty, not only brackets/punctuation, not a single Latin letter"""
+    core = re.sub(r'[\W_]', '', s or '')
+    return bool(core) and (len(core) > 1 or bool(_HAN.search(core)) or core.isdigit())
+
+def text_problems(zh, en):
+    """what is wrong with one text line (empty list = fine)"""
+    out = []
+    for side, v in (('zh', zh), ('en', en)):
+        if v and not text_ok(v):
+            out.append(f'{side} {v!r} is not a name')
+    if bool(zh) != bool(en):
+        out.append('only ' + ('zh' if zh else 'en'))
+    return out
 
 # ---------------------------------------------------------------- colours (sRGB) and their sources
 # Hong Kong (TD): Commons File:HK Route9.svg (public domain) for the amber; green / blue / red as the

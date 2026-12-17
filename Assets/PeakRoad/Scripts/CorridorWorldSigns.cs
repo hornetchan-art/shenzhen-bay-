@@ -33,6 +33,56 @@ public partial class CorridorWorld {
         return hitRoad >= 0;
     }
 
+    // The drawn ground at q for a sign leg (road_signs.py ground_support, signscan.py): the surface of
+    // the nearest ground carriageway whose edge is within near (5 m) and whose level is within 4 m
+    // of yHint (the baked surface blends to the road over 30 m), else the physics raster Ground.
+    public float SignGround(Vector2 q, float yHint, float near) {
+        float best = float.MaxValue, h = 0f;
+        if (grid.TryGetValue(Key(Mathf.FloorToInt(q.x / Cell), Mathf.FloorToInt(q.y / Cell)), out var l))
+            foreach (var i in l) {
+                var s = segs[i];
+                if ((s.flags & (BridgeFlag | TunnelFlag)) != 0 || (Roads[s.road].flags & PeakRoadFlag) != 0) continue;
+                var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                float e = (a + ab * t - q).magnitude - SegHalf(s, t);
+                if (e > near || e >= best) continue;
+                float y = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+                if (Mathf.Abs(y - yHint) > 4f) continue;
+                best = e; h = y;
+            }
+        return best < float.MaxValue ? h : Ground(q);
+    }
+
+    // a bridge deck within reach of q (beyond its carriageway edge) whose surface is within tol of y
+    public bool DeckAt(Vector2 q, float reach, float y, float tol) {
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(q.x / Cell), Mathf.FloorToInt(q.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var s = segs[i];
+            if ((s.flags & BridgeFlag) == 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            if ((a + ab * t - q).magnitude > SegHalf(s, t) + reach) continue;
+            if (Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - y) <= tol) return true;
+        }
+        return false;
+    }
+
+    // inside a tunnel tube: within side of a tunnel carriageway's edge, with [yLo, yHi] overlapping
+    // [surface - 0.5, surface + top]
+    public bool InTunnelTube(Vector2 q, float side, float top, float yLo, float yHi) {
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(q.x / Cell), Mathf.FloorToInt(q.y / Cell)), out var l)) return false;
+        foreach (var i in l) {
+            var s = segs[i];
+            if ((s.flags & TunnelFlag) == 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            if ((a + ab * t - q).magnitude > SegHalf(s, t) + side) continue;
+            float y = Mathf.Lerp(s.a.y, s.b.y, t) + s.lift;
+            if (yHi >= y - 0.5f && yLo <= y + top) return true;
+        }
+        return false;
+    }
+
     // a ground road (neither bridge nor tunnel)
     public bool RoadIsGround(int road) => road >= 0 && road < Roads.Count && (Roads[road].flags & (BridgeFlag | TunnelFlag)) == 0;
 
