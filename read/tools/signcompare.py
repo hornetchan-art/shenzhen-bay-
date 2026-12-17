@@ -15,13 +15,15 @@ sign_atlas_0/1.png (road_signs.py output).
 import argparse, json, os, re, sys
 from PIL import Image, ImageDraw, ImageFont
 
-# the 11 spots of autoshot mode sign (plan 'CI places and comparison'), in shot order, with the
-# sign each one is expected to show in bake out01 (FEAT-002 face comparison)
+# the 13 spots of autoshot mode sign (plan 'CI places and comparison' + the two deck-mount spots),
+# in shot order, with the sign each one is expected to show in bake out03 (None: no sign there,
+# sz_side_link_70's limit stands inside the Side Link tunnel and is dropped)
 SPOTS = [
-    ("sz_dongbin_shahe", "direction", 0), ("sz_keyuan_dengliang", "street", 267),
-    ("sz_side_link_70", "speed", 5450), ("hk_kswh_80", "speed", 5475), ("hk_ha_tsuen", "direction", 6),
-    ("hk_ylh_route3", "direction", 10), ("hk_tlh_route9", "direction", 9), ("hk_wkh_taikoktsui", "direction", 28),
-    ("hk_whc_central", "direction", 36), ("hk_eastern_st", "street", 594), ("hk_robinson_garden", "street", 602),
+    ("sz_dongbin_shahe", "direction", 0), ("sz_keyuan_dengliang", "street", 256),
+    ("sz_side_link_70", "speed", None), ("sz_bay_bridge_100", "speed", 5432), ("hk_kswh_80", "speed", 5455),
+    ("hk_ha_tsuen", "direction", 5), ("hk_ylh_route3", "direction", 9), ("hk_tlh_route9", "direction", 8),
+    ("hk_wkh_deck_shatin", "direction", 22), ("hk_wkh_taikoktsui", "direction", 27),
+    ("hk_whc_central", "direction", 35), ("hk_eastern_st", "street", 582), ("hk_robinson_garden", "street", 591),
 ]
 H = 360            # panel image height in the composite
 CAP = 22           # caption line height
