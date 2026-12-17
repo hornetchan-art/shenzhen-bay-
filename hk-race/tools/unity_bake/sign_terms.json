@@ -30,6 +30,7 @@
   {"en": "Pamela Youde Nethersole Eastern Hospital", "zh": "東區尤德夫人那打素醫院", "note": "Hospital Authority hospital name"},
   {"en": "View Point", "zh": "觀景台", "note": "the Lantau Link Viewing Point (青嶼幹線觀景台) the Cheung Tsing Highway destination leads to"},
   {"en": "Kowloon (W)", "zh": "九龍(西)", "note": "TD signs on the Western Harbour Crossing approaches"},
+  {"en": "Western District", "zh": "西區", "note": "official name of the district west of Central (Sai Wan); TD signs on the Western Harbour Crossing approaches read 西區 Western District"},
   {"en": "Hong Kong (W)", "zh": "香港(西)", "note": "OSM destination:lang pair on the Central Kowloon Bypass link"},
   {"en": "Cargo Handling Area", "zh": "貨物裝卸區", "note": "Western District Public Cargo Working Area (西區公眾貨物裝卸區), Marine Department"},
   {"en": "Lantau", "zh": "大嶼山", "note": "Lands Department place name 大嶼山 / Lantau Island"},
@@ -66,7 +67,8 @@
   {"en": "Yau MaTei", "fixed": "Yau Ma Tei", "note": "OSM typo (missing space); the district is 油麻地 Yau Ma Tei"},
   {"en": "Kawloon", "fixed": "Kowloon", "note": "OSM typo in 'destination' of the Aberdeen Tunnel ways (Wan Chai;Kawloon)"},
   {"en": "Wan Chan", "fixed": "Wan Chai", "note": "OSM typo; the district is 灣仔 Wan Chai"},
-  {"en": "Ap Lei Chan", "fixed": "Ap Lei Chau", "note": "OSM typo; the island is 鴨脷洲 Ap Lei Chau"}
+  {"en": "Ap Lei Chan", "fixed": "Ap Lei Chau", "note": "OSM typo; the island is 鴨脷洲 Ap Lei Chau"},
+  {"en": "Western District & Kowloon (w)", "fixed": "Western District & Kowloon (W)", "note": "OSM lower-case qualifier in the destination of way 28110741 (Western District & Kowloon (w);airport)"}
  ],
  "fix_zh": [
   {"zh": "深云村三号路w", "fixed": "深云村三号路", "note": "OSM typo in 'destination' of sz_east way 52113186 (a stray Latin 'w' after the name)"},

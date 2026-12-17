@@ -224,7 +224,7 @@ CELL = 32.0
 class SegGrid:
     def __init__(self):
         self.ax = []; self.az = []; self.bx = []; self.bz = []
-        self.ay = []; self.by = []; self.half = []; self.road = []
+        self.ay = []; self.by = []; self.half = []; self.halfb = []; self.road = []
         self.bridge = []; self.tunnel = []
         self.grid = defaultdict(list)
 
@@ -235,7 +235,8 @@ class SegGrid:
             ax, az = pts[i, 0], pts[i, 2]; bx, bz = pts[i + 1, 0], pts[i + 1, 2]
             self.ax.append(ax); self.az.append(az); self.bx.append(bx); self.bz.append(bz)
             self.ay.append(surfy[i]); self.by.append(surfy[i + 1])
-            self.half.append(half if np.isscalar(half) else half[i])
+            self.half.append(half if np.isscalar(half) else half[i])          # at a
+            self.halfb.append(half if np.isscalar(half) else half[i + 1])     # at b (HWD1 tapers)
             self.road.append(ri); self.bridge.append(br); self.tunnel.append(tu)
             mnx = min(ax, bx) - CELL; mnz = min(az, bz) - CELL
             mxx = max(ax, bx) + CELL; mxz = max(az, bz) + CELL
@@ -244,7 +245,7 @@ class SegGrid:
                     self.grid[(gx, gz)].append(k)
 
     def finish(self):
-        for a in ('ax', 'az', 'bx', 'bz', 'ay', 'by', 'half', 'road', 'bridge', 'tunnel'):
+        for a in ('ax', 'az', 'bx', 'bz', 'ay', 'by', 'half', 'halfb', 'road', 'bridge', 'tunnel'):
             setattr(self, a, np.array(getattr(self, a), float))
         self.road = self.road.astype(int)
 
@@ -254,6 +255,10 @@ class SegGrid:
             for gz in range(int((z - reach) // CELL), int((z + reach) // CELL) + 1):
                 out.extend(self.grid.get((gx, gz), ()))
         return np.array(sorted(set(out)), int) if out else np.empty(0, int)
+
+    def half_t(self, idx, t):
+        """the carriageway half width at t along the segments (CorridorWorld.HalfAt: half to halfB)"""
+        return self.half[idx] + (self.halfb[idx] - self.half[idx]) * t
 
     def proj(self, idx, x, z):
         """t (clamped 0..1), distance, surface y at t for the given segment indices"""
@@ -1184,7 +1189,7 @@ class SignBuilder:
         idx = self.seg.near(x, z, SUPPORT_NEAR + 6.0)
         if len(idx):
             t, d, y = self.seg.proj(idx, x, z)
-            e = d - self.seg.half[idx]
+            e = d - self.seg.half_t(idx, t)
             ok = (self.seg.bridge[idx] == 0) & (self.seg.tunnel[idx] == 0) & (e <= SUPPORT_NEAR) & (np.abs(y - yhint) <= 4.0)
             if ok.any():
                 k = np.nonzero(ok)[0]
@@ -1464,10 +1469,8 @@ class SignBuilder:
 
     def half_at(self, ri, arc):
         r = self.roads[ri]
-        if 'halfpt' in r:
-            k = int(np.searchsorted(r['arc'], arc) - 1)
-            k = max(0, min(k, len(r['halfpt']) - 1))
-            return float(r['halfpt'][k])
+        if 'halfpt' in r:                                       # HWD1, interpolated as HalfAt
+            return float(np.interp(arc, r['arc'], r['halfpt']))
         return r['half']
 
     # -------------------------------------------------- validity rules
@@ -1527,7 +1530,7 @@ class SignBuilder:
             if len(idx) == 0:
                 return False
             t, d, y = self.seg.proj(idx, x, z)
-            ok = (self.seg.bridge[idx] > 0) & (d <= self.seg.half[idx] + DECK_REACH) & (np.abs(y - foot) <= SUPPORT_TOL)
+            ok = (self.seg.bridge[idx] > 0) & (d <= self.seg.half_t(idx, t) + DECK_REACH) & (np.abs(y - foot) <= SUPPORT_TOL)
             return bool(ok.any())
         g = self.ground_support(x, z, ref)
         if gantry:
@@ -1550,7 +1553,7 @@ class SignBuilder:
             return False
         t, d, y = self.seg.proj(idx, x, z)
         tun = self.seg.tunnel[idx] > 0
-        hit = tun & (d <= self.seg.half[idx] + TUBE_SIDE + rr) & (yhi >= y - 0.5) & (ylo <= y + TUBE_TOP)
+        hit = tun & (d <= self.seg.half_t(idx, t) + TUBE_SIDE + rr) & (yhi >= y - 0.5) & (ylo <= y + TUBE_TOP)
         return bool(hit.any())
 
     def leg_world(self, s, lx, lz):
@@ -1582,7 +1585,7 @@ class SignBuilder:
             return False
         t, d, y = self.seg.proj(idx, x, z)
         tun = self.seg.tunnel[idx] > 0
-        reach = self.seg.half[idx] + 0.3 + rr
+        reach = self.seg.half_t(idx, t) + 0.3 + rr
         hit = (~tun) & (d <= reach) & (y >= ylo) & (y <= yhi)
         return bool(hit.any())
 
@@ -1592,7 +1595,7 @@ class SignBuilder:
             return False
         t, d, y = self.seg.proj(idx, x, z)
         br = self.seg.bridge[idx] > 0
-        reach = self.seg.half[idx] + 0.8 + rr
+        reach = self.seg.half_t(idx, t) + 0.8 + rr
         hit = br & (d <= reach) & (y >= foot - 1.0) & (y <= top + 0.5)
         return bool(hit.any())
 
@@ -1604,7 +1607,7 @@ class SignBuilder:
             if len(idx) == 0:
                 continue
             t, d, y = self.seg.proj(idx, q[0], q[1])
-            under = (self.seg.tunnel[idx] == 0) & (d <= self.seg.half[idx])
+            under = (self.seg.tunnel[idx] == 0) & (d <= self.seg.half_t(idx, t))
             for k in np.nonzero(under)[0]:
                 yy = y[k]
                 spanned = span > 0 and (d[k] <= span / 2)

@@ -2,7 +2,8 @@
 
 It re-implements the placement validity rules of the plan with shapely polygons (not the bake's
 32 m grid), so a bug shared with road_signs.py cannot hide a violation:
-  - a carriageway quad per road segment (the road's half width at each end), non-tunnel;
+  - a carriageway quad per road segment (the road's half width at each end: HWD1 per point, else
+    width / 2), non-tunnel;
   - bridge quads (for the deck rule) with a 0.8 m parapet margin;
   - building footprints (buildings.bytes BLD2 for Hong Kong + the corridor; lan's Shenzhen footprints
     from game_data.json mapped with the world.json shenzhen frame, as CorridorWorld.MakeFrame does);
@@ -109,6 +110,11 @@ def read_roads(path):
         cls, lanes, byte2, flags, width, npt = struct.unpack_from('<BBBBfI', b, o); o += 12
         pts = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
         roads.append(dict(cls=cls, flags=flags, width=width, half=width / 2.0, pts=pts))
+    if o < len(b) and b[o:o + 4] == b'HWD1':     # road-fix: half width per point (tapers where ways join)
+        tot = struct.unpack_from('<I', b, o + 4)[0]
+        hw = np.frombuffer(b, np.float32, tot, o + 8).astype(np.float64); k = 0
+        for r in roads:
+            r['halfpt'] = hw[k:k + len(r['pts'])]; k += len(r['pts'])
     return rds2, roads
 
 def read_grid(path, kind):
@@ -182,12 +188,12 @@ class Geom:
         quads = []; self.qmeta = []
         bridges = []; self.bmeta = []
         tubes = []; self.tmeta = []
-        grounds = []; self.gmeta = []
+        grounds = []; self.gmeta = []; self.ghalf = []
         for ri, r in enumerate(roads):
             pts = r['pts']; flags = r['flags']; cls = r['cls']
             lift = self._lift(rds2, flags, cls, pts)
             surfy = pts[:, 1] + lift
-            half = r['half']
+            hp = r.get('halfpt')
             tun = bool(flags & 2); br = bool(flags & 1)
             for i in range(len(pts) - 1):
                 ax, az = pts[i, 0], pts[i, 2]; bx, bz = pts[i + 1, 0], pts[i + 1, 2]
@@ -196,7 +202,8 @@ class Geom:
                     continue
                 rt = np.array([d[1], -d[0]]) / L
                 c0 = np.array([ax, az]); c1 = np.array([bx, bz])
-                poly = Polygon([c0 + rt * half, c1 + rt * half, c1 - rt * half, c0 - rt * half])
+                h0 = r['half'] if hp is None else hp[i]; h1 = r['half'] if hp is None else hp[i + 1]
+                poly = Polygon([c0 + rt * h0, c1 + rt * h1, c1 - rt * h1, c0 - rt * h0])
                 if not tun:
                     quads.append(poly)
                     self.qmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
@@ -206,6 +213,7 @@ class Geom:
                 if not tun and not br and not (flags & 16):
                     grounds.append(poly)
                     self.gmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
+                    self.ghalf.append((h0, h1))
                 if br:
                     bridges.append(poly)
                     self.bmeta.append((ri, surfy[i], surfy[i + 1], c0, c1))
@@ -218,6 +226,9 @@ class Geom:
         self.ttree = STRtree(tubes) if tubes else None
         self.grounds = grounds
         self.gtree = STRtree(grounds) if grounds else None
+        # the support rule is radial (distance to the clamped segment point - half), which reaches past
+        # a quad's end face; query with the widest half added so no such segment is missed
+        self.gmaxhalf = max((max(h) for h in self.ghalf), default=0.0)
         blds = read_buildings(os.path.join(corridor, 'buildings.bytes')) + read_lan_buildings(lan_path, wj.get('shenzhen'))
         self.blds = [Polygon(p) for p in blds if len(p) >= 3]
         self.bldtree = STRtree(self.blds) if self.blds else None
@@ -320,10 +331,11 @@ class Geom:
         if self.gtree is not None:
             pt = Point(x, z); best = None
             q = np.array([x, z])
-            for i in self.gtree.query(pt.buffer(SUPPORT_NEAR + 0.01)):
+            for i in self.gtree.query(pt.buffer(SUPPORT_NEAR + self.gmaxhalf + 0.01)):
                 ri, _, _, c0, c1 = self.gmeta[i]
                 ab = c1 - c0; t = max(0.0, min(1.0, ((q - c0) @ ab) / (ab @ ab + 1e-9)))
-                e = float(np.linalg.norm(c0 + ab * t - q)) - self.roads[ri]['half']   # beyond the edge, radial
+                h0, h1 = self.ghalf[i]
+                e = float(np.linalg.norm(c0 + ab * t - q)) - (h0 + (h1 - h0) * t)   # beyond the edge, radial
                 if e <= SUPPORT_NEAR:
                     y = self._surf_at(self.gmeta[i], x, z)
                     if abs(y - yhint) <= 4.0 and (best is None or e < best[0]):
