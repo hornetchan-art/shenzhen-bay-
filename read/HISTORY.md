@@ -44,6 +44,14 @@
 - 用户：“推 内存最高1.2？没有液态玻璃颜色怎么那么奇怪 可以透明吗”。内存：解释了 1.2 GB 是之前按“内存按 iPhone 13”定的预算，iOS 在 4 GB 的 iPhone 上约 2 GB 才强制关掉应用，等用户决定。3fba5a2：驾驶 HUD 改成透明玻璃（面板 0.74 → 0.38、按钮 0.64 → 0.28，所有文字加阴影，灰字调亮；暂停面板、菜单卡片、小地图不变）；改之前用新的 `read/tools/hud_glass_mock.py` 在三种背景上比较了几种不透明度。smoke 通过，Linux 和模拟器的 HUD 截图各 8 张正常；IPA 发到 `ios-apple-hud`（SHA-256 `fc850628…2a78`，下载核对一致）。
 - 用户：“1.9g 合并 接下来是路面bug和路牌？先回答不要做”。内存预算改成 1.9 GB（README、DEVELOPMENT、steering）；PR #3（`apple-hud`）合并到 `main`，`ios-latest` 重新出包。路面 bug 和路牌：回答了已知的路面问题和 OSM 里能用的路牌数据（STATUS.md 下一步），等用户确认，没开始做。
 
+## 2026-12-16 ~ 12-17：高清树
+
+- 用户：“全部 深港 blender5 树可以高清一点 还是做随机模型 自动调整思考强度”。分支 `trees-hd`（和路牌、路面 bug 分开做，几个 bot 同时进行）。
+- cce6e10（I0）：先只提交测量代码：smoke 打印每组树的数量和位置指纹；autoshot `mode: trees`（5 处测点，Detail 0/1/2 的统计和 chase/close/wide 三张图）；`read/tools/tree_compare.py`。这个提交单独推成 `trees-hd-before` 拍“之前”。
+- 724132d：Blender 5 生成 24 种随机树模型、叶片/树皮贴图和 512 px 远景图（`tree_fetch.py`、`tree_models.py`、`tree_impostors.py`、`tree_pack.py`）。74aa52b：近处 3D 模型、抖动交叉淡入、纹理数组远景图、512 m 远景块、180–220 km/h 渐变到只画远景图。
+- cdede66、0b481dd、57ec542：只改测量（CI 的软件渲染下 Unity 的帧计数不可靠：第一次读到 0、反射探头每帧不一样、同一帧的绘制被分到两帧；最后改成 CPU 数的树绘制和三角形；trees 运行上限 4500 → 6300 s）。5 处测点都在预算内（树绘制最多 +5，三角形 +2.9 % 到 +8.8 %，近处模型最多 16 棵），树的数量和位置指纹和之前一样。
+- 1a5f63d：合并 `road-fix` b6e1e9a（没推送的本地分支；只有 autoshot.yml 头部注释冲突，两行都留）。树的位置用 `road-fix` 的：`trees.bytes`、`CorridorWorld.cs`、`PeakRoadGame.cs`、`Resources/Corridor` 和 b6e1e9a 完全一样。smoke（run 49940746502）的指纹和 `trees-hd-rf-before`（road-fix + 测量代码，run 49940750735）一样：山林 124,389、行道树 92,718、山顶道 10,039。
+
 ## 完整提交列表
 
 日期、提交、作者、标题（标题太长的截到 200 字）。比这更新的提交用 `git log` 看。
