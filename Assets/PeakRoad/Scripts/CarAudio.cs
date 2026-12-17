@@ -1,12 +1,20 @@
 using UnityEngine;
 
-// Procedural car sound, no recorded samples: a generic naturally-aspirated V12 synthesised
-// from harmonics of the firing frequency (6 firings per rev, so f0 = rpm/10 Hz), with an
-// 8-speed gearbox model (rpm climbs to the 8,500 redline in each gear and drops on the
-// upshift), idle at 900 rpm, plus filtered white noise for wind and tyres (rougher and
-// louder off the road), and crashes: a thud of low noise, with the ringing of steel when a
-// guardrail breaks. Generated on the audio thread into a streamed clip. No manufacturer
-// recordings, names or logos are used; the specs below are generic V12 figures.
+// Procedural car sound, no recorded samples: a generic naturally-aspirated V12.
+// v2 model (v1 summed pure sine harmonics of rpm, which sounded electronic):
+// the exhaust is a train of asymmetric pressure pulses (6 firings per rev) with
+// per-cylinder amplitude/timing variation over the 12-cylinder cycle, exciting a
+// bank of fixed-frequency resonators (exhaust pipe/manifold formants). Fixed
+// formants against a moving pulse rate is what makes it sound like an engine.
+// Plus: exhaust turbulence noise riding each pulse, intake growl (band-passed
+// noise modulated by intake pulses, only under throttle), valvetrain ticks and
+// a faint chain whine, load-dependent muffling (closed throttle = dark),
+// tanh saturation whose drive follows throttle, overrun crackle pops on
+// lift-off, and idle lope (rpm wander + deeper cylinder variation at idle).
+// An 8-speed gearbox model drives rpm (8,500 redline, drops on upshift), idle
+// 900 rpm. Wind/tyre noise and crash thud/ring as before. No manufacturer
+// recordings, names or logos; specs below are generic V12 figures.
+// Offline twin of this algorithm: workspace/bayspeed-car/synth_v12.py
 public class CarAudio : MonoBehaviour {
     // Generic 6.5 L naturally-aspirated V12 data (inspired by modern V12 hypercars,
     // not any manufacturer's published figures or branding).
@@ -38,15 +46,32 @@ public class CarAudio : MonoBehaviour {
     public float Throttle;   // 0..1
     public bool OffRoad;
 
+    // per-cylinder variation, index = firing number mod 12 (2 crank revs)
+    static readonly float[] CylAmp = { 1.00f, 0.90f, 1.06f, 0.94f, 1.02f, 0.87f, 1.04f, 0.92f, 0.98f, 1.07f, 0.89f, 0.96f };
+    static readonly float[] CylJit = { 0.000f, 0.018f, -0.014f, 0.022f, -0.008f, 0.026f, -0.020f, 0.012f, -0.024f, 0.006f, 0.020f, -0.012f };
+    // exhaust formants: freq Hz, pole radius, gain
+    static readonly float[] FormF = { 105f, 230f, 460f, 900f, 1700f, 3000f };
+    static readonly float[] FormR = { 0.986f, 0.980f, 0.968f, 0.950f, 0.920f, 0.880f };
+    static readonly float[] FormG = { 1.00f, 0.78f, 0.52f, 0.34f, 0.13f, 0.06f };
+
     AudioSource src;
     int rate = 44100;
     // targets, written on the main thread
     volatile float tSpeed, tThrottle, tRough, tVolume;
     // audio thread state
-    double ph1, ph2, ph3, ph4, ph5, ph6;
-    float sSpeed, sThrottle, sRough, sVol, lp1, lp2, f0 = 90f, sRpm = IdleRpm, lpEx;
+    float sSpeed, sThrottle, sRough, sVol, lp1, lp2, sRpm = IdleRpm;
     int count;
     readonly System.Random rnd = new System.Random(7);
+    // engine
+    double crankPhase, firePhase, nextFire;   // nextFire = firePhase of next firing
+    long fireCount;
+    int ageSamples;                            // samples since last firing
+    double lopeT;
+    readonly float[] resY1 = new float[10], resY2 = new float[10];   // 6 formants + 2 intake + 2 turbulence
+    readonly float[] resA1 = new float[10], resA2 = new float[10], resB = new float[10];
+    float bodyLp, exLp, exHpLp, tickLp, hissLp, crackLp;
+    float aBody = 0.05f, aCut = 0.07f;         // load-dependent, updated per block
+    float popThumpEnv, popNoiseEnv, popThumpFreq = 100f; double popPhase;
     // crashes: written on the main thread (Impact), started on the audio thread
     volatile int impactId; volatile float impactGain, impactMetal;
     int impactSeen; float envThud, envRing, lpT1, lpT2; double pr1, pr2, pr3, pr4;
@@ -56,8 +81,21 @@ public class CarAudio : MonoBehaviour {
         impactGain = Mathf.Clamp01(strength); impactMetal = metal ? 1f : 0f; impactId++;
     }
 
+    void SetResonator(int i, float freq, float r, float gain) {
+        float th = 6.2831853f * freq / rate;
+        resB[i] = (1f - r) * gain; resA1[i] = -2f * r * Mathf.Cos(th); resA2[i] = r * r;
+    }
+    float Resonate(int i, float x) {
+        float y = resB[i] * x - resA1[i] * resY1[i] - resA2[i] * resY2[i];
+        resY2[i] = resY1[i]; resY1[i] = y; return y;
+    }
+
     void Start() {
         rate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 44100;
+        for (int i = 0; i < 6; i++) SetResonator(i, FormF[i], FormR[i], FormG[i]);
+        SetResonator(6, 680f, 0.90f, 1f); SetResonator(7, 1350f, 0.88f, 0.7f);    // intake
+        SetResonator(8, 520f, 0.92f, 1f); SetResonator(9, 1250f, 0.90f, 0.6f);    // turbulence
+        nextFire = CylJit[0];
         if (FindAnyObjectByType<AudioListener>() == null && Camera.main != null) Camera.main.gameObject.AddComponent<AudioListener>();
         src = gameObject.AddComponent<AudioSource>();
         src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.volume = 1f;
@@ -72,39 +110,91 @@ public class CarAudio : MonoBehaviour {
     }
 
     void OnRead(float[] data) {
+        const float Tau = 6.2831853f;
         float dt = 1f / rate, k = 1f - Mathf.Exp(-dt * 8f);       // ~0.12 s parameter smoothing
+        float aHp = 1f - Mathf.Exp(-Tau * 40f * dt);               // exhaust DC block
+        float aTick = 1f - Mathf.Exp(-Tau * 2800f * dt);
+        float aHiss = 1f - Mathf.Exp(-Tau * 9000f * dt);
+        float aCrack = 1f - Mathf.Exp(-Tau * 1100f * dt);
         for (int i = 0; i < data.Length; i++) {
             sSpeed += (tSpeed - sSpeed) * k; sThrottle += (tThrottle - sThrottle) * k;
             sRough += (tRough - sRough) * k; sVol += (tVolume - sVol) * k;
             if ((count++ & 63) == 0) {
                 float targetRpm = ComputeRpm(sSpeed * 500f, sThrottle, out _);
                 sRpm += (targetRpm - sRpm) * 0.35f;               // revs chase the gearbox model
-                f0 = sRpm / 10f;                                   // V12 firing frequency, Hz
+                float revB = Mathf.Clamp01((sRpm - IdleRpm) / (RedlineRpm - IdleRpm));
+                aBody = 1f - Mathf.Exp(-Tau * (350f + 500f * sThrottle) * dt);
+                float cutoff = 480f + 3400f * Mathf.Pow(sThrottle, 1.4f) + 800f * revB * sThrottle;
+                aCut = 1f - Mathf.Exp(-Tau * cutoff * dt);
             }
-            // harmonics of the firing frequency; the half-order adds exhaust burble
-            ph1 += f0 * 0.5f * dt; ph2 += f0 * dt; ph3 += f0 * 1.5f * dt;
-            ph4 += f0 * 2f * dt; ph5 += f0 * 3f * dt; ph6 += f0 * 4.5f * dt;
-            if (ph1 > 1) ph1 -= System.Math.Floor(ph1);
-            if (ph2 > 1) ph2 -= System.Math.Floor(ph2);
-            if (ph3 > 1) ph3 -= System.Math.Floor(ph3);
-            if (ph4 > 1) ph4 -= System.Math.Floor(ph4);
-            if (ph5 > 1) ph5 -= System.Math.Floor(ph5);
-            if (ph6 > 1) ph6 -= System.Math.Floor(ph6);
-            const float Tau = 6.2831853f;
-            float load = 0.3f + 0.7f * sThrottle;
             float rev = Mathf.Clamp01((sRpm - IdleRpm) / (RedlineRpm - IdleRpm));
-            float engine = load * (0.30f * Mathf.Sin(Tau * (float)ph1)
-                        + 0.42f * Mathf.Sin(Tau * (float)ph2)
-                        + 0.26f * Mathf.Sin(Tau * (float)ph3)
-                        + (0.14f + 0.16f * rev) * Mathf.Sin(Tau * (float)ph4)
-                        + (0.05f + 0.14f * rev) * Mathf.Sin(Tau * (float)ph5)
-                        + 0.08f * rev * Mathf.Sin(Tau * (float)ph6));
-            // exhaust breath: low-passed noise swelling with revs and throttle
-            float white0 = (float)rnd.NextDouble() * 2f - 1f;
-            float aEx = 1f - Mathf.Exp(-Tau * (250f + 1800f * rev) * dt);
-            lpEx += aEx * (white0 - lpEx);
-            engine += lpEx * (0.05f + 0.30f * rev) * load;
-            float gain = 0.16f + 0.38f * rev + 0.18f * sThrottle;   // audible at idle, screams at redline
+            float idleF = Mathf.Clamp01(1f - (sRpm - IdleRpm) / 700f) * Mathf.Clamp01(1f - sThrottle * 4f);
+            lopeT += dt;
+            float rpmEff = sRpm + idleF * (34f * Mathf.Sin(Tau * 2.3f * (float)lopeT)
+                                          + 18f * Mathf.Sin(Tau * 0.71f * (float)lopeT + 1.3f));
+            float ff = rpmEff / 10f;                               // firing frequency, Hz (6/rev)
+            crankPhase += rpmEff / 60f * dt; if (crankPhase > 1) crankPhase -= System.Math.Floor(crankPhase);
+            firePhase += ff * dt;
+            float load = 0.32f + 0.68f * sThrottle;
+            // firing event: impulse into the formant bank, per-cylinder variation
+            float exc = 0f;
+            if (firePhase >= nextFire) {
+                int cyl = (int)(fireCount % 12);
+                float depth = 0.45f + 0.9f * idleF + 0.5f * Mathf.Clamp01(1f - sThrottle * 3f) * rev;
+                float amp = 1f + (CylAmp[cyl] - 1f) * depth;
+                exc = amp * load * Mathf.Sqrt(110f / Mathf.Max(ff, 40f));
+                fireCount++; ageSamples = 0;
+                nextFire = fireCount + CylJit[(int)(fireCount % 12)];
+            }
+            float age = ageSamples++ * dt;
+            float noise = (float)rnd.NextDouble() * 2f - 1f;
+            // exhaust: formant resonators + direct asymmetric pressure pulse + turbulence
+            float exhaust = 0f;
+            for (int r = 0; r < 6; r++) exhaust += Resonate(r, exc);
+            exhaust *= 1.35f;
+            float tau = 0.0016f - 0.0007f * sThrottle;             // sharper pulse under load
+            float pulse = (1f - Mathf.Exp(-age / 0.00018f)) * Mathf.Exp(-age / tau)
+                        - 0.80f * (1f - Mathf.Exp(-age / 0.0005f)) * Mathf.Exp(-age / 0.0022f);
+            pulse *= load * (0.75f + 0.25f * CylAmp[(int)(fireCount % 12)]);
+            bodyLp += aBody * (pulse - bodyLp);
+            float turb = Resonate(8, noise) + Resonate(9, noise);
+            exhaust += bodyLp * 0.30f + turb * Mathf.Exp(-age / 0.0022f) * (0.06f + 0.20f * load);
+            // saturation (drive follows throttle) then load-dependent muffling + DC block
+            float drive = 0.8f + 1.3f * sThrottle;
+            exhaust = (float)System.Math.Tanh(drive * exhaust) / (float)System.Math.Tanh(drive * 0.70f);
+            exLp += aCut * (exhaust - exLp); exhaust = exLp;
+            exHpLp += aHp * (exhaust - exHpLp); exhaust -= exHpLp;
+            // intake growl: band-passed noise modulated by intake pulses, throttle only
+            float intakeBp = Resonate(6, noise) + Resonate(7, noise);
+            float intakeEnv = Mathf.Exp(-Mathf.Max(age - 0.5f / Mathf.Max(ff, 40f), 0f) / 0.0012f);
+            float intake = intakeBp * (0.35f + 0.65f * intakeEnv)
+                         * Mathf.Pow(sThrottle, 1.5f) * (0.25f + 0.75f * rev) * 0.75f;
+            hissLp += aHiss * (noise - hissLp);
+            intake += (noise - hissLp) * 0.018f * sThrottle * rev;
+            // mechanical: valvetrain tick burst each firing + faint chain whine (order 38)
+            float ticks = age < 0.004f
+                ? noise * Mathf.Exp(-age / 0.00045f) * (0.035f * (1f - 0.6f * rev) + 0.010f) * (0.5f + 0.5f * load)
+                : 0f;
+            tickLp += aTick * (ticks - tickLp); ticks -= tickLp;
+            float whine = (Mathf.Sin(Tau * 38f * (float)crankPhase)
+                         + 0.45f * Mathf.Sin(Tau * 76f * (float)crankPhase + 0.7f)) * 0.014f * rev * rev;
+            // overrun crackle: random pops on lift-off at high rpm
+            float crackle = 0f;
+            if (sThrottle < 0.18f && sRpm > 2800f && rnd.NextDouble() < (6f + 22f * rev) * dt) {
+                float popAmp = 0.35f + 0.65f * (float)rnd.NextDouble();
+                popThumpEnv = popAmp; popNoiseEnv = popAmp;
+                popThumpFreq = 65f + 80f * (float)rnd.NextDouble(); popPhase = 0;
+            }
+            if (popThumpEnv > 1e-4f || popNoiseEnv > 1e-4f) {
+                popPhase += popThumpFreq * dt;
+                crackle = Mathf.Sin(Tau * (float)(popPhase % 1.0)) * popThumpEnv
+                        + 0.7f * noise * popNoiseEnv;
+                popThumpEnv *= Mathf.Exp(-dt / 0.028f); popNoiseEnv *= Mathf.Exp(-dt / 0.009f);
+            }
+            crackLp += aCrack * (crackle - crackLp); crackle = crackLp;
+            float gain = 0.38f + 0.40f * rev + 0.15f * sThrottle;
+            float engine = (float)System.Math.Tanh(0.9f * (exhaust * 0.85f + intake * 0.40f
+                         + ticks + whine + crackle * 0.65f) * gain) * 0.95f;
             // wind and tyres: white noise through two one-pole low-passes, brighter with speed
             float white = (float)rnd.NextDouble() * 2f - 1f;
             float fc = 300f + 5000f * Mathf.Min(1f, sSpeed * 1.9f) + 1500f * sRough;
@@ -123,7 +213,7 @@ public class CarAudio : MonoBehaviour {
                 crash = lpT2 * 9f * envThud + ring * 0.35f * envRing + white * 0.25f * envThud * envThud;
                 envThud *= Mathf.Exp(-dt * 14f); envRing *= Mathf.Exp(-dt * 5f);
             }
-            float x = (engine * gain + wind * 0.7f + crash) * sVol;
+            float x = (engine + wind * 0.7f + crash) * sVol;
             data[i] = x * (27f + x * x) / (27f + 9f * x * x);   // soft clip
         }
     }
