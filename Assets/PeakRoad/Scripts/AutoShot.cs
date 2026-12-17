@@ -9,7 +9,7 @@ using Debug = UnityEngine.Debug;
 // Visits a few points on Peak Road, drives a short stretch, writes JPG screenshots and a
 // status log into <dir>, then quits. CI renders in software (llvmpipe), where a frame can
 // take seconds, so waits count frames and the simulation runs at a fixed step.
-public class AutoShot : MonoBehaviour {
+public partial class AutoShot : MonoBehaviour {
     // watchdog: a background thread reports progress even if the main thread stalls
     public static volatile int frames;
     public static volatile string phase = "init";
@@ -69,6 +69,14 @@ public class AutoShot : MonoBehaviour {
         // -autoshot-road (autoshot.yml mode road): only the road-bug spots, before/after the road fixes
         if (merged && System.Array.IndexOf(args, "-autoshot-road") >= 0) {
             yield return RoadSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
+        // -autoshot-signs (autoshot.yml mode sign): the road signs at 11 real places (AutoShotSigns.cs)
+        if (merged && System.Array.IndexOf(args, "-autoshot-signs") >= 0) {
+            yield return SignSpots(dir, game, log, clock);
             File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
             Debug.Log("AUTOSHOT DONE\n" + log);
             Application.Quit(0);

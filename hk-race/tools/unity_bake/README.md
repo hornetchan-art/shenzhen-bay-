@@ -123,3 +123,42 @@ height (97th percentile above the street) and wall/roof colours (median texels) 
 writes PRT2 tiles that carry each vertex's building centre. The game shows the box within 190 m and beyond 1 km and
 the photomesh in between, switching per building with a dithered cross-fade (`PeakRoad/BuildingNear`,
 `PeakRoad/BuildingFar`).
+
+## Road signs (sign_inputs.py, sign_models.py, sign_faces.py, road_signs.py)
+
+Direction, street-name and speed-limit signs on the corridor world, placed offline on the installed
+`Resources/Corridor` data; the game re-checks every sign at load (`RoadSigns.cs`). Work dir
+`S=/projects/sandbox/work/signs`, worktree `WT`. Commands as run on 2026-12-17:
+
+```bash
+# 1. OSM nodes (exit refs, place names) from the openstreetmap.fr PBF extracts -> sign_nodes.json
+$S/venv/bin/python $WT/hk-race/tools/unity_bake/sign_inputs.py $S/inputs/sign-inputs
+tar -czf $WT/read/data/sign-inputs.tar.gz -C $S/inputs sign-inputs
+#   3,012 nodes: Shenzhen 129 junctions (76 with ref), 564 places; Hong Kong 312 (303), 2,007
+
+# 2. Structures in Blender 5.2.6 (SGM1); prints "models ok" with the triangles per model
+LD_LIBRARY_PATH=$S/syslibs/root/usr/lib64 $S/blender/blender -b --factory-startup -t 4 \
+  --python $WT/hk-race/tools/unity_bake/sign_models.py -- $S/models
+gzip -9 -n -c $S/models/sign_models.bytes > $WT/Assets/PeakRoad/Resources/Corridor/sign_models.bytes
+
+# 3. Face sample sheet (every kind x region) to check styles and fonts
+$S/venv/bin/python $WT/hk-race/tools/unity_bake/sign_faces.py $S/bake/faces
+
+# 4. Placement + atlases (~57 s), the independent check, install
+OMP_NUM_THREADS=4 MPLCONFIGDIR=$S/tmp $S/venv/bin/python $WT/hk-race/tools/unity_bake/road_signs.py \
+  --corridor $WT/Assets/PeakRoad/Resources/Corridor --osm /projects/sandbox/work/inputs/corridor-inputs \
+  --nodes $S/inputs/sign-inputs/sign_nodes.json --lan $WT/Assets/Resources/game_data.json \
+  --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out01
+$S/venv/bin/python $WT/read/tools/signscan.py $WT/Assets/PeakRoad/Resources/Corridor $S/bake/out01 \
+  --json $S/bake/out01/signscan.json          # 'violations: road 0, building 0, deck 0, water 0, photo 0'
+gzip -9 -n -c $S/bake/out01/signs.bytes > $WT/Assets/PeakRoad/Resources/Corridor/signs.bytes
+cp $S/bake/out01/sign_atlas_0.png $S/bake/out01/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
+
+# 5. Comparison composites (CI face shot | baked face | references); --faces-only without shots
+$S/venv/bin/python $WT/read/tools/signcompare.py $S/shots/sign $S/refs $S/bake/out01 $S/compare --faces-only
+```
+
+Fonts in `$S/fonts` (OFL, rendered into the atlases only): `NotoSansSC[wght].ttf`, `NotoSansTC[wght].ttf`,
+`NotoSans[wdth,wght].ttf` from `https://github.com/google/fonts/raw/main/ofl/`. Re-run step 4 after every road
+re-bake (step 1-3 outputs stay). Bake out01: 5,861 signs (direction 242, street 5,201, speed 418; Shenzhen 3,435,
+Hong Kong 2,426), 6,205 structure instances of 10 models, two 4096² atlases. Formats SGM1 / SGN1: `read/SYSTEM.md` §7.

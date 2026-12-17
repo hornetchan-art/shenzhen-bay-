@@ -10,6 +10,8 @@
 | Node | ≥ 24（用过 24.23） | `bake.mjs`、`bake_buildings.mjs`（实景网格解码）：在 `hk-race/tools/unity_bake` 里 `npm install`，再 `cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.js basis_transcoder.cjs` |
 | .NET SDK | ≥ 8（用过 9.0） | `tools/cscheck` 编译检查 |
 | Blender | Python 模块 `bpy`（`render_impostors.py` 的写法是 `python render_impostors.py ...`） | 只有重新渲染公告板树时要用 |
+| Blender | 5.2.6 LTS（Linux x64 发布包，解压在 `/projects/sandbox/work/signs/blender`），无界面运行 | `sign_models.py`（路牌的立柱、悬臂、门架） |
+| Python 包（路牌） | `osmium`（pyosmium 4.4.0）、`pypinyin` 0.55.0、`opencc-python-reimplemented` 0.1.7，已写进 `requirements.txt` | `sign_inputs.py`（读 PBF）、`road_signs.py`（深圳英文补拼音、香港中文转港式繁体） |
 | Unity | 6000.3.30f1 | 只在 CI 里（GameCI 的 Docker 镜像）；开发机上没有 |
 
 在 Kiro 沙箱里：
@@ -22,6 +24,15 @@ export MPLCONFIGDIR=/projects/sandbox/work/tmp          # matplotlib 要一个�
 沙箱的主目录是只读的（dotnet 会报 `Read-only file system: /root/.dotnet`）；`tools/cscheck/check.sh` 发现这种情况会自动改用 `/projects/sandbox/work` 下的 `dotnethome`、`nuget`、`tmp`。
 
 沙箱里 `/tmp` 的文件到下一个命令可能就不见了，临时文件放 `/projects/sandbox/work/tmp`。
+
+沙箱的 `/` 是只读的，装不了 Blender 要的系统库（libX11、libXrender、libSM 等）。这些库是从 AL2023 的 RPM 包里解出来的，放在 `/projects/sandbox/work/signs/syslibs/root/usr/lib64`，运行时用 `LD_LIBRARY_PATH` 指过去：
+
+```bash
+LD_LIBRARY_PATH=/projects/sandbox/work/signs/syslibs/root/usr/lib64 /projects/sandbox/work/signs/blender/blender \
+  -b --factory-startup -t 4 --python <脚本> -- <参数>
+```
+
+Blender 脚本出错时退出码仍是 0，所以 `sign_models.py` 在自检失败时自己 `sys.exit(1)`。和修路的机器人共用一台机器时，烘焙用 `OMP_NUM_THREADS=4`、Blender 用 `-t 4`。
 
 ## 2. 仓库里的工具
 
@@ -49,6 +60,10 @@ export MPLCONFIGDIR=/projects/sandbox/work/tmp          # matplotlib 要一个�
 | `plan_corridor.py`、`bake_buildings.mjs` | 香港沿路的实景楼宇 → `Resources/Corridor/photo` | 见 `README.md` 的 “Corridor buildings” |
 | `ocean_normal.py` | 海浪法线贴图 `Resources/PeakRoad/pbr/sea_normal.png` | `python ocean_normal.py` |
 | `facades.py` | 外墙纹理数组 `Resources/PeakRoad/facades/`、隧道瓷砖 `textures/tunnel_tiles.jpg`、预览 `facades_preview.jpg` | `python facades.py <ambientCG 目录>`（下载见第 5 节） |
+| `sign_inputs.py` | 路牌用的 OSM 节点快照 `sign_nodes.json`（出口编号 `motorway_junction`、带中英文名的 `place`），从 download.openstreetmap.fr 的香港和广东 PBF 里取；加 `README.txt`、`SHA256SUMS` | `python sign_inputs.py /projects/sandbox/work/signs/inputs/sign-inputs`，再 `tar -czf read/data/sign-inputs.tar.gz -C /projects/sandbox/work/signs/inputs sign-inputs`（第 6 节） |
+| `sign_models.py` | 路牌结构（`post_76`、`post_114`、`cantilever_6/9_L/_R`、`gantry_14…36`，镀锌钢，Blender 程序建模）→ `sign_models.bytes`（SGM1）、`sign_models.json`、预览图 | 第 1 节的 Blender 命令，`--python sign_models.py -- /projects/sandbox/work/signs/models`；打印 `models ok` 和每个模型的三角形数；`gzip -9 -n -c` 装进 `Resources/Corridor/sign_models.bytes` |
+| `sign_faces.py`、`sign_terms.json` | 路牌牌面的排版（香港 TD 式、深圳 GB 5768.2）和图集打包，`road_signs.py` 调用；`sign_terms.json` 是香港中文的手工词表（每条有来源） | 样张：`python sign_faces.py /projects/sandbox/work/signs/bake/faces`（写 `faces_samples.jpg`） |
+| `road_signs.py` | 在已安装的路网上放路牌（去向牌、路名牌、限速牌）→ `signs.bytes`（SGN1）、`sign_atlas_0/1.png`、`signs.json`、`signs_report.json` | 见第 3 节末尾 |
 | `ui_font.py` | UI 字体 `Resources/PeakRoad/UIFont.ttf`（C# 字符串、路名、原字体里的字全收）；给第二个参数时还生成 HUD 数字字体 `HudFont.ttf`（Inter Display SemiBold：ASCII 和几个符号，数字指向等宽字形） | `python ui_font.py NotoSansSC[wght].ttf [InterDisplay-SemiBold.ttf]`（Google Fonts 的 `ofl/notosanssc`；Inter 4.1 发布包的 `extras/ttf/`）。**加了新的中文字符串后要重跑**，不然新字显示成方块 |
 
 ## 3. 重建深港全程的数据
@@ -79,6 +94,20 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 
 输出和 `read/data` 里的快照对应的是 out17（2026-12-15）。只改 C# 或着色器的话不用重建数据。
 
+**每次重建路网之后都要重新烘焙路牌**：游戏加载时会用自己的路面查询重新检查每块路牌，压到路面、楼或桥面上的会被丢掉，smoke 因此失败。路牌的输入（`sign-inputs.tar.gz` 解压到 `/projects/sandbox/work/signs/inputs`）、字体（`/projects/sandbox/work/signs/fonts`：Noto Sans SC、TC 和 Noto Sans 可变字体，`ofl/notosanssc`、`ofl/notosanstc`、`ofl/notosans`）、结构模型（`sign_models.json`）不用重做：
+
+```bash
+WT=<仓库>; S=/projects/sandbox/work/signs; C=$WT/Assets/PeakRoad/Resources/Corridor
+OMP_NUM_THREADS=4 MPLCONFIGDIR=$S/tmp $S/venv/bin/python $WT/hk-race/tools/unity_bake/road_signs.py \
+  --corridor $C --osm /projects/sandbox/work/inputs/corridor-inputs --nodes $S/inputs/sign-inputs/sign_nodes.json \
+  --lan $WT/Assets/Resources/game_data.json --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out01   # 约 1 分钟
+$S/venv/bin/python $WT/read/tools/signscan.py $C $S/bake/out01 --json $S/bake/out01/signscan.json   # 必须 road 0, building 0, deck 0
+gzip -9 -n -c $S/bake/out01/signs.bytes > $C/signs.bytes
+cp $S/bake/out01/sign_atlas_0.png $S/bake/out01/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
+```
+
+out01（2026-12-17）：5,861 块路牌（去向 242、路名 5,201、限速 418；深圳 3,435、香港 2,426），丢掉的候选按原因：路面 484、楼 131、放不下 34、实景区 30、海 15、限速值不在系列里 1、桥面 1、出界 1；signscan 0 违规。每次换一个新的 `outNN` 目录，和上一次的 `signs_report.json` 比数字。
+
 ## 4. `read/tools/` 里的工具
 
 | 文件 | 作用 | 用法 |
@@ -92,6 +121,8 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 | `vehicle_profiles.py` | 画车流各车型的侧面轮廓、玻璃、车轮（数字抄自 `VehicleModels.cs`，两边要一起改） | `python vehicle_profiles.py [out.png]` |
 | `hud_mock.py` | HUD 设计稿：iPhone 13 分辨率（2532 × 1170，3 像素每点），按线性光混合把玻璃面板、文字、小地图（真实路网、路线、海）画在一张截图上。画的是第一轮的大面板布局（190 × 112 pt 的卡片），第三轮的紧凑布局没有改进去 | `HUD_FONTS=<字体目录> python hud_mock.py <截图.jpg> <输出.png> [路线位置 m]`；字体目录里要有 `InterDisplay-SemiBold.ttf` 和 `NotoSansSC-500.ttf`（可变字体用 fontTools 的 instancer 取 500 字重） |
 | `hud_glass_mock.py` | 紧凑布局（第三轮起）的设计稿，用来比较几种玻璃设置：同样按线性光混合，画在不带 GUI 的 autoshot 截图上，每种设置一列（`VARIANTS`：A = 第一到三轮的深色玻璃，D = 第四轮的透明玻璃和文字阴影）；小地图只是一块深色占位 | `HUD_FONTS=<字体目录> python hud_glass_mock.py <输出.jpg> <背景1.jpg> [<背景2.jpg> ...]`；背景用 `autoshot-<分支>` 的 `corridor/*_driving.jpg`（第四轮用了 01、05、07：桥上的天空、港岛的亮墙、山顶道的树） |
+| `signscan.py` | 路牌的独立程序检查：只读 SGN1、SGM1 和路网数据，用 shapely 多边形（不是烘焙用的 32 m 格子）重新实现放置规则，按类型和地区计数，按规则数违规；`road`、`building`、`deck` 有违规时退出码 1。`--selftest` 在内存里把一块路牌挪到车道上，必须正好报 1 个 road 违规 | `python signscan.py <Resources/Corridor> <烘焙目录> [--json 路径] [--selftest]`（命令见第 3 节） |
+| `signcompare.py` | 路牌对照图：每个 CI 地点一张，CI 截图按 `status.txt` 的 `rect=` 裁剪（放大 20 %）、烘焙出来的牌面（按 `signs.json` 的 UV 从图集裁）、参考图（`refs.json`，标注作者和授权）并排。`--faces-only` 不要截图 | `python signcompare.py <截图目录> /projects/sandbox/work/signs/refs <烘焙目录> <输出目录> [--faces-only]`；截图从 `git show origin/signshot-<分支>:sign/<名字>.jpg` 取 |
 | `requirements.txt` | 开发机的 Python 包版本 | `pip install -r requirements.txt` |
 
 ## 5. 没有脚本的手工步骤
@@ -114,6 +145,8 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 - `selection_hk.json`：沿路的实景瓦片选择（`plan_corridor.py` 的输出）
 - `hk_track.json`：等于 `hk-race/track.json`
 
+`read/data/sign-inputs.tar.gz`（路牌，`sign_inputs.py` 生成，一个顶层目录 `sign-inputs/`）：`sign_nodes.json`（3,012 个 OSM 节点：深圳 129 个出口节点（76 个有编号）、564 个地名；香港 312 个（303 个有编号）、2,007 个地名，北纬 22.19–22.60、东经 113.85–114.30）、`README.txt`（来源、两个 PBF 的复制时间戳：香港 2026-12-17、广东 2026-12-09）、`SHA256SUMS`（解压后 `sha256sum -c SHA256SUMS`）。2026-12-16 时 overpass-api.de 回 406、几个镜像数据库出错，所以改用 PBF。
+
 没打包、可以重新下载的：Copernicus DEM 两块和 WorldCover 两块（第 3 节的地址，大小和开发机上的一致）、地政总署 DTM（CSDI 门户）。实景网格瓦片缓存（约 4 GB）没有保留，重新烘焙实景楼宇时会重新下载。
 
 ## 7. 数据来源和授权
@@ -128,6 +161,11 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 | 路面 PBR、照片外墙 | ambientCG | CC0 |
 | 树、天空 | Poly Haven | CC0 |
 | UI 字体 | Noto Sans SC | SIL OFL 1.1（`Resources/PeakRoad/UIFont-OFL.txt`） |
+| 路牌牌面上的字 | Noto Sans SC、Noto Sans TC、Noto Sans（Google Fonts） | SIL OFL 1.1；只画进路牌贴图，字体文件不随应用发布 |
+| 路牌结构模型 | 自己用 Blender 5.2.6 程序建模（`sign_models.py`） | 本项目自有 |
+| 路牌的出口编号、地名 | © OpenStreetMap contributors（`sign-inputs.tar.gz`） | ODbL 1.0，要署名 |
+| 路牌文字补全的工具 | pypinyin（拼音）、opencc-python-reimplemented（港式繁体）、pyosmium（读 PBF） | MIT、Apache-2.0、BSD-2-Clause；只在烘焙时用 |
+| 路牌参考图 | Wikimedia Commons 的 GB 5768.2 / 香港标准图和照片（`/projects/sandbox/work/signs/refs/SOURCES.txt`） | 公有领域、CC0、CC BY-SA 4.0；只用来对照，不进仓库、不随应用发布 |
 | HUD 数字字体 | Inter Display SemiBold 4.1（© The Inter Project Authors） | SIL OFL 1.1（`Resources/PeakRoad/HudFont-OFL.txt`） |
 | 玩家车模 U9X | Sketchfab，Ddiaz Design | CC BY-NC-SA 4.0：只能非商业使用，要署名（HUD 底部有） |
 | 深圳卫星图（lan） | Esri World Imagery | 不能随应用再分发，上架前要换（见 `docs/UNITY_ROADMAP.md`） |
