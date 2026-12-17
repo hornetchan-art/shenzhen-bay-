@@ -66,6 +66,14 @@ public class AutoShot : MonoBehaviour {
         bool merged = game.map != null && game.map.MergedWorld;
         float[] stops = merged ? new[] { 0.011f, 0.12f, 0.39f, 0.56f, 0.74f, 0.87f, 0.91f, 0.97f } : new[] { 8f, 620f, 1650f, 2700f, 3600f };
         if (merged && game.Cam != null) game.Cam.farClipPlane = 3500f;   // software rendering: less to draw
+        // -autoshot-road (autoshot.yml mode road): only the road-bug spots, before/after the road fixes
+        if (merged && System.Array.IndexOf(args, "-autoshot-road") >= 0) {
+            yield return RoadSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         if (hudShots) {
             if (merged) yield return HudShots(dir, game, log, clock);
             File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
@@ -212,6 +220,59 @@ public class AutoShot : MonoBehaviour {
         yield return Shot(dir, "92_showroom_close", game, log, clock);
         Destroy(root.gameObject);
         game.enabled = true;
+    }
+
+    // The spots of the road bugs (.agents/tasks/road-fix/bugs.md: steps, ridges, wedge gaps, levels),
+    // photographed the same way before and after the fixes (-autoshot-road). Route spots by metres along
+    // the route, world spots by position and heading; cameras: the game's own chase camera, or low
+    // (beside the car, at the road), high (above and behind) and side (far to the right).
+    IEnumerator RoadSpots(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        game.hud = false;
+        var spots = new (string name, float s, float x, float z, float heading, string[] cams)[] {
+            ("road_01_bay_bridge_ridge", 6900f, 0, 0, 0, new[] { "chase", "side" }),
+            ("road_02_bridge_start", 5175f, 0, 0, 0, new[] { "low" }),
+            ("road_03_tlh_crest", 24690f, 0, 0, 0, new[] { "low" }),
+            ("road_04_tlh_sag", 23680f, 0, 0, 0, new[] { "low" }),
+            ("road_05_cheung_tsing_crest", 33575f, 0, 0, 0, new[] { "low" }),
+            ("road_06_wkh_ridge", 41150f, 0, 0, 0, new[] { "side" }),
+            ("road_07_crw_whc", 47010f, 0, 0, 0, new[] { "high" }),
+            ("road_08_eastern_qrw", 47318f, 0, 0, 0, new[] { "chase", "high" }),
+            ("road_09_magazine_gap_edge", 50755f, 0, 0, 0, new[] { "low" }),
+            ("road_10_peak_junction", 51232f, 0, 0, 0, new[] { "chase" }),
+            ("road_11_iec_deck_gap", -1f, 15774.4f, -12044.1f, -152f, new[] { "high" }),
+            ("road_12_garden_road", -1f, 11925.2f, -13667.8f, 75.5f, new[] { "high" }),
+            ("road_13_eastern_st_n_pier", 47090f, 0, 0, 0, new[] { "chase" }),
+            ("road_14_bay_bridge_width", 5770f, 0, 0, 0, new[] { "chase", "high" }),
+            ("road_15_tai_lam_toll", 23570f, 0, 0, 0, new[] { "high" }),
+            ("road_16_bay_bridge_lamps", 5600f, 0, 0, 0, new[] { "side" }),
+            ("road_17_tsing_kwai_deck", 36480f, 0, 0, 0, new[] { "chase" }),
+            ("road_18_kwai_chung", 37700f, 0, 0, 0, new[] { "side" }),
+        };
+        foreach (var sp in spots) {
+            phase = "road " + sp.name;
+            if (sp.s >= 0) game.TeleportForTest(sp.s);
+            else {
+                // world spot: the car 20 m before the point, heading towards it
+                float hr = sp.heading * Mathf.Deg2Rad;
+                game.PlaceAtForTest(new Vector2(sp.x, sp.z) - new Vector2(Mathf.Sin(hr), Mathf.Cos(hr)) * 20f, sp.heading);
+            }
+            yield return Frames(3);
+            var car = game.CarTransform; var cam = game.Cam;
+            foreach (var c in sp.cams) {
+                if (c == "chase" || car == null || cam == null) { yield return Shot(dir, $"{sp.name}_{c}", game, log, clock); continue; }
+                game.enabled = false;                   // the camera stays where it is put
+                var p = car.position;
+                var f = car.forward; f.y = 0; f.Normalize();
+                var r = Vector3.Cross(Vector3.up, f); var u = Vector3.up;
+                if (c == "low") { cam.transform.position = p + r * 2.6f + u * 0.45f - f * 3.0f; cam.transform.LookAt(p + f * 8f + u * 0.2f); }
+                else if (c == "high") { cam.transform.position = p + u * 14f - f * 18f + r * 6f; cam.transform.LookAt(p + f * 25f); }
+                else { cam.transform.position = p + r * 45f + u * 10f; cam.transform.LookAt(p + f * 40f); }
+                yield return Frames(3);
+                yield return Shot(dir, $"{sp.name}_{c}", game, log, clock);
+                game.enabled = true;
+                yield return Frames(1);
+            }
+        }
     }
 
     // The HUD in the situations it has to show (-autoshot-hud): the start, a timed run on the

@@ -10,13 +10,15 @@ name: Autoshot (Linux visual check)
 #               Metal draw it, at the phone's resolution and safe area) -> `simshot` / `simshot-<branch>`. Jobs
 #               sim-project (Unity on Ubuntu -> Xcode project for the Simulator SDK) and sim-shots
 #               (xcodebuild with Xcode 26, simctl; the game waits for each screenshot: -autoshot-wait)
+#   mode road:  the 18 road-bug spots of the road-fix work (AutoShot.RoadSpots, 1280 x 720, no HUD;
+#               before/after comparison) -> `roadshot` (main) / `roadshot-<branch>`
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator"
+        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator; road = the road-bug spots (Linux)"
         type: choice
-        options: [route, hud, sim]
+        options: [route, hud, sim, road]
         default: route
 
 permissions:
@@ -109,6 +111,7 @@ jobs:
             run hud 3600 -corridor -force-vulkan -autoshot-gui -autoshot-hud -safe-insets 0.0557,0.0557,0.0538,0
             exit 0
           fi
+          if [ "${{ inputs.mode }}" = road ]; then SW=1280 SH=720; run road 3600 -corridor -force-vulkan -autoshot-road; exit 0; fi
           run corridor 4500 -corridor -force-vulkan
           # the fallback only when the first run drew nothing at all (the old Present stall);
           # a run stopped at the time limit keeps the shots it took
@@ -126,8 +129,8 @@ jobs:
           echo "run ${{ github.run_id }} from ${{ github.sha }}" > RUN.txt
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
-          # main publishes to `autoshot`, other branches to `autoshot-<branch>` (mode hud: `hudshot...`)
-          base=autoshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot
+          # main publishes to `autoshot`, other branches to `autoshot-<branch>` (mode hud: `hudshot...`, road: `roadshot...`)
+          base=autoshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot; [ "${{ inputs.mode }}" = road ] && base=roadshot
           dest=$base; [ "${{ github.ref_name }}" != main ] && dest="$base-${{ github.ref_name }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"
 

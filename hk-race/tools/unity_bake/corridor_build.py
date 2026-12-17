@@ -15,7 +15,9 @@ World frame: ENU metres from ORIGIN on the WGS84 ellipsoid; Unity x = east, y = 
 (y includes the drop of the earth's curvature, ~29 m at The Peak).
 Outputs (OUT):
   roads.bytes        every road as a 3D polyline every <= 10 m (bridges lifted, sub-sea tunnels
-                     lowered), with width, lanes, flags; our Peak Road last
+                     lowered), with width, lanes, flags; our Peak Road last (RDS2: the heights
+                     include the surface lift); then an HWD1 trailer with the half width per
+                     point (tapered where ways join end to end)
   route_track.json   the route every 2 m with road heights (PeakTrack format) + road names
   terrain_XX.bytes   60 m terrain chunks (TER1), lowered under roads so no road is buried
   heightgrid.bytes   the same 60 m grid for the game (off-road driving, camera, water)
@@ -203,6 +205,89 @@ for wi, r in enumerate(road_list):
 road_list = [r for r in road_list if len(r['nodes']) >= 2]
 print('joined', snapped, 'loose way ends to the road next to them')
 
+# ---------------------------------------------------------------- half widths per node (V12)
+# Each OSM way has one width (width_of), and OSM splits a road where its lane count changes, so
+# where two ways meet end to end the asphalt bulged, the deck ribbons and parapets stepped sideways
+# and the game's carriageway stepped, by a lane or more. Chains of ways joined end to end (exactly
+# two way ends at the node and no other way through it, bend <= 120 degrees; the Peak Road is not in
+# road_list) get a half width per node: their ways' w/2 as a step function along the chain (each
+# segment its way's), box-filtered over the chain's arc length (HALF_WIN, HALF_WIN_EXPR with a
+# motorway/trunk way in the chain), the window clamped to the chain (rings wrap around). A shared
+# node has one value. Ways in no chain or in a chain of one width keep exactly w/2. HW[ri] goes to
+# roads.bytes (HWD1 trailer) and to road_surface.py; r['w'] and the height solve are unchanged.
+HALF_WIN, HALF_WIN_EXPR = 40.0, 80.0
+def chain_halfs():
+    nW = len(road_list)
+    HW = [np.full(len(r['nodes']), r['w'] / 2) for r in road_list]
+    occ = np.zeros(N, int)
+    for r in road_list: np.add.at(occ, r['nodes'], 1)
+    w_end = defaultdict(list)
+    for wi, r in enumerate(road_list):
+        w_end[r['nodes'][0]].append((wi, 0)); w_end[r['nodes'][-1]].append((wi, -1))
+    def away(wi, e):
+        nd = road_list[wi]['nodes']; d = XY[nd[1 if e == 0 else -2]] - XY[nd[e]]
+        return d / (np.linalg.norm(d) + 1e-9)
+    link = {}                                         # (way, end) -> (way, end) of the continuation
+    for k, l in w_end.items():
+        if len(l) != 2 or occ[k] != 2 or l[0][0] == l[1][0]: continue
+        (a, ea_), (b_, eb_) = l
+        if np.degrees(np.arccos(np.clip(-np.dot(away(a, ea_), away(b_, eb_)), -1, 1))) > 120: continue
+        link[(a, ea_)] = (b_, eb_); link[(b_, eb_)] = (a, ea_)
+    seen = np.zeros(nW, bool); nch = nchg = npt_chg = nring = 0
+    for w0 in range(nW):
+        if seen[w0]: continue
+        # back from w0's first node to the chain's first way and its free end (once around a ring)
+        cur, ent, ring = w0, 0, False
+        while (cur, ent) in link:
+            pw, pe = link[(cur, ent)]
+            if pw == w0: ring = True; break
+            cur, ent = pw, (-1 if pe == 0 else 0)
+        if ring: cur, ent = w0, 0
+        seq = []; c_, ce = cur, ent                   # (way, the end the chain enters it by)
+        while True:
+            seq.append((c_, ce)); seen[c_] = True
+            oe = -1 if ce == 0 else 0
+            if (c_, oe) not in link: break
+            nw_, ne_ = link[(c_, oe)]
+            if seen[nw_]: break
+            c_, ce = nw_, ne_
+        if len(seq) < 2: continue
+        nch += 1
+        hw_ = np.array([road_list[c_]['w'] / 2 for c_, _ in seq])
+        if (hw_ == hw_[0]).all(): continue
+        nchg += 1; nring += ring
+        # the chain's nodes on one polyline (each way after the first without its shared first node)
+        pos, hseg, own = [], [], []
+        for k, (c_, ce) in enumerate(seq):
+            ix = np.arange(len(road_list[c_]['nodes']))
+            if ce == -1: ix = ix[::-1]
+            own.append((c_, ix, sum(len(q) for q in pos) - (1 if k else 0)))
+            q = XY[np.asarray(road_list[c_]['nodes'])[ix]]
+            pos.append(q if k == 0 else q[1:]); hseg.append(np.full(len(ix) - 1, hw_[k]))
+        pos = np.vstack(pos); hseg = np.concatenate(hseg)
+        S_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pos, axis=0), axis=1))]; Lc = S_[-1]
+        if Lc < 1e-6: continue
+        F_ = np.r_[0, np.cumsum(hseg * np.diff(S_))]       # integral of the step function: linear between nodes
+        win = HALF_WIN_EXPR if min(road_list[c_]['class'] for c_, _ in seq) <= 1 else HALF_WIN
+        if ring:
+            def Fx(s): return np.floor(s / Lc) * F_[-1] + np.interp(np.mod(s, Lc), S_, F_)
+            lo, hi = S_ - win / 2, S_ + win / 2
+        else:
+            def Fx(s): return np.interp(s, S_, F_)
+            lo, hi = np.maximum(0, S_ - win / 2), np.minimum(Lc, S_ + win / 2)
+        sm = (Fx(hi) - Fx(lo)) / np.maximum(hi - lo, 1e-9)
+        # rounding: a node whose window holds one width keeps exactly that w/2
+        for hs_ in (np.r_[hseg[:1], hseg], np.r_[hseg, hseg[-1:]]):
+            sm = np.where(np.abs(sm - hs_) < 1e-6, hs_, sm)
+        if ring: sm[-1] = sm[0]
+        for c_, ix, off in own:
+            HW[c_][ix] = sm[off:off + len(ix)]
+        npt_chg += sum(int((HW[c_] != road_list[c_]['w'] / 2).sum()) for c_, _, _ in own)
+    print(f'half widths: {nch} chains of ways joined end to end, {nchg} with a width change ({nring} rings), '
+          f'{npt_chg} way points tapered (window {HALF_WIN:.0f} m, {HALF_WIN_EXPR:.0f} m with a motorway/trunk way)')
+    return HW
+HW = chain_halfs()
+
 # edges
 ea, eb, est, ebr, etu, ehalf = [], [], [], [], [], []
 for r in road_list:
@@ -288,10 +373,18 @@ for wi, r in enumerate(road_list):
     oc_dir.append(d); oc_way.append(np.full(len(n), wi))
 oc_node = np.concatenate(oc_node); oc_layer = np.concatenate(oc_layer); oc_half = np.concatenate(oc_half)
 oc_dir = np.vstack(oc_dir); oc_way = np.concatenate(oc_way)
+oc_tun = np.array([road_list[w]['tunnel'] for w in oc_way], bool)
 oc_tree = cKDTree(XY[oc_node])
+cb_along = [0]                  # bridge nodes whose lb the roads running along under them raised (last call)
 def crossing_bounds(hcur):
-    """lb from roads crossing under each bridge node, ub from roads crossing over each tunnel node"""
-    lbc = np.full(N, -np.inf); ubc = np.full(N, np.inf)
+    """lb from roads crossing under each bridge node, ub from roads crossing over each tunnel node.
+    A lower-layer road (not a tunnel) running along under a bridge (overlapping the deck in plan,
+    any direction; with >= 1 m of overlap 126 such points stayed above the deck underside, most of
+    them roads overlapping by less than that) also counts at bridge nodes >= 60 m (graph distance) from the nearest
+    anchor: with only the crossings, the solve could put a viaduct below the road it runs over
+    (V14). Tunnels left out: a twin tube under a viaduct's portal node gave it a bound above the
+    tunnel's roof limit"""
+    lbc = np.full(N, -np.inf); ubc = np.full(N, np.inf); lbx = np.full(N, -np.inf)    # lbx: crossings only
     sel = np.nonzero(free[oc_node])[0]
     pairs = oc_tree.query_ball_point(XY[oc_node[sel]], r=16.0)
     for k, js in zip(sel, pairs):
@@ -301,19 +394,40 @@ def crossing_bounds(hcur):
         js = js[(oc_way[js] != oc_way[k]) & (oc_node[js] != i)]
         if not len(js): continue
         dd = np.linalg.norm(XY[oc_node[js]] - XY[i], axis=1)
-        js = js[(dd < oc_half[js] + oc_half[k] + 0.5) & (np.abs((oc_dir[js] * oc_dir[k]).sum(1)) < 0.9)]
-        if not len(js): continue
+        cross = (dd < oc_half[js] + oc_half[k] + 0.5) & (np.abs((oc_dir[js] * oc_dir[k]).sum(1)) < 0.9)
+        along = (dd < oc_half[js] + oc_half[k]) & (dist[i] >= 60.0) & bridge_n[i] & ~oc_tun[js]
+        m_ = cross | along
+        if not m_.any(): continue
+        js, cross = js[m_], cross[m_]
         zj = hcur[oc_node[js]] + up0[oc_node[js]] - up0[i]
-        below = oc_layer[js] < oc_layer[k]; above = oc_layer[js] > oc_layer[k]
-        if bridge_n[i] and below.any(): lbc[i] = max(lbc[i], zj[below].max() + 5.5)
+        below = oc_layer[js] < oc_layer[k]; above = cross & (oc_layer[js] > oc_layer[k])
+        if bridge_n[i] and below.any():
+            lbc[i] = max(lbc[i], zj[below].max() + 5.5)
+            if (below & cross).any(): lbx[i] = max(lbx[i], zj[below & cross].max() + 5.5)
         if tunnel_n[i] and above.any(): ubc[i] = min(ubc[i], zj[above].min() - 7.5)
+    cb_along[0] = int((lbc > lbx).sum())
     return lbc, ubc
 se, sl = E[solve_e], Lm[solve_e]
+def smoothstep(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+# the 7.5 m ground cover over a land tunnel tapers to 0 over the first 60 m from a portal (graph
+# distance along tunnel edges from the nearest tunnel end shared with a non-tunnel way): the full
+# cover right up to the portal forced a V-shaped dip just inside it (Tai Lam -5.8 % -> +9.7 %)
+in_nontunnel = np.zeros(N, bool); in_nontunnel[E[~is_tunnel].ravel()] = True
+portal = np.array(sorted({i for r in road_list if r['tunnel'] for i in (r['nodes'][0], r['nodes'][-1]) if in_nontunnel[i]}), int)
+_ta, _tb = np.minimum(E[is_tunnel, 0], E[is_tunnel, 1]), np.maximum(E[is_tunnel, 0], E[is_tunnel, 1])
+_, _tu = np.unique(_ta.astype(np.int64) * N + _tb, return_index=True)          # one edge per node pair
+_ta, _tb, _tl = _ta[_tu], _tb[_tu], Lm[is_tunnel][_tu]
+G_tun = sparse.coo_matrix((np.r_[_tl, _tl], (np.r_[_ta, _tb], np.r_[_tb, _ta])), shape=(N, N)).tocsr()
+d_portal = dijkstra(G_tun, directed=False, indices=portal, min_only=True) if len(portal) else np.full(N, np.inf)
+cover = 7.5 * smoothstep(np.where(np.isfinite(d_portal), d_portal, 60.0) / 60.0)
+print('tunnel portals', len(portal), 'tunnel nodes with a tapered cover (< 60 m from a portal)', int((tunnel_n & (d_portal < 60.0)).sum()))
 def bounds(hcur):
     lbc, ubc = crossing_bounds(hcur)
     lb = np.where(free & bridge_n & water, GEOID_N + 12.0, -np.inf)
     lb = np.where(free & bridge_n, np.maximum(lb, lbc), -np.inf)
-    ub = np.where(free & tunnel_n & water, GEOID_N - 12.0, ground - 7.5)   # roof under the sea / the ground
+    ub = np.where(free & tunnel_n & water, GEOID_N - 12.0, ground - cover)   # roof under the sea / the ground
     ub = np.where(free & tunnel_n, np.minimum(ub, ubc), np.inf)
     # grade-limited envelopes (cliffs and shorelines under a structure would otherwise make its
     # profile jump), then never more than a 12 % ramp from the nearest anchor (tight urban
@@ -352,7 +466,8 @@ for rnd in range(3):            # crossing clearances depend on the solved heigh
         vl = free & ~fix & (hs < lb - 0.01); vu = free & ~fix & (hs > ub + 0.01)
         if not (vl.any() or vu.any()): break
         hs[vl] = lb[vl]; hs[vu] = ub[vu]; fix |= vl | vu
-    print(f'structure solve round {rnd}: {int(np.isfinite(lb).sum())} bridge and {int(np.isfinite(ub).sum())} tunnel nodes with a clearance, {it + 1} passes')
+    print(f'structure solve round {rnd}: {int(np.isfinite(lb).sum())} bridge and {int(np.isfinite(ub).sum())} tunnel nodes with a clearance '
+          f'({cb_along[0]} bridge nodes raised by a lower road running along under them), {it + 1} passes')
 h = np.where(free, hs, h)
 for _ in range(10):   # soften the kinks where the profile meets a clearance
     h = np.where(free, 0.5 * h + 0.5 * neighbour_mean(h, solve_e), h)
@@ -364,14 +479,29 @@ alle = np.ones(len(E), bool)
 for _ in range(40):
     h = np.where(near_peak, h, 0.5 * h + 0.5 * neighbour_mean(h, alle))
     h = np.clip(h, lb, ub)
-for _ in range(60):
-    # along each road a point may not stick out of the line through its neighbours by more than
-    # 6 cm (grade change <= ~2.4 % per 10 m); pull such points back half way
-    m2 = neighbour_mean(h, alle)
-    dev = h - m2
-    lim = 0.06
-    h = np.where(near_peak, h, np.where(np.abs(dev) > lim, h - 0.5 * (dev - np.sign(dev) * lim), h))
-    h = np.clip(h, lb, ub)
+def limit_grades(h, move, lim=0.06, passes=600):
+    """Vertical curves: along each road a point may not stick out of the line through its
+    neighbours by more than lim (grade change <= ~1.2 % at 10 m spacing), nor by more than a 3 %
+    grade change where the points are closer (0.06 m allowed 6 % at 2 m). Each pass pulls such a
+    point back half its excess and moves its neighbours the other way by 0.45 of it (shared as in
+    the neighbour mean), so where a clearance bound blocks the pull the neighbours take the bend,
+    and a bend that the anchors and bounds force is spread over the nodes around it. (Clipping to
+    the bounds after a plain pull left a corner wherever a bound was active: WHC 0 -> 4.6 -> 10 %,
+    Tai Lam -5.8 -> +9.7 %; giving the neighbours only the blocked part still kept most of the bend
+    at the bound node.) Only `move` nodes change; stops when none deviates by more than lim + 2 mm."""
+    w_ = 1 / Lm; Wi = np.zeros(N); np.add.at(Wi, E[:, 0], w_); np.add.at(Wi, E[:, 1], w_)
+    sa = w_ / np.maximum(Wi[E[:, 0]], 1e-12); sb = w_ / np.maximum(Wi[E[:, 1]], 1e-12)   # share of the other end in each end's mean
+    lim = np.minimum(lim, 0.03 / np.maximum(Wi, 1e-12))   # grade change = deviation x sum(1 / L)
+    for it in range(passes):
+        dev = h - neighbour_mean(h, alle)
+        ex = np.sign(dev) * np.maximum(0.0, np.abs(dev) - lim)          # excess over the limit
+        if not (move & (np.abs(ex) > 0.002)).any(): break
+        nb_ = np.zeros(N)
+        np.add.at(nb_, E[:, 1], ex[E[:, 0]] * sa); np.add.at(nb_, E[:, 0], ex[E[:, 1]] * sb)
+        h = np.where(move, np.clip(h - 0.5 * ex + 0.45 * nb_, lb, ub), h)
+    return h, it + 1
+h, _np = limit_grades(h, ~near_peak)
+print(f'grade limiter: {_np} passes')
 # 4. forks and merges: where a branch (a ramp, or a smaller road) leaves or joins the road it
 #    shares a node with, the two carriageways overlap for tens of metres, but OSM gives each line
 #    its own profile: ramps rose up to 1.3 m beside the main road there, and the car stepped up
@@ -403,9 +533,22 @@ def _hold_branches(h):
                 used = False
                 for k0 in [k for k, n_ in enumerate(nb) if n_ == _node]:
                     for step in (1, -1):                          # along B, away from the shared node
-                        walk = []; s_ = 0.0; k = k0; miss = 0
-                        while 0 <= k + step < len(nb) and s_ < 250.0 and miss < 3:
-                            j = nb[k + step]; s_ += float(np.linalg.norm(XY[j] - XY[nb[k]])); k += step
+                        walk = []; s_ = 0.0; k = k0; miss = 0; seq = nb; cur = B; hops = 0
+                        while s_ < 250.0 and miss < 3:
+                            if not (0 <= k + step < len(seq)):
+                                # B continues into another way end to end (OSM splits roads at name,
+                                # lane or bridge changes: Eastern Street 4 m south of Queen's Road
+                                # West): walk on along it, up to 3 ways, if it is a ground road not
+                                # ranked above the trunk
+                                e = seq[k]; ws_ = set(_own[e])
+                                if len(ws_) != 2 or hops >= 3: break
+                                C = next(iter(ws_ - {cur}))
+                                rc = road_list[C]; nc = rc['nodes']
+                                if C == A or rc['bridge'] or rc['tunnel'] or _rank(rc) < _rank(ra) or e not in (nc[0], nc[-1]): break
+                                seq = nc; cur = C; hops += 1
+                                k = 0 if nc[0] == e else len(nc) - 1; step = 1 if k == 0 else -1
+                                if not (0 <= k + step < len(seq)): break
+                            j = seq[k + step]; s_ += float(np.linalg.norm(XY[j] - XY[seq[k]])); k += step
                             d_, hA = _trunk_at(A, XY[j])
                             w_ = 0.0 if not np.isfinite(d_) or abs(h[j] - hA) > 3.0 else \
                                 float(np.clip((reach + 4.0 - d_) / 5.0, 0, 1))
@@ -445,14 +588,27 @@ def _hold_branches(h):
     for _ in range(2):
         z2 = zone.copy(); z2[E[zone[E[:, 0]], 1]] = True; z2[E[zone[E[:, 1]], 0]] = True; zone = z2
     zone &= ~near_peak & ~_held & ~(_trunk & ~_moved)      # trunks and fully held stretches stay
-    for _ in range(40):
-        m2 = neighbour_mean(h, alle); dev = h - m2
-        h = np.where(zone & (np.abs(dev) > 0.06), h - 0.5 * (dev - np.sign(dev) * 0.06), h)
-        h = np.clip(h, lb, ub)
+    h, _ = limit_grades(h, zone)                          # bound-aware: no corners where a clearance holds
     print(f'forks and merges: {_branches} branches held at their trunk while overlapping, {int(_moved.sum())} nodes moved '
           f'(p95 {np.percentile(np.abs(_delta[_moved]), 95) if _moved.any() else 0:.2f} m, max {np.abs(_delta).max():.2f} m)')
-    return h
-h = _hold_branches(h)
+    return h, _held
+h, held = _hold_branches(h)
+# the holds bend bridge and tunnel profiles again: the bound-aware limiter once more on structure
+# and approach nodes (held stretches and our Peak Road stay), then the holds again, since the
+# limiter moves trunks under the branches held at them (Robinson Road 49.11 km: a held link ended
+# 0.27 m under its bridge)
+h, _np = limit_grades(h, (in_struct | approach) & ~held & ~near_peak)
+h, held = _hold_branches(h)
+_gc = []
+for r in road_list:
+    if not (r['bridge'] or r['tunnel']) or len(r['nodes']) < 3: continue
+    nd = r['nodes']; ds = np.linalg.norm(np.diff(XY[nd], axis=0), axis=1)
+    g_ = np.diff(h[nd] + up0[nd]) / np.maximum(ds, 1e-6)
+    _gc.append(np.abs(np.diff(g_))[(ds[:-1] > 1.0) & (ds[1:] > 1.0)])
+_gc = np.concatenate(_gc) if _gc else np.zeros(1)
+print(f'structure limiter: {_np} passes; nodes outside the clearance bounds by > 0.01 m: '
+      f'{int(((h < lb - 0.01) | (h > ub + 0.01)).sum())}; structure nodes with a grade change > 4 %: {int((_gc > 0.04).sum())}, '
+      f'largest {_gc.max() * 100:.1f} %')
 Z = h + up0                                           # world up coordinate of the road surface
 gr = np.abs(Z[E[:, 1]] - Z[E[:, 0]]) / Lm
 print('grade p50/p99/max: roads', np.percentile(gr[~is_struct], [50, 99]).round(3), gr[~is_struct].max().round(2),
@@ -465,6 +621,43 @@ cols = int(round((X1 - X0) / STEPM)) + 1; rows = int(round((Z1 - Z0) / STEPM)) +
 GX, GZ = np.meshgrid(X0 + STEPM * np.arange(cols), Z0 + STEPM * np.arange(rows))   # rows south -> north
 glat, glon = world_to_ll(GX, GZ)
 Hm = ground_h(glat, glon) - GEOID_N                   # metres above the sea
+# viaducts out of the terrain: GLO-30 (used over the sea) is a surface model and the HK DTM
+# follows some viaducts too, so the raw grid holds bridge decks (a 6-21 m green ridge along the
+# Shenzhen Bay Bridge, ground above the West Kowloon Highway deck). Under every bridge (half
+# width + 40 m) the grid is refilled from the terrain beside it (harmonic fill) and only ever
+# lowered, before the blur, so the sea test below restores the water. Not within 60 m of a
+# bridge end that meets a ground road: embankments legitimately rise to the deck there.
+_be = E[is_bridge]; _ba = XY[_be[:, 0]]; _bd = XY[_be[:, 1]] - _ba; _bh = e_half[is_bridge]
+_bn = np.maximum(1, np.ceil(np.linalg.norm(_bd, axis=1) / 10.0).astype(int))      # samples every <= 10 m
+_bs = np.repeat(np.arange(len(_be)), _bn + 1)
+_bt = np.concatenate([np.linspace(0, 1, k + 1) for k in _bn])
+_btree = cKDTree(_ba[_bs] + _bd[_bs] * _bt[:, None])
+_G = np.c_[GX.ravel(), GZ.ravel()]
+_R = float(_bh.max()) + 40.0 + 5.0                    # any segment closer than half + 40 m has a sample within this
+_cand = np.nonzero(np.isfinite(_btree.query(_G, distance_upper_bound=_R)[0]))[0]
+_hits = _btree.query_ball_point(_G[_cand], r=_R)
+_pi = np.repeat(_cand, [len(x) for x in _hits]); _si = _bs[np.concatenate(_hits).astype(int)]
+_t = np.clip(((_G[_pi] - _ba[_si]) * _bd[_si]).sum(1) / np.maximum((_bd[_si] ** 2).sum(1), 1e-9), 0, 1)
+_dd = np.linalg.norm(_G[_pi] - _ba[_si] - _bd[_si] * _t[:, None], axis=1)
+vmask = np.zeros(rows * cols, bool); vmask[_pi[_dd < _bh[_si] + 40.0]] = True
+_ends = np.nonzero(bridge_n & in_ground)[0]           # bridge nodes shared with a ground way
+if len(_ends):
+    _near_end = cKDTree(XY[_ends]).query(_G, distance_upper_bound=60.0)[0] < 60.0
+    vmask &= ~_near_end
+vmask = vmask.reshape(rows, cols)
+_F = Hm.copy()
+for _it in range(400):                                # Jacobi passes, unmasked points fixed
+    _P = np.pad(_F, 1, mode='edge')
+    _nf = 0.25 * (_P[:-2, 1:-1] + _P[2:, 1:-1] + _P[1:-1, :-2] + _P[1:-1, 2:])
+    _ch = np.abs(_nf[vmask] - _F[vmask]).max() if vmask.any() else 0.0
+    _F[vmask] = _nf[vmask]
+    if _ch < 0.01: break
+_Hm0 = Hm
+Hm = np.where(vmask, np.minimum(Hm, _F), Hm)
+_low = _Hm0 - Hm
+print(f'viaducts out of the terrain: {int(vmask.sum())} grid points under bridges, {int((_low > 0.01).sum())} lowered '
+      f'(max {_low.max():.1f} m, {_it + 1} passes), '
+      f'{int(((ndimage.gaussian_filter(_Hm0, 0.6) > 0.6) & (ndimage.gaussian_filter(Hm, 0.6) <= 0.6)).sum())} turn from land to sea')
 Hm = ndimage.gaussian_filter(Hm, 0.6)
 sea = Hm <= 0.6
 Hm = np.where(sea, -6.0, Hm)                          # seabed below the water plane
@@ -519,6 +712,67 @@ if PHOTO:
 sea_f = sea.ravel()
 U = U - np.where(sea_f, 0, 8.0 * np.clip((photo_cov - 0.2) / 0.7, 0, 1))
 photo_zone = (photo_cov >= 0.3) & ~sea_f
+
+# ---------------------------------------------------------------- surface lifts (per way and node)
+# The drawn road and the car's road lie a little above the node heights: ground roads 4 cm over the
+# baked ground (road_surface.LIFT), bridges/tunnels 5-11 cm by class (overlapping ribbons do not
+# flicker), 30 cm more in the Peak photomesh zone (the new road shows above the photomesh road),
+# our Peak Road 15 cm. One lift per way and node, written into the heights of roads.bytes (RDS2)
+# and handed to road_surface.py, so the game, the scanners and the asphalt use the same values,
+# continuous along each road: the photo weight is bilinear on the 60 m grid (switched on per point
+# it was a 0.30 m step at the zone edge, Magazine Gap Road 50.77 km); other roads fade to the Peak
+# Road's lift within 30 m of it (0.19 m step at 51.26 km); a bridge/tunnel end on a ground road
+# starts at that road's lift + 2 cm, and two structure ways joined end to end (CorridorWorld.
+# JoinContinuations' case) at the larger of their two lifts, each easing to its own over 20 m
+# (the 1-7.6 cm steps at every structure end).
+GROUND_LIFT, PHOTO_LIFT, PEAK_LIFT = 0.04, 0.30, 0.15
+_pz = photo_zone.reshape(rows, cols).astype(np.float64)
+_u = (XY[:, 0] - X0) / STEPM; _v = (XY[:, 1] - Z0) / STEPM
+_c = np.clip(np.floor(_u).astype(int), 0, cols - 2); _r = np.clip(np.floor(_v).astype(int), 0, rows - 2)
+_fu = np.clip(_u - _c, 0, 1); _fv = np.clip(_v - _r, 0, 1)
+wph = (_pz[_r, _c] * (1 - _fu) * (1 - _fv) + _pz[_r, _c + 1] * _fu * (1 - _fv)
+       + _pz[_r + 1, _c] * (1 - _fu) * _fv + _pz[_r + 1, _c + 1] * _fu * _fv)
+_dpk = peak_tree.query(XY, distance_upper_bound=30.0)[0]
+f_pk = smoothstep(np.where(np.isfinite(_dpk), _dpk, 30.0) / 30.0)
+WL = []
+for r in road_list:
+    nd = np.array(r['nodes'])
+    base = (0.05 + (5 - min(5, r['class'])) * 0.012 + (0.006 if r['link'] else 0.0)) if (r['bridge'] or r['tunnel']) else GROUND_LIFT
+    WL.append(PEAK_LIFT + (base + PHOTO_LIFT * wph[nd] - PEAK_LIFT) * f_pk[nd])
+_is_st = [r['bridge'] or r['tunnel'] for r in road_list]
+g_lift = np.full(N, -np.inf)                          # largest ground-way lift at each node
+occ = np.zeros(N, int); ends_at = defaultdict(list)
+for wi, r in enumerate(road_list):
+    if not _is_st[wi]: np.maximum.at(g_lift, r['nodes'], WL[wi])
+    np.add.at(occ, r['nodes'], 1)
+    ends_at[r['nodes'][0]].append((wi, 0)); ends_at[r['nodes'][-1]].append((wi, -1))
+end_to = {}                                           # (way, end) -> lift that end starts at
+n_gend = n_join = n_wide = 0
+for i, l in ends_at.items():
+    sts = [(wi, e) for wi, e in l if _is_st[wi]]
+    if not sts: continue
+    if np.isfinite(g_lift[i]):                        # on a ground road
+        for wi, e in sts: end_to[(wi, e)] = g_lift[i] + 0.02; n_gend += 1
+        continue
+    if len(l) != 2 or occ[i] != 2 or len(sts) != 2 or l[0][0] == l[1][0]: continue
+    (wa, ea), (wb, eb) = l                            # two structure ways end to end: bend <= 120 deg
+    oa = XY[road_list[wa]['nodes'][1 if ea == 0 else -2]] - XY[i]; ob = XY[road_list[wb]['nodes'][1 if eb == 0 else -2]] - XY[i]
+    if min(np.linalg.norm(oa), np.linalg.norm(ob)) < 1e-3: continue
+    oa = oa / np.linalg.norm(oa); ob = ob / np.linalg.norm(ob); th = ob - oa
+    if np.linalg.norm(th) < 1e-2 or np.dot(-oa, th / np.linalg.norm(th)) < 0.5: n_wide += 1; continue
+    lj = max(WL[wa][ea], WL[wb][eb]); end_to[(wa, ea)] = end_to[(wb, eb)] = lj; n_join += 1
+for wi in {wi for wi, _ in end_to}:
+    nd = road_list[wi]['nodes']
+    s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(XY[nd], axis=0), axis=1))]
+    m_ = min(20.0, s_[-1] / 2)
+    if m_ <= 0: continue
+    own = WL[wi].copy()                               # ends ease in over 20 m (half the way if shorter)
+    if (wi, 0) in end_to: WL[wi] = WL[wi] + (end_to[(wi, 0)] - own) * (1 - smoothstep(s_ / m_))
+    if (wi, -1) in end_to: WL[wi] = WL[wi] + (end_to[(wi, -1)] - own) * (1 - smoothstep((s_[-1] - s_) / m_))
+_lw = np.concatenate(WL)
+print(f'surface lifts: {int(((wph > 0) & (wph < 1)).sum())} nodes on a photo-zone ramp, {int((wph >= 1).sum())} inside, '
+      f'{int((_dpk < 30).sum())} faded to the Peak Road; {n_gend} structure ends start at the ground road + 0.02 m, '
+      f'{n_join} structure joins at the larger lift ({n_wide} bent > 120 deg left); lift {_lw.min():.3f}..{_lw.max():.3f} m')
 
 # no road may be buried: sample every road along its centre and edges and lower the terrain
 # triangle under each sample to 0.35 m below the road (vertices above the target take the
@@ -744,12 +998,14 @@ if LC is not None:
     rock = np.clip(rock + np.where(has, acc_r / np.maximum(acc_n, 1), 0), 0, 1)
 
     # trees on tree-covered land near the roads (not on them, not in the sea or the Peak photomesh zone)
-    hw = np.zeros(N)
-    for r in road_list:
-        if not r['tunnel']: hw[r['nodes']] = np.maximum(hw[r['nodes']], r['w'] / 2)
-    ge = ~is_tunnel
-    mids = (XY[E[ge, 0]] + XY[E[ge, 1]]) / 2
-    samp = np.vstack([XY[hw > 0], mids]); samp_h = np.r_[hw[hw > 0], e_half[ge]]
+    # road samples every <= 2 m along each non-tunnel edge with the edge's half (nodes and edge
+    # midpoints alone were up to 5 m apart on 10 m segments: 4 trees stood on carriageways, V15)
+    ge = np.nonzero(~is_tunnel)[0]
+    _ea = XY[E[ge, 0]]; _ed = XY[E[ge, 1]] - _ea
+    _en = np.maximum(1, np.ceil(np.linalg.norm(_ed, axis=1) / 2.0).astype(int))
+    _es = np.repeat(np.arange(len(ge)), _en + 1)
+    _et = np.concatenate([np.linspace(0, 1, k + 1) for k in _en])
+    samp = _ea[_es] + _ed[_es] * _et[:, None]; samp_h = e_half[ge][_es]; samp_hmax = float(samp_h.max())
     samp_tree = cKDTree(samp)
     rng = np.random.default_rng(42)
     PROB = {10: (0.22, 0.09), 95: (0.15, 0.06), 20: (0.05, 0.02), 30: (0.012, 0.005)}   # per 10 m pixel: within / beyond 70 m
@@ -766,7 +1022,10 @@ if LC is not None:
         w_ = to_world(lat_, lon_, 0.0)[:, :2]
         dd, ii = samp_tree.query(w_, distance_upper_bound=140.0)
         ok = np.isfinite(dd)
-        ok[ok] &= dd[ok] > samp_h[ii[ok]] + 3.0
+        # clear of every road, not only the nearest sample's (a narrow road's sample can be nearer
+        # than a wide road's carriageway edge): the 16 nearest samples within the widest half + 3 m
+        dk, ik = samp_tree.query(w_[ok], k=16, distance_upper_bound=samp_hmax + 3.0)
+        ok[ok] &= ((dk > samp_h[np.minimum(ik, len(samp_h) - 1)] + 3.0) | ~np.isfinite(dk)).all(1)
         near = dd < 70
         p_ = np.where(near, p_near[cls_], p_far[cls_])
         ok &= rng.random(len(rr)) < p_
@@ -810,7 +1069,7 @@ if os.environ.get('SURFACE', '1') == '1':
         c = np.clip(np.round((np.asarray(x) - X0) / STEPM).astype(int), 0, cols - 1); r = np.clip(np.round((np.asarray(z) - Z0) / STEPM).astype(int), 0, rows - 1)
         return built_share[r, c]
     bb_env = os.environ.get('SURFACE_BBOX')
-    SURF = road_surface.build(dict(OUT=OUT, roads=road_list, XY=XY, Z=Z, X0=X0, Z0=Z0, STEPM=STEPM, rows=rows, cols=cols,
+    SURF = road_surface.build(dict(OUT=OUT, roads=road_list, XY=XY, Z=Z, lifts=WL, halfs=HW, X0=X0, Z0=Z0, STEPM=STEPM, rows=rows, cols=cols,
                                    U=U, sea=sea_f, photo_zone=photo_zone, tint3=tint3, rock=rock, geoid=GEOID_N,
                                    in_city=in_city, urban_share=urban_share,
                                    in_shenzhen=lambda x, z: z > 12500 or (x < -6000 and z > 7800),
@@ -947,8 +1206,15 @@ if bfiles:
     print('Hong Kong buildings', nbld, 'kinds', np.bincount([k for _, _, k in out_b]).tolist())
 
 # ---------------------------------------------------------------- write roads.bytes
+# "RDS2" | u32 roads | per road: u8 class, u8 lanes, u8 sidewalk dm, u8 flags, f32 width, u32 points,
+# f32 xyz[points] (x east, y up, z north). y is the road surface the car drives on and the asphalt
+# shows: node height + the surface lift above (WL; the Peak Road + 0.15 m). The game adds no lift to
+# RDS2 data (RDS1 held the node heights, and the game added a lift per segment by its own rules).
+# After the last road: "HWD1" | u32 points | f32 half width per point of every road in file order
+# (HW: the drawn half width, tapered along ways joined end to end; else width / 2). Readers that stop
+# after n roads ignore it; without it the half is width / 2 everywhere.
 with open(f'{OUT}/roads.bytes', 'wb') as f:
-    f.write(struct.pack('<4sI', b'RDS1', len(road_list) + 1))
+    f.write(struct.pack('<4sI', b'RDS2', len(road_list) + 1))
     for ri, r in enumerate(road_list):
         # byte 2 = sidewalk width in decimetres (road_surface.py), flag 32 = expressway (guardrails)
         flags = (1 if r['bridge'] else 0) | (2 if r['tunnel'] else 0) | (4 if r['oneway'] else 0) | (8 if r['link'] else 0) \
@@ -956,12 +1222,16 @@ with open(f'{OUT}/roads.bytes', 'wb') as f:
         swd = int(round(SURF['sidewalk'][ri] * 10)) if SURF else 0
         pts = r['nodes']
         f.write(struct.pack('<BBBBfI', r['class'], r['lanes'], swd, flags, r['w'], len(pts)))
-        f.write(np.c_[XY[pts, 0], Z[pts], XY[pts, 1]].astype(np.float32).tobytes())
-    # our Peak Road: 7.6 m two-way + kerbs, heights from the photomesh profile; flag 16: the game
-    # draws it with the Peak Road map's own road, guardrails and lamps
+        f.write(np.c_[XY[pts, 0], Z[pts] + WL[ri], XY[pts, 1]].astype(np.float32).tobytes())
+    # our Peak Road: 7.6 m two-way + kerbs, heights from the photomesh profile + its lift; flag 16:
+    # the game draws it with the Peak Road map's own road, guardrails and lamps
     pp = peak[::2]
     f.write(struct.pack('<BBbBfI', 3, 2, 0, 16, 2 * (3.8 + 0.45), len(pp)))
-    f.write(np.c_[pp[:, 0], pp[:, 2], pp[:, 1]].astype(np.float32).tobytes())
+    f.write(np.c_[pp[:, 0], pp[:, 2] + PEAK_LIFT, pp[:, 1]].astype(np.float32).tobytes())
+    # HWD1 trailer: the half width per point of every road in file order (HW, tapered where ways
+    # join end to end; the Peak Road its width / 2)
+    hwd = np.concatenate(HW + [np.full(len(pp), 3.8 + 0.45)]).astype(np.float32)
+    f.write(struct.pack('<4sI', b'HWD1', len(hwd))); f.write(hwd.tobytes())
 print('roads written')
 
 

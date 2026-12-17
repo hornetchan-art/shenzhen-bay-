@@ -79,6 +79,21 @@ public partial class PeakRoadGame {
     public void RunForTest(float time, int passed) { state = State.Run; raceTime = time; cp = Mathf.Clamp(passed, 0, checkpoints.Length); msg = null; flashT = 0; }
     public void ResetForTest() { ResetRace(8f); Recentre(true); PlaceCar(0, true); }
     public void PlaceForTest(Vector2 xz) { x = xz.x; z = xz.y; PlaceCar(0, true); }
+    // merged world: park the car anywhere (autoshot road spots off the route), on the highest road at
+    // the point (or the ground beside it), heading yawDeg, with the tiles around it loaded as Teleport does
+    public void PlaceAtForTest(Vector2 xz, float yawDeg) {
+        if (world == null) return;
+        x = xz.x; z = xz.y; yaw = yawDeg * Mathf.Deg2Rad; v = 0;
+        var hit = world.Query(xz, 1000f, true, 2000f);
+        y = (hit.ok ? hit.h : world.OffSurface(xz, 0)) - PeakTrack.RoadLift;
+        onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; curLead = hit.ok ? hit.lead : -1;
+        state = State.Free; msg = null;
+        Recentre(true);
+        PlaceCar(0, true);
+        if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);              // render coordinates
+        if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
+        if (traffic != null) traffic.Populate();
+    }
     public Vector2 RouteRightForTest => new Vector2(track.Right[Mathf.Clamp(idx, 0, track.Count - 1)].x, track.Right[Mathf.Clamp(idx, 0, track.Count - 1)].z);
     public float CheckpointS(int k) => checkpoints[Mathf.Clamp(k, 0, checkpoints.Length - 1)];
 

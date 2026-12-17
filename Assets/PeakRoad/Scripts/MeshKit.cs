@@ -31,7 +31,9 @@ public class MeshKit {
     // a = bottom-left, b = bottom-right, c = top-left, d = top-right; faces Cross(b - a, c - a)
     public void Quad(int a, int b, int c, int d) { Tri(a, b, c); Tri(b, d, c); }
 
-    public void Box(Vector3 centre, Vector3 size, Quaternion rot) {
+    // caps = false: only the four sides (a column whose top and bottom are hidden, e.g. a pier
+    // between the ground and a deck: 16 vertices instead of 24)
+    public void Box(Vector3 centre, Vector3 size, Quaternion rot, bool caps = true) {
         var h = size * 0.5f;
         Vector3 P(float x, float y, float z) => centre + rot * new Vector3(x * h.x, y * h.y, z * h.z);
         // each face: four corners, outward normal via winding
@@ -39,6 +41,7 @@ public class MeshKit {
         Face(P(1, -1, -1), P(-1, -1, -1), P(1, 1, -1), P(-1, 1, -1)); // -z
         Face(P(1, -1, 1), P(1, -1, -1), P(1, 1, 1), P(1, 1, -1));    // +x
         Face(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, -1), P(-1, 1, 1)); // -x
+        if (!caps) return;
         Face(P(-1, 1, 1), P(1, 1, 1), P(-1, 1, -1), P(1, 1, -1));    // +y
         Face(P(-1, -1, -1), P(1, -1, -1), P(-1, -1, 1), P(1, -1, 1)); // -y
     }

@@ -64,20 +64,23 @@ curl -L -o worldcover/WC_N21E114.tif https://esa-worldcover.s3.eu-central-1.amaz
 
 PHOTO_TILES=$REPO/Assets/PeakRoad/Resources/PeakRoad LAN_GAME_DATA=$REPO/Assets/Resources/game_data.json \
   WORLDCOVER=worldcover MPLCONFIGDIR=/projects/sandbox/work/tmp \
-  python $REPO/hk-race/tools/unity_bake/corridor_build.py out18           # 几分钟；Triangle 打印几次 "Internal error" 无害
+  python $REPO/hk-race/tools/unity_bake/corridor_build.py out19           # 约 5 分钟；Triangle 打印几次 "Internal error" 无害
 
-python $REPO/hk-race/tools/unity_bake/corridor_check.py out18            # 没路的点、超过 1 m 的台阶（上一版：0 和 0）
-python $REPO/read/tools/stepscan.py out18 0 54.2 0.5                     # 路线上超过 0.5 m 的台阶
-python $REPO/read/tools/jerkscan.py out18                                # 130 km/h 时的高度抖动（上一版：4.58 mm）
+python $REPO/hk-race/tools/unity_bake/corridor_check.py out19            # 没路的点、超过 1 m 的台阶（out19：0 和 0）
+python $REPO/read/tools/simgame.py out19                                 # 同样的检查（结果要和上一行一样）
+python $REPO/read/tools/roadscan.py out19 --json out19/roadscan.json [--base 之前的/roadscan.json]   # 所有路面 bug（第 4 节）
+python $REPO/read/tools/roadscan.py out19 --track binhai_track.json --json out19/roadscan-binhai.json
+python $REPO/read/tools/stepscan.py out19 0 54.2 0.5                     # 路线上超过 0.5 m 的台阶
+python $REPO/read/tools/jerkscan.py out19                                # 130 km/h 时的高度抖动（out18：4.58 mm，out19：1.56 mm）
 
 # 安装：.bytes 用 gzip 压缩后放进 Resources/Corridor，json 直接复制；删掉不再生成的块
 R=$REPO/Assets/PeakRoad/Resources/Corridor
-for f in out18/{roads,heightgrid,trees,buildings,ground20,rails}.bytes out18/surface_*.bytes out18/details_*.bytes; do gzip -n -c "$f" > "$R/$(basename $f)"; done
-cp out18/{world,route_track,binhai_track,surface_index}.json $R/
-comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls surface_*.bytes details_*.bytes | sort)   # 这些要 git rm
+for f in out19/{roads,heightgrid,trees,buildings,ground20,rails}.bytes out19/surface_*.bytes out19/details_*.bytes; do gzip -n -c "$f" > "$R/$(basename $f)"; done
+cp out19/{world,route_track,binhai_track,surface_index}.json $R/
+comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out19 && ls surface_*.bytes details_*.bytes | sort)   # 这些要 git rm
 ```
 
-输出和 `read/data` 里的快照对应的是 out17（2026-12-15）。只改 C# 或着色器的话不用重建数据。
+`read/data` 里的快照对应的输出：`main` 上是 out18（用这份快照重建，和装进 `main` 的数据逐字节一样）；`road-fix` 分支上是 out19（2026-12-16，修路后的烘焙，`roads.bytes` 是 `RDS2` 加 `HWD1` 尾段，见 SYSTEM.md 第 7 节；比 out18 少 7 个路面块）。只改 C# 或着色器的话不用重建数据。
 
 ## 4. `read/tools/` 里的工具
 
@@ -92,6 +95,7 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 | `vehicle_profiles.py` | 画车流各车型的侧面轮廓、玻璃、车轮（数字抄自 `VehicleModels.cs`，两边要一起改） | `python vehicle_profiles.py [out.png]` |
 | `hud_mock.py` | HUD 设计稿：iPhone 13 分辨率（2532 × 1170，3 像素每点），按线性光混合把玻璃面板、文字、小地图（真实路网、路线、海）画在一张截图上。画的是第一轮的大面板布局（190 × 112 pt 的卡片），第三轮的紧凑布局没有改进去 | `HUD_FONTS=<字体目录> python hud_mock.py <截图.jpg> <输出.png> [路线位置 m]`；字体目录里要有 `InterDisplay-SemiBold.ttf` 和 `NotoSansSC-500.ttf`（可变字体用 fontTools 的 instancer 取 500 字重） |
 | `hud_glass_mock.py` | 紧凑布局（第三轮起）的设计稿，用来比较几种玻璃设置：同样按线性光混合，画在不带 GUI 的 autoshot 截图上，每种设置一列（`VARIANTS`：A = 第一到三轮的深色玻璃，D = 第四轮的透明玻璃和文字阴影）；小地图只是一块深色占位 | `HUD_FONTS=<字体目录> python hud_glass_mock.py <输出.jpg> <背景1.jpg> [<背景2.jpg> ...]`；背景用 `autoshot-<分支>` 的 `corridor/*_driving.jpg`（第四轮用了 01、05、07：桥上的天空、港岛的亮墙、山顶道的树） |
+| `roadscan.py` | 修路机器人的扫描程序（road-fix）：在 `corridor_build.py` 的输出目录（gzip 之前）上离线查所有种类的路面 bug，路面高度用 `corridor_check.query`（和游戏的 `CorridorWorld.Query` 一样的规则）。路线部分：2 m 一点开一遍（没路的点、超过 1 m 的台阶、最大台阶和位置，同 smoke 的 `ProbeRoute`）；130 km/h 每帧：去掉坡度后超过 0.10 m 的台阶、高度抖动均方根和最差的 200 m 段、二阶差分超过 40 mm 的帧，深港全程还有 smoke 五个平顺度探测点的复现；画出来的沥青和车的高度差；桥上地面高过桥面底的点。路网部分（`--route-only` 时跳过）：A 平交口高差、B 画的沥青离路面高度、上下两层的路叠在一起、D 桥隧两端的台阶、E 桥面接头的楔形缝、F 车道线浮空或埋进沥青、G 路面上的洞、桥面上和隧道里的地面、纵断面折角、网格预算（同 `SmokeTest.MemoryReport` 的算法），P 桥墩在别的路上、W 路接头的宽度突变、K 挡车的路沿（10/30/60/130 km/h，新旧规则）、L 路灯穿模、X 数据异常（NaN、重复、宽度、坡度、楼宇/树/护栏/草在路上、被海淹的路、桥下顺着走的低层路）。已知：X 的车行道用路段两端较大的半宽（不是游戏的按点插值），`X_rails_in_road` 报的 33 个护栏点是假的（按点插值是 0），A、level、F、桥面这几项也会稍微多算 | `python roadscan.py <out> [--track binhai_track.json] [--json 结果.json] [--base 之前的.json] [--route-only] [--names roadinfo.json]`；`--base` 对每个数字打印“之前 -> 之后”；X 的低层路检查要 `--names`（OSM 的 layer） |
 | `requirements.txt` | 开发机的 Python 包版本 | `pip install -r requirements.txt` |
 
 ## 5. 没有脚本的手工步骤
