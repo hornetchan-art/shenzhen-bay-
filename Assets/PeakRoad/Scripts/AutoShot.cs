@@ -74,6 +74,14 @@ public partial class AutoShot : MonoBehaviour {
             Application.Quit(0);
             yield break;
         }
+        // -autoshot-signs (autoshot.yml mode sign): the road signs at 11 real places (AutoShotSigns.cs)
+        if (merged && System.Array.IndexOf(args, "-autoshot-signs") >= 0) {
+            yield return SignSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         // -autoshot-trees (autoshot.yml mode trees): the tree spots, before/after the HD trees
         if (merged && System.Array.IndexOf(args, "-autoshot-trees") >= 0) {
             yield return TreeSpots(dir, game, log, clock);

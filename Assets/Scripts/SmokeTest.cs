@@ -56,6 +56,17 @@ public class SmokeTest : MonoBehaviour {
                     Debug.Log("SMOKE corridor " + game.ProbeRoute(400));
                     Debug.Log("SMOKE corridor " + game.ProbeObstacles(out int blockedC));
                     ok &= blockedC == 0;
+                    // road signs: the game's own re-check of the bake (no sign on a carriageway, in a
+                    // building, on another bridge deck, off its ground or deck, or in a tunnel tube)
+                    // and signs of every kind in both regions
+                    var sg = game.Signs;
+                    Debug.Log("SMOKE corridor signs: " + (sg != null ? sg.Report : "none"));
+                    Debug.Log("SMOKE corridor signs clearance: " + game.SignClearance);
+                    bool signsOk = sg != null && sg.Dropped("road") == 0 && sg.Dropped("building") == 0 && sg.Dropped("deck") == 0
+                                   && sg.Dropped("support") == 0 && sg.Dropped("tunnel") == 0;
+                    for (int kind = 0; kind < 3 && signsOk; kind++)
+                        for (int region = 0; region < 2; region++) signsOk &= sg.Count(kind, region) > 0;
+                    ok &= signsOk;
                     // drive a little at each checkpoint: bridge, highway, Ting Kau, Tsing Kwai, harbour tunnel exit, Peak Road
                     foreach (var f in new[] { 0.12f, 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f, 0.99f }) {
                         game.TeleportForTest(f * game.RouteLength);
@@ -67,6 +78,17 @@ public class SmokeTest : MonoBehaviour {
                     // bridge, Tsing Long Hwy, West Kowloon Hwy, Western Harbour Crossing (46.2 km) at
                     // ~130 km/h; Robinson Road (narrow, winding) at ~50 km/h
                     yield return Smoothness(game, new[] { (0.12f, 36f), (0.40f, 36f), (0.74f, 36f), (0.852f, 36f), (0.90f, 14f) });
+                    // the signs' memory: their own textures + meshes + lists, and the allocated
+                    // total with them and after destroying them and unloading their assets
+                    if (sg != null) {
+                        const float MB = 1024f * 1024f;
+                        float own = sg.OwnBytes / MB;
+                        long withSigns = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+                        sg.Unload();
+                        yield return Resources.UnloadUnusedAssets();
+                        long afterUnload = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+                        Debug.Log($"SMOKE corridor signs memory: own {own:0.0} MB; allocated {withSigns / MB:0} MB with signs, {afterUnload / MB:0} MB after unloading");
+                    }
                     ok &= errors == before;
                 }
             }

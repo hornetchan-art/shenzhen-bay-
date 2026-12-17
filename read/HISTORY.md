@@ -74,6 +74,13 @@
 - 1a5f63d：合并 `road-fix` b6e1e9a（没推送的本地分支；只有 autoshot.yml 头部注释冲突，两行都留）。树的位置用 `road-fix` 的：`trees.bytes`、`CorridorWorld.cs`、`PeakRoadGame.cs`、`Resources/Corridor` 和 b6e1e9a 完全一样。smoke（run 49940746502）的指纹和 `trees-hd-rf-before`（road-fix + 测量代码，run 49940750735）一样：山林 124,389、行道树 92,718、山顶道 10,039。
 - 690625c：合并 `road-fix` 的最终版 81aa33e（摩羅廟街的台阶、CPU 上写的 lan 的图标、桥墩不画看不到的面），只有 STATUS.md 和 TOOLS.md 冲突，两边都留。smoke（run 49981522132）通过，数字和 road-fix 一样；IPA 发到 `ios-trees-hd`（SHA-256 `e9ce7f5d…7ee5`，下载核对一致，图标是 lan 的）。
 - 用户：“树和桥墩跟墙一样”（回答“路灯、树、桥墩、路牌柱子要不要能撞”）。树干和桥墩改成实心的（`TreeImpostors.Collide`、`CorridorWorld.CollidePiers`、`PeakRoadGame.CollideObstacles`，车按三个圆）；smoke 新加一行，沿路线检查会不会被树干或桥墩挡住。路灯和路牌柱子照旧能穿过。
+- 用户：“合并”。PR #5（`road-fix`）和 PR #4（`trees-hd`）合并到 `main`，`ios-latest` 重新出包。同时用户提了：“立交路面交汇还是有很多bug 你有系统的修路工具程序和推仓库吗”（修路第二轮 `road-fix-2`，立交交汇处）、“增加一个车库页可以导入fbx glb kn5 用装 glTFast 包 ？”和“这些模型没有自己的驾驶手感数据吗 车库里都可以改车色 可以自己调的”（车库 `garage`）。
+
+## 2026-12-17：路牌（分支 `road-signs`）
+
+- 用户：“你怎么做 blender5？一个路牌再套数据？”，然后“全部 深港 blender5”。三种牌都做，只做深港全程，支架用 Blender 5.2.6 建模（`sign_models.py`，16 个模型，格式 SGM1）；牌面按 OSM 数据排版、烘焙进两张 4096² 图集（`sign_faces.py`、`road_signs.py`，深圳按 GB 5768，香港按运输署样式、繁体）；游戏里实例化绘制、按距离显示（`RoadSigns.cs`）；`signscan.py` 独立检查；autoshot `mode: sign` 拍 14 处真实地点，和参考图对照。分支从 road-fix 的 5739437 开。
+- 合并 `main`（c337957：road-fix 81aa33e 和 trees-hd；再 00c7236：lan 撤回 BaySpeed 车和 V12 声音）。冲突两边都留：autoshot 的 trees 和 sign 两种模式、路灯同时避开 lan 的楼和路牌、smoke 先查树干桥墩再查路牌。重新烘焙时发现 road-fix 的按点路宽（`HWD1`）：烘焙用路段起点的半宽、检查用 width / 2，第一次扫描 road 26、support 6、tunnel 1；都改成沿路段插值（601e8f9）。第一次 smoke（run 50086855738）失败：游戏用 float32 再查，丢了一块柱子离 5 m 边界 0.1 mm 的路名牌；支撑规则留 1 cm 余量（bd0f43f，out07）。
+- 结果（out07）：5,811 块（去向 234、路名 5,196、限速 381；深圳 3,410、香港 2,401），文字 OSM 占深圳 90.5 %、香港 98.4 %；signscan 和游戏的检查都是 0 违规；smoke（run 50089358103）通过，网格 5.39 → 5.40 M 三角形，路牌自己 7.6 MB；14 处 CI 地点每处最多 20 次绘制、38.1k 三角形（run 50111740784，sign 模式限时 5,400 → 7,200 s，32de06a）。
 
 ## 2026-12-17：修路机器人第二轮（立交，分支 `road-fix-2`）
 
