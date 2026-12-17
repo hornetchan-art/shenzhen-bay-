@@ -6,12 +6,8 @@ public class CarController : MonoBehaviour {
     public float speedKmh;
     float touchThrottle, touchSteer;
     bool touchBrake;
-    CarAudio engine;   // synthesised generic V12 (CarAudio), pitch follows speed/gear
 
-    void Awake() {
-        rb = GetComponent<Rigidbody>();
-        engine = gameObject.AddComponent<CarAudio>();
-    }
+    void Awake() => rb = GetComponent<Rigidbody>();
 
     void FixedUpdate() {
         // Direct keys instead of GetAxis: no InputManager axis config needed.
@@ -28,10 +24,6 @@ public class CarController : MonoBehaviour {
         Vector3 fwd = transform.forward;
         float forwardSpeed = Vector3.Dot(rb.linearVelocity, fwd);
         speedKmh = forwardSpeed * 3.6f;
-        if (engine != null) {   // CarAudio.Speed is a fraction of 500 km/h
-            engine.Speed = Mathf.Abs(speedKmh) / 500f;
-            engine.Throttle = Mathf.Clamp01(throttle);
-        }
 
         // engine / reverse, top speed ~240 km/h
         float force = throttle * 26000f;
