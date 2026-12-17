@@ -520,7 +520,8 @@ public class CorridorWorld : MonoBehaviour {
                     var cxz = new Vector2(p.x + right.x * lt, p.z + right.z * lt);
                     if (!PierClear(cxz, along, c.size, top - h, top, c.road)) continue;
                     var rot = Quaternion.LookRotation(new Vector3(right.z, 0, -right.x));
-                    c.kit.Box(p + right * lt + Vector3.up * (top - p.y - h / 2), new Vector3(c.size, h, c.size), rot);
+                    // sides only: the top is under the deck's underside, the bottom 1 m in the ground
+                    c.kit.Box(p + right * lt + Vector3.up * (top - p.y - h / 2), new Vector3(c.size, h, c.size), rot, false);
                     AddPier(cxz, hs);
                     pPlaced++; bool side = lt != c.lat;
                     if (si > 0 || side) pMoved++;
