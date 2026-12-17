@@ -405,10 +405,12 @@ class Rules:
     dropped] m}, dropped = {(kind, relation, other kind): m} (by the closest-level road that holds the sample),
     aprons = {(road, end point): (centre, a0, outward, arc mask, half, y)} (a0 = the radial direction at arc
     angle 0, where the parapet of side +1 (last point) or -1 (first point) ends), drops = {road: (left, right)
-    bool per point} (J3), lowered = vertices drawn lower"""
+    bool per point} (J3), lowered = vertices drawn lower. ways: build only these roads' bits, aprons and drops
+    (roadspot.py; the tests still see every road), default every structure way"""
 
-    def __init__(self, S, lanes):
-        self.S = S; cc = S.cc
+    def __init__(self, S, lanes, ways=None):
+        self.S = S; cc = S.cc; st = set(S.STRUCT)
+        self.ways = S.STRUCT if ways is None else [w for w in ways if w in st]
         self.CLS = np.array([r[0] for r in S.ROADS]); self.LINK = (S.FL & 8) != 0; self.LN = np.asarray(lanes)
         self._cells = {}
         self.bits = np.zeros(len(cc.SA), np.int64)
@@ -537,7 +539,7 @@ class Rules:
 
     def _barriers(self):
         S = self.S
-        for w in S.STRUCT:
+        for w in self.ways:
             fl = S.ROADS[w][1]; kind = 'tunnel' if fl & 2 else 'bridge'; excl = {w} | S.partner[w]
             for side, i, k, q, y, sl, d, qi, qo in self.samples(w, TUNNEL_OFF if fl & 2 else BRIDGE_OFF):
                 sup = self.other(q, y, excl)
@@ -549,8 +551,9 @@ class Rules:
 
     def _aprons(self):
         S = self.S
+        ws = set(self.ways)
         for k, w, i, others in node_ends(S):
-            if S.kind(w) != 'bridge': continue
+            if S.kind(w) != 'bridge' or w not in ws: continue
             p = S.ROADS[w][3]; j = 1 if i == 0 else len(p) - 2
             o = p[i, [0, 2]] - p[j, [0, 2]]; no = float(np.linalg.norm(o))
             if no < 1e-3: continue
@@ -564,7 +567,7 @@ class Rules:
 
     def _drops(self):
         S = self.S
-        for w in S.STRUCT:
+        for w in self.ways:
             p = S.ROADS[w][3]; h = S.HWP[w] * S.esc[w]; rt = S.rights[w]; excl = {w} | S.partner[w]
             dl = np.zeros(len(p), bool); dr = np.zeros(len(p), bool)
             for i in range(len(p)):

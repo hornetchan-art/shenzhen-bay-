@@ -384,13 +384,17 @@ public class CorridorWorld : MonoBehaviour {
     // q past the joint of segments sa (before) and sb (after): the sample at q's station beside sb or sa, else
     // (q in the wedge outside the bend) either sample at the joint
     bool JointBit(int sa, int sb, Vector2 q) {
-        foreach (var sg in new[] { sb, sa }) {
-            var s = segs[sg];
-            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
-            float t = Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude);
-            if (t >= 0f && t <= 1f) return BarrierBit(sg, q, t);
-        }
+        if (SegT(sb, q, out float tb)) return BarrierBit(sb, q, tb);
+        if (SegT(sa, q, out float ta)) return BarrierBit(sa, q, ta);
         return BarrierBit(sa, q, 1f) || BarrierBit(sb, q, 0f);
+    }
+
+    // t of q on segment sg's xz chord; true when q is beside it (0 <= t <= 1)
+    bool SegT(int sg, Vector2 q, out float t) {
+        var s = segs[sg];
+        var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+        t = Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude);
+        return t >= 0f && t <= 1f;
     }
 
     // a drawn barrier of segment seg's road stands between that road and q: false where the road holds q;
@@ -835,6 +839,7 @@ public class CorridorWorld : MonoBehaviour {
                 }
             }
         }
+        pointUse = null;   // only the apron test reads it: let the ~280k keys go
         // piers off other roads (V11 "柱子不能建在路面上"): a pier whose footprint stands in another
         // road's carriageway moves along its deck (0, +-4 ... +-16 m) and, at each station, sideways
         // under the deck in 0.5 m steps (a twin pier stays on its own side); with no clear position
