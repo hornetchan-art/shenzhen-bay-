@@ -1,0 +1,552 @@
+Processor: AMD EPYC 9V45 96-Core Processor, 4 core(s) @ 4300 MHz 
+Available Memory: 15983 MB 
+Linux Kernel and distribution: Linux 7.0 Ubuntu 26.04 64bit
+System Language: C
+Keyboard Layout: us
+Selected window backend: x11 
+Mono path[0] = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/Managed'
+Mono config path = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+Display 0 'screen': 1280x720 (primary device).
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Desktop is 1280 x 720 @ 0 Hz
+ATTENTION: default value of option vblank_mode overridden by environment.
+[Vulkan init] extensions: count=20
+[Vulkan init] extensions: name=VK_EXT_debug_report [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_utils [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_headless_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_layer_settings [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_colorspace [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group_creation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_physical_device_properties2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_surface_capabilities2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_portability_enumeration [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_protected_capabilities [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_wayland_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_xcb_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_xlib_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_LUNARG_direct_driver_loading [enabled=0, external=0]
+[Vulkan init] SelectPhysicalDevice requestedDeviceIndex=-1 xrDevice=(nil)
+[Vulkan init] Physical Device 0x208c1030 [0]: "llvmpipe (LLVM 22.1.2, 256 bits)" deviceType=1 vendorID=10005 deviceID=0
+Vulkan detection: 2
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path /home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/UnitySubsystems
+Forcing GfxDevice: Vulkan
+GfxDevice: creating device client; kGfxThreadingModeClientWorkerNativeJobs
+[Vulkan init] extensions: count=20
+[Vulkan init] extensions: name=VK_EXT_debug_report [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_utils [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_headless_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_layer_settings [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_colorspace [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group_creation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_physical_device_properties2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_surface_capabilities2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_portability_enumeration [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_protected_capabilities [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_wayland_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_xcb_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_xlib_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_LUNARG_direct_driver_loading [enabled=0, external=0]
+[Vulkan init] SelectPhysicalDevice requestedDeviceIndex=-1 xrDevice=(nil)
+[Vulkan init] Physical Device 0x204f4470 [0]: "llvmpipe (LLVM 22.1.2, 256 bits)" deviceType=1 vendorID=10005 deviceID=0
+[Vulkan init] Selected physical device 0x204f4470
+[Vulkan init] Graphics queue count=1
+[Vulkan init] extensions: count=184
+[Vulkan init] extensions: name=VK_AMDX_shader_enqueue [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_ANDROID_external_memory_android_hardware_buffer [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_ARM_rasterization_order_attachment_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_4444_formats [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_attachment_feedback_loop_dynamic_state [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_attachment_feedback_loop_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_blend_operation_advanced [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_border_color_swizzle [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_calibrated_timestamps [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_color_write_enable [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_conditional_rendering [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_custom_border_color [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_marker [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_bias_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_clip_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_clip_enable [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_range_unrestricted [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_buffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_heap [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_indexing [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_device_generated_commands [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_dynamic_rendering_unused_attachments [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state3 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_external_memory_dma_buf [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_external_memory_host [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_fragment_shader_interlock [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_global_priority [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_global_priority_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_graphics_pipeline_library [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_hdr_metadata [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_host_image_copy [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_host_query_reset [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_2d_view_of_3d [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_robustness [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_sliced_view_of_3d [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_view_min_lod [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_index_type_uint8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_inline_uniform_block [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_legacy_vertex_attributes [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_line_rasterization [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_load_store_op_none [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_memory_budget [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_memory_priority [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_mesh_shader [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multi_draw [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multisampled_render_to_single_sampled [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multisampled_render_to_swapchain [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_mutable_descriptor_type [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_nested_command_buffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_non_seamless_cube_map [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pageable_device_local_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_creation_cache_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_creation_feedback [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_library_group_handles [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_protected_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_robustness [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_post_depth_coverage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitive_restart_index [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitive_topology_list_restart [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitives_generated_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_private_data [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_provoking_vertex [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_queue_family_foreign [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_rasterization_order_attachment_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_robustness2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_sample_locations [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_sampler_filter_minmax [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_scalar_block_layout [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_separate_stencil_usage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_atomic_float [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_atomic_float2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_demote_to_helper_invocation [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_image_atomic_int64 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_object [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_replicated_composites [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_stencil_export [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_subgroup_ballot [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_subgroup_vote [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_viewport_index_layer [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_subgroup_size_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_texel_buffer_alignment [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_tooling_info [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_transform_feedback [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_vertex_attribute_divisor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_vertex_input_dynamic_state [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_ycbcr_2plane_444_formats [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_ycbcr_image_arrays [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_zero_initialize_device_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_decorate_string [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_hlsl_functionality1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_user_type [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_16bit_storage [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_8bit_storage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_acceleration_structure [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_bind_memory2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_buffer_device_address [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_compute_shader_derivatives [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_cooperative_matrix [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_copy_commands2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_copy_memory_indirect [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_create_renderpass2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_dedicated_allocation [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_deferred_host_operations [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_depth_stencil_resolve [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_descriptor_update_template [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_address_commands [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_draw_indirect_count [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_driver_properties [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_dynamic_rendering [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_dynamic_rendering_local_read [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_format_feature_flags2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_memory_requirements2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_global_priority [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_image_format_list [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_imageless_framebuffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_incremental_present [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_index_type_uint8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_line_rasterization [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_load_store_op_none [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance1 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance10 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance11 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance3 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance4 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance5 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance6 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance7 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance9 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_map_memory2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_multiview [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_pipeline_library [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_push_descriptor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_pipeline [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_position_fetch [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_relaxed_block_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_robustness2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_sampler_mirror_clamp_to_edge [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_sampler_ycbcr_conversion [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_separate_depth_stencil_layouts [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_atomic_int64 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_clock [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_draw_parameters [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_expect_assume [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float16_int8 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float_controls [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float_controls2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_integer_dot_product [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_maximal_reconvergence [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_non_semantic_info [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_quad_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_relaxed_extended_instruction [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_subgroup_extended_types [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_subgroup_rotate [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_terminate_invocation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_untyped_pointers [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_spirv_1_4 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_storage_buffer_storage_class [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain_mutable_format [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_synchronization2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_timeline_semaphore [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_unified_image_layouts [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_uniform_buffer_standard_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_variable_pointers [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_vertex_attribute_divisor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_vulkan_memory_model [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_workgroup_memory_explicit_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_zero_initialize_workgroup_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_NV_cooperative_matrix2 [enabled=0, external=0]
+Vulkan API version 1.1.0 (1.4.354 supported by driver, 1.1.0 requested)
+Vulkan vendor=[Unknown (ID=10005)] id=[10005]
+Vulkan renderer=[llvmpipe (LLVM 22.1.2, 256 bits)] id=[0]
+Vulkan device type 1
+Vulkan driverversion=[26.2.4 (0x06802004)] uint=[109060100]
+Vulkan driverLibraryString=[llvmpipe (13), Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)]
+Vulkan PSO: cache data not found [path=/tmp/DefaultCompany/shenzhen-bay-unity/vulkan_pso_cache.bin]
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+Forced to initialize FMOD to to the device driver's system output rate 48000, this may impact performance and/or give inconsistent experiences compared to selected sample rate 48000
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+FMOD failed to initialize any audio devices, running on emulated software output with no sound. Please check your audio drivers and/or hardware for malfunction.
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.053 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+requesting resize 1280 x 720
+resizing window to 1280 x 720
+Desktop is 1280 x 720 @ 0 Hz
+InitializeOrResetSwapChain 1280x720 hdr=0 samples=1
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+UnloadTime: 0.567387 ms
+LaunchArgs: -corridor -force-vulkan -autoshot-road -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile /home/runner/work/shenzhen-bay-/shenzhen-bay-/shots/road/player.log -autoshot /home/runner/work/shenzhen-bay-/shenzhen-bay-/shots/road
+URP: HDR output available=False active=False flags=None
+AUTOSHOT start
+CorridorWorld: height grid 741 x 731 at 60 m
+CorridorWorld: ground raster 2221 x 2191 at 20 m, surface True
+CorridorWorld: 769 road continuations mitred
+CorridorWorld: 16094 roads, 288016 segments, 173 road chunks, piers 5025 placed (798 moved, 484 sideways), 201 dropped; barriers (both sides) bridges 527.69 km drawn, 25.33 km not (another carriageway at their level), tunnels 182.04 / 6.68 km; 179 cap aprons (1616 of 9436 m2 drawn, the rest under other carriageways); 2463 deck ribbon vertices drawn lower; geometry 1010 ms (barrier tests 176 ms, deck order 97 ms, aprons 67 ms)
+Rails: 167543 sections (0 W-beam), instanced True
+Facades: 24 slices, arrays 24 x 1024 / 24 x 512
+Chunsun model: up=(270.00, 0.00, 0.00) raw (0.00, 0.01, 0.00) scale 33034.79
+Roads: 2382 ribbons, 73384 verts
+Props: 0 trees, 500 lamps
+Corridor: 9561 Shenzhen buildings in 114 chunks, facades: village 732 res 4976 tower_res 1686 low_office 1203 office 964
+Corridor: lan's city placed (5 objects, 9561 buildings, 9561 with facades)
+CorridorWorld: baked surface 1702 + 304 chunks, 3196317 vertices, 3419491 triangles
+CorridorWorld: sea in 15391 strips
+Corridor: Peak Road built, 19 guardrail openings at junctions
+AUTOSHOT watchdog frames=7 phase=rendered camera Main Camera
+CorridorWorld: 16956 Hong Kong buildings, 3865 with a photomesh model (far), 3863 with measured colours; facades: tower_res 3089 village 4287 res 8541 office 857 low_office 182
+AUTOSHOT watchdog frames=8 phase=rendered camera Main Camera
+TreeModels: 24 variants (10/2/2/10), 86282 tris, parts 20 slices, impostors 192 slices 512 px
+TreeImpostors: 92631 trees in 787 chunks (HD, 512 m, near grid 17404 cells)
+AUTOSHOT watchdog frames=9 phase=rendered camera Main Camera
+TreeImpostors: 124388 trees in 1036 chunks (HD, 512 m, near grid 27816 cells)
+AUTOSHOT watchdog frames=10 phase=rendered camera Main Camera
+CorridorWorld: 17006 street lamps (instanced: True); skipped: other road 3094, under a deck 12, building 38, pier 58
+Rails: 109389 W-beam sections in 1588 lines
+AUTOSHOT watchdog frames=12 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=13 phase=rendered camera Main Camera
+RoadSigns: 5806 signs (direction 233, street 5192, speed 381; Shenzhen 3408, Hong Kong 2398), structures 6128 instances of 14 models, panels 5806 in 726 cells; dropped road 0 building 0 deck 0 support 0 tunnel 0 water 0 photo 0 pier 5 bounds 0; own 7.6 MB; 24442 ms (models + atlases 24153 ms, read + check 272 ms, panel meshes 16 ms)
+AUTOSHOT watchdog frames=14 phase=rendered camera Main Camera
+Car model normalized: rawSize=(0.00, 0.00, 0.00) scale=11058.1 finalSize=(2.32, 1.36, 4.98)
+PeakRoad: using U9X model, 6 paint materials, colour 原厂紫灰, 117 parts black
+URP: 30 Standard materials converted to URP Lit
+AUTOSHOT watchdog frames=15 phase=rendered camera Main Camera
+PeakRoad: track 27103 pts 54199 m, scene built in 227013 ms
+TreeImpostors: 10039 trees in 24 chunks
+NearScenery: 128 buildings
+NearScenery: 10039 trees, built in 51 ms
+AUTOSHOT watchdog frames=17 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=18 phase=tiles scan
+AUTOSHOT watchdog frames=18 phase=tiles scan
+AUTOSHOT watchdog frames=18 phase=tiles scan
+PeakRoad: preloaded 0 photomesh tiles in 107928 ms
+Traffic: 110 cars, 76325 spawn points, 11465 junction points
+AUTOSHOT ready after 361 s, frame 19
+AUTOSHOT watchdog frames=19 phase=road road_01_bay_bridge_ridge
+AUTOSHOT watchdog frames=19 phase=road road_01_bay_bridge_ridge
+AUTOSHOT watchdog frames=19 phase=road road_01_bay_bridge_ridge
+AUTOSHOT frame 20 t=445s dt=81.04s
+AUTOSHOT frame 22 t=467s dt=10.58s
+AUTOSHOT watchdog frames=22 phase=shot wait road_01_bay_bridge_ridge_chase
+AUTOSHOT road_01_bay_bridge_ridge_chase: s=6898.8 v=0.0 d=0.00 y=-3.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=70 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=22 wall=485s · 0 绘制 · 0.00M 三角 · 0 MB
+AUTOSHOT frame 23 t=488s dt=21.23s
+AUTOSHOT watchdog frames=25 phase=shot wait road_01_bay_bridge_ridge_side
+AUTOSHOT road_01_bay_bridge_ridge_side: s=6898.8 v=0.0 d=0.00 y=-3.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=74 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=25 wall=513s · 272 绘制 · 0.36M 三角 · 1853 MB
+AUTOSHOT frame 26 t=515s dt=18.00s
+AUTOSHOT watchdog frames=28 phase=update done
+AUTOSHOT frame 30 t=543s dt=9.23s
+AUTOSHOT watchdog frames=31 phase=tiles scan
+AUTOSHOT road_02_bridge_start_low: s=5174.8 v=0.0 d=0.00 y=-14.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=金湾东二路 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=32 wall=570s · 472 绘制 · 0.74M 三角 · 1867 MB
+AUTOSHOT frame 33 t=573s dt=14.81s
+AUTOSHOT watchdog frames=39 phase=shot read road_03_tlh_crest_low
+AUTOSHOT road_03_tlh_crest_low: s=24687.4 v=0.0 d=0.00 y=39.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=98 crashes=0 buildings=12/1542 rails=109389/280509 broken=0 frame=39 wall=586s · 433 绘制 · 0.64M 三角 · 1882 MB
+AUTOSHOT frame 43 t=595s dt=2.98s
+AUTOSHOT road_04_tlh_sag_low: s=23677.4 v=0.0 d=0.00 y=23.3 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=101 crashes=0 buildings=8/1542 rails=109389/280509 broken=0 frame=46 wall=608s · 505 绘制 · 0.78M 三角 · 1890 MB
+AUTOSHOT watchdog frames=48 phase=update done
+AUTOSHOT frame 49 t=623s dt=11.84s
+AUTOSHOT frame 51 t=647s dt=12.24s
+AUTOSHOT watchdog frames=51 phase=tiles scan
+AUTOSHOT frame 53 t=673s dt=13.10s
+AUTOSHOT watchdog frames=53 phase=shot wait road_05_cheung_tsing_crest_low
+AUTOSHOT road_05_cheung_tsing_crest_low: s=33574.2 v=0.0 d=0.00 y=40.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=長青公路 Cheung Tsing Highway traffic=108 crashes=0 buildings=31/1542 rails=109389/280509 broken=0 frame=53 wall=698s · 492 绘制 · 0.93M 三角 · 1890 MB
+AUTOSHOT frame 54 t=700s dt=26.88s
+AUTOSHOT watchdog frames=55 phase=update done
+AUTOSHOT frame 57 t=725s dt=12.50s
+AUTOSHOT watchdog frames=57 phase=update done
+AUTOSHOT frame 60 t=747s dt=4.36s
+AUTOSHOT road_06_wkh_ridge_side: s=41148.0 v=0.0 d=0.00 y=-7.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=122/1542 rails=109389/280509 broken=0 frame=60 wall=753s · 273 绘制 · 0.68M 三角 · 1904 MB
+AUTOSHOT watchdog frames=62 phase=update done
+AUTOSHOT frame 63 t=785s dt=29.54s
+AUTOSHOT watchdog frames=63 phase=update done
+AUTOSHOT frame 64 t=815s dt=30.43s
+AUTOSHOT watchdog frames=64 phase=update done
+AUTOSHOT frame 65 t=847s dt=31.15s
+AUTOSHOT watchdog frames=65 phase=tiles load
+AUTOSHOT frame 66 t=881s dt=34.12s
+AUTOSHOT watchdog frames=66 phase=tiles load
+AUTOSHOT frame 67 t=914s dt=33.51s
+AUTOSHOT watchdog frames=67 phase=shot wait road_07_crw_whc_high
+AUTOSHOT watchdog frames=67 phase=shot wait road_07_crw_whc_high
+AUTOSHOT watchdog frames=67 phase=shot read road_07_crw_whc_high
+AUTOSHOT road_07_crw_whc_high: s=47008.6 v=0.0 d=0.00 y=-16.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=干諾道西 Connaught Road West traffic=110 crashes=0 buildings=138/1542 rails=109389/280509 broken=0 frame=67 wall=979s · 882 绘制 · 2.50M 三角 · 1924 MB
+AUTOSHOT frame 68 t=982s dt=67.59s
+AUTOSHOT watchdog frames=71 phase=shot read road_08_eastern_qrw_chase
+AUTOSHOT road_08_eastern_qrw_chase: s=47316.0 v=0.0 d=0.00 y=-18.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=156/1542 rails=109389/280509 broken=0 frame=71 wall=1010s · 404 绘制 · 0.59M 三角 · 1915 MB
+AUTOSHOT frame 72 t=1012s dt=15.24s
+AUTOSHOT road_08_eastern_qrw_high: s=47316.0 v=0.0 d=0.00 y=-18.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=168/1542 rails=109389/280509 broken=0 frame=74 wall=1032s · 469 绘制 · 1.04M 三角 · 1918 MB
+AUTOSHOT frame 75 t=1035s dt=15.02s
+AUTOSHOT watchdog frames=76 phase=update done
+AUTOSHOT frame 78 t=1063s dt=13.84s
+AUTOSHOT watchdog frames=78 phase=update done
+AUTOSHOT frame 80 t=1093s dt=16.11s
+AUTOSHOT watchdog frames=80 phase=tiles load
+AUTOSHOT watchdog frames=81 phase=shot read road_09_magazine_gap_edge_low
+AUTOSHOT road_09_magazine_gap_edge_low: s=50751.5 v=0.0 d=0.00 y=203.5 state=Free cp=0 tiles=251/575 pending=0 trees=10039 onStruct=False routeOff=0 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=103/1542 rails=109389/280509 broken=0 frame=81 wall=1140s · 1050 绘制 · 2.44M 三角 · 2023 MB
+AUTOSHOT frame 82 t=1142s dt=32.99s
+AUTOSHOT watchdog frames=83 phase=update done
+AUTOSHOT frame 85 t=1176s dt=17.19s
+AUTOSHOT watchdog frames=85 phase=shot wait road_10_peak_junction_chase
+AUTOSHOT road_10_peak_junction_chase: s=51227.4 v=0.0 d=0.00 y=259.8 state=Free cp=0 tiles=274/575 pending=0 trees=10039 onStruct=False routeOff=0 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=104/1542 rails=109389/280509 broken=0 frame=85 wall=1208s · 144 绘制 · 0.62M 三角 · 2029 MB
+AUTOSHOT frame 86 t=1210s dt=33.93s
+AUTOSHOT watchdog frames=87 phase=update done
+AUTOSHOT watchdog frames=87 phase=update done
+AUTOSHOT frame 88 t=1249s dt=38.70s
+AUTOSHOT watchdog frames=88 phase=update done
+AUTOSHOT frame 89 t=1288s dt=38.99s
+AUTOSHOT watchdog frames=89 phase=tiles scan
+AUTOSHOT frame 90 t=1326s dt=38.42s
+AUTOSHOT watchdog frames=90 phase=tiles scan
+AUTOSHOT frame 91 t=1365s dt=38.68s
+AUTOSHOT watchdog frames=91 phase=shot wait road_11_iec_deck_gap_high
+AUTOSHOT watchdog frames=91 phase=shot wait road_11_iec_deck_gap_high
+AUTOSHOT watchdog frames=91 phase=shot read road_11_iec_deck_gap_high
+AUTOSHOT road_11_iec_deck_gap_high: s=51227.4 v=0.0 d=0.00 y=-22.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=3049 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=91 wall=1441s · 993 绘制 · 2.41M 三角 · 2015 MB
+AUTOSHOT frame 92 t=1444s dt=78.48s
+AUTOSHOT watchdog frames=93 phase=update done
+AUTOSHOT frame 94 t=1485s dt=41.00s
+AUTOSHOT watchdog frames=94 phase=update done
+AUTOSHOT watchdog frames=94 phase=update done
+AUTOSHOT frame 95 t=1525s dt=40.38s
+AUTOSHOT watchdog frames=95 phase=update done
+AUTOSHOT frame 96 t=1565s dt=40.23s
+AUTOSHOT watchdog frames=96 phase=tiles load
+AUTOSHOT frame 97 t=1607s dt=41.92s
+AUTOSHOT watchdog frames=97 phase=tiles load
+AUTOSHOT watchdog frames=97 phase=tiles load
+AUTOSHOT frame 98 t=1649s dt=42.20s
+AUTOSHOT watchdog frames=98 phase=shot wait road_12_garden_road_high
+AUTOSHOT watchdog frames=98 phase=shot read road_12_garden_road_high
+AUTOSHOT watchdog frames=98 phase=shot read road_12_garden_road_high
+AUTOSHOT road_12_garden_road_high: s=51227.4 v=0.0 d=0.00 y=58.7 state=Free cp=0 tiles=66/575 pending=0 trees=10039 onStruct=False routeOff=45 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=186/1542 rails=109389/280509 broken=0 frame=98 wall=1732s · 808 绘制 · 2.15M 三角 · 2024 MB
+AUTOSHOT frame 99 t=1734s dt=84.81s
+AUTOSHOT watchdog frames=100 phase=update done
+AUTOSHOT frame 101 t=1768s dt=33.79s
+AUTOSHOT watchdog frames=101 phase=update done
+AUTOSHOT frame 102 t=1801s dt=33.08s
+AUTOSHOT watchdog frames=102 phase=shot wait road_13_eastern_st_n_pier_chase
+AUTOSHOT watchdog frames=102 phase=shot read road_13_eastern_st_n_pier_chase
+AUTOSHOT road_13_eastern_st_n_pier_chase: s=47088.6 v=0.0 d=0.00 y=-17.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街北 Eastern Street North traffic=110 crashes=0 buildings=180/1542 rails=109389/280509 broken=0 frame=102 wall=1864s · 1941 绘制 · 5.17M 三角 · 2039 MB
+AUTOSHOT frame 103 t=1866s dt=65.06s
+AUTOSHOT watchdog frames=104 phase=update done
+AUTOSHOT road_14_bay_bridge_width_chase: s=5768.7 v=0.0 d=0.00 y=-5.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=105 wall=1898s · 232 绘制 · 0.41M 三角 · 2040 MB
+AUTOSHOT frame 106 t=1901s dt=22.89s
+AUTOSHOT watchdog frames=107 phase=rendered camera Main Camera
+AUTOSHOT road_14_bay_bridge_width_high: s=5768.7 v=0.0 d=0.00 y=-5.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=108 wall=1933s · 340 绘制 · 0.44M 三角 · 2040 MB
+AUTOSHOT frame 109 t=1935s dt=23.03s
+AUTOSHOT watchdog frames=110 phase=update done
+AUTOSHOT frame 115 t=1956s dt=3.32s
+AUTOSHOT road_15_tai_lam_toll_high: s=23567.4 v=0.0 d=0.00 y=26.3 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=101 crashes=0 buildings=8/1542 rails=109389/280509 broken=0 frame=115 wall=1960s · 576 绘制 · 0.72M 三角 · 2042 MB
+AUTOSHOT watchdog frames=117 phase=update done
+AUTOSHOT frame 119 t=1986s dt=11.67s
+AUTOSHOT watchdog frames=120 phase=tiles scan
+AUTOSHOT frame 121 t=2011s dt=13.69s
+AUTOSHOT watchdog frames=122 phase=shot wait road_16_bay_bridge_lamps_side
+AUTOSHOT road_16_bay_bridge_lamps_side: s=5598.8 v=0.0 d=0.00 y=-7.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=122 wall=2049s · 550 绘制 · 0.96M 三角 · 2044 MB
+AUTOSHOT frame 123 t=2052s dt=27.37s
+AUTOSHOT watchdog frames=124 phase=update done
+AUTOSHOT frame 125 t=2072s dt=20.30s
+AUTOSHOT watchdog frames=125 phase=update done
+AUTOSHOT frame 126 t=2092s dt=20.18s
+AUTOSHOT watchdog frames=126 phase=shot read road_17_tsing_kwai_deck_chase
+AUTOSHOT road_17_tsing_kwai_deck_chase: s=36477.9 v=0.0 d=0.00 y=29.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=66/1542 rails=109389/280509 broken=0 frame=126 wall=2129s · 652 绘制 · 1.43M 三角 · 2045 MB
+AUTOSHOT frame 127 t=2132s dt=39.72s
+AUTOSHOT watchdog frames=128 phase=update done
+AUTOSHOT frame 130 t=2167s dt=17.59s
+AUTOSHOT watchdog frames=131 phase=tiles scan
+AUTOSHOT road_18_kwai_chung_side: s=37697.9 v=0.0 d=0.00 y=5.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=105/1542 rails=109389/280509 broken=0 frame=132 wall=2195s · 490 绘制 · 1.17M 三角 · 2047 MB
+AUTOSHOT frame 133 t=2198s dt=15.21s
+AUTOSHOT watchdog frames=135 phase=update done
+AUTOSHOT road_19_yuen_long_merge_chase: s=20847.4 v=0.0 d=0.00 y=10.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=元朗公路 Yuen Long Highway traffic=110 crashes=0 buildings=45/1542 rails=109389/280509 broken=0 frame=136 wall=2220s · 583 绘制 · 0.69M 三角 · 2044 MB
+AUTOSHOT frame 137 t=2222s dt=12.43s
+AUTOSHOT watchdog frames=139 phase=shot read road_19_yuen_long_merge_high
+AUTOSHOT road_19_yuen_long_merge_high: s=20847.4 v=0.0 d=0.00 y=10.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=元朗公路 Yuen Long Highway traffic=110 crashes=0 buildings=45/1542 rails=109389/280509 broken=0 frame=139 wall=2241s · 445 绘制 · 0.50M 三角 · 2044 MB
+AUTOSHOT frame 140 t=2244s dt=14.46s
+AUTOSHOT watchdog frames=142 phase=update done
+AUTOSHOT frame 143 t=2281s dt=18.23s
+AUTOSHOT watchdog frames=143 phase=shot wait road_20_wkh_diverge_chase
+AUTOSHOT road_20_wkh_diverge_chase: s=39537.9 v=0.0 d=0.00 y=-0.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=53/1542 rails=109389/280509 broken=0 frame=143 wall=2315s · 668 绘制 · 1.45M 三角 · 2045 MB
+AUTOSHOT frame 144 t=2317s dt=36.58s
+AUTOSHOT watchdog frames=145 phase=tiles load
+AUTOSHOT watchdog frames=146 phase=shot read road_20_wkh_diverge_high
+AUTOSHOT road_20_wkh_diverge_high: s=39537.9 v=0.0 d=0.00 y=-0.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=71/1542 rails=109389/280509 broken=0 frame=146 wall=2372s · 628 绘制 · 1.02M 三角 · 2046 MB
+AUTOSHOT frame 147 t=2374s dt=37.97s
+AUTOSHOT watchdog frames=148 phase=update done
+AUTOSHOT frame 150 t=2412s dt=18.91s
+AUTOSHOT watchdog frames=150 phase=shot wait road_21_tsing_kwai_merge_chase
+AUTOSHOT watchdog frames=150 phase=shot read road_21_tsing_kwai_merge_chase
+AUTOSHOT road_21_tsing_kwai_merge_chase: s=38407.8 v=0.0 d=0.00 y=3.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=67/1542 rails=109389/280509 broken=0 frame=150 wall=2447s · 638 绘制 · 1.49M 三角 · 2047 MB
+AUTOSHOT frame 151 t=2450s dt=37.63s
+AUTOSHOT frame 153 t=2470s dt=20.40s
+AUTOSHOT watchdog frames=153 phase=shot wait road_22_whc_tubes_chase
+AUTOSHOT watchdog frames=153 phase=shot read road_22_whc_tubes_chase
+AUTOSHOT road_22_whc_tubes_chase: s=44388.4 v=0.0 d=0.00 y=-24.8 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西區海底隧道 Western Harbour Crossing traffic=98 crashes=0 buildings=67/1542 rails=109389/280509 broken=0 frame=153 wall=2508s · 516 绘制 · 1.12M 三角 · 2047 MB
+AUTOSHOT frame 154 t=2511s dt=40.86s
+AUTOSHOT frame 157 t=2532s dt=10.22s
+AUTOSHOT watchdog frames=157 phase=tiles scan
+AUTOSHOT frame 159 t=2555s dt=11.64s
+AUTOSHOT watchdog frames=159 phase=shot read road_23_ting_kau_notch_high
+AUTOSHOT road_23_ting_kau_notch_high: s=30258.1 v=0.0 d=0.00 y=85.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=108 crashes=0 buildings=25/1542 rails=109389/280509 broken=0 frame=159 wall=2575s · 644 绘制 · 0.88M 三角 · 2049 MB
+AUTOSHOT frame 160 t=2578s dt=23.16s
+AUTOSHOT watchdog frames=162 phase=update done
+AUTOSHOT frame 163 t=2603s dt=12.55s
+AUTOSHOT watchdog frames=164 phase=tiles load
+AUTOSHOT frame 165 t=2628s dt=12.49s
+AUTOSHOT watchdog frames=166 phase=shot read road_24_glenealy_robinson_high
+AUTOSHOT road_24_glenealy_robinson_high: s=48996.3 v=0.0 d=0.00 y=78.4 state=Free cp=0 tiles=38/575 pending=0 trees=10039 onStruct=False routeOff=0 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=212/1542 rails=109389/280509 broken=0 frame=166 wall=2662s · 176 绘制 · 0.43M 三角 · 2052 MB
+AUTOSHOT frame 167 t=2665s dt=24.56s
+AUTOSHOT DONE
+road_01_bay_bridge_ridge_chase: s=6898.8 v=0.0 d=0.00 y=-3.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=70 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=22 wall=485s · 0 绘制 · 0.00M 三角 · 0 MB
+road_01_bay_bridge_ridge_side: s=6898.8 v=0.0 d=0.00 y=-3.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=74 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=25 wall=513s · 272 绘制 · 0.36M 三角 · 1853 MB
+road_02_bridge_start_low: s=5174.8 v=0.0 d=0.00 y=-14.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=金湾东二路 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=32 wall=570s · 472 绘制 · 0.74M 三角 · 1867 MB
+road_03_tlh_crest_low: s=24687.4 v=0.0 d=0.00 y=39.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=98 crashes=0 buildings=12/1542 rails=109389/280509 broken=0 frame=39 wall=586s · 433 绘制 · 0.64M 三角 · 1882 MB
+road_04_tlh_sag_low: s=23677.4 v=0.0 d=0.00 y=23.3 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=101 crashes=0 buildings=8/1542 rails=109389/280509 broken=0 frame=46 wall=608s · 505 绘制 · 0.78M 三角 · 1890 MB
+road_05_cheung_tsing_crest_low: s=33574.2 v=0.0 d=0.00 y=40.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=長青公路 Cheung Tsing Highway traffic=108 crashes=0 buildings=31/1542 rails=109389/280509 broken=0 frame=53 wall=698s · 492 绘制 · 0.93M 三角 · 1890 MB
+road_06_wkh_ridge_side: s=41148.0 v=0.0 d=0.00 y=-7.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=122/1542 rails=109389/280509 broken=0 frame=60 wall=753s · 273 绘制 · 0.68M 三角 · 1904 MB
+road_07_crw_whc_high: s=47008.6 v=0.0 d=0.00 y=-16.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=干諾道西 Connaught Road West traffic=110 crashes=0 buildings=138/1542 rails=109389/280509 broken=0 frame=67 wall=979s · 882 绘制 · 2.50M 三角 · 1924 MB
+road_08_eastern_qrw_chase: s=47316.0 v=0.0 d=0.00 y=-18.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=156/1542 rails=109389/280509 broken=0 frame=71 wall=1010s · 404 绘制 · 0.59M 三角 · 1915 MB
+road_08_eastern_qrw_high: s=47316.0 v=0.0 d=0.00 y=-18.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街 Eastern Street traffic=110 crashes=0 buildings=168/1542 rails=109389/280509 broken=0 frame=74 wall=1032s · 469 绘制 · 1.04M 三角 · 1918 MB
+road_09_magazine_gap_edge_low: s=50751.5 v=0.0 d=0.00 y=203.5 state=Free cp=0 tiles=251/575 pending=0 trees=10039 onStruct=False routeOff=0 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=103/1542 rails=109389/280509 broken=0 frame=81 wall=1140s · 1050 绘制 · 2.44M 三角 · 2023 MB
+road_10_peak_junction_chase: s=51227.4 v=0.0 d=0.00 y=259.8 state=Free cp=0 tiles=274/575 pending=0 trees=10039 onStruct=False routeOff=0 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=104/1542 rails=109389/280509 broken=0 frame=85 wall=1208s · 144 绘制 · 0.62M 三角 · 2029 MB
+road_11_iec_deck_gap_high: s=51227.4 v=0.0 d=0.00 y=-22.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=3049 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=91 wall=1441s · 993 绘制 · 2.41M 三角 · 2015 MB
+road_12_garden_road_high: s=51227.4 v=0.0 d=0.00 y=58.7 state=Free cp=0 tiles=66/575 pending=0 trees=10039 onStruct=False routeOff=45 road=馬己仙峽道 Magazine Gap Road traffic=110 crashes=0 buildings=186/1542 rails=109389/280509 broken=0 frame=98 wall=1732s · 808 绘制 · 2.15M 三角 · 2024 MB
+road_13_eastern_st_n_pier_chase: s=47088.6 v=0.0 d=0.00 y=-17.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=東邊街北 Eastern Street North traffic=110 crashes=0 buildings=180/1542 rails=109389/280509 broken=0 frame=102 wall=1864s · 1941 绘制 · 5.17M 三角 · 2039 MB
+road_14_bay_bridge_width_chase: s=5768.7 v=0.0 d=0.00 y=-5.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=105 wall=1898s · 232 绘制 · 0.41M 三角 · 2040 MB
+road_14_bay_bridge_width_high: s=5768.7 v=0.0 d=0.00 y=-5.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=108 wall=1933s · 340 绘制 · 0.44M 三角 · 2040 MB
+road_15_tai_lam_toll_high: s=23567.4 v=0.0 d=0.00 y=26.3 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=101 crashes=0 buildings=8/1542 rails=109389/280509 broken=0 frame=115 wall=1960s · 576 绘制 · 0.72M 三角 · 2042 MB
+road_16_bay_bridge_lamps_side: s=5598.8 v=0.0 d=0.00 y=-7.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=122 wall=2049s · 550 绘制 · 0.96M 三角 · 2044 MB
+road_17_tsing_kwai_deck_chase: s=36477.9 v=0.0 d=0.00 y=29.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=66/1542 rails=109389/280509 broken=0 frame=126 wall=2129s · 652 绘制 · 1.43M 三角 · 2045 MB
+road_18_kwai_chung_side: s=37697.9 v=0.0 d=0.00 y=5.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=105/1542 rails=109389/280509 broken=0 frame=132 wall=2195s · 490 绘制 · 1.17M 三角 · 2047 MB
+road_19_yuen_long_merge_chase: s=20847.4 v=0.0 d=0.00 y=10.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=元朗公路 Yuen Long Highway traffic=110 crashes=0 buildings=45/1542 rails=109389/280509 broken=0 frame=136 wall=2220s · 583 绘制 · 0.69M 三角 · 2044 MB
+road_19_yuen_long_merge_high: s=20847.4 v=0.0 d=0.00 y=10.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=元朗公路 Yuen Long Highway traffic=110 crashes=0 buildings=45/1542 rails=109389/280509 broken=0 frame=139 wall=2241s · 445 绘制 · 0.50M 三角 · 2044 MB
+road_20_wkh_diverge_chase: s=39537.9 v=0.0 d=0.00 y=-0.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=53/1542 rails=109389/280509 broken=0 frame=143 wall=2315s · 668 绘制 · 1.45M 三角 · 2045 MB
+road_20_wkh_diverge_high: s=39537.9 v=0.0 d=0.00 y=-0.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=71/1542 rails=109389/280509 broken=0 frame=146 wall=2372s · 628 绘制 · 1.02M 三角 · 2046 MB
+road_21_tsing_kwai_merge_chase: s=38407.8 v=0.0 d=0.00 y=3.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=110 crashes=0 buildings=67/1542 rails=109389/280509 broken=0 frame=150 wall=2447s · 638 绘制 · 1.49M 三角 · 2047 MB
+road_22_whc_tubes_chase: s=44388.4 v=0.0 d=0.00 y=-24.8 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西區海底隧道 Western Harbour Crossing traffic=98 crashes=0 buildings=67/1542 rails=109389/280509 broken=0 frame=153 wall=2508s · 516 绘制 · 1.12M 三角 · 2047 MB
+road_23_ting_kau_notch_high: s=30258.1 v=0.0 d=0.00 y=85.7 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=108 crashes=0 buildings=25/1542 rails=109389/280509 broken=0 frame=159 wall=2575s · 644 绘制 · 0.88M 三角 · 2049 MB
+road_24_glenealy_robinson_high: s=48996.3 v=0.0 d=0.00 y=78.4 state=Free cp=0 tiles=38/575 pending=0 trees=10039 onStruct=False routeOff=0 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=212/1542 rails=109389/280509 broken=0 frame=166 wall=2662s · 176 绘制 · 0.43M 三角 · 2052 MB
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+Vulkan PSO: No pipeline cache data available, skipping save to disk. Size[32]
