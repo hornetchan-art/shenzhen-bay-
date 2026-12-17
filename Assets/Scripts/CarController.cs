@@ -8,7 +8,6 @@ public class CarController : MonoBehaviour {
     bool touchBrake;
     CarAudio engine;   // synthesised generic V12 (CarAudio), pitch follows speed/gear
     string rpmText = ""; int rpmTextKey = -1;   // cached V12 HUD line, as in PeakRoadHud
-    GUIStyle btnStyle, speedStyle, rpmStyle;    // cached: OnGUI runs several times a frame
 
     void Awake() {
         rb = GetComponent<Rigidbody>();
@@ -56,20 +55,17 @@ public class CarController : MonoBehaviour {
 
     void OnGUI() {
         UiFont.Apply();
-        if (btnStyle == null) {
-            btnStyle = new GUIStyle(GUI.skin.button) { fontSize = 28 };
-            speedStyle = new GUIStyle(GUI.skin.label) { fontSize = 34 };
-            rpmStyle = new GUIStyle(GUI.skin.label) { fontSize = 22 };
-        }
-        var style = btnStyle;
+        var style = new GUIStyle(GUI.skin.button) { fontSize = 28 };
         float w = Screen.width, h = Screen.height;
-        GUI.Label(new Rect(24, 18, 320, 50), $"{Mathf.Abs(speedKmh):F0} km/h", speedStyle);
+        GUI.Label(new Rect(24, 18, 320, 50),
+            $"{Mathf.Abs(speedKmh):F0} km/h", new GUIStyle(GUI.skin.label) { fontSize = 34 });
         // generic V12: gear + revs, same text/colour rule as PeakRoadHud's speed card
         // (yellow near the redline); rpm/gear come from CarAudio's gearbox model
         float rpm = engine != null ? engine.Rpm : CarAudio.IdleRpm;
         int gear = engine != null ? engine.Gear : 1;
         int rpmKey = gear * 100 + Mathf.RoundToInt(rpm / 100f);
         if (rpmKey != rpmTextKey) { rpmTextKey = rpmKey; rpmText = $"V12 {gear}档 {rpm / 1000f:0.0}k"; }
+        var rpmStyle = new GUIStyle(GUI.skin.label) { fontSize = 22 };
         rpmStyle.normal.textColor = rpm > CarAudio.RedlineRpm - 600f
             ? new Color(1f, 0.84f, 0.25f) : new Color(1f, 1f, 1f, 0.85f);
         GUI.Label(new Rect(24, 66, 320, 36), rpmText, rpmStyle);
