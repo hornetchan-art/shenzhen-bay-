@@ -1,6 +1,14 @@
 using UnityEngine;
 
-// Procedural car sound, no recorded samples: a generic naturally-aspirated V12.
+// Engine sound: real CC0 (public-domain) V12 recordings, three loops
+// (idle / mid / high in Resources/engine_*.wav) crossfaded and pitch-shifted
+// by rpm; the procedural model below remains as fallback if clips are missing.
+// Sources (both CC0 1.0, commercial use, no attribution required; credited in
+// docs/SOURCES_AUDIO.md): idle loop from "Auston Martin Rapide Start Engine,
+// Engine Revs & Stut Off.wav" by Paul368 (freesound.org/people/Paul368/sounds/320096),
+// mid/high loops from "Lambo idle and rev.mp3" by cheesepuff
+// (freesound.org/people/cheesepuff/sounds/112075). No brand names/logos in game.
+// Procedural fallback: a generic naturally-aspirated V12.
 // v2 model (v1 summed pure sine harmonics of rpm, which sounded electronic):
 // the exhaust is a train of asymmetric pressure pulses (6 firings per rev) with
 // per-cylinder amplitude/timing variation over the 12-cylinder cycle, exciting a
@@ -72,6 +80,10 @@ public class CarAudio : MonoBehaviour {
     float bodyLp, exLp, exHpLp, tickLp, hissLp, crackLp;
     float aBody = 0.05f, aCut = 0.07f;         // load-dependent, updated per block
     float popThumpEnv, popNoiseEnv, popThumpFreq = 100f; double popPhase;
+    // sampled CC0 loops
+    float[][] loopData; int[] loopRate; readonly double[] loopPos = new double[3];
+    static readonly float[] LoopBaseRpm = { 900f, 3500f, 6000f };
+    float sampleLp;
     // crashes: written on the main thread (Impact), started on the audio thread
     volatile int impactId; volatile float impactGain, impactMetal;
     int impactSeen; float envThud, envRing, lpT1, lpT2; double pr1, pr2, pr3, pr4;
@@ -96,6 +108,22 @@ public class CarAudio : MonoBehaviour {
         SetResonator(6, 680f, 0.90f, 1f); SetResonator(7, 1350f, 0.88f, 0.7f);    // intake
         SetResonator(8, 520f, 0.92f, 1f); SetResonator(9, 1250f, 0.90f, 0.6f);    // turbulence
         nextFire = CylJit[0];
+        string[] loopNames = { "engine_idle", "engine_mid", "engine_high" };
+        loopData = new float[3][]; loopRate = new int[3];
+        for (int i = 0; i < 3; i++) {
+            var clip = Resources.Load<AudioClip>(loopNames[i]);
+            if (clip != null) {
+                var buf = new float[clip.samples * clip.channels];
+                if (clip.GetData(buf, 0)) {
+                    if (clip.channels > 1) {   // downmix to mono
+                        var mono = new float[clip.samples];
+                        for (int j = 0; j < clip.samples; j++) { float a = 0; for (int c = 0; c < clip.channels; c++) a += buf[j * clip.channels + c]; mono[j] = a / clip.channels; }
+                        buf = mono;
+                    }
+                    loopData[i] = buf; loopRate[i] = clip.frequency;
+                }
+            }
+        }
         if (FindAnyObjectByType<AudioListener>() == null && Camera.main != null) Camera.main.gameObject.AddComponent<AudioListener>();
         src = gameObject.AddComponent<AudioSource>();
         src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.volume = 1f;
@@ -195,6 +223,27 @@ public class CarAudio : MonoBehaviour {
             float gain = 0.38f + 0.40f * rev + 0.15f * sThrottle;
             float engine = (float)System.Math.Tanh(0.9f * (exhaust * 0.85f + intake * 0.40f
                          + ticks + whine + crackle * 0.65f) * gain) * 0.95f;
+            if (loopData != null && loopData[0] != null && loopData[1] != null && loopData[2] != null) {
+                // real CC0 V12 loops: crossfade by rpm, pitch = rpm / loop base rpm
+                float wi = Mathf.Clamp01((2600f - sRpm) / 1700f);
+                float wh = Mathf.Clamp01((sRpm - 4200f) / 1800f);
+                float wm = Mathf.Max(0f, 1f - wi - wh);
+                float sampled = 0f;
+                for (int L = 0; L < 3; L++) {
+                    var arr = loopData[L];
+                    double p = loopPos[L] % arr.Length; int i0 = (int)p; float fr = (float)(p - i0);
+                    float wL = L == 0 ? wi : (L == 1 ? wm : wh);
+                    if (wL > 0f) sampled += wL * (arr[i0] * (1f - fr) + arr[(i0 + 1) % arr.Length] * fr);
+                    float ratio = Mathf.Clamp(sRpm / LoopBaseRpm[L], 0.55f, 1.65f);
+                    loopPos[L] += ratio * loopRate[L] / rate;
+                    if (loopPos[L] > arr.Length * 1024.0) loopPos[L] %= arr.Length;
+                }
+                // closed throttle = muffled, open throttle = raw recording
+                float aS = 1f - Mathf.Exp(-Tau * (700f + 9000f * sThrottle) * dt);
+                sampleLp += aS * (sampled - sampleLp);
+                float sGain = 0.55f + 0.65f * sThrottle + 0.25f * rev;
+                engine = (float)System.Math.Tanh(1.15f * sampleLp * sGain) * 0.95f + crackle * 0.25f;
+            }
             // wind and tyres: white noise through two one-pole low-passes, brighter with speed
             float white = (float)rnd.NextDouble() * 2f - 1f;
             float fc = 300f + 5000f * Mathf.Min(1f, sSpeed * 1.9f) + 1500f * sRough;
