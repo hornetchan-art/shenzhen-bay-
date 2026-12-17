@@ -94,9 +94,9 @@ public static class BuildScript {
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AppIcon/BaySpeed-icon-1024.png");
         if (icon != null) {
             // every iOS icon slot (iPhone, iPad, Spotlight, Settings, notifications, App Store) from
-            // the 1024 px icon, scaled by Unity. SetIcons with one texture was ignored (it assigns a
-            // list only as long as GetIconSizes), so the IPA had Unity's template icons: the iPhone
-            // icon black, the iPad icon the Unity logo
+            // the 1024 px icon, so Unity writes every size into the Xcode project. SetIcons with one
+            // texture was ignored (it assigns a list only as long as GetIconSizes). The pixels Unity
+            // scales come out solid black on the CI editor, so IosAppIcon.cs rewrites them after the build
             var ios = UnityEditor.Build.NamedBuildTarget.iOS; int slots = 0;
             foreach (var kind in PlayerSettings.GetSupportedIconKinds(ios)) {
                 var icons = PlayerSettings.GetPlatformIcons(ios, kind);
