@@ -423,13 +423,24 @@ public class CityBuilder : MonoBehaviour {
         // The previous offset from Chunsun landed inside a building.
         car.transform.position = new Vector3(200, 1.2f, -68);
         car.transform.rotation = Quaternion.Euler(0, 91, 0);
-        var u9x = Resources.Load<GameObject>("u9x");
-        if (u9x != null) {
+        // BaySpeed's own Hunyuan car first (4.68 m, fused wheels), U9X as fallback.
+        var bsCar = Resources.Load<GameObject>("bayspeed_car");
+        var u9x = bsCar != null ? null : Resources.Load<GameObject>("u9x");
+        if (bsCar != null) {
+            var inst = Instantiate(bsCar);
+            NormalizeCarModel(inst, 4.68f);
+            inst.transform.SetParent(car.transform, false);
+            var tex = Resources.Load<Texture2D>("bayspeed_car_tex");
+            if (tex != null) foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+                var m = Urp.Lit(Color.white, 0.15f, 0.65f);
+                m.mainTexture = tex; r.sharedMaterial = m;
+            }
+        } else if (u9x != null) {
             var inst = Instantiate(u9x);
             NormalizeCarModel(inst, 4.97f); // real U9X length, metres
             inst.transform.SetParent(car.transform, false);
         }
-        if (u9x == null) { // fallback box car only when no model
+        if (bsCar == null && u9x == null) { // fallback box car only when no model
         var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         body.transform.SetParent(car.transform, false);
         body.transform.localScale = new Vector3(1.9f, 0.55f, 4.6f);
