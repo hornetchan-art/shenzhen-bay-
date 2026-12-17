@@ -1196,8 +1196,9 @@ public class CorridorWorld : MonoBehaviour {
 
     // Piers are solid for the car, like walls (user: "树和桥墩跟墙一样"). Push a circle (the car, at
     // height y) out of the piers' square footprints, as CollideBuildings does; returns the outward
-    // normal of the last contact, or zero. Only between a pier's foot and its top: a car on the
-    // deck above it never touches it.
+    // normal of the last contact, or zero. Only while the pier rises above the car's road (its top
+    // more than 0.1 m above y): a car on the deck it carries, or on a deck beside it whose slab
+    // hides the pier's top (West Kowloon Hwy 40.7 km, ways 2709/2710), never touches it.
     public Vector2 CollidePiers(ref Vector2 p, float y, float radius) {
         Vector2 hitN = Vector2.zero;
         float reach = radius + 1.3f;
@@ -1206,7 +1207,7 @@ public class CorridorWorld : MonoBehaviour {
                 if (!pierGrid.TryGetValue(Key(gx, gy), out var l)) continue;
                 foreach (var i in l) {
                     var b = pierBox[i];
-                    if (y < b.z - 0.5f || y > b.w + 0.3f) continue;
+                    if (y < b.z - 0.5f || y > b.w - 0.1f) continue;
                     var q = piers[i]; float hs = q.z;
                     var c = new Vector2(q.x, q.y); var ax = new Vector2(b.x, b.y); var az = new Vector2(-ax.y, ax.x);
                     var d = p - c;
