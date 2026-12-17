@@ -250,6 +250,11 @@ public partial class AutoShot : MonoBehaviour {
             ("road_11_iec_deck_gap", -1f, 15774.4f, -12044.1f, -152f, new[] { "high" }),
             ("road_12_garden_road", -1f, 11925.2f, -13667.8f, 75.5f, new[] { "high" }),
             ("road_13_eastern_st_n_pier", 47090f, 0, 0, 0, new[] { "chase" }),
+            ("road_14_bay_bridge_width", 5770f, 0, 0, 0, new[] { "chase", "high" }),
+            ("road_15_tai_lam_toll", 23570f, 0, 0, 0, new[] { "high" }),
+            ("road_16_bay_bridge_lamps", 5600f, 0, 0, 0, new[] { "side" }),
+            ("road_17_tsing_kwai_deck", 36480f, 0, 0, 0, new[] { "chase" }),
+            ("road_18_kwai_chung", 37700f, 0, 0, 0, new[] { "side" }),
         };
         foreach (var sp in spots) {
             phase = "road " + sp.name;

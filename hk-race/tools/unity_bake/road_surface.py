@@ -7,9 +7,12 @@ points and the outlines of:
   sidewalk  2-3 m along urban roads (built-up land cover), 15 cm above the road, kerb faces
   openings  the first 25 m of every tunnel, so its mouth is open; a concrete headwall above it
 Ground heights: the terrain (60 m grid) blended to the height of the nearest road within 30 m
-(smoothstep), kept 6.6 m above tunnels; no more digging under roads (that made pits beside roads).
+(smoothstep), kept 6.6 m above tunnels and under bridge decks; no more digging under roads (that
+made pits beside roads).
 Road heights are taken along the road at the point's projection; the outlines get vertices where
 the road's height bends (Douglas-Peucker on height), so the asphalt follows crests and dips.
+Widths: the half width per node from corridor_build.py (ctx['halfs'], the roads.bytes HWD1 trailer),
+tapered where ways join end to end; such ways get a variable-width outline and lane markings.
 Overlapping ground roads at different levels get separate outlines (the lower-ranked one is cut
 back from the other). Lane markings are separate strips (edge lines, centre lines, dashed lane
 dividers), cut where other roads cross or overlap and draped on the drawn asphalt; W-beam
@@ -42,6 +45,11 @@ LIFT = 0.04
 KERB = 0.15
 BLEND = 30.0           # ground blends to the road height within this distance of the road edge
 TUNNEL_COVER = 6.6     # ground stays this far above a tunnel road (roof 6.2 m)
+# bridge decks: the ground stays DECK_GAP under the deck road inside the carriageway + parapet
+# (DECK_EDGE beyond the half), rising 1:1 beyond it for DECK_RISE m; ground vertices every DECK_STEP
+# m along the decks where that cap lowers the ground (terrain points are 20-60 m apart) are the
+# candidates for ground vertices, added in up to DECK_ROUNDS rounds where the drawn ground needs them
+DECK_GAP, DECK_EDGE, DECK_RISE, DECK_STEP, DECK_ROUNDS = 0.05, 0.47, 6.0, 6.0, 6
 CELL, CHUNK, RASTER, NEAR = 240.0, 960.0, 20.0, 70.0
 MARK_W = 0.15
 MARK_LIFT = 0.015      # lane markings above the drawn asphalt
@@ -115,7 +123,14 @@ def build(ctx):
     # ------------------------------------------------------------ roads on the ground
     nR = len(roads)
     is_ground = np.array([not r['bridge'] and not r['tunnel'] for r in roads])
-    cls = np.array([r['class'] for r in roads]); half = np.array([r['w'] / 2 for r in roads])
+    cls = np.array([r['class'] for r in roads])
+    # half widths per node (corridor_build.py HW, the roads.bytes HWD1 trailer): tapered where ways
+    # join end to end; None: w/2 everywhere. HN[i] per node, vary[i] where it is not w/2 throughout;
+    # half[i] is the way's largest half (w/2 for the others) wherever one value per way is needed
+    halfs = ctx.get('halfs')
+    HN = [np.asarray(halfs[i], float) if halfs is not None else np.full(len(r['nodes']), r['w'] / 2) for i, r in enumerate(roads)]
+    vary = np.array([bool((HN[i] != r['w'] / 2).any()) for i, r in enumerate(roads)])
+    half = np.array([HN[i].max() if vary[i] else r['w'] / 2 for i, r in enumerate(roads)])
     expressway = is_ground & (cls <= 1)
     in_sz = ctx['in_shenzhen']
     # sidewalks: urban roads (built-up share around the road, or lan's city) that are not expressways
@@ -129,20 +144,21 @@ def build(ctx):
             sw[i] = 3.0 if sz else (2.5 if cls[i] <= 4 else 2.0)
     print(f'surface: {is_ground.sum()} ground roads, {expressway.sum()} expressway ways, {np.count_nonzero(sw)} with sidewalks')
 
-    # centreline samples every 2 m (ground roads; tunnels separately), with the way's lift there
+    # centreline samples every 2 m (ground roads; tunnels separately), with the way's lift and half
+    # width there
     def samples(idx):
-        P, H, Rr, Lf = [], [], [], []
+        P, H, Rr, Lf, Hf = [], [], [], [], []
         for i in idx:
             nd = roads[i]['nodes']; p = XY[nd]; h = Z[nd]
             s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
             if s[-1] < 0.1: continue
             t = np.linspace(0, s[-1], max(2, int(s[-1] / 2.0) + 1))
             P.append(np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])]); H.append(np.interp(t, s, h)); Rr.append(np.full(len(t), i))
-            Lf.append(np.interp(t, s, LW[i]))
-        return np.vstack(P), np.concatenate(H), np.concatenate(Rr), np.concatenate(Lf)
+            Lf.append(np.interp(t, s, LW[i])); Hf.append(np.interp(t, s, HN[i]) if vary[i] else np.full(len(t), half[i]))
+        return np.vstack(P), np.concatenate(H), np.concatenate(Rr), np.concatenate(Lf), np.concatenate(Hf)
     gidx = np.nonzero(is_ground)[0]
-    S_xy, S_h, S_r, S_lift = samples(gidx)
-    S_half = half[S_r]; S_sw = sw[S_r]
+    S_xy, S_h, S_r, S_lift, S_half = samples(gidx)
+    S_sw = sw[S_r]
     # along-road direction, grade and room (half-way to the neighbouring samples of the same road, 0
     # at its first/last sample): a height is the road's height at the point's projection, not the
     # nearest 2 m sample's (that was a staircase of up to grade x 1 m on steep streets)
@@ -154,13 +170,58 @@ def build(ctx):
         tq = np.gradient(q, axis=0); Lt = np.linalg.norm(tq, axis=1) + 1e-9
         S_t[a_:b_] = tq / Lt[:, None]; S_g[a_:b_] = np.gradient(S_h[a_:b_]) / Lt
         S_fw[a_:b_ - 1] = Lq / 2; S_bk[a_ + 1:b_] = Lq / 2
+    # heights beyond a ground way's end where it meets a bridge end: along its grade (the deck goes on
+    # at that grade) instead of flat, so its round end cap over the deck is not above the deck (V10:
+    # Kong Sham Western Hwy s 11,012 +0.13 m); S_fw / S_bk (0 at the ends) still mark the ends
+    S_fwc, S_bkc = S_fw.copy(), S_bk.copy()
+    b_end = {n_ for r in roads if r['bridge'] and not r['tunnel'] for n_ in (r['nodes'][0], r['nodes'][-1])}
+    for a_, b_ in zip(brk[:-1], brk[1:]):
+        if b_ - a_ < 2: continue
+        nd_ = roads[S_r[a_]]['nodes']; ext = S_half[a_:b_].max() + S_sw[a_] + 1.0
+        if nd_[0] in b_end: S_bkc[a_] = ext
+        if nd_[-1] in b_end: S_fwc[b_ - 1] = ext
 
     def along_h(Q, s):
-        return S_h[s] + np.clip(((Q - S_xy[s]) * S_t[s]).sum(1), -S_bk[s], S_fw[s]) * S_g[s]
+        return S_h[s] + np.clip(((Q - S_xy[s]) * S_t[s]).sum(1), -S_bkc[s], S_fwc[s]) * S_g[s]
     gtree = cKDTree(S_xy)
     tidx = [i for i, r in enumerate(roads) if r['tunnel']]
     T_xy, T_h, T_r = samples(tidx)[:3] if tidx else (np.zeros((0, 2)), np.zeros(0), np.zeros(0, int))
     ttree = cKDTree(T_xy) if len(T_xy) else None
+    # bridge decks (not tunnels): samples every 2 m with the deck road height (lift included), the
+    # half there, the direction, grade and room along the deck (as S_t, S_g, S_fw, S_bk). The ground
+    # blended up to nearby roads, or the terrain beside a deck, rose through decks (V10)
+    bidx = [i for i, r in enumerate(roads) if r['bridge'] and not r['tunnel']]
+    btree = None
+    if bidx:
+        B_xy, B_h, B_r, B_lift, B_half = samples(bidx); B_h = B_h + B_lift
+        B_t = np.zeros_like(B_xy); B_g = np.zeros(len(B_h)); B_fw = np.zeros(len(B_h)); B_bk = np.zeros(len(B_h))
+        bbrk = np.r_[0, np.nonzero(np.diff(B_r))[0] + 1, len(B_r)]
+        for a_, b_ in zip(bbrk[:-1], bbrk[1:]):
+            if b_ - a_ < 2: continue
+            q = B_xy[a_:b_]; Lq = np.linalg.norm(np.diff(q, axis=0), axis=1)
+            tq = np.gradient(q, axis=0); Lt = np.linalg.norm(tq, axis=1) + 1e-9
+            B_t[a_:b_] = tq / Lt[:, None]; B_g[a_:b_] = np.gradient(B_h[a_:b_]) / Lt
+            B_fw[a_:b_ - 1] = Lq / 2; B_bk[a_ + 1:b_] = Lq / 2
+        btree = cKDTree(B_xy); B_R = float(B_half.max()) + DECK_EDGE + DECK_RISE + float(B_fw.max()) + 0.01
+
+    def deck_cap(P):
+        """per point the lowest ground cap of the bridge decks over it (inf: none): deck road - DECK_GAP
+        within the deck's half + DECK_EDGE of its centreline (perpendicular distance, inside a
+        sample's room along the deck), + 1 m per m beyond that up to DECK_RISE m"""
+        cap = np.full(len(P), np.inf)
+        if btree is None: return cap
+        d, _ = btree.query(P, distance_upper_bound=B_R)
+        cand = np.nonzero(np.isfinite(d))[0]
+        for a in range(0, len(cand), 20000):
+            c_ = cand[a:a + 20000]; hits = btree.query_ball_point(P[c_], r=B_R)
+            pi = np.repeat(c_, [len(x) for x in hits]); si = np.concatenate(hits).astype(int)
+            v = P[pi] - B_xy[si]; tv = B_t[si]
+            al = (v * tv).sum(1); dp = np.abs(v[:, 0] * tv[:, 1] - v[:, 1] * tv[:, 0])
+            edge = B_half[si] + DECK_EDGE
+            ok = (al >= -B_bk[si] - 1e-6) & (al <= B_fw[si] + 1e-6) & (dp < edge + DECK_RISE)
+            pi, si, al, dp, edge = pi[ok], si[ok], al[ok], dp[ok], edge[ok]
+            np.minimum.at(cap, pi, B_h[si] + al * B_g[si] - DECK_GAP + np.maximum(0.0, dp - edge))
+        return cap
     max_half = float(half[is_ground].max())
     # zones where a road's samples are no height candidates (ground roads at different levels,
     # filled after the outlines): STRtree of the zones, the zones, the excluded road of each
@@ -189,7 +250,7 @@ def build(ctx):
         for j in range(1, R_.shape[1]): first[:, j] = ~(R_[:, :j] == R_[:, j:j + 1]).any(1)
         v = Q[:, None, :] - S_xy[ii]; tv = S_t[ii]; hf = S_half[ii]
         al = (v * tv).sum(2); dp = np.abs(v[..., 0] * tv[..., 1] - v[..., 1] * tv[..., 0])
-        hc = S_h[ii] + np.clip(al, -S_bk[ii], S_fw[ii]) * S_g[ii] + S_lift[ii]
+        hc = S_h[ii] + np.clip(al, -S_bkc[ii], S_fwc[ii]) * S_g[ii] + S_lift[ii]
         cand = ok & first & (dp <= hf) & ~((S_bk[ii] == 0) & (al < -0.01)) & ~((S_fw[ii] == 0) & (al > 0.01)) & \
             (np.abs(hc - ref[:, None]) < BLEND_BAND)
         w = np.where(cand, smoothstep(1 - dp / hf) * smoothstep((BLEND_BAND - np.abs(hc - ref[:, None])) / BLEND_SOFT), 0.0)
@@ -219,8 +280,9 @@ def build(ctx):
             for o_, r_ in zip(out, res): o_[a:a + len(Q)] = r_
         return tuple(out)
 
-    def ground_at(P):
-        """the ground surface (also what the physics raster holds)"""
+    def ground_at(P, cap=True):
+        """the ground surface (also what the physics raster holds); cap=False: without the cap under
+        bridge decks"""
         g0 = grid_tri(P[:, 0], P[:, 1], U)
         e, h, lift, swo, *_ = road_at(P, blend=False)
         target = h + np.where(swo > 0, lift + KERB, -0.05)
@@ -236,6 +298,8 @@ def build(ctx):
             # over the sea the cover never rises out of the water (shallow ends of sub-sea tunnels)
             raised = np.where(seabed, np.minimum(raised, np.maximum(g, sea_level(P[:, 0], P[:, 1]) - 1.0)), raised)
             g = np.where(near_t, raised, g)
+        # never up through a bridge deck (the cap only ever lowers the ground)
+        if cap: g = np.minimum(g, deck_cap(P))
         return g
 
     # ------------------------------------------------------------ physics raster (20 m)
@@ -263,8 +327,20 @@ def build(ctx):
         p = XY[roads[i]['nodes']]
         ls = LineString(p)
         return ls.simplify(simplify) if simplify else ls
+    def vbuf(i, extra):
+        """outline of a way with tapered halves (vary): the union of the convex hulls of each pair of
+        consecutive node circles (radius node half + extra, quad_segs=3: round joins and caps like
+        buffer) on the unsimplified node line"""
+        p = XY[roads[i]['nodes']]
+        C = shapely.get_coordinates(shapely.buffer(shapely.points(p), HN[i] + extra, quad_segs=3)).reshape(len(p), -1, 2)
+        hulls = shapely.convex_hull(shapely.multipoints(np.concatenate([C[:-1], C[1:]], axis=1)))
+        return shapely.union_all(hulls).simplify(PLAN_SIMPLIFY)
     road_buf = {}; side_buf = {}
     for i in gidx:
+        if vary[i]:
+            road_buf[i] = vbuf(i, 0.0)
+            if sw[i] > 0: side_buf[i] = vbuf(i, sw[i])
+            continue
         ls = line(i)
         road_buf[i] = ls.buffer(half[i], quad_segs=3).simplify(PLAN_SIMPLIFY)
         if sw[i] > 0: side_buf[i] = ls.buffer(half[i] + sw[i], quad_segs=3).simplify(PLAN_SIMPLIFY)
@@ -385,10 +461,25 @@ def build(ctx):
     side_tree = shapely.STRtree(sb_list) if sb_list else None
     print(f'surface: outlines, {len(holes)} tunnel openings ({time.time() - t0:.0f} s)')
 
+    # ground vertex candidates along the decks: every DECK_STEP m (each third 2 m sample) at the
+    # centreline, the parapet line and 2 m beyond it on both sides, where the uncapped ground is
+    # above the cap (a terrain triangle 20-60 m wide spanned over a deck with no vertex under it)
+    D_xy = np.zeros((0, 2))
+    if btree is not None:
+        ev = np.zeros(len(B_r), bool)
+        for a_, b_ in zip(bbrk[:-1], bbrk[1:]):
+            ev[a_:b_:int(round(DECK_STEP / 2))] = True; ev[b_ - 1] = True
+        nrm = np.c_[B_t[ev, 1], -B_t[ev, 0]]; e_ = B_half[ev] + DECK_EDGE
+        D_xy = np.vstack([B_xy[ev] + nrm * o_[:, None] for o_ in (np.zeros(len(e_)), e_, -e_, e_ + 2.0, -e_ - 2.0)])
+        D_xy = D_xy[ground_at(D_xy, cap=False) > deck_cap(D_xy)]
+    dtree = cKDTree(D_xy) if len(D_xy) else None
+    print(f'surface: {len(B_xy) if btree is not None else 0} bridge deck samples, {len(D_xy)} ground vertex candidates '
+          f'where the deck cap lowers the ground ({time.time() - t0:.0f} s)')
+
     # ------------------------------------------------------------ cells
     ncx = int(np.ceil((X1 - X0) / CELL)); ncz = int(np.ceil((Z1 - Z0) / CELL))
     per_chunk = {}                      # (cx, cz) -> per submesh: list of (V xyz, colours or None, tris)
-    stats = dict(cells=0, tris=0, fail=0, profile=0, profile_fixed=0, junction=0)
+    stats = dict(cells=0, tris=0, fail=0, profile=0, profile_fixed=0, junction=0, deck=0)
 
     def ring_coords(geom):
         out = []
@@ -526,6 +617,12 @@ def build(ctx):
                 inside = shapely.contains_xy(occupied, Pg[:, 0], Pg[:, 1])
                 onb = (np.abs(Pg[:, 0] - x0) < 1e-6) | (np.abs(Pg[:, 0] - x1) < 1e-6) | (np.abs(Pg[:, 1] - z0) < 1e-6) | (np.abs(Pg[:, 1] - z1) < 1e-6)
                 Pg = Pg[~inside | onb]
+            # deck vertex candidates in this cell (inside, off the outlines' areas)
+            Dc = np.zeros((0, 2))
+            if dtree is not None:
+                Dc = D_xy[dtree.query_ball_point([(x0 + x1) / 2, (z0 + z1) / 2], CELL * 0.75)]
+                Dc = Dc[(Dc[:, 0] > x0 + 0.01) & (Dc[:, 0] < x1 - 0.01) & (Dc[:, 1] > z0 + 0.01) & (Dc[:, 1] < z1 - 0.01)]
+                if len(Dc) and not occupied.is_empty: Dc = Dc[~shapely.contains_xy(occupied, Dc[:, 0], Dc[:, 1])]
             def triangulate_cell(R_, S_, H_, Pg_, drop_tol):
                 rings = ring_coords(R_) + ring_coords(S_) + ring_coords(H_)
                 V = np.vstack([Pg_] + rings)
@@ -577,6 +674,25 @@ def build(ctx):
                 if len(Jc): Jc = Jc[shapely.contains_xy(R, J_xy[Jc, 0], J_xy[Jc, 1])]
                 if len(Jc): Jc = Jc[shapely.distance(R.boundary, shapely.points(J_xy[Jc])) >= JUNCTION_GAP]
             T, coarse = tri_try(Pg); extra = np.zeros((0, 2))
+            # deck vertices: candidates where the drawn ground (planar over its triangles) comes up
+            # above the deck road (cap + DECK_GAP), worst first and DECK_STEP apart per round (every
+            # candidate as a vertex cost 1.9 MB at the corridor start; the budget is 0.5 MB)
+            deck_v = np.zeros((0, 2)); Dcap = deck_cap(Dc) + DECK_GAP if len(Dc) else None
+            for _ in range(DECK_ROUNDS if len(Dc) else 0):
+                if T is None or coarse is not None: break
+                TV = T['vertices']; TT = T['triangles']
+                cen = TV[TT].mean(axis=1)
+                gtri = TT[~shapely.contains_xy(occupied, cen[:, 0], cen[:, 1])] if not occupied.is_empty else TT
+                err = planar_at(TV, gtri, ground_at(TV), Dc) - Dcap
+                bad = np.nonzero(np.isfinite(err) & (err > 0))[0]
+                if not len(bad): break
+                take = []
+                for k_ in bad[np.argsort(-err[bad])]:
+                    if not take or (((Dc[take] - Dc[k_]) ** 2).sum(1) >= DECK_STEP ** 2).all(): take.append(k_)
+                T2, c2 = tri_try(np.vstack([Pg, deck_v, Dc[take]]))
+                if T2 is None or c2 is not None: break
+                T = T2; deck_v = np.vstack([deck_v, Dc[take]]); Dc = np.delete(Dc, take, axis=0); Dcap = np.delete(Dcap, take)
+            Pg = np.vstack([Pg, deck_v]); stats['deck'] += len(deck_v)
             for _ in range(JUNCTION_ROUNDS if len(Jc) else 0):
                 if T is None or coarse is not None: break
                 TV = T['vertices']; TT = T['triangles']
@@ -654,7 +770,8 @@ def build(ctx):
                     subs[4].append((P3, None, tri_))
             stats['cells'] += 1; stats['tris'] += len(TT)
     print(f'surface: {stats["cells"]} cells, {stats["tris"]} triangles, {stats["profile"]} outline profile vertices '
-          f'({stats["profile_fixed"]} on cell boundaries), {stats["junction"]} junction vertices, {stats["fail"]} failed ({time.time() - t0:.0f} s)')
+          f'({stats["profile_fixed"]} on cell boundaries), {stats["junction"]} junction vertices, {stats["deck"]} ground vertices along decks, '
+          f'{stats["fail"]} failed ({time.time() - t0:.0f} s)')
 
     # headwalls over tunnel mouths, facing the approach
     for (p0, t, wh, yb, yt) in headwalls:
@@ -703,7 +820,8 @@ def build(ctx):
         others = [gi_list[k] for k in road_tree.query(road_buf[i]) if gi_list[k] != i]
         others = [j for j in others if not continuation(i, j) and abs(np.median(Z[roads[j]['nodes']]) - np.median(hz)) < 6]
         block = shapely.union_all([road_buf[j].buffer(1.0, quad_segs=2) for j in others]) if others else None
-        hw = r['w'] / 2; lanes = max(1, r['lanes']); oneway = r['oneway']
+        # tapered ways: the edge lines and lane dividers follow the half per sample
+        hw = np.interp(ts, s, HN[i])[:, None] if vary[i] else r['w'] / 2; lanes = max(1, r['lanes']); oneway = r['oneway']
         sz = in_sz(p[len(p) // 2, 0], p[len(p) // 2, 1])
         lines = []                                                      # (offset, colour, dashed)
         if cls[i] <= 3:
@@ -798,7 +916,7 @@ def build(ctx):
     # ------------------------------------------------------------ expressway guardrails
     eidx = [i for i in gidx if expressway[i]]
     if eidx:
-        E_u = shapely.union_all([line(i).buffer(half[i] + 0.45, quad_segs=3) for i in eidx])
+        E_u = shapely.union_all([vbuf(i, 0.45) if vary[i] else line(i).buffer(half[i] + 0.45, quad_segs=3) for i in eidx])
         N_u = shapely.union_all([road_buf[i].buffer(2.0, quad_segs=2) for i in gidx if not expressway[i]] +
                                 [line(i, 0).buffer(half[i] + 3.0) for i in range(nR) if not is_ground[i]] + holes)
         rails = E_u.boundary.difference(N_u)
