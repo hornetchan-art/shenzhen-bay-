@@ -1,0 +1,724 @@
+Processor: AMD EPYC 9V74 80-Core Processor, 4 core(s) @ 3694 MHz 
+Available Memory: 15983 MB 
+Linux Kernel and distribution: Linux 7.0 Ubuntu 26.04 64bit
+System Language: C
+Keyboard Layout: us
+Selected window backend: x11 
+Mono path[0] = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/Managed'
+Mono config path = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+Display 0 'screen': 1280x720 (primary device).
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Desktop is 1280 x 720 @ 0 Hz
+ATTENTION: default value of option vblank_mode overridden by environment.
+[Vulkan init] extensions: count=20
+[Vulkan init] extensions: name=VK_EXT_debug_report [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_utils [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_headless_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_layer_settings [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_colorspace [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group_creation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_physical_device_properties2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_surface_capabilities2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_portability_enumeration [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_protected_capabilities [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_wayland_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_xcb_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_xlib_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_LUNARG_direct_driver_loading [enabled=0, external=0]
+[Vulkan init] SelectPhysicalDevice requestedDeviceIndex=-1 xrDevice=(nil)
+[Vulkan init] Physical Device 0x22867cd0 [0]: "llvmpipe (LLVM 22.1.2, 256 bits)" deviceType=1 vendorID=10005 deviceID=0
+Vulkan detection: 2
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path /home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/UnitySubsystems
+Forcing GfxDevice: Vulkan
+GfxDevice: creating device client; kGfxThreadingModeClientWorkerNativeJobs
+[Vulkan init] extensions: count=20
+[Vulkan init] extensions: name=VK_EXT_debug_report [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_utils [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_headless_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_layer_settings [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_colorspace [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group_creation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_physical_device_properties2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_surface_capabilities2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_portability_enumeration [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_protected_capabilities [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_wayland_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_xcb_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_xlib_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_LUNARG_direct_driver_loading [enabled=0, external=0]
+[Vulkan init] SelectPhysicalDevice requestedDeviceIndex=-1 xrDevice=(nil)
+[Vulkan init] Physical Device 0x22867cf0 [0]: "llvmpipe (LLVM 22.1.2, 256 bits)" deviceType=1 vendorID=10005 deviceID=0
+[Vulkan init] Selected physical device 0x22867cf0
+[Vulkan init] Graphics queue count=1
+[Vulkan init] extensions: count=184
+[Vulkan init] extensions: name=VK_AMDX_shader_enqueue [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_ANDROID_external_memory_android_hardware_buffer [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_ARM_rasterization_order_attachment_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_4444_formats [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_attachment_feedback_loop_dynamic_state [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_attachment_feedback_loop_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_blend_operation_advanced [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_border_color_swizzle [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_calibrated_timestamps [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_color_write_enable [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_conditional_rendering [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_custom_border_color [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_marker [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_bias_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_clip_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_clip_enable [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_range_unrestricted [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_buffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_heap [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_indexing [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_device_generated_commands [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_dynamic_rendering_unused_attachments [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state3 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_external_memory_dma_buf [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_external_memory_host [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_fragment_shader_interlock [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_global_priority [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_global_priority_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_graphics_pipeline_library [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_hdr_metadata [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_host_image_copy [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_host_query_reset [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_2d_view_of_3d [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_robustness [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_sliced_view_of_3d [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_view_min_lod [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_index_type_uint8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_inline_uniform_block [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_legacy_vertex_attributes [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_line_rasterization [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_load_store_op_none [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_memory_budget [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_memory_priority [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_mesh_shader [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multi_draw [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multisampled_render_to_single_sampled [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multisampled_render_to_swapchain [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_mutable_descriptor_type [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_nested_command_buffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_non_seamless_cube_map [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pageable_device_local_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_creation_cache_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_creation_feedback [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_library_group_handles [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_protected_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_robustness [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_post_depth_coverage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitive_restart_index [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitive_topology_list_restart [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitives_generated_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_private_data [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_provoking_vertex [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_queue_family_foreign [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_rasterization_order_attachment_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_robustness2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_sample_locations [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_sampler_filter_minmax [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_scalar_block_layout [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_separate_stencil_usage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_atomic_float [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_atomic_float2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_demote_to_helper_invocation [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_image_atomic_int64 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_object [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_replicated_composites [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_stencil_export [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_subgroup_ballot [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_subgroup_vote [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_viewport_index_layer [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_subgroup_size_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_texel_buffer_alignment [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_tooling_info [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_transform_feedback [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_vertex_attribute_divisor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_vertex_input_dynamic_state [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_ycbcr_2plane_444_formats [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_ycbcr_image_arrays [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_zero_initialize_device_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_decorate_string [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_hlsl_functionality1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_user_type [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_16bit_storage [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_8bit_storage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_acceleration_structure [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_bind_memory2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_buffer_device_address [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_compute_shader_derivatives [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_cooperative_matrix [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_copy_commands2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_copy_memory_indirect [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_create_renderpass2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_dedicated_allocation [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_deferred_host_operations [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_depth_stencil_resolve [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_descriptor_update_template [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_address_commands [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_draw_indirect_count [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_driver_properties [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_dynamic_rendering [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_dynamic_rendering_local_read [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_format_feature_flags2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_memory_requirements2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_global_priority [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_image_format_list [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_imageless_framebuffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_incremental_present [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_index_type_uint8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_line_rasterization [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_load_store_op_none [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance1 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance10 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance11 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance3 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance4 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance5 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance6 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance7 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance9 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_map_memory2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_multiview [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_pipeline_library [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_push_descriptor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_pipeline [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_position_fetch [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_relaxed_block_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_robustness2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_sampler_mirror_clamp_to_edge [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_sampler_ycbcr_conversion [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_separate_depth_stencil_layouts [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_atomic_int64 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_clock [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_draw_parameters [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_expect_assume [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float16_int8 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float_controls [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float_controls2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_integer_dot_product [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_maximal_reconvergence [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_non_semantic_info [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_quad_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_relaxed_extended_instruction [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_subgroup_extended_types [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_subgroup_rotate [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_terminate_invocation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_untyped_pointers [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_spirv_1_4 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_storage_buffer_storage_class [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain_mutable_format [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_synchronization2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_timeline_semaphore [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_unified_image_layouts [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_uniform_buffer_standard_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_variable_pointers [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_vertex_attribute_divisor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_vulkan_memory_model [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_workgroup_memory_explicit_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_zero_initialize_workgroup_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_NV_cooperative_matrix2 [enabled=0, external=0]
+Vulkan API version 1.1.0 (1.4.354 supported by driver, 1.1.0 requested)
+Vulkan vendor=[Unknown (ID=10005)] id=[10005]
+Vulkan renderer=[llvmpipe (LLVM 22.1.2, 256 bits)] id=[0]
+Vulkan device type 1
+Vulkan driverversion=[26.2.4 (0x06802004)] uint=[109060100]
+Vulkan driverLibraryString=[llvmpipe (13), Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)]
+Vulkan PSO: cache data not found [path=/tmp/DefaultCompany/shenzhen-bay-unity/vulkan_pso_cache.bin]
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+Forced to initialize FMOD to to the device driver's system output rate 48000, this may impact performance and/or give inconsistent experiences compared to selected sample rate 48000
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+FMOD failed to initialize any audio devices, running on emulated software output with no sound. Please check your audio drivers and/or hardware for malfunction.
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.070 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+requesting resize 1280 x 720
+resizing window to 1280 x 720
+Desktop is 1280 x 720 @ 0 Hz
+InitializeOrResetSwapChain 1280x720 hdr=0 samples=1
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+UnloadTime: 0.506314 ms
+LaunchArgs: -corridor -force-vulkan -autoshot-trees -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile /home/runner/work/shenzhen-bay-/shenzhen-bay-/shots/trees/player.log -autoshot /home/runner/work/shenzhen-bay-/shenzhen-bay-/shots/trees
+URP: HDR output available=False active=False flags=None
+AUTOSHOT start
+CorridorWorld: height grid 741 x 731 at 60 m
+CorridorWorld: ground raster 2221 x 2191 at 20 m, surface True
+CorridorWorld: 769 road continuations mitred
+CorridorWorld: 16094 roads, 288016 segments, 173 road chunks, piers 5025 placed (798 moved, 484 sideways), 201 dropped
+Rails: 174535 sections (0 W-beam), instanced True
+Facades: 24 slices, arrays 24 x 1024 / 24 x 512
+Chunsun model: up=(270.00, 0.00, 0.00) raw (0.00, 0.01, 0.00) scale 33034.79
+Roads: 2382 ribbons, 73384 verts
+Props: 0 trees, 500 lamps
+Corridor: 9561 Shenzhen buildings in 114 chunks, facades: village 732 res 4976 tower_res 1686 low_office 1203 office 964
+Corridor: lan's city placed (5 objects, 9561 buildings, 9561 with facades)
+CorridorWorld: baked surface 1702 + 304 chunks, 3196317 vertices, 3419491 triangles
+CorridorWorld: sea in 15391 strips
+Corridor: Peak Road built, 19 guardrail openings at junctions
+AUTOSHOT watchdog frames=7 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=7 phase=rendered camera Main Camera
+CorridorWorld: 16956 Hong Kong buildings, 3865 with a photomesh model (far), 3863 with measured colours; facades: tower_res 3089 village 4287 res 8541 office 857 low_office 182
+AUTOSHOT watchdog frames=8 phase=rendered camera Main Camera
+TreeModels: 24 variants (10/2/2/10), 86282 tris, parts 20 slices, impostors 192 slices 512 px
+TreeImpostors: 92718 trees in 787 chunks (HD, 512 m, near grid 17404 cells)
+AUTOSHOT watchdog frames=9 phase=rendered camera Main Camera
+TreeImpostors: 124389 trees in 1036 chunks (HD, 512 m, near grid 27816 cells)
+AUTOSHOT watchdog frames=10 phase=rendered camera Main Camera
+CorridorWorld: 17016 street lamps (instanced: True); skipped: other road 3094, under a deck 12, building 28, pier 58
+AUTOSHOT watchdog frames=11 phase=rendered camera Main Camera
+Rails: 109389 W-beam sections in 1588 lines
+AUTOSHOT watchdog frames=12 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=13 phase=rendered camera Main Camera
+Car model normalized: rawSize=(0.00, 0.00, 0.00) scale=11058.1 finalSize=(2.32, 1.36, 4.98)
+PeakRoad: using U9X model, 6 paint materials, colour 原厂紫灰, 117 parts black
+URP: 30 Standard materials converted to URP Lit
+AUTOSHOT watchdog frames=14 phase=rendered camera Main Camera
+PeakRoad: track 27103 pts 54199 m, scene built in 277171 ms
+TreeImpostors: 10039 trees in 24 chunks
+NearScenery: 128 buildings
+NearScenery: 10039 trees, built in 76 ms
+AUTOSHOT watchdog frames=15 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=16 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=16 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=17 phase=tiles scan
+AUTOSHOT watchdog frames=17 phase=tiles scan
+AUTOSHOT watchdog frames=17 phase=tiles scan
+PeakRoad: preloaded 0 photomesh tiles in 148758 ms
+Traffic: 110 cars, 76325 spawn points, 11465 junction points
+AUTOSHOT ready after 461 s, frame 18
+AUTOSHOT watchdog frames=18 phase=trees trees_01_dongbin
+AUTOSHOT watchdog frames=18 phase=trees trees_01_dongbin
+AUTOSHOT watchdog frames=18 phase=trees trees_01_dongbin
+AUTOSHOT watchdog frames=18 phase=trees trees_01_dongbin
+AUTOSHOT frame 19 t=579s dt=114.97s
+AUTOSHOT watchdog frames=19 phase=tiles scan
+AUTOSHOT frame 20 t=604s dt=25.68s
+AUTOSHOT watchdog frames=20 phase=tiles scan
+AUTOSHOT frame 21 t=630s dt=25.26s
+AUTOSHOT watchdog frames=21 phase=tiles scan
+AUTOSHOT frame 22 t=655s dt=25.43s
+AUTOSHOT watchdog frames=22 phase=tiles scan
+AUTOSHOT frame 23 t=693s dt=37.48s
+AUTOSHOT watchdog frames=23 phase=tiles scan
+AUTOSHOT frame 24 t=730s dt=37.59s
+AUTOSHOT watchdog frames=24 phase=tiles scan
+AUTOSHOT watchdog frames=24 phase=tiles scan
+AUTOSHOT frame 25 t=768s dt=37.44s
+AUTOSHOT watchdog frames=25 phase=tiles scan
+AUTOSHOT frame 26 t=805s dt=37.48s
+AUTOSHOT trees_01_dongbin detail 0: 607 draw calls, 0.91M triangles, 1739 MB; trees within 60 m 29; tree draws 52, 50.6k tree triangles; Forest chunks 57/1036 trees 6306; StreetTrees chunks 71/787 trees 16106; Trees chunks 0/24 trees 0; near models 8 (7 variants, 7 draws, 35k tris, fade 50-60 m, 0 km/h)
+AUTOSHOT watchdog frames=26 phase=tiles scan
+AUTOSHOT frame 27 t=843s dt=37.56s
+AUTOSHOT watchdog frames=27 phase=tiles scan
+AUTOSHOT frame 28 t=880s dt=37.66s
+AUTOSHOT watchdog frames=28 phase=tiles scan
+AUTOSHOT watchdog frames=28 phase=tiles scan
+AUTOSHOT frame 29 t=918s dt=37.70s
+AUTOSHOT watchdog frames=29 phase=tiles scan
+AUTOSHOT frame 30 t=956s dt=37.66s
+AUTOSHOT watchdog frames=30 phase=tiles scan
+AUTOSHOT frame 31 t=993s dt=37.63s
+AUTOSHOT trees_01_dongbin detail 1: 771 draw calls, 1.11M triangles, 1744 MB; trees within 60 m 29; tree draws 37, 34.0k tree triangles; Forest chunks 38/1036 trees 3910; StreetTrees chunks 47/787 trees 10457; Trees chunks 0/24 trees 0; near models 5 (4 variants, 4 draws, 23k tris, fade 37.5-45 m, 0 km/h)
+AUTOSHOT watchdog frames=31 phase=tiles scan
+AUTOSHOT frame 32 t=1031s dt=37.71s
+AUTOSHOT watchdog frames=32 phase=tiles scan
+AUTOSHOT watchdog frames=32 phase=tiles scan
+AUTOSHOT frame 33 t=1069s dt=37.65s
+AUTOSHOT watchdog frames=33 phase=tiles scan
+AUTOSHOT frame 34 t=1106s dt=37.44s
+AUTOSHOT watchdog frames=34 phase=tiles scan
+AUTOSHOT frame 35 t=1144s dt=37.65s
+AUTOSHOT watchdog frames=35 phase=tiles scan
+AUTOSHOT frame 36 t=1181s dt=37.66s
+AUTOSHOT trees_01_dongbin detail 2: 615 draw calls, 0.84M triangles, 1747 MB; trees within 60 m 29; tree draws 26, 31.3k tree triangles; Forest chunks 23/1036 trees 2608; StreetTrees chunks 32/787 trees 7259; Trees chunks 0/24 trees 0; near models 5 (4 variants, 4 draws, 23k tris, fade 27.5-33 m, 0 km/h)
+AUTOSHOT watchdog frames=36 phase=tiles scan
+AUTOSHOT watchdog frames=36 phase=tiles scan
+AUTOSHOT frame 37 t=1219s dt=37.69s
+AUTOSHOT watchdog frames=37 phase=tiles scan
+AUTOSHOT frame 38 t=1255s dt=35.91s
+AUTOSHOT watchdog frames=38 phase=tiles scan
+AUTOSHOT frame 39 t=1291s dt=35.74s
+AUTOSHOT watchdog frames=39 phase=tiles scan
+AUTOSHOT frame 40 t=1327s dt=35.99s
+AUTOSHOT watchdog frames=40 phase=tiles scan
+AUTOSHOT frame 41 t=1363s dt=35.83s
+AUTOSHOT trees_01_dongbin speed 250 km/h detail 0: 531 draw calls, 0.74M triangles; tree draws 45, 15.0k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=41 phase=tiles scan
+AUTOSHOT watchdog frames=41 phase=tiles scan
+AUTOSHOT frame 42 t=1398s dt=35.81s
+AUTOSHOT watchdog frames=42 phase=tiles scan
+AUTOSHOT frame 43 t=1435s dt=36.14s
+AUTOSHOT watchdog frames=43 phase=tiles scan
+AUTOSHOT frame 44 t=1470s dt=35.91s
+AUTOSHOT watchdog frames=44 phase=tiles scan
+AUTOSHOT frame 45 t=1507s dt=36.12s
+AUTOSHOT watchdog frames=45 phase=tiles scan
+AUTOSHOT frame 46 t=1542s dt=35.95s
+AUTOSHOT trees_01_dongbin speed 250 km/h detail 1: 834 draw calls, 1.04M triangles; tree draws 33, 10.9k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=46 phase=tiles scan
+AUTOSHOT watchdog frames=46 phase=tiles scan
+AUTOSHOT frame 47 t=1579s dt=36.02s
+AUTOSHOT frame 48 t=1604s dt=25.25s
+AUTOSHOT watchdog frames=48 phase=shot wait trees_01_dongbin_chase
+AUTOSHOT watchdog frames=48 phase=shot read trees_01_dongbin_chase
+AUTOSHOT trees_01_dongbin_chase: s=3099.3 v=0.0 d=0.00 y=-15.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=东滨路 traffic=110 crashes=0 buildings=0/1542 rails=109389/287501 broken=0 frame=48 wall=1652s · 611 绘制 · 0.97M 三角 · 1753 MB
+AUTOSHOT frame 49 t=1654s dt=50.51s
+AUTOSHOT watchdog frames=50 phase=rendered camera Main Camera
+AUTOSHOT frame 51 t=1689s dt=34.90s
+AUTOSHOT watchdog frames=51 phase=shot wait trees_01_dongbin_close
+AUTOSHOT watchdog frames=51 phase=shot read trees_01_dongbin_close
+AUTOSHOT watchdog frames=51 phase=shot read trees_01_dongbin_close
+AUTOSHOT trees_01_dongbin_close: s=3099.3 v=0.0 d=0.00 y=-15.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=东滨路 traffic=110 crashes=0 buildings=0/1542 rails=109389/287501 broken=0 frame=51 wall=1756s · 42 绘制 · 0.12M 三角 · 1753 MB
+AUTOSHOT frame 52 t=1759s dt=69.58s
+AUTOSHOT watchdog frames=53 phase=rendered camera Main Camera
+AUTOSHOT frame 54 t=1788s dt=29.70s
+AUTOSHOT watchdog frames=54 phase=tiles scan
+AUTOSHOT frame 55 t=1818s dt=29.60s
+AUTOSHOT watchdog frames=55 phase=shot wait trees_01_dongbin_wide
+AUTOSHOT trees_01_dongbin_wide: s=3099.3 v=0.0 d=0.00 y=-15.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=东滨路 traffic=110 crashes=0 buildings=0/1542 rails=109389/287501 broken=0 frame=55 wall=1875s · 555 绘制 · 1.02M 三角 · 1753 MB
+AUTOSHOT frame 56 t=1877s dt=59.31s
+AUTOSHOT watchdog frames=57 phase=update done
+AUTOSHOT frame 59 t=1899s dt=10.51s
+AUTOSHOT watchdog frames=59 phase=update done
+AUTOSHOT watchdog frames=60 phase=update done
+AUTOSHOT frame 61 t=1948s dt=38.45s
+AUTOSHOT watchdog frames=61 phase=update done
+AUTOSHOT frame 62 t=1986s dt=38.51s
+AUTOSHOT watchdog frames=62 phase=update done
+AUTOSHOT frame 63 t=2024s dt=37.29s
+AUTOSHOT watchdog frames=63 phase=update done
+AUTOSHOT watchdog frames=63 phase=update done
+AUTOSHOT frame 64 t=2061s dt=37.81s
+AUTOSHOT trees_02_ping_ha detail 0: 713 draw calls, 0.96M triangles, 1775 MB; trees within 60 m 13; tree draws 26, 41.7k tree triangles; Forest chunks 30/1036 trees 1840; StreetTrees chunks 21/787 trees 846; Trees chunks 0/24 trees 0; near models 10 (9 variants, 9 draws, 39k tris, fade 50-60 m, 0 km/h)
+AUTOSHOT watchdog frames=64 phase=update done
+AUTOSHOT frame 65 t=2099s dt=37.91s
+AUTOSHOT watchdog frames=65 phase=update done
+AUTOSHOT frame 66 t=2138s dt=38.29s
+AUTOSHOT watchdog frames=66 phase=update done
+AUTOSHOT frame 67 t=2176s dt=38.22s
+AUTOSHOT watchdog frames=67 phase=update done
+AUTOSHOT watchdog frames=67 phase=update done
+AUTOSHOT frame 68 t=2214s dt=38.24s
+AUTOSHOT watchdog frames=68 phase=update done
+AUTOSHOT frame 69 t=2252s dt=38.18s
+AUTOSHOT trees_02_ping_ha detail 1: 670 draw calls, 0.88M triangles, 1776 MB; trees within 60 m 13; tree draws 22, 36.3k tree triangles; Forest chunks 21/1036 trees 1350; StreetTrees chunks 17/787 trees 677; Trees chunks 0/24 trees 0; near models 8 (8 variants, 8 draws, 34k tris, fade 37.5-45 m, 0 km/h)
+AUTOSHOT watchdog frames=69 phase=update done
+AUTOSHOT frame 70 t=2291s dt=38.25s
+AUTOSHOT watchdog frames=70 phase=update done
+AUTOSHOT watchdog frames=70 phase=update done
+AUTOSHOT frame 71 t=2329s dt=38.04s
+AUTOSHOT watchdog frames=71 phase=update done
+AUTOSHOT frame 72 t=2367s dt=38.06s
+AUTOSHOT watchdog frames=72 phase=update done
+AUTOSHOT frame 73 t=2404s dt=37.86s
+AUTOSHOT watchdog frames=73 phase=update done
+AUTOSHOT frame 74 t=2442s dt=37.99s
+AUTOSHOT trees_02_ping_ha detail 2: 700 draw calls, 0.92M triangles, 1776 MB; trees within 60 m 13; tree draws 19, 28.1k tree triangles; Forest chunks 17/1036 trees 1209; StreetTrees chunks 13/787 trees 510; Trees chunks 0/24 trees 0; near models 6 (6 variants, 6 draws, 26k tris, fade 27.5-33 m, 0 km/h)
+AUTOSHOT watchdog frames=74 phase=update done
+AUTOSHOT watchdog frames=74 phase=update done
+AUTOSHOT frame 75 t=2481s dt=38.35s
+AUTOSHOT watchdog frames=75 phase=update done
+AUTOSHOT frame 76 t=2516s dt=35.49s
+AUTOSHOT watchdog frames=76 phase=update done
+AUTOSHOT frame 77 t=2552s dt=35.51s
+AUTOSHOT watchdog frames=77 phase=update done
+AUTOSHOT frame 78 t=2587s dt=35.52s
+AUTOSHOT watchdog frames=78 phase=update done
+AUTOSHOT frame 79 t=2623s dt=35.47s
+AUTOSHOT trees_02_ping_ha speed 250 km/h detail 0: 709 draw calls, 0.93M triangles; tree draws 17, 2.4k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=79 phase=update done
+AUTOSHOT watchdog frames=79 phase=update done
+AUTOSHOT frame 80 t=2658s dt=35.36s
+AUTOSHOT watchdog frames=80 phase=update done
+AUTOSHOT frame 81 t=2694s dt=35.94s
+AUTOSHOT watchdog frames=81 phase=update done
+AUTOSHOT frame 82 t=2730s dt=35.79s
+AUTOSHOT watchdog frames=82 phase=update done
+AUTOSHOT frame 83 t=2766s dt=35.81s
+AUTOSHOT watchdog frames=83 phase=update done
+AUTOSHOT frame 84 t=2802s dt=35.89s
+AUTOSHOT trees_02_ping_ha speed 250 km/h detail 1: 704 draw calls, 0.92M triangles; tree draws 14, 2.0k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=84 phase=update done
+AUTOSHOT frame 85 t=2837s dt=35.75s
+AUTOSHOT watchdog frames=85 phase=update done
+AUTOSHOT watchdog frames=86 phase=shot read trees_02_ping_ha_chase
+AUTOSHOT trees_02_ping_ha_chase: s=14397.7 v=0.0 d=0.00 y=1.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=屏廈路 Ping Ha Road traffic=99 crashes=0 buildings=163/1542 rails=109389/287501 broken=0 frame=86 wall=2867s · 288 绘制 · 0.26M 三角 · 1778 MB
+AUTOSHOT frame 87 t=2869s dt=21.28s
+AUTOSHOT watchdog frames=89 phase=shot wait trees_02_ping_ha_close
+AUTOSHOT trees_02_ping_ha_close: s=14397.7 v=0.0 d=0.00 y=1.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=屏廈路 Ping Ha Road traffic=99 crashes=0 buildings=163/1542 rails=109389/287501 broken=0 frame=89 wall=2919s · 60 绘制 · 0.25M 三角 · 1788 MB
+AUTOSHOT frame 90 t=2921s dt=34.61s
+AUTOSHOT watchdog frames=91 phase=rendered camera Main Camera
+AUTOSHOT frame 93 t=2945s dt=12.07s
+AUTOSHOT watchdog frames=93 phase=shot read trees_02_ping_ha_wide
+AUTOSHOT trees_02_ping_ha_wide: s=14397.7 v=0.0 d=0.00 y=1.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=屏廈路 Ping Ha Road traffic=99 crashes=0 buildings=163/1542 rails=109389/287501 broken=0 frame=93 wall=2967s · 427 绘制 · 0.60M 三角 · 1788 MB
+AUTOSHOT frame 94 t=2970s dt=24.16s
+AUTOSHOT watchdog frames=98 phase=update done
+AUTOSHOT frame 99 t=3004s dt=27.19s
+AUTOSHOT watchdog frames=99 phase=update done
+AUTOSHOT frame 100 t=3031s dt=26.97s
+AUTOSHOT watchdog frames=100 phase=update done
+AUTOSHOT frame 101 t=3058s dt=27.22s
+AUTOSHOT watchdog frames=101 phase=update done
+AUTOSHOT frame 102 t=3085s dt=27.34s
+AUTOSHOT trees_03_tsing_long detail 0: 616 draw calls, 1.01M triangles, 1791 MB; trees within 60 m 19; tree draws 11, 65.6k tree triangles; Forest chunks 11/1036 trees 1452; StreetTrees chunks 2/787 trees 23; Trees chunks 0/24 trees 0; near models 14 (9 variants, 9 draws, 65k tris, fade 50-60 m, 0 km/h)
+AUTOSHOT watchdog frames=102 phase=update done
+AUTOSHOT frame 103 t=3112s dt=27.21s
+AUTOSHOT watchdog frames=103 phase=update done
+AUTOSHOT frame 104 t=3140s dt=27.13s
+AUTOSHOT frame 105 t=3167s dt=27.19s
+AUTOSHOT watchdog frames=105 phase=update done
+AUTOSHOT frame 106 t=3194s dt=27.13s
+AUTOSHOT watchdog frames=106 phase=update done
+AUTOSHOT frame 107 t=3221s dt=27.26s
+AUTOSHOT trees_03_tsing_long detail 1: 515 draw calls, 0.86M triangles, 1791 MB; trees within 60 m 19; tree draws 7, 36.7k tree triangles; Forest chunks 9/1036 trees 1213; StreetTrees chunks 2/787 trees 23; Trees chunks 0/24 trees 0; near models 7 (5 variants, 5 draws, 36k tris, fade 37.5-45 m, 0 km/h)
+AUTOSHOT watchdog frames=107 phase=update done
+AUTOSHOT frame 108 t=3248s dt=27.32s
+AUTOSHOT watchdog frames=108 phase=update done
+AUTOSHOT frame 109 t=3276s dt=27.14s
+AUTOSHOT watchdog frames=109 phase=update done
+AUTOSHOT frame 110 t=3303s dt=27.21s
+AUTOSHOT watchdog frames=110 phase=update done
+AUTOSHOT frame 111 t=3330s dt=27.17s
+AUTOSHOT watchdog frames=111 phase=update done
+AUTOSHOT frame 112 t=3357s dt=27.05s
+AUTOSHOT trees_03_tsing_long detail 2: 544 draw calls, 0.85M triangles, 1791 MB; trees within 60 m 19; tree draws 6, 21.1k tree triangles; Forest chunks 8/1036 trees 1019; StreetTrees chunks 2/787 trees 23; Trees chunks 0/24 trees 0; near models 4 (4 variants, 4 draws, 20k tris, fade 27.5-33 m, 0 km/h)
+AUTOSHOT watchdog frames=112 phase=update done
+AUTOSHOT frame 113 t=3384s dt=27.09s
+AUTOSHOT watchdog frames=113 phase=update done
+AUTOSHOT frame 114 t=3411s dt=26.37s
+AUTOSHOT watchdog frames=114 phase=update done
+AUTOSHOT frame 115 t=3438s dt=27.30s
+AUTOSHOT frame 116 t=3465s dt=26.90s
+AUTOSHOT watchdog frames=116 phase=update done
+AUTOSHOT frame 117 t=3491s dt=26.74s
+AUTOSHOT trees_03_tsing_long speed 250 km/h detail 0: 539 draw calls, 0.88M triangles; tree draws 2, 0.3k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=117 phase=update done
+AUTOSHOT frame 118 t=3518s dt=26.87s
+AUTOSHOT watchdog frames=118 phase=update done
+AUTOSHOT frame 119 t=3546s dt=27.33s
+AUTOSHOT watchdog frames=119 phase=update done
+AUTOSHOT frame 120 t=3573s dt=26.97s
+AUTOSHOT watchdog frames=120 phase=update done
+AUTOSHOT frame 121 t=3600s dt=27.25s
+AUTOSHOT watchdog frames=121 phase=update done
+AUTOSHOT frame 122 t=3626s dt=26.13s
+AUTOSHOT trees_03_tsing_long speed 250 km/h detail 1: 514 draw calls, 0.83M triangles; tree draws 2, 0.3k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=122 phase=update done
+AUTOSHOT frame 123 t=3652s dt=26.26s
+AUTOSHOT trees_03_tsing_long_chase: s=25197.4 v=0.0 d=0.00 y=47.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=84 crashes=0 buildings=9/1542 rails=109389/287501 broken=0 frame=124 wall=3657s · 292 绘制 · 0.37M 三角 · 1792 MB
+AUTOSHOT watchdog frames=127 phase=shot read trees_03_tsing_long_close
+AUTOSHOT trees_03_tsing_long_close: s=25197.4 v=0.0 d=0.00 y=47.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=84 crashes=0 buildings=9/1542 rails=109389/287501 broken=0 frame=127 wall=3681s · 50 绘制 · 0.14M 三角 · 1792 MB
+AUTOSHOT frame 128 t=3683s dt=16.15s
+AUTOSHOT trees_03_tsing_long_wide: s=25197.4 v=0.0 d=0.00 y=47.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=84 crashes=0 buildings=9/1542 rails=109389/287501 broken=0 frame=131 wall=3701s · 241 绘制 · 0.22M 三角 · 1792 MB
+AUTOSHOT frame 132 t=3704s dt=10.22s
+AUTOSHOT watchdog frames=133 phase=update done
+AUTOSHOT frame 134 t=3724s dt=20.14s
+AUTOSHOT watchdog frames=134 phase=update done
+AUTOSHOT frame 135 t=3744s dt=20.10s
+AUTOSHOT frame 136 t=3764s dt=20.15s
+AUTOSHOT watchdog frames=136 phase=update done
+AUTOSHOT watchdog frames=136 phase=update done
+AUTOSHOT frame 137 t=3812s dt=47.36s
+AUTOSHOT watchdog frames=137 phase=update done
+AUTOSHOT watchdog frames=137 phase=update done
+AUTOSHOT frame 138 t=3859s dt=47.70s
+AUTOSHOT watchdog frames=138 phase=update done
+AUTOSHOT frame 139 t=3907s dt=47.31s
+AUTOSHOT watchdog frames=139 phase=update done
+AUTOSHOT watchdog frames=139 phase=update done
+AUTOSHOT frame 140 t=3954s dt=47.67s
+AUTOSHOT trees_04_tsing_kwai detail 0: 647 draw calls, 1.40M triangles, 1789 MB; trees within 60 m 14; tree draws 17, 29.4k tree triangles; Forest chunks 17/1036 trees 840; StreetTrees chunks 17/787 trees 576; Trees chunks 0/24 trees 0; near models 7 (6 variants, 6 draws, 28k tris, fade 50-60 m, 0 km/h)
+AUTOSHOT watchdog frames=140 phase=update done
+AUTOSHOT frame 141 t=4002s dt=47.50s
+AUTOSHOT watchdog frames=141 phase=update done
+AUTOSHOT watchdog frames=141 phase=update done
+AUTOSHOT frame 142 t=4050s dt=47.96s
+AUTOSHOT watchdog frames=142 phase=update done
+AUTOSHOT frame 143 t=4097s dt=47.59s
+AUTOSHOT watchdog frames=143 phase=update done
+AUTOSHOT watchdog frames=143 phase=update done
+AUTOSHOT frame 144 t=4146s dt=48.14s
+AUTOSHOT watchdog frames=144 phase=update done
+AUTOSHOT watchdog frames=144 phase=update done
+AUTOSHOT frame 145 t=4193s dt=47.96s
+AUTOSHOT trees_04_tsing_kwai detail 1: 834 draw calls, 1.65M triangles, 1789 MB; trees within 60 m 14; tree draws 14, 19.3k tree triangles; Forest chunks 16/1036 trees 812; StreetTrees chunks 13/787 trees 461; Trees chunks 0/24 trees 0; near models 4 (3 variants, 3 draws, 18k tris, fade 37.5-45 m, 0 km/h)
+AUTOSHOT watchdog frames=145 phase=update done
+AUTOSHOT frame 146 t=4241s dt=47.37s
+AUTOSHOT watchdog frames=146 phase=update done
+AUTOSHOT watchdog frames=146 phase=update done
+AUTOSHOT frame 147 t=4289s dt=47.66s
+AUTOSHOT watchdog frames=147 phase=update done
+AUTOSHOT frame 148 t=4337s dt=48.13s
+AUTOSHOT watchdog frames=148 phase=update done
+AUTOSHOT watchdog frames=148 phase=update done
+AUTOSHOT frame 149 t=4385s dt=48.08s
+AUTOSHOT watchdog frames=149 phase=update done
+AUTOSHOT watchdog frames=149 phase=update done
+AUTOSHOT frame 150 t=4432s dt=47.78s
+AUTOSHOT trees_04_tsing_kwai detail 2: 655 draw calls, 1.19M triangles, 1790 MB; trees within 60 m 14; tree draws 13, 19.1k tree triangles; Forest chunks 13/1036 trees 579; StreetTrees chunks 12/787 trees 374; Trees chunks 0/24 trees 0; near models 4 (3 variants, 3 draws, 18k tris, fade 27.5-33 m, 0 km/h)
+AUTOSHOT watchdog frames=150 phase=update done
+AUTOSHOT frame 151 t=4480s dt=47.79s
+AUTOSHOT watchdog frames=151 phase=update done
+AUTOSHOT watchdog frames=151 phase=update done
+AUTOSHOT frame 152 t=4528s dt=47.28s
+AUTOSHOT watchdog frames=152 phase=update done
+AUTOSHOT frame 153 t=4575s dt=47.26s
+AUTOSHOT watchdog frames=153 phase=update done
+AUTOSHOT watchdog frames=153 phase=update done
+AUTOSHOT frame 154 t=4623s dt=47.85s
+AUTOSHOT watchdog frames=154 phase=update done
+AUTOSHOT watchdog frames=154 phase=update done
+AUTOSHOT frame 155 t=4670s dt=47.73s
+AUTOSHOT trees_04_tsing_kwai speed 250 km/h detail 0: 960 draw calls, 1.87M triangles; tree draws 11, 1.1k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=155 phase=update done
+AUTOSHOT frame 156 t=4718s dt=47.19s
+AUTOSHOT watchdog frames=156 phase=update done
+AUTOSHOT watchdog frames=156 phase=update done
+AUTOSHOT frame 157 t=4765s dt=47.89s
+AUTOSHOT watchdog frames=157 phase=update done
+AUTOSHOT frame 158 t=4813s dt=47.79s
+AUTOSHOT watchdog frames=158 phase=update done
+AUTOSHOT watchdog frames=158 phase=update done
+AUTOSHOT frame 159 t=4861s dt=47.32s
+AUTOSHOT watchdog frames=159 phase=update done
+AUTOSHOT watchdog frames=159 phase=update done
+AUTOSHOT frame 160 t=4909s dt=47.98s
+AUTOSHOT trees_04_tsing_kwai speed 250 km/h detail 1: 489 draw calls, 0.86M triangles; tree draws 11, 1.1k tree triangles; near models 0 (0 variants, 0 draws, 0k tris, fade 0-0 m, 250 km/h)
+AUTOSHOT watchdog frames=160 phase=update done
+AUTOSHOT frame 161 t=4957s dt=48.17s
+AUTOSHOT watchdog frames=161 phase=update done
+AUTOSHOT frame 162 t=4977s dt=20.17s
+AUTOSHOT watchdog frames=162 phase=shot read trees_04_tsing_kwai_chase
+AUTOSHOT trees_04_tsing_kwai_chase: s=36397.8 v=0.0 d=0.00 y=25.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=103 crashes=0 buildings=99/1542 rails=109389/287501 broken=0 frame=162 wall=5015s · 456 绘制 · 1.01M 三角 · 1792 MB
+AUTOSHOT frame 163 t=5017s dt=40.31s
+AUTOSHOT watchdog frames=165 phase=shot wait trees_04_tsing_kwai_close
+AUTOSHOT trees_04_tsing_kwai_close: s=36397.8 v=0.0 d=0.00 y=25.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=103 crashes=0 buildings=99/1542 rails=109389/287501 broken=0 frame=165 wall=5036s · 60 绘制 · 0.32M 三角 · 1792 MB
+AUTOSHOT frame 166 t=5039s dt=14.43s
+AUTOSHOT watchdog frames=167 phase=rendered camera Main Camera
+AUTOSHOT frame 168 t=5059s dt=20.37s
+AUTOSHOT frame 169 t=5080s dt=20.45s
+AUTOSHOT watchdog frames=169 phase=shot wait trees_04_tsing_kwai_wide
+AUTOSHOT watchdog frames=169 phase=shot read trees_04_tsing_kwai_wide
+AUTOSHOT trees_04_tsing_kwai_wide: s=36397.8 v=0.0 d=0.00 y=25.2 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青葵公路 Tsing Kwai Highway traffic=103 crashes=0 buildings=99/1542 rails=109389/287501 broken=0 frame=169 wall=5118s · 675 绘制 · 1.34M 三角 · 1792 MB
+AUTOSHOT frame 170 t=5120s dt=40.60s
+AUTOSHOT watchdog frames=171 phase=update done
+AUTOSHOT frame 172 t=5154s dt=33.41s
+AUTOSHOT watchdog frames=172 phase=update done
+AUTOSHOT frame 173 t=5187s dt=33.48s
+AUTOSHOT watchdog frames=173 phase=update done
+AUTOSHOT frame 174 t=5221s dt=33.53s
+AUTOSHOT watchdog frames=174 phase=update done
+AUTOSHOT watchdog frames=174 phase=update done
+AUTOSHOT frame 175 t=5282s dt=61.24s
+AUTOSHOT watchdog frames=175 phase=update done
+AUTOSHOT watchdog frames=175 phase=update done
+AUTOSHOT frame 176 t=5343s dt=61.09s
+AUTOSHOT watchdog frames=176 phase=update done
+AUTOSHOT watchdog frames=176 phase=update done
+AUTOSHOT frame 177 t=5404s dt=61.05s
+AUTOSHOT watchdog frames=177 phase=update done
+AUTOSHOT watchdog frames=177 phase=update done
+AUTOSHOT frame 178 t=5465s dt=60.88s
+AUTOSHOT trees_05_magazine_gap detail 0: 674 draw calls, 1.29M triangles, 1862 MB; trees within 60 m 39; tree draws 46, 94.5k tree triangles; Forest chunks 49/1036 trees 4843; StreetTrees chunks 43/787 trees 2774; Trees chunks 13/24 trees 6919; near models 16 (8 variants, 8 draws, 80k tris, fade 50-60 m, 0 km/h)
+AUTOSHOT watchdog frames=178 phase=update done
+AUTOSHOT watchdog frames=178 phase=update done
+AUTOSHOT frame 179 t=5527s dt=61.49s
+AUTOSHOT watchdog frames=179 phase=update done
+AUTOSHOT watchdog frames=179 phase=update done
+AUTOSHOT frame 180 t=5587s dt=60.38s
+AUTOSHOT watchdog frames=180 phase=update done
+AUTOSHOT watchdog frames=180 phase=update done
+AUTOSHOT frame 181 t=5647s dt=60.14s
+AUTOSHOT watchdog frames=181 phase=update done
+AUTOSHOT watchdog frames=181 phase=update done
+AUTOSHOT frame 182 t=5708s dt=60.46s
+AUTOSHOT watchdog frames=182 phase=update done
+AUTOSHOT watchdog frames=182 phase=update done
+AUTOSHOT frame 183 t=5768s dt=60.25s
+AUTOSHOT trees_05_magazine_gap detail 1: 821 draw calls, 1.79M triangles, 1863 MB; trees within 60 m 39; tree draws 29, 65.6k tree triangles; Forest chunks 33/1036 trees 3318; StreetTrees chunks 25/787 trees 2021; Trees chunks 7/24 trees 3344; near models 11 (7 variants, 7 draws, 57k tris, fade 37.5-45 m, 0 km/h)
+AUTOSHOT watchdog frames=183 phase=update done
+AUTOSHOT watchdog frames=183 phase=update done
+AUTOSHOT frame 184 t=5828s dt=60.07s
+AUTOSHOT watchdog frames=184 phase=update done
+AUTOSHOT watchdog frames=184 phase=update done
+AUTOSHOT frame 185 t=5888s dt=59.60s
+AUTOSHOT watchdog frames=185 phase=update done
+AUTOSHOT watchdog frames=185 phase=update done
+AUTOSHOT frame 186 t=5947s dt=59.34s
+AUTOSHOT watchdog frames=186 phase=update done
+AUTOSHOT watchdog frames=186 phase=update done
+AUTOSHOT frame 187 t=6007s dt=59.59s
+AUTOSHOT watchdog frames=187 phase=update done
+AUTOSHOT watchdog frames=187 phase=update done
+AUTOSHOT frame 188 t=6066s dt=59.23s
+AUTOSHOT trees_05_magazine_gap detail 2: 752 draw calls, 1.58M triangles, 1863 MB; trees within 60 m 39; tree draws 20, 51.0k tree triangles; Forest chunks 21/1036 trees 1892; StreetTrees chunks 17/787 trees 1475; Trees chunks 3/24 trees 1527; near models 9 (7 variants, 7 draws, 46k tris, fade 27.5-33 m, 0 km/h)
+AUTOSHOT watchdog frames=188 phase=update done
+AUTOSHOT watchdog frames=188 phase=update done
+AUTOSHOT frame 189 t=6125s dt=59.41s
+AUTOSHOT watchdog frames=189 phase=update done
+AUTOSHOT watchdog frames=189 phase=update done
+AUTOSHOT frame 190 t=6183s dt=57.32s
+AUTOSHOT watchdog frames=190 phase=update done
+AUTOSHOT watchdog frames=190 phase=update done
+AUTOSHOT frame 191 t=6240s dt=57.22s
+AUTOSHOT watchdog frames=191 phase=update done
+AUTOSHOT watchdog frames=191 phase=update done
+AUTOSHOT frame 192 t=6297s dt=57.62s
