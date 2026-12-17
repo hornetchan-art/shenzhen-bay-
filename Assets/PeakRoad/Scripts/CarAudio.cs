@@ -83,7 +83,7 @@ public class CarAudio : MonoBehaviour {
     // sampled CC0 loops
     float[][] loopData; int[] loopRate; readonly double[] loopPos = new double[3];
     static readonly float[] LoopBaseRpm = { 900f, 3500f, 6000f };
-    float sampleLp;
+    float sampleLp; bool haveLoops; float aSample = 0.1f;   // sampled loops present: skip the synth
     // crashes: written on the main thread (Impact), started on the audio thread
     volatile int impactId; volatile float impactGain, impactMetal;
     int impactSeen; float envThud, envRing, lpT1, lpT2; double pr1, pr2, pr3, pr4;
@@ -124,6 +124,7 @@ public class CarAudio : MonoBehaviour {
                 }
             }
         }
+        haveLoops = loopData[0] != null && loopData[1] != null && loopData[2] != null;
         if (FindAnyObjectByType<AudioListener>() == null && Camera.main != null) Camera.main.gameObject.AddComponent<AudioListener>();
         src = gameObject.AddComponent<AudioSource>();
         src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.volume = 1f;
@@ -154,6 +155,7 @@ public class CarAudio : MonoBehaviour {
                 aBody = 1f - Mathf.Exp(-Tau * (350f + 500f * sThrottle) * dt);
                 float cutoff = 480f + 3400f * Mathf.Pow(sThrottle, 1.4f) + 800f * revB * sThrottle;
                 aCut = 1f - Mathf.Exp(-Tau * cutoff * dt);
+                aSample = 1f - Mathf.Exp(-Tau * (700f + 9000f * sThrottle) * dt);
             }
             float rev = Mathf.Clamp01((sRpm - IdleRpm) / (RedlineRpm - IdleRpm));
             float idleF = Mathf.Clamp01(1f - (sRpm - IdleRpm) / 700f) * Mathf.Clamp01(1f - sThrottle * 4f);
@@ -177,7 +179,10 @@ public class CarAudio : MonoBehaviour {
             float age = ageSamples++ * dt;
             float noise = (float)rnd.NextDouble() * 2f - 1f;
             // exhaust: formant resonators + direct asymmetric pressure pulse + turbulence
-            float exhaust = 0f;
+            // (skipped when the CC0 loops loaded: sampled engine replaces it below, and
+            // running the full synth per sample on the audio thread was pure waste)
+            float exhaust = 0f, intake = 0f, ticks = 0f, whine = 0f;
+            if (!haveLoops) {
             for (int r = 0; r < 6; r++) exhaust += Resonate(r, exc);
             exhaust *= 1.35f;
             float tau = 0.0016f - 0.0007f * sThrottle;             // sharper pulse under load
@@ -195,17 +200,18 @@ public class CarAudio : MonoBehaviour {
             // intake growl: band-passed noise modulated by intake pulses, throttle only
             float intakeBp = Resonate(6, noise) + Resonate(7, noise);
             float intakeEnv = Mathf.Exp(-Mathf.Max(age - 0.5f / Mathf.Max(ff, 40f), 0f) / 0.0012f);
-            float intake = intakeBp * (0.35f + 0.65f * intakeEnv)
+            intake = intakeBp * (0.35f + 0.65f * intakeEnv)
                          * Mathf.Pow(sThrottle, 1.5f) * (0.25f + 0.75f * rev) * 0.75f;
             hissLp += aHiss * (noise - hissLp);
             intake += (noise - hissLp) * 0.018f * sThrottle * rev;
             // mechanical: valvetrain tick burst each firing + faint chain whine (order 38)
-            float ticks = age < 0.004f
+            ticks = age < 0.004f
                 ? noise * Mathf.Exp(-age / 0.00045f) * (0.035f * (1f - 0.6f * rev) + 0.010f) * (0.5f + 0.5f * load)
                 : 0f;
             tickLp += aTick * (ticks - tickLp); ticks -= tickLp;
-            float whine = (Mathf.Sin(Tau * 38f * (float)crankPhase)
+            whine = (Mathf.Sin(Tau * 38f * (float)crankPhase)
                          + 0.45f * Mathf.Sin(Tau * 76f * (float)crankPhase + 0.7f)) * 0.014f * rev * rev;
+            }
             // overrun crackle: random pops on lift-off at high rpm
             float crackle = 0f;
             if (sThrottle < 0.18f && sRpm > 2800f && rnd.NextDouble() < (6f + 22f * rev) * dt) {
@@ -223,7 +229,7 @@ public class CarAudio : MonoBehaviour {
             float gain = 0.38f + 0.40f * rev + 0.15f * sThrottle;
             float engine = (float)System.Math.Tanh(0.9f * (exhaust * 0.85f + intake * 0.40f
                          + ticks + whine + crackle * 0.65f) * gain) * 0.95f;
-            if (loopData != null && loopData[0] != null && loopData[1] != null && loopData[2] != null) {
+            if (haveLoops) {
                 // real CC0 V12 loops: crossfade by rpm, pitch = rpm / loop base rpm
                 float wi = Mathf.Clamp01((2600f - sRpm) / 1700f);
                 float wh = Mathf.Clamp01((sRpm - 4200f) / 1800f);
@@ -239,8 +245,7 @@ public class CarAudio : MonoBehaviour {
                     if (loopPos[L] > arr.Length * 1024.0) loopPos[L] %= arr.Length;
                 }
                 // closed throttle = muffled, open throttle = raw recording
-                float aS = 1f - Mathf.Exp(-Tau * (700f + 9000f * sThrottle) * dt);
-                sampleLp += aS * (sampled - sampleLp);
+                sampleLp += aSample * (sampled - sampleLp);
                 float sGain = 0.55f + 0.65f * sThrottle + 0.25f * rev;
                 engine = (float)System.Math.Tanh(1.15f * sampleLp * sGain) * 0.95f + crackle * 0.25f;
             }

@@ -430,10 +430,12 @@ public class CityBuilder : MonoBehaviour {
             var inst = Instantiate(bsCar);
             NormalizeCarModel(inst, 4.68f);
             inst.transform.SetParent(car.transform, false);
+            foreach (var carCol in inst.GetComponentsInChildren<Collider>()) Destroy(carCol);
             var tex = Resources.Load<Texture2D>("bayspeed_car_tex");
-            if (tex != null) foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+            if (tex != null) {   // one shared material, as in PeakRoadGame.BuildHypercar
                 var m = Urp.Lit(Color.white, 0.15f, 0.65f);
-                m.mainTexture = tex; r.sharedMaterial = m;
+                m.mainTexture = tex;
+                foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = m;
             }
         } else if (u9x != null) {
             var inst = Instantiate(u9x);
