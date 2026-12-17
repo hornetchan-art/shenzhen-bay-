@@ -6,6 +6,20 @@ public partial class PeakRoadGame {
     RoadSigns signs;
     public RoadSigns Signs => signs;
 
+    // street trees, forest trees and street lamps are not placed inside a sign's footprint
+    // (SignFootprints: legs + panel plan + 0.5 m), read on first use, before the 行道树 stage
+    SignFootprints signFoot; bool signFootRead;
+    readonly int[] signCleared = new int[3];    // street trees, forest trees, lamps not placed
+    bool InSign(Vector2 p, int what) {
+        if (!signFootRead) { signFoot = SignFootprints.Load(); signFootRead = true; }
+        if (signFoot == null || !signFoot.Blocks(p)) return false;
+        signCleared[what]++;
+        return true;
+    }
+    public string SignClearance =>
+        $"not placed inside the footprints of {(signFoot != null ? signFoot.Signs : 0)} signs (legs + panel plan + {SignFootprints.Clear} m): " +
+        $"street trees {signCleared[0]}, forest trees {signCleared[1]}, lamps {signCleared[2]}";
+
     void BuildSigns() {
         if (world == null) return;
         signs = new GameObject("RoadSigns").AddComponent<RoadSigns>();

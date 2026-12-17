@@ -6,7 +6,7 @@ Per spot of autoshot mode sign (AutoShotSigns.cs) it writes <out>/<spot>.jpg wit
   - the reference images listed for the spot in <refs>/refs.json, captioned with their source and
     licence from <refs>/SOURCES.txt.
 The sign of each spot is the one status.txt names ('sign <spot>: #<id> ...'); without a status.txt
-(or with --faces-only) the expected sign ids of bake out01 are used. --faces-only skips the shots.
+(or with --faces-only) the expected sign ids of bake out04 are used. --faces-only skips the shots.
 
     python signcompare.py <shots dir> <refs dir> <bake OUT> <out dir> [--faces-only] [--font PATH]
 <shots dir> = the `sign/` folder of the signshot-<branch> branch; <bake OUT> holds signs.json and
@@ -15,12 +15,13 @@ sign_atlas_0/1.png (road_signs.py output).
 import argparse, json, os, re, sys
 from PIL import Image, ImageDraw, ImageFont
 
-# the 13 spots of autoshot mode sign (plan 'CI places and comparison' + the two deck-mount spots),
-# in shot order, with the sign each one is expected to show in bake out03 (None: no sign there,
-# sz_side_link_70's limit stands inside the Side Link tunnel and is dropped)
+# the 14 spots of autoshot mode sign (plan 'CI places and comparison', the two deck-mount spots and
+# the Shenzhen expressway gantry sz_beihuan_g107), in shot order, with the sign each one is expected
+# to show in bake out04 (None: no sign there, sz_side_link_70's limit stands inside the Side Link
+# tunnel and is dropped)
 SPOTS = [
     ("sz_dongbin_shahe", "direction", 0), ("sz_keyuan_dengliang", "street", 256),
-    ("sz_side_link_70", "speed", None), ("sz_bay_bridge_100", "speed", 5432), ("hk_kswh_80", "speed", 5455),
+    ("sz_side_link_70", "speed", None), ("sz_beihuan_g107", "direction", 62), ("sz_bay_bridge_100", "speed", 5432), ("hk_kswh_80", "speed", 5455),
     ("hk_ha_tsuen", "direction", 5), ("hk_ylh_route3", "direction", 9), ("hk_tlh_route9", "direction", 8),
     ("hk_wkh_deck_shatin", "direction", 22), ("hk_wkh_taikoktsui", "direction", 27),
     ("hk_whc_central", "direction", 35), ("hk_eastern_st", "street", 582), ("hk_robinson_garden", "street", 591),

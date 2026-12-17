@@ -834,6 +834,18 @@ SUPPORT_NEAR = 5.0          # = CorridorWorld.VergeW + 0.5, what its segment gri
 GANTRY_UP = 1.0
 TUNNEL_SHIFT = {0: 300.0, 1: 100.0, 2: 100.0}   # kind -> metres upstream out of a tunnel
 
+# the advance distance printed on a direction sign (GB 5768.2 and TD practice): rounded,
+# 50 m steps below 1 km and 0.5 km steps above; a sign closer than ADVANCE_MIN to its fork stands
+# at the fork and carries no figure (None)
+ADVANCE_MIN = 100.0
+
+def advance_distance(d):
+    if d < ADVANCE_MIN:
+        return None
+    if d < 1000:
+        return int(50 * round(d / 50.0))
+    return int(500 * round(d / 500.0))
+
 def panels_in_front(cand, tdir, d):
     for p in cand['panels']:
         p['cx'] -= tdir[0] * d
@@ -1066,7 +1078,7 @@ class SignBuilder:
             content['branches'].append(br)
         if not content['branches']:
             return
-        content['distance'] = round(node_arc - anchor_arc)
+        content['distance'] = advance_distance(node_arc - anchor_arc)
         style = 'expressway' if (cls <= 1 or (r['flags'] & 32)) else 'urban'
         self.try_place_direction(ri, anchor_arc, node_arc, region, reg, style, content, branches)
 
@@ -1110,7 +1122,7 @@ class SignBuilder:
             r = self.roads[road]
             deck = bool(r['flags'] & 1)
             # the advance distance on the face: from this station to the fork
-            c2 = dict(content, distance=round(node_arc - anchor_arc + back))
+            c2 = dict(content, distance=advance_distance(node_arc - anchor_arc + back))
             mounts = self.dir_mounts(self.oneway(road), r['cls'], half, style, c2, clamp_over, clamp_side, reg, deck)
             for mount in mounts:
                 for lat in (self.LATS[:1] if mount.get('deck') else self.LATS):
@@ -1140,8 +1152,9 @@ class SignBuilder:
         side = 'L' if reg == 'sz' else 'R'
         if deck:
             reach = 6 if (1.8 + w_s) <= 6 else 9
-            if f'cantilever_{reach}_{side}' in self.models and half >= 2.5:
-                out.append(dict(kind='cantilever', name=f'cantilever_{reach}_{side}', reach=reach, w=w_s, h=h_s, deck=True))
+            # the deck variant: the pole on a plinth in the barrier (sign_models.py PLINTH_*)
+            if f'cantilever_{reach}_{side}_deck' in self.models and half >= 2.5:
+                out.append(dict(kind='cantilever', name=f'cantilever_{reach}_{side}_deck', reach=reach, w=w_s, h=h_s, deck=True))
             if w_s <= 3.0:
                 out.append(dict(kind='roadside', name='post_114', w=w_s, h=h_s, deck=True))
             return out
@@ -1766,7 +1779,7 @@ def write_signs_json(path, builder):
                    anchor=s['anchor'], travelYaw=s['travelYaw'], station_shift=s['station_shift'],
                    tunnel_shift=s.get('tunnel_shift'), on_deck=s.get('on_deck', False),
                    src=s.get('src'), texts=texts,
-                   value=c.get('value'), refs=sum([b.get('refs', []) for b in c.get('branches', [])], []),
+                   value=c.get('value'), distance=c.get('distance'), refs=sum([b.get('refs', []) for b in c.get('branches', [])], []),
                    exit=next((b.get('exit') for b in c.get('branches', []) if b.get('exit')), None),
                    panels=[{k: (round(float(v), 4) if isinstance(v, (int, float)) and k in
                                ('cx', 'cy', 'cz', 'yaw', 'w', 'h', 'u0', 'v0', 'u1', 'v1') else v)

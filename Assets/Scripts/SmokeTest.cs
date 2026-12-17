@@ -54,6 +54,7 @@ public class SmokeTest : MonoBehaviour {
                     // and signs of every kind in both regions
                     var sg = game.Signs;
                     Debug.Log("SMOKE corridor signs: " + (sg != null ? sg.Report : "none"));
+                    Debug.Log("SMOKE corridor signs clearance: " + game.SignClearance);
                     bool signsOk = sg != null && sg.Dropped("road") == 0 && sg.Dropped("building") == 0 && sg.Dropped("deck") == 0
                                    && sg.Dropped("support") == 0 && sg.Dropped("tunnel") == 0;
                     for (int kind = 0; kind < 3 && signsOk; kind++)

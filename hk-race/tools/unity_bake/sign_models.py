@@ -115,22 +115,31 @@ def make_post(name, d, h, plate, budget, seg):
     tube(bm, (0, 0, pt), (0, 0, pt + 0.05), r * 1.25, r * 1.05, seg=seg, cap1=True)
     finish(name, 0, [(0.0, 0.0, max(r, plate / 2))], 0.0, h + 0.01, 2.0, h, 0.0, bm, budget)
 
-def make_cantilever(reach, side):
+# deck variant (_deck): the pole stands in a bridge barrier (0.25 m wide at its top, 0.85 m high,
+# CorridorWorld.LoadRoads), which the Ø325 pole and its 0.75 m base plate would overhang. It gets
+# a plinth instead: a 0.42 m (across) x 0.60 m (along) block, 1.0 m high, the pole on top with
+# its plate and nuts; the plinth's inner face stands 0.085 m proud of the barrier face
+PLINTH_W, PLINTH_L, PLINTH_H = 0.42, 0.60, 1.0
+
+def make_cantilever(reach, side, deck=False):
     """side -1: arm reaches -x (_L), +1: +x (_R); tapered Ø325 pole 8.2 m, 2-chord truss arm"""
-    name = f'cantilever_{reach}_{"L" if side < 0 else "R"}'
+    name = f'cantilever_{reach}_{"L" if side < 0 else "R"}' + ('_deck' if deck else '')
     bm = bmesh.new()
     H, r0, r1 = 8.2, 0.1625, 0.11
-    plate, pt = 0.75, 0.03
-    tube(bm, (0, 0, pt), (0, 0, H), r0, r1, seg=16)
+    plate, pt = (0.40, 0.03) if deck else (0.75, 0.03)
+    z0 = PLINTH_H if deck else 0.0             # top of the plinth: the pole's base plate
+    if deck:
+        box(bm, (0, 0, PLINTH_H / 2), (PLINTH_W, PLINTH_L, PLINTH_H), skip=('-z',))
+    tube(bm, (0, 0, z0 + pt), (0, 0, H), r0, r1, seg=16)
     tube(bm, (0, 0, H - 0.04), (0, 0, H + 0.02), r1 * 1.12, seg=16, cap0=True, cap1=True)
-    box(bm, (0, 0, pt / 2), (plate, plate, pt), skip=('-z',))
-    k = plate / 2 - 0.09
+    box(bm, (0, 0, z0 + pt / 2), (plate, plate, pt), skip=('-z',))
+    k = plate / 2 - (0.05 if deck else 0.09)
     for sx in (-1, 1):
         for sy in (-1, 1):
-            prism(bm, (sx * k, sy * k, pt), 0.04, 0.036, 6)
-            tube(bm, (sx * k, sy * k, pt + 0.036), (sx * k, sy * k, pt + 0.075), 0.019, seg=6, cap1=True)
+            prism(bm, (sx * k, sy * k, z0 + pt), 0.03 if deck else 0.04, 0.036, 6)
+            tube(bm, (sx * k, sy * k, z0 + pt + 0.036), (sx * k, sy * k, z0 + pt + 0.075), 0.019, seg=6, cap1=True)
     for i in range(4):
-        gusset(bm, math.pi / 2 * i, r0 * 0.97, 0.17, 0.32, 0.016, pt)
+        gusset(bm, math.pi / 2 * i, r0 * 0.97, 0.17 if not deck else 0.03, 0.32, 0.016, z0 + pt)
     # arm: two chords (Ø140) in the x-z plane at the pole axis, verticals and diagonals (Ø60)
     yl, yu, rc, rw = 6.0, 7.2, 0.07, 0.03
     def pole_r(z): return r0 + (r1 - r0) * z / H
@@ -149,7 +158,7 @@ def make_cantilever(reach, side):
             a, b = (yl, yu) if i % 2 == 0 else (yu, yl)
             tube(bm, (x, 0, a + (rc * 0.6 if a < b else -rc * 0.6)),
                  (xs[i + 1], 0, b + (-rc * 0.6 if a < b else rc * 0.6)), rw, seg=12)
-    finish(name, 1, [(0.0, 0.0, plate / 2)], float(reach), H + 0.02, yl, yu, float(xt), bm, 2000)
+    finish(name, 1, [(0.0, 0.0, PLINTH_W / 2 if deck else plate / 2)], float(reach), H + 0.02, yl, yu, float(xt), bm, 2000)
 
 def make_gantry(span):
     """two Ø400 legs (3 m below the reference) + 4-chord box truss, beam bottom 5.3 m"""
@@ -214,6 +223,9 @@ for reach in (6, 9):
         make_cantilever(reach, side)
 for span in (14, 18, 22, 26, 30, 36):
     make_gantry(span)
+for reach in (6, 9):           # appended, so the indices of the models above stay
+    for side in (-1, 1):
+        make_cantilever(reach, side, deck=True)
 
 # ---------------------------------------------------------------- export
 def export(m):
@@ -269,7 +281,7 @@ def check(path):
     b = open(path, 'rb').read()
     assert b[:4] == b'SGM1'
     n, = struct.unpack_from('<I', b, 4); o = 8
-    assert n == len(MODELS) == 12, n
+    assert n == len(MODELS) == 16, n
     out = []
     for i in range(n):
         ln = b[o]; o += 1
@@ -297,7 +309,7 @@ def check(path):
         if mount == 1:
             xs = P[0::3]
             tip = min(xs) if mx < 0 else max(xs)
-            assert abs(tip - mx) < 0.1 and (mx < 0) == name.endswith('_L'), (name, tip, mx)
+            assert abs(tip - mx) < 0.1 and (mx < 0) == ('_L' in name), (name, tip, mx)
         if mount == 2:
             low = min(P[1 + 3 * k] for k in range(nv) if P[1 + 3 * k] > 1 and abs(P[3 * k]) < span / 2 - 0.19)
             assert abs(low - 5.3) < 0.01 and abs(min(ys) + 3.0) < 0.01, (name, low, min(ys))

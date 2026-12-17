@@ -129,8 +129,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
             Stage("香港楼宇", world.LoadBuildings); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
-            Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
-            Stage("路灯", world.BuildLamps); yield return null;
+            Stage("山林", () => forestTrees = world.LoadForest(p => InSign(p, 1))); yield return null;
+            Stage("路灯", () => world.BuildLamps(p => InSign(p, 2))); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
             Stage("路牌", BuildSigns); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
@@ -1151,8 +1151,11 @@ public partial class PeakRoadGame : MonoBehaviour {
                         }
                         float h = 6f + (float)rnd.NextDouble() * 6f;
                         int seed = rnd.Next();
-                        trees.Add(new Vector3(tp.x, world.Ground(tp) - 0.3f, tp.y), h, TreeImpostors.ForHeight(h, seed),
-                                  (float)rnd.NextDouble() * 6.283f, 0.85f + 0.25f * (float)rnd.NextDouble());
+                        float rot = (float)rnd.NextDouble() * 6.283f, tint = 0.85f + 0.25f * (float)rnd.NextDouble();
+                        // a road sign stands here: skip only the tree (its numbers are drawn as before,
+                        // so every other tree keeps its position and shape)
+                        if (InSign(tp, 0)) continue;
+                        trees.Add(new Vector3(tp.x, world.Ground(tp) - 0.3f, tp.y), h, TreeImpostors.ForHeight(h, seed), rot, tint);
                     }
                 }
                 run += len;

@@ -478,7 +478,7 @@ def samples(out):
     add('HK expressway: Ha Tsuen (gantry)', im)
     w, h, im, _ = layout_direction('hk', 'urban', {'branches': [
         {'lines': [('中區', 'Central')], 'refs': ['4'], 'arrow': 'up_left'},
-        {'lines': [('西營盤', 'Sai Ying Pun'), ('上環', 'Sheung Wan')], 'arrow': 'up_right'}], 'distance': 80}, 64, (6, 3.5))
+        {'lines': [('西營盤', 'Sai Ying Pun'), ('上環', 'Sheung Wan')], 'arrow': 'up_right'}], 'distance': 150}, 64, (6, 3.5))
     add('HK urban: Central exit, route 4', im)
     w, h, im, _ = layout_direction('sz', 'expressway', {'branches': [
         {'lines': [('沙河西路', 'Shahe West Road')], 'exit': '93', 'arrow': 'up_right'},
@@ -486,7 +486,7 @@ def samples(out):
     add('SZ expressway: 沙河西路 exit 93, S3', im)
     w, h, im, _ = layout_direction('sz', 'urban', {'branches': [
         {'lines': [('科苑南路', 'Keyuan South Road')], 'refs': ['G107'], 'arrow': 'left'},
-        {'lines': [('滨海大道', 'Binhai Avenue')], 'refs': ['G4'], 'arrow': 'up'}], 'distance': 80}, 64, (6, 3.5))
+        {'lines': [('滨海大道', 'Binhai Avenue')], 'refs': ['G4'], 'arrow': 'up'}], 'distance': 150}, 64, (6, 3.5))
     add('SZ urban: blue, G107 / G4 shields', im)
     add('HK street: Garden Road', layout_plate('hk', '花園道', 'Garden Road', 128)[2])
     add('HK street: Eastern Street', layout_plate('hk', '東邊街', 'Eastern Street', 128)[2])

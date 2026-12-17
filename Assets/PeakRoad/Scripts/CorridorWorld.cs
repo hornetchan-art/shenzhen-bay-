@@ -654,7 +654,7 @@ public partial class CorridorWorld : MonoBehaviour {
     const float LampCell = 256f;
     public int LampCount { get; private set; }
 
-    public void BuildLamps() {
+    public void BuildLamps(Func<Vector2, bool> blocked = null) {
         for (int w = 0; w < Roads.Count; w++) {
             var r = Roads[w];
             if (r.cls > 2 || (r.flags & (TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
@@ -668,7 +668,7 @@ public partial class CorridorWorld : MonoBehaviour {
                     var c = Vector3.Lerp(pts[i], pts[i + 1], acc / len);
                     var basePos = c + rights[i] * side * (half + (bridge ? 0.25f : 0.9f)) + Vector3.up * (lift[i] + (bridge ? 0.55f : 0f));
                     var b2 = new Vector2(basePos.x, basePos.z);
-                    if (IsPhoto(b2) || (!bridge && OnOtherRoad(b2, c.y, w, 0.5f))) continue;
+                    if (IsPhoto(b2) || (!bridge && OnOtherRoad(b2, c.y, w, 0.5f)) || (blocked != null && blocked(b2))) continue;
                     var m = Matrix4x4.TRS(basePos, Quaternion.LookRotation(-rights[i] * side), Vector3.one);
                     var cell = new Vector2Int(Mathf.FloorToInt(basePos.x / LampCell), Mathf.FloorToInt(basePos.z / LampCell));
                     if (!lampCells.TryGetValue(cell, out var l)) lampCells[cell] = l = new List<Matrix4x4>();
@@ -932,7 +932,7 @@ public partial class CorridorWorld : MonoBehaviour {
     // ------------------------------------------------------------ forest
     // Trees where ESA WorldCover maps tree cover (country parks, hillsides, parks) near the roads,
     // positions from corridor_build.py: "TRE1" | n | (x, z float, height cm uint16, seed, rotation byte)
-    public TreeImpostors LoadForest() {
+    public TreeImpostors LoadForest(Func<Vector2, bool> blocked = null) {
         var asset = Resources.Load<TextAsset>("Corridor/trees");
         if (asset == null) return null;
         var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
@@ -942,7 +942,7 @@ public partial class CorridorWorld : MonoBehaviour {
         trees.DrawRadius = 2000f;
         for (int i = 0; i < n; i++, o += 12) {
             float x = BitConverter.ToSingle(b, o), z = BitConverter.ToSingle(b, o + 4);
-            if (NearBuilding(new Vector2(x, z), 1.5f)) continue;
+            if (NearBuilding(new Vector2(x, z), 1.5f) || (blocked != null && blocked(new Vector2(x, z)))) continue;
             float h = BitConverter.ToUInt16(b, o + 8) / 100f;
             int seed = b[o + 10], rot = b[o + 11];
             trees.Add(new Vector3(x, Ground(new Vector2(x, z)) - 0.3f, z), h, TreeImpostors.ForHeight(h, seed),

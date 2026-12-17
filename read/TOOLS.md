@@ -61,7 +61,7 @@ Blender 脚本出错时退出码仍是 0，所以 `sign_models.py` 在自检失�
 | `ocean_normal.py` | 海浪法线贴图 `Resources/PeakRoad/pbr/sea_normal.png` | `python ocean_normal.py` |
 | `facades.py` | 外墙纹理数组 `Resources/PeakRoad/facades/`、隧道瓷砖 `textures/tunnel_tiles.jpg`、预览 `facades_preview.jpg` | `python facades.py <ambientCG 目录>`（下载见第 5 节） |
 | `sign_inputs.py` | 路牌用的 OSM 节点快照 `sign_nodes.json`（出口编号 `motorway_junction`、带中英文名的 `place`），从 download.openstreetmap.fr 的香港和广东 PBF 里取；加 `README.txt`、`SHA256SUMS` | `python sign_inputs.py /projects/sandbox/work/signs/inputs/sign-inputs`，再 `tar -czf read/data/sign-inputs.tar.gz -C /projects/sandbox/work/signs/inputs sign-inputs`（第 6 节） |
-| `sign_models.py` | 路牌结构（`post_76`、`post_114`、`cantilever_6/9_L/_R`、`gantry_14…36`，镀锌钢，Blender 程序建模）→ `sign_models.bytes`（SGM1）、`sign_models.json`、预览图 | 第 1 节的 Blender 命令，`--python sign_models.py -- /projects/sandbox/work/signs/models`；打印 `models ok` 和每个模型的三角形数；`gzip -9 -n -c` 装进 `Resources/Corridor/sign_models.bytes` |
+| `sign_models.py` | 路牌结构（`post_76`、`post_114`、`cantilever_6/9_L/_R`、`gantry_14…36`、桥面用的 `cantilever_6/9_L/_R_deck`（带墩座），镀锌钢，Blender 程序建模）→ `sign_models.bytes`（SGM1）、`sign_models.json`、预览图 | 第 1 节的 Blender 命令，`--python sign_models.py -- /projects/sandbox/work/signs/models`；打印 `models ok` 和每个模型的三角形数；`gzip -9 -n -c` 装进 `Resources/Corridor/sign_models.bytes` |
 | `sign_faces.py`、`sign_terms.json` | 路牌牌面的排版（香港 TD 式、深圳 GB 5768.2）和图集打包，`road_signs.py` 调用；`sign_terms.json` 是香港中文的手工词表（每条有来源） | 样张：`python sign_faces.py /projects/sandbox/work/signs/bake/faces`（写 `faces_samples.jpg`） |
 | `road_signs.py` | 在已安装的路网上放路牌（去向牌、路名牌、限速牌）→ `signs.bytes`（SGN1）、`sign_atlas_0/1.png`、`signs.json`、`signs_report.json` | 见第 3 节末尾 |
 | `ui_font.py` | UI 字体 `Resources/PeakRoad/UIFont.ttf`（C# 字符串、路名、原字体里的字全收）；给第二个参数时还生成 HUD 数字字体 `HudFont.ttf`（Inter Display SemiBold：ASCII 和几个符号，数字指向等宽字形） | `python ui_font.py NotoSansSC[wght].ttf [InterDisplay-SemiBold.ttf]`（Google Fonts 的 `ofl/notosanssc`；Inter 4.1 发布包的 `extras/ttf/`）。**加了新的中文字符串后要重跑**，不然新字显示成方块 |
@@ -100,13 +100,13 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 WT=<仓库>; S=/projects/sandbox/work/signs; C=$WT/Assets/PeakRoad/Resources/Corridor
 OMP_NUM_THREADS=4 MPLCONFIGDIR=$S/tmp $S/venv/bin/python $WT/hk-race/tools/unity_bake/road_signs.py \
   --corridor $C --osm /projects/sandbox/work/inputs/corridor-inputs --nodes $S/inputs/sign-inputs/sign_nodes.json \
-  --lan $WT/Assets/Resources/game_data.json --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out01   # 约 1 分钟
-$S/venv/bin/python $WT/read/tools/signscan.py $C $S/bake/out01 --json $S/bake/out01/signscan.json   # 必须 road 0, building 0, deck 0
-gzip -9 -n -c $S/bake/out01/signs.bytes > $C/signs.bytes
-cp $S/bake/out01/sign_atlas_0.png $S/bake/out01/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
+  --lan $WT/Assets/Resources/game_data.json --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out04   # 约 1 分钟
+$S/venv/bin/python $WT/read/tools/signscan.py $C $S/bake/out04 --json $S/bake/out04/signscan.json   # 必须 road 0, building 0, deck 0
+gzip -9 -n -c $S/bake/out04/signs.bytes > $C/signs.bytes
+cp $S/bake/out04/sign_atlas_0.png $S/bake/out04/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
 ```
 
-out01（2026-12-17）：5,861 块路牌（去向 242、路名 5,201、限速 418；深圳 3,435、香港 2,426），丢掉的候选按原因：路面 484、楼 131、放不下 34、实景区 30、海 15、限速值不在系列里 1、桥面 1、出界 1；signscan 0 违规。每次换一个新的 `outNN` 目录，和上一次的 `signs_report.json` 比数字。
+out04（2026-12-17，装在游戏里）：5,807 块路牌（去向 231、路名 5,196、限速 380；深圳 3,410、香港 2,397；228 块立在自己的桥面上，7 块从隧道挪出来），丢掉的 755 个候选按原因：路面 484、楼 136、隧道 65、放不下 35、实景区 30、海 3、桥面 1、支撑 1、限速值不在系列里 1；signscan 0 违规（road、building、deck、support、tunnel、water、photo）。每次换一个新的 `outNN` 目录，和上一次的 `signs_report.json` 比数字。
 
 ## 4. `read/tools/` 里的工具
 
