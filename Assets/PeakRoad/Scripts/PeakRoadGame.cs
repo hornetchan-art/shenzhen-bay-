@@ -803,13 +803,15 @@ public partial class PeakRoadGame : MonoBehaviour {
         var hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead);
         // OSM junctions where a structure ends a few metres off the level of the road it meets
         if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad, curLead);
+        bool barrier = world.BarrierBlocks(here, hit, p, np); if (barrier) hit = default;
         if (!hit.ok) {
             // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
             // the ground beside it is water, a steep cut slope (> 37 degrees, a rise of more than
             // 0.75 m per metre; leaving a ground road measured over EdgeRun, so kerbs and road
             // edges are driven over) or the map edge (expressways: their guardrails are solid
             // where they stand, Rails.Collide above)
-            bool walled = here.ok && (here.structure || world.IsPhoto(p));
+            // drawn parapets and tunnel walls are solid; where another carriageway at the same level holds them they are not drawn
+            bool walled = here.ok && (here.structure || barrier || world.IsPhoto(p));
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
