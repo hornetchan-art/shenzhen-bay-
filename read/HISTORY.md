@@ -42,7 +42,28 @@
 - 用户：“2 可以用ios的ui吧”（同意 Kiro 触发 CI；问能不能用 iOS 自己的界面）。smoke 通过（4c358c3），Linux HUD 截图 8 张正常。eaead8a、e76df16：手机上 HUD、菜单、加载画面改用 iOS 原生视图（`NativeHud.cs` + `Plugins/iOS/NativeHud.mm`：Liquid Glass、SF Pro / 苹方、SF Symbols、`UISwitch`），布局和 IMGUI 共用；暂停面板可以切回 IMGUI；iOS 构建改用 Xcode 26.3（第一次就编过，IPA 发到 `ios-apple-hud`）；autoshot 加 `mode: sim`（iOS 模拟器里的 iPhone 13 截图）。130a11e、6081803：原生标签只移动时不重发文字；暂停面板更不透明。02a6022：iOS 上从 `NSProcessInfo` 读启动参数（模拟器第一次只停在菜单）。a96d34f：MSAA 按 GPU 支持的倍数（模拟器没有浮点 MSAA；`ios-apple-hud` 的包是这个提交）。bf45a9b：改成按 GPU 名字在模拟器里关 MSAA（那个接口在模拟器里还是说 4x），之后模拟器里没有报错，8 张原生 HUD 截图干净。b2b253d：截图握手时游戏停住。开了 PR #3（等用户说“合并”）。
 - 用户：“不要液态玻璃了 一下子就热 小屏幕装不下这么多东西 上一版优化一下就行了”，附三张 iPhone 13 截图：自己画的版本（“60 fps · HDR · 70% · 2x · 档 3 · 很热”，CPU 13.8 / GPU 15.4 ms，1036 次绘制，202 万三角形，1325 MB）、液态玻璃版（“80% · 4x · 档 0 · 正常”，CPU 5.0 / GPU 12.6 ms）、`main` 的旧 HUD（缺字的旧包）。c765421：删掉原生界面（`NativeHud.cs`、`NativeHud.mm`）和暂停面板里的切换开关，iOS 构建回到默认的 Xcode 16.4；“上一版”（自己画的苹果风格 HUD）改成紧凑布局：比赛面板 190 × 112 → 168 × 66，车速面板 190 × 112 → 148 × 66（去掉功率百分比的文字），小地图 190 × 124 → 168 × 104，工具条改成图标（高 40 → 32），岛 36 → 30，诊断 9 pt，方向键和踏板 76/88 → 70/80，去掉底部的档位和车名胶囊。smoke 通过，Linux 和模拟器的 HUD 截图各 8 张正常；IPA 发到 `ios-apple-hud`（Xcode 16.4，SHA-256 `58dabfd1…b0b9`，下载核对一致）。f03d500、020aaed：`read/` 更新（推送一度被沙箱拦下，用户回复“推”后推送，PR #3 的说明也改成了紧凑版）。
 - 用户：“推 内存最高1.2？没有液态玻璃颜色怎么那么奇怪 可以透明吗”。内存：解释了 1.2 GB 是之前按“内存按 iPhone 13”定的预算，iOS 在 4 GB 的 iPhone 上约 2 GB 才强制关掉应用，等用户决定。3fba5a2：驾驶 HUD 改成透明玻璃（面板 0.74 → 0.38、按钮 0.64 → 0.28，所有文字加阴影，灰字调亮；暂停面板、菜单卡片、小地图不变）；改之前用新的 `read/tools/hud_glass_mock.py` 在三种背景上比较了几种不透明度。smoke 通过，Linux 和模拟器的 HUD 截图各 8 张正常；IPA 发到 `ios-apple-hud`（SHA-256 `fc850628…2a78`，下载核对一致）。
-- 用户：“1.9g 合并 接下来是路面bug和路牌？先回答不要做”。内存预算改成 1.9 GB（README、DEVELOPMENT、steering）；PR #3（`apple-hud`）合并到 `main`，`ios-latest` 重新出包。路面 bug 和路牌：回答了已知的路面问题和 OSM 里能用的路牌数据（STATUS.md 下一步），等用户确认，没开始做。
+- 用户：“1.9g 合并 接下来是路面bug和路牌？先回答不要做”。内存预算改成 1.9 GB（README、DEVELOPMENT、steering）；PR #3（`apple-hud`）合并到 `main`，`ios-latest` 重新出包。路面 bug 和路牌：回答了已知的路面问题和 OSM 里能用的路牌数据（STATUS.md 下一步），等用户确认，没开始做。合并后的 `ios-latest`（01aef5e，iOS Build run 49615746790 的第 2 次运行，第一次 macOS 作业没分到机器）：305,602,850 字节，SHA-256 `6e17db11…801c`，下载核对一致，压缩包完整，Xcode 16.4，HUD 的资源都在，没有原生 HUD；Unity 默认图标，名字 shenzhen-bay-unity。
+
+## 2026-12-16 ~ 12-17：修路机器人（分支 `road-fix`）
+
+- 用户：“你能弄一个修路机器人吗 根据工作自动调整思考强度”。做法：一个分步的工作流程，先用程序在烘焙的数据上查出所有路面 bug（位置、数字、原因），再按依赖顺序一项一项修，每项重新烘焙、重新扫描，数字达标才进下一项，最后 CI 验证；每一步的思考强度按任务定（扫描工具 medium，桥下地面、桥墩、路灯 high，路面、高度、路口、路宽、数据异常 xhigh，安装 low）。分支从 `main` 的 01aef5e 开，lan 的 8c39d32 也在上面。
+- 查出来的（修之前 = `main` 的数据）：深港全程路线上 15 处超过 0.10 m 的台阶（smoke 的 0.95 m 在 47.35 km 東邊街 × 皇后大道西，B01：支路在主路车行道里保持自己的 15 % 坡，比主路高 0.65 m）；130 km/h 高度抖动 4.58 mm（西隧 4.78 mm 是桥隧端点的 5.9 cm 台阶和两个折角）；全路网 334.8 km 的沥青离路面 0.10 m 以上（沥青三角网在直路上几十到 272 m 没有顶点，坡顶坡底是平的）；11 万个车道线顶点浮空、7 万个埋进沥青；634 个桥隧端点有 5 cm 以上的台阶；530 个桥面接头有楔形缝（最大 2.82 m）；深圳湾公路大桥旁边海里 6–21 m 高的地形山脊（地形数据里的桥面，CI 截图里能看到）。
+- 08a6611（FEAT-001）：扫描工具 `read/tools/roadscan.py`；autoshot `mode: road`（18 处路面 bug 的照片，修之前和修之后比较）；测试接口 `PlaceAtForTest`；smoke 的 `ProbeRoute` 打印最大台阶的位置。
+- 8e1e36e（FEAT-002）：沥青跟着路的纵断面（按路级 2–5 cm 的容差加轮廓顶点），叠在一起的不同高度的路分开画，车道线贴在沥青上。
+- 84fc96d（FEAT-003）：高架桥从地形里去掉（桥下的格点用旁边的地形填、只往低改），海里的山脊没了。
+- b82d7cc（FEAT-004）：路面抬高烘进 `roads.bytes`（新格式 `RDS2`，实景区边上和山顶道路口连续过渡，桥隧两端从地面路的抬高 + 0.02 m 起）；有烘焙路面时桥面接头也斜接（771 个里 769 个）；桥隧纵断面在净空限制处不再有折角，隧道口覆土限制渐变到 0。端点台阶最大 0.076 → 0.020 m，滨海抖动 1.61 → 0.75 mm。
+- d9fefcd（FEAT-005）：路口高度：游戏的路面查询（和 Python 的两个镜像）在地面道路上取所有覆盖这一点、高差 1.5 m 以内的车行道的加权平均，沥青用同样的权重；支路保持主路高度时也走过 OSM 拆开的下一段。B01–B06 的路口台阶没了，最大台阶 0.95 → 0.55 m（東邊街 27 % 的坡本身）。
+- 用户中途加了：“柱子不能建在路面上 路面连接处大小异常 路灯穿模 数据异常都检查一下 路沿可以直接开过去 仓库里有图标也加上去 根据任务自动调整思考强度”。问了路沿那一条，用户：“路沿现在挡住了 可以直接开过去 就是路的边边”（桥护墙、隧道墙、护栏不算在内，护栏照旧能撞断）。还说了“机器人也是用程序查数据吧”“自动切换思考强度每次都要说吗”（每步的强度自己定，不用每次说）。查出来：699 个桥墩立在别的路的车行道上（用户截图 46.2 km 干諾道西那根）；832 个首尾相接的路口宽度突变 0.5 m 以上（大欖收费站 11.2 → 28.2 m）；30 km/h 时 1,886 km 的路沿挡车（离开路面那一步按一帧的距离量坡度，0.15 m 的路沿 55 km/h 以下就挡）；1,005 盏路灯穿过别的路、桥面、护墙、楼或桥墩；桥面上冒出地面和别的路 12,820 处，桥面比顺着桥下走的路还低 1,121 处，4 棵树长在车行道上。
+  - 5739437（FEAT-007）：桥墩在所有路段建好索引后再放，挡住就沿桥面前后或横向挪开，没有空位就不放。车行道里的桥墩 → 0。
+  - 9011cac（FEAT-008）：每个点的半宽写进 `roads.bytes` 的 `HWD1` 尾段，首尾相接的路链上 40 m（有高速时 80 m）平滑过渡，游戏、Python 镜像、沥青都用它；离开地面道路那一步按 max(一帧的距离, 1 m) 量坡度，0.75 m 以下的路沿和路边任何车速都能开过去。宽度突变 832 → 0，挡车的路沿 1,886 km → 0（只剩高差 > 0.75 m 的 115 km）。
+  - 60a0059（FEAT-009）：路灯避开别的路的车行道和人行道、头上的桥面、香港和 lan 的楼、桥墩。各种穿模 → 0，路灯 17,932 → 17,016 盏。
+  - 9a3cfba（FEAT-010）：桥面范围内地面压到桥面下；顺着桥下走的低层路也算进桥的净空；树按 2 m 一点检查。桥面上冒出来的 12,820 → 1,090，桥面低于桥下的路 1,121 → 58，树 4 → 0。
+  - 图标：lan 的 8c39d32（BaySpeed 图标 + 名字“湾区极速”）。
+- 85c34bd、b6e1e9a（FEAT-006）：干净烘焙 out19 装进 `Resources/Corridor`（少了 7 个路面块）。总的结果（修之前 → 修之后）：路线台阶 15 → 0，抖动 4.58 → 1.56 mm，超过 40 mm 的帧 62 → 18，最差 200 m 段 51.4 → 10.1 mm，路线上沥青差 0.10 m 以上 1,263 → 33 点，全路网 334.8 → 15.1 km，车道线浮空 / 埋住 111,728 / 70,664 → 3 / 15，网格开局 76.6 → 77.2 MB。每个 bug 的数字见 STATUS.md。
+- CI 第一轮（b6e1e9a）：smoke 0.90 处（羅便臣道 × 摩羅廟街）的抖动 0.82 → 2.83 mm（平交加权里一条路在段尾突然加入，高度一帧掉 2.2 cm，没有换路所以没缓）；iPhone 图标是黑的、iPad 是 Unity 的标志。38c4498：权重最大的路（lead）换了时车也把台阶缓过去（2.83 → 0.85 mm）；843c36f：所有 iOS 图标位都填 lan 的图标。
+- CI 第二轮（843c36f）：图标还是纯黑（CI 上 Unity 缩放出来的像素是黑的）；网格约 332 MB（多了的桥墩和路口顶点）。09f5275：`IosAppIcon.cs` 在 iOS 构建后在 CPU 上把 lan 的图标缩成图标集里的每个 PNG；4f71803：桥墩不画看不到的顶面和底面（-1.76 MB）。试过给车身高度加弹簧（0.74、0.90 处更平），没用：车会在坡顶坡底浮起或陷进 1–3 cm，也改了手感；0.74（+0.02 mm，帧落在节点上的相位）和 0.90（+0.03 mm，float32 误差）放宽到原来的 + 0.05 mm。
+- CI 验证（4f71803，推到 `origin/road-fix`，修之前的 08a6611 推成 `road-fix-before`）：smoke（run 49971645288）通过，最大台阶 0.55 m，平顺度 0.00 / 0.13 / 0.36 / 1.44 / 0.85 mm（原来 0.00 / 0.13 / 0.34 / 4.78 / 0.82），网格约 330 MB，没有新错误；修之前和修之后的 18 处截图（run 49971671153 / 49971648956）：大桥旁和西九龍公路旁的山脊没了，坡顶车轮和车道线在沥青上，皇后大道西路口平了，東區走廊桥面的缝合上了；IPA 发到 `ios-road-fix`（run 49971652495，312,934,729 字节，SHA-256 `7b3ab095…8dc7`，下载核对一致，压缩包完整），里面是 lan 的图标（和原图平均差 1.53 / 1.25 / 255，不是单色），名字“湾区极速”。
+- 剩下没修的（原因见 STATUS.md 已知问题）：B09 羅便臣道连接路接桥 49.11 km +44.5 mm；B11 東邊街坡顶（真实的陡坡）；B12 短桥的折角（49.03、49.33 km）；B04 49.00 km 沥青低 0.20 m；B06 西摩道 48.36 km -48.6 mm；B14 陡路段；V04 2 个 171° 的掉头接头；V07 隧道顶 17 处；V09 低一级的路边显示另一层高度（西摩道 +0.83 m、八鄉路）；V10 路线上 30 个桥面点；V11 201 个桥墩没放；V12 桥隧端点的 55 个分岔；V16 / V17 楼宇压到路边；V18 15 个路点在海下面。
 
 ## 2026-12-16 ~ 12-17：高清树
 
@@ -220,3 +241,22 @@
 - 2026-12-15 `f03d500` Kiro Agent: read/: round 3 of the Apple-style HUD (no Liquid Glass, compact layout): status, history with the user's request and device numbers, system sections 4/9/10 without the native UI and with the compact s…
 - 2026-12-15 `020aaed` Kiro Agent: read/: round-3 verification - smoke ok (numbers equal to 4c358c3), 8 HUD shots each on Linux and in the iOS Simulator, the c765421 IPA (Xcode 16.4, 305,604,357 bytes, SHA-256 58dabfd1...b0b9) download…
 - 2026-12-15 `3fba5a2` Kiro Agent: HUD: clear glass instead of the dark slabs (the user found the colours odd without Liquid Glass and asked for transparency): panels 0.74 -> 0.38 opaque (in linear blending the game behind is dimmed by…
+- 2026-12-15 `568e22d` Kiro Agent: read/: round 4 of the HUD (clear glass): status with the 3fba5a2 IPA (305,608,536 bytes, SHA-256 fc850628...2a78, downloaded and checked) and the CI results, history, system section 10 (glass kinds an…
+- 2026-12-15 `a478f6d` Kiro Agent: read/, steering: memory budget 1.9 GB (the user's decision; iOS kills an app at about 2 GB on 4 GB iPhones), status as merged into main (PR #3), the user's next question (road surface bugs and road si…
+- 2026-12-16 `01aef5e` hornetchan-art: Merge apple-hud: Apple-style HUD after the user's reference (compact, clear glass, no Liquid Glass), minimap, pause sheet, Apple-style menu and loading screen; autoshot hud and sim modes; memory budge…
+- 2026-12-16 `8c39d32` lan: BaySpeed acid-green flat icon + product name 湾区极速
+- 2026-12-16 `08a6611` Kiro Agent: feat: road scanner roadscan.py, autoshot mode road, PlaceAtForTest, ProbeRoute step location
+- 2026-12-16 `8e1e36e` Kiro Agent: fix: drawn asphalt follows the road profile (road_surface.py)
+- 2026-12-16 `84fc96d` Kiro Agent: fix: viaduct decks out of the terrain grid (corridor_build.py)
+- 2026-12-16 `b82d7cc` Kiro Agent: fix: continuous road heights: lifts baked into roads.bytes (RDS2), mitred decks, bound-aware bridge/tunnel profiles
+- 2026-12-16 `d9fefcd` Kiro Agent: fix: junction heights: at-grade blend in the road query and the asphalt, branch hold through split ways
+- 2026-12-16 `5739437` Kiro Agent: fix: bridge piers no longer stand on other roads' carriageways
+- 2026-12-16 `9011cac` Kiro Agent: fix: road widths taper where ways join, kerbs and road edges can be driven over
+- 2026-12-16 `60a0059` Kiro Agent: fix: street lamps no longer clip through other roads, decks, buildings and piers
+- 2026-12-16 `9a3cfba` Kiro Agent: fix: ground and roads no longer show through bridge decks, no trees on carriageways
+- 2026-12-16 `85c34bd` Kiro Agent: chore: install the final road-fix bake (out19) into Resources/Corridor
+- 2026-12-16 `b6e1e9a` Kiro Agent: chore: autoshot mode road comment counts the 18 road-bug spots
+- 2026-12-17 `38c4498` Kiro Agent: fix: the car eases the step when another road leads the at-grade blend, and only the step
+- 2026-12-17 `843c36f` Kiro Agent: fix: iOS app icons from lan's BaySpeed icon at every size (BuildScript, lan's 8c39d32)
+- 2026-12-17 `09f5275` Kiro Agent: fix: iOS app icons scaled on the CPU after the build (IosAppIcon.cs), not by Unity
+- 2026-12-17 `4f71803` Kiro Agent: fix: bridge piers without their hidden top and bottom faces (mesh data back to the baseline)

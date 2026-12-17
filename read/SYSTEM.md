@@ -1,6 +1,6 @@
 # 系统说明
 
-写于 2026-12-15，对应 `main`（合并 `apple-hud`，苹果风格的紧凑 HUD 之后；HUD 在第 4、9、10 节）。
+写于 2026-12-15，对应 `main`（合并 `apple-hud`，苹果风格的紧凑 HUD 之后；HUD 在第 4、9、10 节）。2026-12-17 补上 `road-fix` 分支（修路，还没合并）的改动：第 1、3、4、7、9 节里标了 `road-fix` 的地方，合并前 `main` 上还没有。
 
 ## 1. 仓库结构
 
@@ -14,7 +14,11 @@ Assets/
   PeakRoad/Resources/PeakRoad/    山顶道实景瓦片、近路场景、树、贴图、PBR、外墙、材质模板、UI 字体
   PeakRoad/Resources/Corridor/    深港全程地图的数据（第 7 节）
   Resources/                      lan 的数据：game_data.json（深圳 OSM 城市）、satellite.jpg、外墙照片、u9x.fbx、春笋
-  Editor/                         BuildScript（CI 构建入口）、PbrTextureImport、FacadeArrayImport、IosThermalFrameRate
+  Editor/                         BuildScript（CI 构建入口；lan 的 8c39d32 起产品名“湾区极速”、所有 iOS 图标位用 lan 的图标）、
+                                  PbrTextureImport、FacadeArrayImport、IosThermalFrameRate、
+                                  IosAppIcon（road-fix：iOS 构建后在 CPU 上把 lan 的图标缩放成 Xcode 工程图标集里的每个 PNG，
+                                  因为 CI 上 Unity 自己缩放出来的是纯黑；构建日志打印 “BaySpeed icon: N app icon PNGs written”）
+  AppIcon/BaySpeed-icon-1024.png  lan 的应用图标（1024 × 1024，road-fix 分支上）
   Plugins/iOS/ThermalState.mm     iOS 发热状态、省电模式、启动参数（PR_LaunchArgs）
   Settings/                       URP.asset、URP_Renderer.asset
 Packages/manifest.json            URP 17.3.0、Input System 1.14.2、uGUI 和内置模块
@@ -44,19 +48,19 @@ read/                             交接资料（本文件夹）
 ## 3. 启动和地图
 
 - `Bootstrap` 在场景加载后放入 `GameMenu`。菜单三张图（`MapConfig`）：`peak` 香港 · 山顶道、`binhai` 深圳湾 · 滨海大道、`corridor` 深港全程。车色在菜单和 HUD 都能换（`CarPaint`）。
-- 命令行参数：`-peakroad` / `-binhai`（`-shenzhen`）/ `-corridor` 直接进图；`-smoketest` 无头自检；`-autoshot <目录>` 自动截图（`-autoshot-gui` 也画 GUI；再加 `-autoshot-hud` 只拍 HUD）；`-safe-insets l,r,b,t` 按屏幕比例模拟安全区（iPhone 13 横屏：`0.0557,0.0557,0.0538,0`）；`-nophoto` 不加载实景瓦片（诊断用）。
+- 命令行参数：`-peakroad` / `-binhai`（`-shenzhen`）/ `-corridor` 直接进图；`-smoketest` 无头自检；`-autoshot <目录>` 自动截图（`-autoshot-gui` 也画 GUI；再加 `-autoshot-hud` 只拍 HUD；`-autoshot-road` 只拍路面 bug 的 18 处，road-fix）；`-safe-insets l,r,b,t` 按屏幕比例模拟安全区（iPhone 13 横屏：`0.0557,0.0557,0.0538,0`）；`-nophoto` 不加载实景瓦片（诊断用）。
 - `PeakRoadGame.Start` 分阶段加载，加载画面显示进度。深港全程的顺序：世界和高度 → 赛道 → 路网 → 赛道高度 → 深圳城市 → 地面和路面 → 海面 → 山顶道 → 香港楼宇 → 行道树 → 山林 → 路灯 → 护栏 → 拱门 → 赛车（加反射探头）→ Standard 材质转 URP → 路边地形和树 → 实景瓦片 → 实景楼宇 → 预加载 → 车流。
 
 ## 4. 运行时模块（`Assets/PeakRoad/Scripts`）
 
 | 文件 | 作用 |
 |---|---|
-| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、触屏和键盘输入（`ReadInput`）；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`） |
+| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、触屏和键盘输入（`ReadInput`）；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`）。road-fix 起，离开地面道路那一步的坡度按 max(这一帧走的距离, 1 m)（`EdgeRun`）量，所以 0.75 m 以下的路沿和路边任何车速都能直接开过去；桥、隧道、实景区的边、海、地图边界和护栏不变 |
 | `PeakRoadHud.cs` | `PeakRoadGame` 的另一半（partial）：HUD 的布局和绘制（第 10 节）、触屏按钮的区域和点按（`Tap`）、暂停面板（`SetPaused`：`Time.timeScale = 0`、`AudioListener.pause`）、加载画面、小地图的创建和更新、autoshot/smoke 用的测试接口 |
 | `Hud.cs` | 苹果风格的绘制工具（IMGUI）：点和安全区（`Hud.S`、`SafeL/R/T/B`、`-safe-insets`）、iOS 系统色、字体（`Num` = HudFont，`Cjk` = UIFont）、按基线画字（`Text`）、玻璃面板（`Glass`，9 宫格纹理按屏幕尺寸生成）、扁平圆角形（`Round`、`Capsule`、`Disc`）、分段条（`Segments`）、旋转、菜单用的透明按钮 |
 | `MiniMap.cs` | 小地图：后台线程把车周围 3.2 km 的路网（r 小路、g 主路）、路线（b）、海（a）画进 640 × 640 的距离纹理（5 m 一格），主线程上传；车快到边缘时重画（约每 1 km）；`Draw` 用 `PeakRoad/HudMap` 画 |
 | `LaunchArgs.cs` | 命令行参数（`-corridor`、`-autoshot …`、`-smoketest`、`-safe-insets`、`-nophoto`）：iOS 上从 `NSProcessInfo` 读（`ThermalState.mm` 的 `PR_LaunchArgs`），因为 IL2CPP 的 `GetCommandLineArgs` 读不到模拟器传的参数。所有地方都用它 |
-| `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林 |
+| `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林。road-fix 起：读 `RDS2` 和 `HWD1`（第 7 节），路宽按点插值（`Seg.half` 到 `halfB`）；`Query` 在地面道路上取所有覆盖这一点、高差 1.5 m 以内的地面车行道的加权平均（平交口不再有台阶；`RoadHit.lead` 是权重最大的路，换路或换 lead 时车把台阶缓过去）；有烘焙路面时桥和隧道的接头也斜接；桥墩在所有路段建好索引后再放，挡在别的路的车行道上就沿桥面前后（±4–16 m）或横向挪开，没有空位就不放（`NearPier`）；路灯避开别的路的车行道和人行道、头上的桥面、香港和 lan 的楼、桥墩（`BuildLamps(blocked)`） |
 | `Rails.cs` | 护栏：快速路波形护栏（`rails.bytes`）、桥栏杆、山顶道护栏；实例化绘制、碰撞、撞断和碎片、复原 |
 | `Facades.cs` | 外墙纹理数组：读 `facades.json`、按类型选外墙、生成墙面/商铺/屋顶网格 |
 | `Traffic.cs` | 车流：沿道路折线行驶，深圳靠右、香港靠左，路口转弯，跟车，被撞后停，远了回收到前方；和玩家的碰撞 |
@@ -111,7 +115,7 @@ read/                             交接资料（本文件夹）
 
 | 文件 | 格式 | 内容 | 由谁生成 |
 |---|---|---|---|
-| `roads.bytes` | `RDS1` u32 n；每条路：u8 等级（0 高速 1 干线 2 主干 3 次干 4 支路 5 其他）、u8 车道数、u8 人行道宽（分米）、u8 标志（1 桥 2 隧道 4 单行 8 匝道 16 山顶道 32 快速路）、f32 宽度、u32 点数、f32 xyz × 点数 | 全部道路折线 | corridor_build.py |
+| `roads.bytes` | `RDS1` 或 `RDS2`，u32 n；每条路：u8 等级（0 高速 1 干线 2 主干 3 次干 4 支路 5 其他）、u8 车道数、u8 人行道宽（分米）、u8 标志（1 桥 2 隧道 4 单行 8 匝道 16 山顶道 32 快速路）、f32 宽度、u32 点数、f32 xyz × 点数；山顶道在最后。`RDS2`（road-fix 起）布局一样，但 y 已经含路面抬高（每条路每个点一个值：地面 0.04 m、实景区按连续的权重加、桥和隧道两端从地面路的抬高 + 0.02 m 起 20 m 内过渡到自己的），游戏不再加抬高；读到 `RDS1` 时游戏照旧按规则加。路的后面可以跟一个 `HWD1` 尾段：u32 点数、按文件顺序每个点一个 f32 半宽（首尾相接的路沿链 40 m 平滑过渡，有高速时 80 m；其他点 = 宽度 / 2）。没有尾段时半宽 = 宽度 / 2，旧的读取方只读到山顶道为止，不受影响 | 全部道路折线 | corridor_build.py |
 | `heightgrid.bytes` | `HGT2` u32 行、u32 列、f32 x0、z0、步长（60 m）、f32 高度[行×列]、u8 掩码[行×列]（0 陆地 1 海 2 实景区） | 高度格网（741 × 731） | corridor_build.py |
 | `ground20.bytes` | `GRD1` u32 行、列、f32 x0、z0、步长（20 m）、i16 (h + 120) / 0.04 | 驾驶用的地面高度（2221 × 2191） | road_surface.py |
 | `surface_XX_YY.bytes` | `SRF1` u32 子网格数、f32 ox、oz；每个子网格：u32 nv、u32 ni、u8 有颜色、u8 有 UV、u16 0、f32 xyz[nv]、(rgba8[nv])、(f32 uv[nv])、u32 索引[ni] | 960 m 一块的地面和路面：地面、lan 城市里的地面（卫星图）、沥青、人行道、混凝土 | road_surface.py |
@@ -151,7 +155,7 @@ read/                             交接资料（本文件夹）
 | 工作流 | 做什么 | 时长 | 结果在哪 |
 |---|---|---|---|
 | `smoke.yml` | GameCI 构建 Linux 播放器，`-batchmode -nographics -smoketest` 运行 | 15–25 分钟 | 作业日志里的 `SMOKE` 行，必须有 `SMOKE done ok=True`；Unity 生成的文件上传为 artifact `unity-generated` |
-| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）、`hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况）或 `sim`（同样的 8 种情况在 iOS 模拟器里拍，是 iOS 和 Metal 实际画出来的样子，见本节末尾） | route 60–95 分钟；hud 约 25 分钟；sim 约 25 分钟（两个作业先后跑，加上 macOS 排队） | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg`；sim：分支 `simshot` / `simshot-<分支>`：`hud/hud_*.jpg` |
+| `autoshot.yml` | 构建 Linux 播放器，Xvfb + lavapipe（软件 Vulkan）运行 `-corridor -autoshot`。输入 `mode`：`route`（默认，沿路线、960 × 540、不画 GUI）、`hud`（`-autoshot-gui -autoshot-hud`，1266 × 585 + iPhone 13 安全区，拍 HUD 的 8 种情况）或 `sim`（同样的 8 种情况在 iOS 模拟器里拍，是 iOS 和 Metal 实际画出来的样子，见本节末尾），或 `road`（road-fix 起：`-corridor -force-vulkan -autoshot-road`，1280 × 720，不画 HUD，拍路面 bug 的 18 处，修之前和修之后各拍一次比较） | route 60–95 分钟；hud 约 25 分钟；sim 约 25 分钟（两个作业先后跑，加上 macOS 排队）；road 播放器最多 3600 s | route：分支 `autoshot`（main）或 `autoshot-<分支>`：`corridor/*.jpg`、`status.txt`、`player.log`；hud：分支 `hudshot` / `hudshot-<分支>`：`hud/hud_*.jpg`；sim：分支 `simshot` / `simshot-<分支>`：`hud/hud_*.jpg`；road：分支 `roadshot` / `roadshot-<分支>`：`road/road_*.jpg` |
 | `ios-build.yml` | Ubuntu 上 GameCI 出 Xcode 工程，macOS 15 上用默认的 Xcode（16.4）`xcodebuild` 出未签名 IPA | 20–50 分钟（有缓存时 Unity 约 11 分钟、Xcode 约 6 分钟，加上 macOS 排队） | artifact；完成后自动触发 release-ipa |
 | `release-ipa.yml` | 把 IPA 和 SHA-256 发布到 Release：`main` → `ios-latest`，其他分支 → `ios-<分支>` | 1 分钟 | `https://github.com/hornetchan-art/shenzhen-bay-/releases/download/<tag>/ShenzhenBay-unsigned.ipa` |
 | `unity-build.yml` | 旧的 Linux 编译检查 | | |
@@ -174,6 +178,7 @@ gh run rerun <run> --failed                                                     
 - Unity 许可证在 secrets（`UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD`）。
 - autoshot 的顺序：护栏撞断（93、94）、隧道（95、96）、车流车模（90–92），然后沿路线 8 处（00–07，停车和行驶各一张）。每张图都会更新 `status.txt`，所以到时间被停也留得下结果。
 - autoshot `mode: hud` 的顺序：加载画面（`hud_00_loading`）、起点（01）、深圳湾大桥上计时 180 km/h（02）、过第 1 个检查点（03）、港岛街道（04）、离开路线 45 m（05）、暂停面板（06）、山顶道（07）；`status.txt` 最后一行是小地图的光栅化统计。
+- autoshot `mode: road`（road-fix）：`AutoShot.RoadSpots` 里的 18 处（`road_01_bay_bridge_ridge` 到 `road_18_kwai_chung`；路线上的点按里程，别处按坐标和朝向），用测试接口 `PlaceAtForTest`（放到那一点最高的路面上）把车停在点前 20 m；相机是游戏的跟车相机（chase）或 low（车旁、贴路面）、high（后上方）、side（右边远处），有的点拍两种，共 21 张。比较修之前和修之后：把修之前的提交推成一个分支（这次是 `road-fix-before` = 08a6611），两边各跑一次，再把同名图拼在一起。smoke 的 `ProbeRoute` 行在 `largest step` 后面也打印位置（`at s=… m`）。
 - autoshot `mode: sim`（iOS 模拟器）：两个作业。`sim-project`：Ubuntu 上 GameCI 用 `BuildScript.BuildIOSSimulator`（模拟器 SDK、arm64）出 Xcode 工程；`sim-shots`：macOS 15 上用 Xcode 26 编译模拟器版（模拟器系统是 iOS 26.2），建一台 iPhone 13 模拟器（没有就用最新的 iPhone），装上后用 `simctl launch` 带 `-corridor -autoshot <应用数据目录> -autoshot-gui -autoshot-hud -autoshot-wait` 启动。游戏每拍一张就写 `pending.txt` 并停住（`Time.timeScale = 0`），脚本用 `simctl io screenshot` 截整个屏幕、转成横屏、写 `taken.txt`，游戏再继续。截图在分支 `simshot-<分支>` 的 `hud/`，`player.log` 是应用的输出。游戏在模拟器里自动转成横屏（`Bootstrap`）。模拟器的 GPU 不支持浮点格式的 MSAA，`Urp.FitMsaa` 在模拟器里（GPU 名字含 “simulator”）把 MSAA 关掉，真机不变。模拟器版是开发版构建，帧率和真机没有可比性，截图只看样子。
 
 ## 10. HUD（`Hud.cs`、`PeakRoadHud.cs`、`MiniMap.cs`）
