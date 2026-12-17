@@ -32,7 +32,11 @@ Network (skipped with --route-only):
                 carriageway (same level < 0.5 m, near 0.5-2.5 m; J1c passable for the car), J2 drivable
                 caps with nothing drawn, J3 deck ribbons overlapping at the same level, J4 width notches
                 at merge/diverge ends, J5 steps between overlapping decks, J6 deck slabs just above
-                another road; route lists within 15 m of the --track line, _binhai keys for binhai_track
+                another road; route lists within 15 m of the --track line, _binhai keys for binhai_track.
+                Each with the game's new rules next to it (interchange.Rules, FEAT-002; keys *_new_*):
+                barriers drawn / not drawn, drawn ones inside another carriageway (0) or passable (0),
+                route road changes across a drawn barrier (0), cap aprons, J2/J4 left, J3 drawn heights,
+                and the CorridorWorld log line values (barrier km, aprons, vertices drawn lower)
 Half widths: roads.bytes may end in an HWD1 trailer (half width per point, tapered where ways join end to
 end). The route drive uses corridor_check.query (the half at t, as the game). The network checks A, level,
 B/G and P test carriageways at cc.SH (the larger of a segment's two end halves) as before; K uses the half at t.
@@ -66,11 +70,11 @@ b = open(f'{OUT}/roads.bytes', 'rb').read()
 MAGIC = b[:4]
 assert MAGIC in (b'RDS1', b'RDS2'), f'unknown roads.bytes magic {MAGIC!r}'   # RDS2: y includes the lift
 n = struct.unpack_from('<I', b, 4)[0]; o = 8
-ROADS = []; SWR = []                       # SWR: sidewalk width per road (byte 2, decimetres)
+ROADS = []; SWR = []; LANES = []           # SWR: sidewalk width per road (byte 2, decimetres); LANES: byte 1
 for w in range(n):
     cls, lanes, sw, flags, width, npt = struct.unpack_from('<BBBBfI', b, o); o += 12
     p = np.frombuffer(b, np.float32, npt * 3, o).reshape(-1, 3).astype(np.float64); o += npt * 12
-    ROADS.append((cls, flags, width, p)); SWR.append(sw / 10.0)
+    ROADS.append((cls, flags, width, p)); SWR.append(sw / 10.0); LANES.append(lanes)
 SWR = np.array(SWR)
 # HWD1 trailer: the half width per point (corridor_build.py, tapered where ways join end to end);
 # without it width / 2 (cc.SHA / cc.SHB hold the same per segment)
@@ -1101,6 +1105,7 @@ if not A_.route_only:
     spec_ = importlib.util.spec_from_file_location('interchange', IXP)
     ix = importlib.util.module_from_spec(spec_); spec_.loader.exec_module(ix)
     IXS = ix.State(cc, ROADS, HWP, PEAK)
+    IXR = ix.Rules(IXS, LANES)             # the game's new rules (CorridorWorld.LoadRoads / BarrierBlocks, FEAT-002)
     def jnear(tree, xz):
         """(distance, route s) of points xz (N x 2) to a track's 2 m points; inf without the track"""
         xz = np.asarray(xz, float).reshape(-1, 2)
@@ -1150,7 +1155,39 @@ if not A_.route_only:
         for x in sorted(st, key=lambda x: -x['L'])[:15]:
             print(f'    {x["L"]:6.1f} m {x["band"]:4s} {x["rel"]:17s} {rname(x["w"])} {jside(x["side"])} in {rname(x["v"])} ({x["kind"]}) '
                   f'x {x["q0"][0]:.1f} z {x["q0"][1]:.1f}')
+        # the new rules: a sample is not drawn where another carriageway (any segment of another road, not a
+        # partner) holds it within BARRIER_LEVEL of the deck; drawn ones are solid (BarrierBlocks)
+        jn = ix.j1_new(IXS, IXR, kind); pn = f'{pre}_new'
+        drop = {k_[1:]: v for k_, v in IXR.dropped.items() if k_[0] == kind}
+        print(f'  new rule (FEAT-002): drawn {jn["drawn_m"] / 1000:.2f} km, not drawn {jn["dropped_m"] / 1000:.2f} km (another carriageway '
+              f'holds the sample within {ix.BARRIER_LEVEL} m of the deck); drawn and inside another carriageway: same level '
+              f'{jn["same_m"] / 1000:.2f} km (must be 0), 0.5-2.5 m {jn["near_m"] / 1000:.2f} km (solid now); drawn and passable for the '
+              f'car (J1c with BarrierBlocks) {jn["passable_m"] / 1000:.2f} km (must be 0)')
+        jkm(f'{pn}_drawn_km', jn['drawn_m']); jkm(f'{pn}_dropped_km', jn['dropped_m'])
+        jkm(f'{pn}_drawn_same_km', jn['same_m']); jkm(f'{pn}_drawn_near_km', jn['near_m']); jkm(f'{pn}_passable_km', jn['passable_m'])
+        for rel in ('junction', 'parallel-same', 'parallel-opposite', 'crossing'):
+            jkm(f'{pn}_dropped_{rel.replace("-", "_")}_km', sum(v for k_, v in drop.items() if k_[0] == rel))
+        for ok_ in ('bridge', 'tunnel', 'ground'):
+            jkm(f'{pn}_dropped_{ok_}_km', sum(v for k_, v in drop.items() if k_[1] == ok_))
+        for k_, v in sorted(drop.items(), key=lambda kv: -kv[1]): print(f'      not drawn: {k_[0]:17s} other {k_[1]:6s} {v / 1000:7.2f} km')
+        for row in jn['rows'][:15]:
+            print(f'    passable: {rname(row[0])} {jside(row[1])} segment {row[2]} sample {row[3]} into {rname(row[5])} x {row[4][0]:.1f} z {row[4][1]:.1f}')
         print(f'({time.time() - t0:.0f} s)')
+    # route road changes across a drawn barrier (the 2 m drive with the picked segments, BarrierBlocks as
+    # PeakRoadGame.StepCorridor): the --track, and binhai_track.json in the corridor run
+    for tag, trk in (('route', A_.track), ('binhai', 'binhai_track.json')):
+        if tag == 'binhai' and (A_.track != 'route_track.json' or not os.path.exists(f'{OUT}/{trk}')): continue
+        TP = P if tag == 'route' else np.array(json.load(open(f'{OUT}/{trk}', encoding='utf-8'))['points'])
+        recj = ix.route_drive(cc, TP); nch = 0; xs = []
+        for kk in range(1, len(TP)):
+            ra_, rb_ = recj[kk - 1], recj[kk]
+            if ra_ is None or rb_ is None or ra_[2] == rb_[2]: continue
+            nch += 1
+            if IXR.blocks(ra_, rb_, TP[kk - 1, :2], TP[kk, :2]): xs.append((kk * 2, ra_[2], rb_[2]))
+        sfx = '' if tag == 'route' else '_binhai'
+        put(f'J1_new_route_changes{sfx}', nch); put(f'J1_new_route_crossings{sfx}', len(xs))
+        print(f'J1 new rule: road changes of the {trk} 2 m drive across a drawn barrier (BarrierBlocks): {len(xs)} of {nch} (must be 0)'
+              + ''.join(f'\n    s {s_:6d} {rname(a_)} -> {rname(b_)}' for s_, a_, b_ in xs[:15]))
     j24 = ix.j2_j4(IXS); notches = sorted(j24['notches'], key=lambda x: -x[0]); caps = sorted(j24['caps'], key=lambda x: -x[0])
     def jend_xz(w, i): return ROADS[w][3][i, [0, 2]]
     nd_r = jnear(rtree, [jend_xz(w, i) for _, w, i, _ in notches]); nd_b = jnear(btree, [jend_xz(w, i) for _, w, i, _ in notches])
@@ -1182,6 +1219,25 @@ if not A_.route_only:
               f'{", ".join(rname(v) for v, j in others)} x {xz[0]:.1f} z {xz[1]:.1f}')
     for dw, w, i, others in notches[:10]:
         xz = jend_xz(w, i); print(f'    worst {dw:.2f} m {rname(w)} ({IXS.kind(w)}) x {xz[0]:.1f} z {xz[1]:.1f}')
+    # the new rules: a bridge end whose cap has a sample nothing covers gets an apron (drawn, its parapet
+    # along the arc); J2 caps / J4 notches at ends without one are left
+    capl = [c for c in caps if (c[1], c[2]) not in IXR.aprons]; notl = [x for x in notches if (x[1], x[2]) not in IXR.aprons]
+    cl_r = jnear(rtree, [jend_xz(w, i) for _, w, i, _ in capl]); cl_b = jnear(btree, [jend_xz(w, i) for _, w, i, _ in capl])
+    nl_r = jnear(rtree, [jend_xz(w, i) for _, w, i, _ in notl]); nl_b = jnear(btree, [jend_xz(w, i) for _, w, i, _ in notl])
+    print(f'J2/J4 new rule (FEAT-002): cap aprons {len(IXR.aprons)} (bridge way ends; arc pieces with a parapet {IXR.arcs} of '
+          f'{ix.ARC * len(IXR.aprons)}); caps left with nothing drawn {len(capl)} ({sum(c[0] for c in capl):.0f} m2: bridges '
+          f'{sum(IXS.kind(c[1]) == "bridge" for c in capl)}, tunnels {sum(IXS.kind(c[1]) == "tunnel" for c in capl)}), within 15 m of the '
+          f'track line {int((cl_r[0] < 15).sum())}; notches without an apron {len(notl)} (bridges {sum(IXS.kind(x[1]) == "bridge" for x in notl)}, '
+          f'tunnels {sum(IXS.kind(x[1]) == "tunnel" for x in notl)}), within 15 m of the track line {int((nl_r[0] < 15).sum())}')
+    put('J2_new_aprons', len(IXR.aprons)); put('J2_new_apron_arcs', IXR.arcs)
+    put('J2_new_ends', len(capl)); jm2('J2_new_m2', sum(c[0] for c in capl))
+    for kind in ('bridge', 'tunnel'):
+        put(f'J2_new_{kind}_ends', sum(IXS.kind(c[1]) == kind for c in capl)); jm2(f'J2_new_{kind}_m2', sum(c[0] for c in capl if IXS.kind(c[1]) == kind))
+        put(f'J4_new_{kind}', sum(IXS.kind(x[1]) == kind for x in notl))
+    put('J2_new_ends_route', int((cl_r[0] < 15).sum())); put('J2_new_ends_binhai', int((cl_b[0] < 15).sum()))
+    put('J4_new_ends', len(notl)); put('J4_new_ends_route', int((nl_r[0] < 15).sum())); put('J4_new_ends_binhai', int((nl_b[0] < 15).sum()))
+    for a, w, i, na in capl:
+        xz = jend_xz(w, i); print(f'    left: {rname(w)} ({IXS.kind(w)}) end {i}: {a:5.1f} m2 x {xz[0]:.1f} z {xz[1]:.1f}')
     print(f'({time.time() - t0:.0f} s)')
     j35 = ix.j3_j5(IXS); ar = j35['area']; dp = j35['deck_pts']
     print(f'J3 deck ribbons ({j35["tot_m2"] / 1e6:.3f} km2 of structure ribbon, 5 samples per 2 m) inside another structure ribbon\'s interior '
@@ -1198,6 +1254,15 @@ if not A_.route_only:
         if tag == 'binhai' and A_.track == 'binhai_track.json': continue
         print(f'  deck/deck within 15 m of {"the track line" if tag == "route" else "binhai_track.json"}: {sum(spots_.values()):.0f} m2 at '
               f'{len(spots_)} 100 m spots: ' + ', '.join(f'{s} ({v:.0f})' for s, v in sorted(spots_.items())))
+    # the new rule: draw order (a structure ribbon vertex inside a higher-priority deck drawn DECK_DROP lower)
+    j3n = ix.j3_new(IXS, IXR)
+    print(f'J3 new rule (FEAT-002 draw order): {IXR.lowered} ribbon vertices drawn {ix.DECK_DROP} m lower (inside a higher-priority '
+          f'deck); the deck/deck samples above ({j3n.get("m2", 0):.0f} m2): drawn heights within 0.03 m {j3n.get("tie_before_m2", 0):.0f} -> '
+          f'{j3n.get("tie_after_m2", 0):.0f} m2, the lower-priority deck drawn above the higher one {j3n.get("low_above_before_m2", 0):.0f} -> '
+          f'{j3n.get("low_above_after_m2", 0):.0f} m2')
+    put('J3_new_lowered', IXR.lowered)
+    for k_ in ('tie_before', 'tie', 'low_above_before', 'low_above'):
+        jm2(f'J3_new_{k_}_m2', j3n.get(f'{k_}_m2' if k_.endswith('before') else f'{k_}_after_m2', 0))
     j5 = j35['j5']; j5p = j35['j5_pts']
     print('J5 deck edge samples (+-0.98 half, 2 m) inside another deck within 1.5 m (the car changes deck there): '
           + ', '.join(f'|dh| {k} {v / 1000:.2f} km' for k, v in sorted(j5.items())))
@@ -1219,6 +1284,9 @@ if not A_.route_only:
         if tag == 'binhai' and A_.track == 'binhai_track.json': continue
         print(f'  within 15 m of {"the track line" if tag == "route" else "binhai_track.json"}: {sum(spots_.values()):.0f} m at {len(spots_)} 100 m spots: '
               + ', '.join(f'{s} ({v:.0f} m)' for s, v in sorted(spots_.items())))
+    print(f'CorridorWorld log line expected (new rules): barriers (both sides) bridges {IXR.km["bridge"][0] / 1000:.2f} km drawn, '
+          f'{IXR.km["bridge"][1] / 1000:.2f} km not (another carriageway at their level), tunnels {IXR.km["tunnel"][0] / 1000:.2f} / '
+          f'{IXR.km["tunnel"][1] / 1000:.2f} km; {len(IXR.aprons)} cap aprons; {IXR.lowered} deck ribbon vertices drawn lower')
     print(f'({time.time() - t0:.0f} s)')
 print(f'done ({time.time() - t0:.0f} s)')
 
