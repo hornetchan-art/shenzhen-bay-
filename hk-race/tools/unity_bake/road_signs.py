@@ -837,6 +837,9 @@ DECK_REACH = 0.5            # a deck supports a leg within half + 0.5 of its car
 TUBE_SIDE, TUBE_TOP = 1.5, 6.1
 SUPPORT_NEAR = 5.0          # = CorridorWorld.VergeW + 0.5, what its segment grid cell covers
 GANTRY_UP = 1.0
+# the game re-checks in float32: a leg passes only if it passes with every segment within
+# SUPPORT_EPS of a rule's edge (SUPPORT_NEAR, DECK_REACH, the nearest-segment choice) counted either way
+SUPPORT_EPS = 0.01
 TUNNEL_SHIFT = {0: 300.0, 1: 100.0, 2: 100.0}   # kind -> metres upstream out of a tunnel
 
 # the advance distance printed on a direction sign (GB 5768.2 and TD practice): rounded,
@@ -1524,18 +1527,42 @@ class SignBuilder:
 
     def supported(self, x, z, foot, ref, gantry, deck):
         """a leg's foot on its supporting surface within SUPPORT_TOL: the deck surface of a bridge
-        carriageway within half + DECK_REACH, or the ground (gantry: ground in [foot, ref])"""
+        carriageway within half + DECK_REACH, or the ground (gantry: ground in [foot, ref]); robust
+        to SUPPORT_EPS (ground_choices)"""
         if deck:
             idx = self.seg.near(x, z, 6.0)
             if len(idx) == 0:
                 return False
             t, d, y = self.seg.proj(idx, x, z)
-            ok = (self.seg.bridge[idx] > 0) & (d <= self.seg.half_t(idx, t) + DECK_REACH) & (np.abs(y - foot) <= SUPPORT_TOL)
+            ok = (self.seg.bridge[idx] > 0) & (d <= self.seg.half_t(idx, t) + DECK_REACH - SUPPORT_EPS) & (np.abs(y - foot) <= SUPPORT_TOL - SUPPORT_EPS)
             return bool(ok.any())
-        g = self.ground_support(x, z, ref)
-        if gantry:
-            return foot - SUPPORT_TOL <= g <= ref + GANTRY_UP
-        return abs(g - foot) <= SUPPORT_TOL
+        for g in self.ground_choices(x, z, ref):
+            if gantry:
+                if not foot - SUPPORT_TOL <= g <= ref + GANTRY_UP:
+                    return False
+            elif abs(g - foot) > SUPPORT_TOL:
+                return False
+        return True
+
+    def ground_choices(self, x, z, yhint):
+        """every ground height ground_support could give when a segment within SUPPORT_EPS of
+        SUPPORT_NEAR, of the 4 m level window or of the nearest one is counted either way"""
+        out = []
+        idx = self.seg.near(x, z, SUPPORT_NEAR + 6.0)
+        if len(idx):
+            t, d, y = self.seg.proj(idx, x, z)
+            e = d - self.seg.half_t(idx, t)
+            base = (self.seg.bridge[idx] == 0) & (self.seg.tunnel[idx] == 0)
+            for near, win in ((SUPPORT_NEAR - SUPPORT_EPS, 4.0 - SUPPORT_EPS), (SUPPORT_NEAR + SUPPORT_EPS, 4.0 + SUPPORT_EPS)):
+                ok = base & (e <= near) & (np.abs(y - yhint) <= win)
+                if ok.any():
+                    k = np.nonzero(ok)[0]
+                    out.extend(float(v) for v in y[k[e[k] <= e[k].min() + SUPPORT_EPS]])
+                else:
+                    out.append(float(self.world.ground(x, z)))
+        else:
+            out.append(float(self.world.ground(x, z)))
+        return out
 
     def tube_samples(self, cand):
         out = []
