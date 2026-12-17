@@ -1,0 +1,62 @@
+{
+ "about": "Manual sign text terms for road_signs.py (source label 'manual'): qualifiers, connectors and destination terms that no OSM element in the snapshot gives in both languages. Used only for Hong Kong Chinese that is still missing after the OSM lookups (exact, then with the qualifiers stripped). 'fix_en' entries correct an English OSM value before the lookup (the corrected text is drawn and counted as 'manual'). Each note says where the Chinese comes from.",
+ "qualifiers": [
+  {"en": "(N)", "zh": "(北)", "note": "OSM HK destination:lang pairs, e.g. 灣仔(北) / Wan Chai (N) on the Connaught Road West links"},
+  {"en": "(S)", "zh": "(南)", "note": "same pattern as (N); TD signs use 南 for South"},
+  {"en": "(E)", "zh": "(東)", "note": "same pattern as (N); TD signs use 東 for East"},
+  {"en": "(W)", "zh": "(西)", "note": "OSM HK destination:lang pairs, e.g. 香港(西) / Hong Kong (W) on the Central Kowloon Bypass link"},
+  {"en": "(North)", "zh": "(北)", "note": "long form of (N)"},
+  {"en": "(South)", "zh": "(南)", "note": "long form of (S)"},
+  {"en": "(East)", "zh": "(東)", "note": "long form of (E)"},
+  {"en": "(West)", "zh": "(西)", "note": "long form of (W)"}
+ ],
+ "connectors": [
+  {"en": "&", "zh": "及", "note": "TD direction signs join two destinations with 及, e.g. 落馬洲及上水 for Lok Ma Chau & Sheung Shui"},
+  {"en": "and", "zh": "及", "note": "as &"}
+ ],
+ "terms": [
+  {"en": "Container Terminals", "zh": "貨櫃碼頭", "pattern": "Container Terminal(s) N -> N號貨櫃碼頭", "note": "Kwai Tsing Container Terminals: TD signs read 'N號貨櫃碼頭'"},
+  {"en": "Container Terminal", "zh": "貨櫃碼頭", "pattern": "Container Terminal N -> N號貨櫃碼頭", "note": "as Container Terminals"},
+  {"en": "Airport Express Station", "zh": "機場快綫站", "note": "MTR Airport Express station signs (機場快綫, HK spelling 綫)"},
+  {"en": "Airport", "zh": "機場", "note": "TD signs to Hong Kong International Airport (香港國際機場) read 機場"},
+  {"en": "Town Centre", "zh": "市中心", "note": "TD signs, e.g. 屯門市中心 Tuen Mun Town Centre"},
+  {"en": "Town", "zh": "市中心", "note": "TD signs abbreviate town centres as 市中心"},
+  {"en": "Wetland Park", "zh": "濕地公園", "note": "Hong Kong Wetland Park (香港濕地公園), AFCD name"},
+  {"en": "Shenzhen Bay", "zh": "深圳灣", "note": "Shenzhen Bay Port / Shenzhen Bay Bridge (深圳灣公路大橋 in OSM)"},
+  {"en": "Shenzhen Bay Port", "zh": "深圳灣口岸", "note": "Immigration Department name of the control point"},
+  {"en": "Kowloon West", "zh": "九龍西", "note": "TD signs on Route 3 / 4 for West Kowloon"},
+  {"en": "Kowloon (W)", "zh": "九龍(西)", "note": "TD signs on the Western Harbour Crossing approaches"},
+  {"en": "Hong Kong (W)", "zh": "香港(西)", "note": "OSM destination:lang pair on the Central Kowloon Bypass link"},
+  {"en": "Cargo Handling Area", "zh": "貨物裝卸區", "note": "Western District Public Cargo Working Area (西區公眾貨物裝卸區), Marine Department"},
+  {"en": "Lantau", "zh": "大嶼山", "note": "Lands Department place name 大嶼山 / Lantau Island"},
+  {"en": "Lantau Island", "zh": "大嶼山", "note": "Lands Department place name"},
+  {"en": "Hong Kong", "zh": "香港", "note": "official name"},
+  {"en": "Kowloon", "zh": "九龍", "note": "official place name"},
+  {"en": "New Territories", "zh": "新界", "note": "official place name"},
+  {"en": "Hong Kong Island", "zh": "香港島", "note": "official place name"},
+  {"en": "Disneyland", "zh": "迪士尼", "note": "TD signs to Hong Kong Disneyland Resort read 迪士尼"},
+  {"en": "Ferry Pier", "zh": "碼頭", "note": "TD signs, e.g. 中環碼頭 Central Ferry Piers"},
+  {"en": "Ferry Piers", "zh": "碼頭", "note": "as Ferry Pier"},
+  {"en": "Hospital", "zh": "醫院", "note": "Hospital Authority hospital names (…醫院)"},
+  {"en": "Cross Harbour Tunnel", "zh": "海底隧道", "note": "TD name 紅磡海底隧道; signs read 海底隧道"},
+  {"en": "Western Harbour Crossing", "zh": "西區海底隧道", "note": "TD tunnel name"},
+  {"en": "Eastern Harbour Crossing", "zh": "東區海底隧道", "note": "TD tunnel name"},
+  {"en": "Industrial Area", "zh": "工業區", "note": "TD signs, e.g. 元朗工業邨 / 工業區"},
+  {"en": "Industrial Estate", "zh": "工業邨", "note": "HKSTP industrial estates (元朗工業邨)"},
+  {"en": "Port", "zh": "口岸", "note": "Immigration Department control points (…口岸)"},
+  {"en": "Control Point", "zh": "管制站", "note": "Immigration Department control points (…管制站)"},
+  {"en": "Boundary Crossing", "zh": "口岸", "note": "TD signs to the boundary control points"},
+  {"en": "Station", "zh": "站", "note": "MTR station names (…站)"},
+  {"en": "Interchange", "zh": "交匯處", "note": "OSM HK interchange names, e.g. 廈村交匯處 Ha Tsuen Interchange"},
+  {"en": "Roundabout", "zh": "迴旋處", "note": "OSM HK roundabout names (…迴旋處)"},
+  {"en": "Tunnel", "zh": "隧道", "note": "OSM HK tunnel names (…隧道)"},
+  {"en": "Bridge", "zh": "大橋", "note": "OSM HK bridge names (…大橋)"},
+  {"en": "Pier", "zh": "碼頭", "note": "OSM HK pier names (…碼頭)"},
+  {"en": "Road", "zh": "道", "note": "HK road names (…道 / Road); last resort for unmatched road destinations"},
+  {"en": "Street", "zh": "街", "note": "HK street names (…街 / Street)"},
+  {"en": "Highway", "zh": "公路", "note": "HK highway names (…公路 / Highway)"}
+ ],
+ "fix_en": [
+  {"en": "Lanlau", "fixed": "Lantau", "note": "OSM typo on the Tsing Long Highway destination (Lanlau;Tsing Yi;Kowloon); the real sign reads Lantau"}
+ ]
+}
