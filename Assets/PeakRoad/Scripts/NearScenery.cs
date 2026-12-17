@@ -66,6 +66,7 @@ public class NearScenery : MonoBehaviour {
         if (asset == null) return;
         var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
         impostors = new GameObject("Trees").AddComponent<TreeImpostors>();
+        impostors.Legacy = true;   // Peak Road's trees keep the old atlas and look
         impostors.transform.SetParent(transform, false);
         impostors.DrawRadius = 900f;
         int n = BitConverter.ToInt32(b, 4), o = 8;

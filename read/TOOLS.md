@@ -9,7 +9,7 @@
 | Python | 3.11，包见 `tools/requirements.txt`（numpy、scipy、shapely、triangle、pillow、matplotlib、fonttools、pyproj、tifffile、imagecodecs、mapbox_earcut） | 所有数据管线和检查脚本 |
 | Node | ≥ 24（用过 24.23） | `bake.mjs`、`bake_buildings.mjs`（实景网格解码）：在 `hk-race/tools/unity_bake` 里 `npm install`，再 `cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.js basis_transcoder.cjs` |
 | .NET SDK | ≥ 8（用过 9.0） | `tools/cscheck` 编译检查 |
-| Blender | Python 模块 `bpy`（`render_impostors.py` 的写法是 `python render_impostors.py ...`） | 只有重新渲染公告板树时要用 |
+| Blender | 5.3.1，`blender --background --factory-startup --python <脚本> -- <参数>`，Cycles CPU（共用机器上 `threads_mode='FIXED'`、4 线程）；旧的 `render_impostors.py` 仍是 `bpy` 模块写法 `python render_impostors.py ...`（只用于旧图集 `tree_atlas.png`） | 高清树管线（`tree_models.py`、`tree_impostors.py`）和旧公告板树 |
 | Unity | 6000.3.30f1 | 只在 CI 里（GameCI 的 Docker 镜像）；开发机上没有 |
 
 在 Kiro 沙箱里：
@@ -43,7 +43,11 @@ export MPLCONFIGDIR=/projects/sandbox/work/tmp          # matplotlib 要一个�
 | `plan2.py` | 山顶道瓦片选择 `selection.json` | `cd hk-race/tools && python unity_bake/plan2.py selection.json` |
 | `bake.mjs`、`decode.mjs` | 山顶道实景瓦片（挖掉车道）→ `Resources/PeakRoad/tiles` | `TILE_CACHE=../cache TRACK=../../track.json node --max-old-space-size=12000 bake.mjs ../selection.json out` |
 | `hk_scene.py` | 山顶道路边 62 m 的地形、树、楼 → `Resources/PeakRoad/scene` | `python unity_bake/hk_scene.py scene_out` |
-| `render_impostors.py` | Poly Haven 树的 8 方向图 → `Resources/PeakRoad/trees` | `python render_impostors.py <out> <tree.blend> ...` |
+| `render_impostors.py` | 旧版：Poly Haven 树的 8 方向图 → `Resources/PeakRoad/trees/tree_atlas.png`（NearScenery 的山顶道树还在用） | `python render_impostors.py <out> <tree.blend> ...` |
+| `tree_fetch.py` | 下载高清树的 4 个 Poly Haven 模型（1k `.blend` 和贴图）、`SHA256SUMS`、`sources.json`（作者、授权） | `python tree_fetch.py $W/src` |
+| `tree_models.py` | 24 个随机移动端树模型（重设几何节点种子、叶片卡片、树干减面、天光烘进顶点色）、叶片/树皮贴图、预览 `preview/contact.png`、原始 TRM1 | `blender --background --factory-startup --python tree_models.py -- $W/src $W/out [--only <asset>]` |
+| `tree_impostors.py` | 用同一批模型渲染 24 × 8 方向远景图（1024 px）→ `$W/out/views` | `blender --background --factory-startup --python tree_impostors.py -- $W/out` |
+| `tree_pack.py` | 打包 `tree_parts_4x5.png`、`tree_impostors_8x24.png`、`tree_models.bytes`，检查 TRM1/三角形预算/新旧颜色，写 `report.md` | `python tree_pack.py $W/out [--install Assets/PeakRoad/Resources/PeakRoad/trees]` |
 | `corridor_build.py`（调用 `road_surface.py`） | 深港全程的全部数据（第 3 节） | 见下 |
 | `corridor_check.py` | 按游戏的路面规则沿路线开一遍：没路的点、超过 1 m 的台阶 | `python corridor_check.py <out>` |
 | `plan_corridor.py`、`bake_buildings.mjs` | 香港沿路的实景楼宇 → `Resources/Corridor/photo` | 见 `README.md` 的 “Corridor buildings” |
@@ -95,6 +99,7 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out19 && ls 
 | `vehicle_profiles.py` | 画车流各车型的侧面轮廓、玻璃、车轮（数字抄自 `VehicleModels.cs`，两边要一起改） | `python vehicle_profiles.py [out.png]` |
 | `hud_mock.py` | HUD 设计稿：iPhone 13 分辨率（2532 × 1170，3 像素每点），按线性光混合把玻璃面板、文字、小地图（真实路网、路线、海）画在一张截图上。画的是第一轮的大面板布局（190 × 112 pt 的卡片），第三轮的紧凑布局没有改进去 | `HUD_FONTS=<字体目录> python hud_mock.py <截图.jpg> <输出.png> [路线位置 m]`；字体目录里要有 `InterDisplay-SemiBold.ttf` 和 `NotoSansSC-500.ttf`（可变字体用 fontTools 的 instancer 取 500 字重） |
 | `hud_glass_mock.py` | 紧凑布局（第三轮起）的设计稿，用来比较几种玻璃设置：同样按线性光混合，画在不带 GUI 的 autoshot 截图上，每种设置一列（`VARIANTS`：A = 第一到三轮的深色玻璃，D = 第四轮的透明玻璃和文字阴影）；小地图只是一块深色占位 | `HUD_FONTS=<字体目录> python hud_glass_mock.py <输出.jpg> <背景1.jpg> [<背景2.jpg> ...]`；背景用 `autoshot-<分支>` 的 `corridor/*_driving.jpg`（第四轮用了 01、05、07：桥上的天空、港岛的亮墙、山顶道的树） |
+| `tree_compare.py` | 对比两次 autoshot `trees` 模式的结果（树改前 / 改后）：读两边的 `status.txt`，写 `table.md`（每个树点、每档 Detail 的 draw call、三角形、内存的前后差值，60 m 内树数，树的统计行），并把两边都有的截图拼成左右对照图（左前右后，带标签）。`--selftest` 用假数据自测 | `python tree_compare.py <改前目录> <改后目录> <输出目录>`；目录是 `treeshot-<分支>` 的 `trees/` |
 | `roadscan.py` | 修路机器人的扫描程序（road-fix）：在 `corridor_build.py` 的输出目录（gzip 之前）上离线查所有种类的路面 bug，路面高度用 `corridor_check.query`（和游戏的 `CorridorWorld.Query` 一样的规则）。路线部分：2 m 一点开一遍（没路的点、超过 1 m 的台阶、最大台阶和位置，同 smoke 的 `ProbeRoute`）；130 km/h 每帧：去掉坡度后超过 0.10 m 的台阶、高度抖动均方根和最差的 200 m 段、二阶差分超过 40 mm 的帧，深港全程还有 smoke 五个平顺度探测点的复现；画出来的沥青和车的高度差；桥上地面高过桥面底的点。路网部分（`--route-only` 时跳过）：A 平交口高差、B 画的沥青离路面高度、上下两层的路叠在一起、D 桥隧两端的台阶、E 桥面接头的楔形缝、F 车道线浮空或埋进沥青、G 路面上的洞、桥面上和隧道里的地面、纵断面折角、网格预算（同 `SmokeTest.MemoryReport` 的算法），P 桥墩在别的路上、W 路接头的宽度突变、K 挡车的路沿（10/30/60/130 km/h，新旧规则）、L 路灯穿模、X 数据异常（NaN、重复、宽度、坡度、楼宇/树/护栏/草在路上、被海淹的路、桥下顺着走的低层路）。已知：X 的车行道用路段两端较大的半宽（不是游戏的按点插值），`X_rails_in_road` 报的 33 个护栏点是假的（按点插值是 0），A、level、F、桥面这几项也会稍微多算 | `python roadscan.py <out> [--track binhai_track.json] [--json 结果.json] [--base 之前的.json] [--route-only] [--names roadinfo.json]`；`--base` 对每个数字打印“之前 -> 之后”；X 的低层路检查要 `--names`（OSM 的 layer） |
 | `requirements.txt` | 开发机的 Python 包版本 | `pip install -r requirements.txt` |
 
@@ -130,7 +135,7 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out19 && ls 
 | 地形 | Copernicus GLO-30 DEM © DLR e.V. 2010–2014 和 © Airbus Defence and Space GmbH 2014–2018，EU/ESA Copernicus | 免费，要署名 |
 | 地表覆盖 | ESA WorldCover 2021 v200 | CC BY 4.0 |
 | 路面 PBR、照片外墙 | ambientCG | CC0 |
-| 树、天空 | Poly Haven | CC0 |
+| 树、天空 | Poly Haven（树：island_tree_01、island_tree_02、island_tree_03、jacaranda_tree，作者 Rob Tuytel、Rico Cilliers；旧图集另有 tree_small_02）；由它们生成的移动端树模型、叶片/树皮贴图和远景图（`tree_models.bytes`、`tree_parts_4x5.png`、`tree_impostors_8x24.png`）是我们脚本做的派生作品 | CC0 |
 | UI 字体 | Noto Sans SC | SIL OFL 1.1（`Resources/PeakRoad/UIFont-OFL.txt`） |
 | HUD 数字字体 | Inter Display SemiBold 4.1（© The Inter Project Authors） | SIL OFL 1.1（`Resources/PeakRoad/HudFont-OFL.txt`） |
 | 玩家车模 U9X | Sketchfab，Ddiaz Design | CC BY-NC-SA 4.0：只能非商业使用，要署名（HUD 底部有） |

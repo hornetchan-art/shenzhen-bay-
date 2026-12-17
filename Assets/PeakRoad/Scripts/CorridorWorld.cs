@@ -522,7 +522,7 @@ public class CorridorWorld : MonoBehaviour {
                     var rot = Quaternion.LookRotation(new Vector3(right.z, 0, -right.x));
                     // sides only: the top is under the deck's underside, the bottom 1 m in the ground
                     c.kit.Box(p + right * lt + Vector3.up * (top - p.y - h / 2), new Vector3(c.size, h, c.size), rot, false);
-                    AddPier(cxz, hs);
+                    AddPier(cxz, hs, along, top - h, top);
                     pPlaced++; bool side = lt != c.lat;
                     if (si > 0 || side) pMoved++;
                     if (side) pSide++;
@@ -1174,17 +1174,60 @@ public class CorridorWorld : MonoBehaviour {
         return true;
     }
 
-    // the placed piers: x, z, half size, in 32 m cells by footprint
+    // the placed piers: x, z, half size, in 32 m cells by footprint (turned with the deck, so the
+    // cells cover up to the half diagonal); pierBox: the deck's along direction (x, z), the pier's
+    // foot and top heights (collision)
     readonly List<Vector3> piers = new List<Vector3>();
+    readonly List<Vector4> pierBox = new List<Vector4>();
     readonly Dictionary<long, List<int>> pierGrid = new Dictionary<long, List<int>>();
-    void AddPier(Vector2 c, float hs) {
+    public int PierCount => piers.Count;
+    void AddPier(Vector2 c, float hs, Vector2 along, float foot, float top) {
         int id = piers.Count; piers.Add(new Vector3(c.x, c.y, hs));
-        for (int gx = Mathf.FloorToInt((c.x - hs) / Cell); gx <= Mathf.FloorToInt((c.x + hs) / Cell); gx++)
-            for (int gy = Mathf.FloorToInt((c.y - hs) / Cell); gy <= Mathf.FloorToInt((c.y + hs) / Cell); gy++) {
+        along = along.sqrMagnitude > 1e-8f ? along.normalized : Vector2.up;
+        pierBox.Add(new Vector4(along.x, along.y, foot, top));
+        float e = hs * 1.415f;
+        for (int gx = Mathf.FloorToInt((c.x - e) / Cell); gx <= Mathf.FloorToInt((c.x + e) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((c.y - e) / Cell); gy <= Mathf.FloorToInt((c.y + e) / Cell); gy++) {
                 long kk = Key(gx, gy);
                 if (!pierGrid.TryGetValue(kk, out var l)) pierGrid[kk] = l = new List<int>();
                 l.Add(id);
             }
+    }
+
+    // Piers are solid for the car, like walls (user: "树和桥墩跟墙一样"). Push a circle (the car, at
+    // height y) out of the piers' square footprints, as CollideBuildings does; returns the outward
+    // normal of the last contact, or zero. Only while the pier rises above the car's road (its top
+    // more than 0.1 m above y): a car on the deck it carries, or on a deck beside it whose slab
+    // hides the pier's top (West Kowloon Hwy 40.7 km, ways 2709/2710), never touches it.
+    public Vector2 CollidePiers(ref Vector2 p, float y, float radius) {
+        Vector2 hitN = Vector2.zero;
+        float reach = radius + 1.3f;
+        for (int gx = Mathf.FloorToInt((p.x - reach) / Cell); gx <= Mathf.FloorToInt((p.x + reach) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((p.y - reach) / Cell); gy <= Mathf.FloorToInt((p.y + reach) / Cell); gy++) {
+                if (!pierGrid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    var b = pierBox[i];
+                    if (y < b.z - 0.5f || y > b.w - 0.1f) continue;
+                    var q = piers[i]; float hs = q.z;
+                    var c = new Vector2(q.x, q.y); var ax = new Vector2(b.x, b.y); var az = new Vector2(-ax.y, ax.x);
+                    var d = p - c;
+                    float lx = Vector2.Dot(d, ax), lz = Vector2.Dot(d, az);
+                    float cx = Mathf.Clamp(lx, -hs, hs), cz = Mathf.Clamp(lz, -hs, hs);
+                    Vector2 nLocal;
+                    if (cx == lx && cz == lz) {   // the centre inside the pier: out through the nearest side
+                        if (hs - Mathf.Abs(lx) < hs - Mathf.Abs(lz)) { nLocal = new Vector2(Mathf.Sign(lx), 0); cx = Mathf.Sign(lx) * hs; }
+                        else { nLocal = new Vector2(0, Mathf.Sign(lz)); cz = Mathf.Sign(lz) * hs; }
+                    } else {
+                        var dl = new Vector2(lx - cx, lz - cz); float dd = dl.magnitude;
+                        if (dd >= radius) continue;
+                        nLocal = dl / dd;
+                    }
+                    var nW = ax * nLocal.x + az * nLocal.y;
+                    p = c + ax * cx + az * cz + nW * (radius + 0.01f);
+                    hitN = nW;
+                }
+            }
+        return hitN;
     }
 
     // a pier within r of p (box test on the pier's square footprint; street furniture placement)

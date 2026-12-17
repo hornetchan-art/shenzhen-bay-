@@ -285,6 +285,7 @@ public static class Urp {
     public static float PhotoFar => Detail == 0 ? 1000f : Detail == 1 ? 750f : 550f;
     static readonly int PhotoFarId = Shader.PropertyToID("_PR_PhotoFar");
     public static void ApplyDetail() => Shader.SetGlobalFloat(PhotoFarId, PhotoFar);
+    public static void SetDetailForTest(int d) { Detail = Mathf.Clamp(d, 0, 2); ApplyDetail(); }
 
     static float windowStart, lastChange = -1;
     static int frames, slow, timed;
