@@ -92,7 +92,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         SetupWorld();                                  // camera first, so the loading screen renders
         yield return null;
         if (map.MergedWorld) {
-            loadingTotal = 22;
+            loadingTotal = 23;
             if (!Stage("世界和高度", () => {
                 // floating origin: everything of the world hangs under WorldRoot, which is shifted
                 // so the car stays within ~1 km of Unity's origin (coordinates here reach 24 km,
@@ -132,6 +132,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
             Stage("路灯", world.BuildLamps); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
+            Stage("路牌", BuildSigns); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -187,6 +188,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (forestTrees != null) forestTrees.follow = car;
         if (world != null) {
             world.follow = car;
+            if (signs != null) signs.follow = car;
             if (world.Rails != null) {                       // guardrails: drawn near the car, broken by it
                 world.Rails.follow = car;
                 world.Rails.Ground = world.Ground;

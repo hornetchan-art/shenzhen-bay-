@@ -13,7 +13,7 @@ using UnityEngine;
 //   Corridor/terrain_XX  60 m ground (HK 5 m DTM / Copernicus GLO-30), cut under every road
 //   Corridor/heightgrid  the same grid for off-road driving, the camera and the sea test
 //   Corridor/world       where the Peak Road map (HK frame) and lan's Shenzhen city sit
-public class CorridorWorld : MonoBehaviour {
+public partial class CorridorWorld : MonoBehaviour {
     [Serializable] public class Frame { public float[] pos, fwd, up, scale; }
     [Serializable] class WorldJson { public Frame peak, shenzhen; public float geoid; }
 
