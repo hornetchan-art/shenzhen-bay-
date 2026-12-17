@@ -839,6 +839,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         var nb = world.CollideBuildings(ref np, ys, CarHalfW + 0.2f);        // Hong Kong buildings
         if (nb != Vector2.zero) { SolidHit(nb, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
+        var no = CollideObstacles(ref np, ys, fwd2);                           // bridge piers, tree trunks
+        if (no != Vector2.zero) { SolidHit(no, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         if (traffic != null) {                                              // traffic
             var nt = traffic.CollidePlayer(ref np, ys, fwd2, v, out float impact);
             if (nt != Vector2.zero) { SolidHit(nt, fwd2, impact); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
@@ -862,6 +864,25 @@ public partial class PeakRoadGame : MonoBehaviour {
         else surfaceVy = (ny - ys) / dt;
         y = ny - PeakTrack.RoadLift;
         RouteProgress();
+    }
+
+    // Bridge piers and tree trunks are solid, like walls (user: "树和桥墩跟墙一样"). The car is three
+    // circles along its length, as against traffic, so its nose stops at a trunk instead of a
+    // metre into it. Pushes p (the car centre) out; returns the normal of the deepest push, or zero.
+    static readonly float[] ObstacleCircles = { -1.5f, 0f, 1.5f };
+    const float ObstacleR = 1.05f;
+    Vector2 CollideObstacles(ref Vector2 p, float ys, Vector2 fwd2) {
+        Vector2 best = Vector2.zero; float bestPush = 0f;
+        foreach (float off in ObstacleCircles) {
+            var c0 = p + fwd2 * off; var c = c0;
+            var n = world.CollidePiers(ref c, ys, ObstacleR);
+            if (streetTrees != null) { var t = streetTrees.Collide(ref c, ys, ObstacleR); if (t != Vector2.zero) n = t; }
+            if (forestTrees != null) { var t = forestTrees.Collide(ref c, ys, ObstacleR); if (t != Vector2.zero) n = t; }
+            if (n == Vector2.zero) continue;
+            var push = c - c0; p += push;
+            if (push.sqrMagnitude >= bestPush) { bestPush = push.sqrMagnitude; best = n; }
+        }
+        return best;
     }
 
     // scrape along a wall whose road runs along dir; inward points from the wall into the road
@@ -1211,6 +1232,40 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         return $"probe {n} route points: on a road {hits}, on structures {structs}, max |road - route| {maxDy:0.0} m; " +
                $"drive along {track.Count} points: no road at the car's level {miss}, largest step {worst:0.00} m at s={track.S[worstIdx]:0} m";
+    }
+
+    // smoke: can a car follow the route without touching a pier or a tree trunk? The car's body
+    // circles at every route point (2 m apart), at the road's level there, heading along the route
+    public string ProbeObstacles(out int blocked) {
+        blocked = 0;
+        if (world == null) return "no corridor";
+        int nPier = 0, nTree = 0, shown = 0, road = -1, lost = 0; bool st = false; float yy = track.P[0].y;
+        var first = new System.Text.StringBuilder();
+        for (int i = 0; i < track.Count; i++) {
+            var pp = new Vector2(track.P[i].x, track.P[i].z);
+            var hq = world.Query(pp, yy, st, 2.5f, road);
+            if (!hq.ok && st) hq = world.Query(pp, yy, true, 6.5f, road);
+            if (!hq.ok) { if (++lost > 25) { yy = track.P[i].y; lost = 0; } continue; }
+            lost = 0; yy = hq.h; st = hq.structure; road = hq.road;
+            var tn = track.Tan[i]; var f = new Vector2(tn.x, tn.z);
+            f = f.sqrMagnitude > 1e-8f ? f.normalized : Vector2.up;
+            bool pier = false, tree = false;
+            foreach (float off in ObstacleCircles) {
+                var c = pp + f * off;
+                if (world.CollidePiers(ref c, yy, ObstacleR) != Vector2.zero) pier = true;
+                c = pp + f * off;
+                if (streetTrees != null && streetTrees.Collide(ref c, yy, ObstacleR) != Vector2.zero) tree = true;
+                c = pp + f * off;
+                if (forestTrees != null && forestTrees.Collide(ref c, yy, ObstacleR) != Vector2.zero) tree = true;
+            }
+            if (pier) nPier++;
+            if (tree) nTree++;
+            if ((pier || tree) && shown < 8) { first.Append($" s={track.S[i]:0}{(pier ? " pier" : "")}{(tree ? " tree" : "")}"); shown++; }
+        }
+        blocked = nPier + nTree;
+        int trunks = (streetTrees != null ? streetTrees.Trunks : 0) + (forestTrees != null ? forestTrees.Trunks : 0);
+        return $"obstacles: {world.PierCount} piers, {trunks} tree trunks solid; route points of {track.Count} where the car " +
+               $"touches a pier {nPier}, a trunk {nTree}" + (first.Length > 0 ? ";" + first : "");
     }
 
     void Flash(string t) { msg = t; flashT = 1.8f; }

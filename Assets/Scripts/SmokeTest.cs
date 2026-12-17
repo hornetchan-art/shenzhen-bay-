@@ -47,9 +47,15 @@ public class SmokeTest : MonoBehaviour {
                 yield return Frames(120);
                 game.autoGas = false;
                 Debug.Log($"SMOKE {map} after driving: {game.Status()} errors={errors}");
-                if (map == "binhai") Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
+                if (map == "binhai") {
+                    Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
+                    Debug.Log("SMOKE binhai " + game.ProbeObstacles(out int blockedB));   // piers and trunks are solid
+                    ok &= blockedB == 0;
+                }
                 if (map == "corridor") {
                     Debug.Log("SMOKE corridor " + game.ProbeRoute(400));
+                    Debug.Log("SMOKE corridor " + game.ProbeObstacles(out int blockedC));
+                    ok &= blockedC == 0;
                     // drive a little at each checkpoint: bridge, highway, Ting Kau, Tsing Kwai, harbour tunnel exit, Peak Road
                     foreach (var f in new[] { 0.12f, 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f, 0.99f }) {
                         game.TeleportForTest(f * game.RouteLength);

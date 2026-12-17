@@ -72,6 +72,8 @@
 - 724132d：Blender 5 生成 24 种随机树模型、叶片/树皮贴图和 512 px 远景图（`tree_fetch.py`、`tree_models.py`、`tree_impostors.py`、`tree_pack.py`）。74aa52b：近处 3D 模型、抖动交叉淡入、纹理数组远景图、512 m 远景块、180–220 km/h 渐变到只画远景图。
 - cdede66、0b481dd、57ec542：只改测量（CI 的软件渲染下 Unity 的帧计数不可靠：第一次读到 0、反射探头每帧不一样、同一帧的绘制被分到两帧；最后改成 CPU 数的树绘制和三角形；trees 运行上限 4500 → 6300 s）。5 处测点都在预算内（树绘制最多 +5，三角形 +2.9 % 到 +8.8 %，近处模型最多 16 棵），树的数量和位置指纹和之前一样。
 - 1a5f63d：合并 `road-fix` b6e1e9a（没推送的本地分支；只有 autoshot.yml 头部注释冲突，两行都留）。树的位置用 `road-fix` 的：`trees.bytes`、`CorridorWorld.cs`、`PeakRoadGame.cs`、`Resources/Corridor` 和 b6e1e9a 完全一样。smoke（run 49940746502）的指纹和 `trees-hd-rf-before`（road-fix + 测量代码，run 49940750735）一样：山林 124,389、行道树 92,718、山顶道 10,039。
+- 690625c：合并 `road-fix` 的最终版 81aa33e（摩羅廟街的台阶、CPU 上写的 lan 的图标、桥墩不画看不到的面），只有 STATUS.md 和 TOOLS.md 冲突，两边都留。smoke（run 49981522132）通过，数字和 road-fix 一样；IPA 发到 `ios-trees-hd`（SHA-256 `e9ce7f5d…7ee5`，下载核对一致，图标是 lan 的）。
+- 用户：“树和桥墩跟墙一样”（回答“路灯、树、桥墩、路牌柱子要不要能撞”）。树干和桥墩改成实心的（`TreeImpostors.Collide`、`CorridorWorld.CollidePiers`、`PeakRoadGame.CollideObstacles`，车按三个圆）；smoke 新加一行，沿路线检查会不会被树干或桥墩挡住。路灯和路牌柱子照旧能穿过。
 
 ## 完整提交列表
 

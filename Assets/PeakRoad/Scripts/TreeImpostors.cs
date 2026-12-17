@@ -187,6 +187,40 @@ public class TreeImpostors : MonoBehaviour {
             }
     }
 
+    // Trunks are solid for the car, like walls (user: "树和桥墩跟墙一样"). Push a circle (p, y in this
+    // object's frame: the world frame for Forest and StreetTrees, which hang under WorldRoot with no
+    // offset) out of the trunks; returns the outward normal of the last contact, or zero. A trunk
+    // is a circle of 3 % of the tree's height (0.15 .. 0.45 m) from 0.5 m under its base up to 35 %
+    // of its height (1.5 .. 4 m), so a car on a bridge above a tree or in a tunnel under one never
+    // touches it. HD only (the near grid); the legacy look has no trunks to hit.
+    public int Trunks => nearPos != null ? nearPos.Length : 0;
+    public Vector2 Collide(ref Vector2 p, float y, float radius) {
+        if (nearCells == null) return Vector2.zero;
+        var vars = TreeModels.Variants;
+        Vector2 hitN = Vector2.zero;
+        float reach = radius + 0.5f;
+        int x0 = Mathf.FloorToInt((p.x - reach) / NearCell), x1 = Mathf.FloorToInt((p.x + reach) / NearCell);
+        int z0 = Mathf.FloorToInt((p.y - reach) / NearCell), z1 = Mathf.FloorToInt((p.y + reach) / NearCell);
+        for (int cz = z0; cz <= z1; cz++)
+            for (int cx = x0; cx <= x1; cx++) {
+                if (!nearCells.TryGetValue(new Vector2Int(cx, cz), out var span)) continue;
+                for (int i = span.x, end = span.x + span.y; i < end; i++) {
+                    var t = nearPos[i];
+                    float dx = p.x - t.x, dz = p.y - t.z;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    float h = vars[nearVar[i]].height * nearScale[i];
+                    if (y < t.y - 0.5f || y > t.y + Mathf.Clamp(0.35f * h, 1.5f, 4f)) continue;
+                    float rr = radius + Mathf.Clamp(0.03f * h, 0.15f, 0.45f), d2 = dx * dx + dz * dz;
+                    if (d2 >= rr * rr) continue;
+                    float d = Mathf.Sqrt(d2);
+                    var n = d > 1e-4f ? new Vector2(dx, dz) / d : Vector2.up;
+                    p = new Vector2(t.x, t.z) + n * (rr + 0.01f);
+                    hitN = n;
+                }
+            }
+        return hitN;
+    }
+
     float next;
     void Update() {
         if (follow == null || Time.time < next) return;

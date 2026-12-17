@@ -55,19 +55,19 @@ read/                             交接资料（本文件夹）
 
 | 文件 | 作用 |
 |---|---|
-| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、触屏和键盘输入（`ReadInput`）；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`）。road-fix 起，离开地面道路那一步的坡度按 max(这一帧走的距离, 1 m)（`EdgeRun`）量，所以 0.75 m 以下的路沿和路边任何车速都能直接开过去；桥、隧道、实景区的边、海、地图边界和护栏不变 |
+| `PeakRoadGame.cs` | 游戏主体：加载流程、驾驶物理（`Step`、`StepCorridor`、`WallHit`、`SolidHit`）、车身姿态、相机、浮动原点（`Recentre`）、路线进度和检查点、触屏和键盘输入（`ReadInput`）；在深港全程里建山顶道和 lan 的城市，用外墙数组重建深圳楼宇（`BuildShenzhenBuildings`）。road-fix 起，离开地面道路那一步的坡度按 max(这一帧走的距离, 1 m)（`EdgeRun`）量，所以 0.75 m 以下的路沿和路边任何车速都能直接开过去；桥、隧道、实景区的边、海、地图边界和护栏不变；树干和桥墩是实心的（`CollideObstacles`，车按三个圆；用户：“树和桥墩跟墙一样”），smoke 的 `ProbeObstacles` 查路线上会不会被它们挡住 |
 | `PeakRoadHud.cs` | `PeakRoadGame` 的另一半（partial）：HUD 的布局和绘制（第 10 节）、触屏按钮的区域和点按（`Tap`）、暂停面板（`SetPaused`：`Time.timeScale = 0`、`AudioListener.pause`）、加载画面、小地图的创建和更新、autoshot/smoke 用的测试接口 |
 | `Hud.cs` | 苹果风格的绘制工具（IMGUI）：点和安全区（`Hud.S`、`SafeL/R/T/B`、`-safe-insets`）、iOS 系统色、字体（`Num` = HudFont，`Cjk` = UIFont）、按基线画字（`Text`）、玻璃面板（`Glass`，9 宫格纹理按屏幕尺寸生成）、扁平圆角形（`Round`、`Capsule`、`Disc`）、分段条（`Segments`）、旋转、菜单用的透明按钮 |
 | `MiniMap.cs` | 小地图：后台线程把车周围 3.2 km 的路网（r 小路、g 主路）、路线（b）、海（a）画进 640 × 640 的距离纹理（5 m 一格），主线程上传；车快到边缘时重画（约每 1 km）；`Draw` 用 `PeakRoad/HudMap` 画 |
 | `LaunchArgs.cs` | 命令行参数（`-corridor`、`-autoshot …`、`-smoketest`、`-safe-insets`、`-nophoto`）：iOS 上从 `NSProcessInfo` 读（`ThermalState.mm` 的 `PR_LaunchArgs`），因为 IL2CPP 的 `GetCommandLineArgs` 读不到模拟器传的参数。所有地方都用它 |
-| `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林。road-fix 起：读 `RDS2` 和 `HWD1`（第 7 节），路宽按点插值（`Seg.half` 到 `halfB`）；`Query` 在地面道路上取所有覆盖这一点、高差 1.5 m 以内的地面车行道的加权平均（平交口不再有台阶；`RoadHit.lead` 是权重最大的路，换路或换 lead 时车把台阶缓过去）；有烘焙路面时桥和隧道的接头也斜接；桥墩在所有路段建好索引后再放，挡在别的路的车行道上就沿桥面前后（±4–16 m）或横向挪开，没有空位就不放（`NearPier`）；路灯避开别的路的车行道和人行道、头上的桥面、香港和 lan 的楼、桥墩（`BuildLamps(blocked)`） |
+| `CorridorWorld.cs` | 合并世界的数据：坐标框架、高度格网、地面栅格、路网（32 m 格子的路段索引、`Query` 查路面高度）、桥和隧道网格、烘焙路面块的加载和按距离显示、海、路灯（实例化）、香港楼宇和碰撞、山林。road-fix 起：读 `RDS2` 和 `HWD1`（第 7 节），路宽按点插值（`Seg.half` 到 `halfB`）；`Query` 在地面道路上取所有覆盖这一点、高差 1.5 m 以内的地面车行道的加权平均（平交口不再有台阶；`RoadHit.lead` 是权重最大的路，换路或换 lead 时车把台阶缓过去）；有烘焙路面时桥和隧道的接头也斜接；桥墩在所有路段建好索引后再放，挡在别的路的车行道上就沿桥面前后（±4–16 m）或横向挪开，没有空位就不放（`NearPier`）；路灯避开别的路的车行道和人行道、头上的桥面、香港和 lan 的楼、桥墩（`BuildLamps(blocked)`）；`CollidePiers`：桥墩方形截面（随桥面方向转）的碰撞，只在墩脚到墩顶之间 |
 | `Rails.cs` | 护栏：快速路波形护栏（`rails.bytes`）、桥栏杆、山顶道护栏；实例化绘制、碰撞、撞断和碎片、复原 |
 | `Facades.cs` | 外墙纹理数组：读 `facades.json`、按类型选外墙、生成墙面/商铺/屋顶网格 |
 | `Traffic.cs` | 车流：沿道路折线行驶，深圳靠右、香港靠左，路口转弯，跟车，被撞后停，远了回收到前方；和玩家的碰撞 |
 | `VehicleModels.cs` | 车流的细节模型（代码生成）：轿车、的士、SUV、面包车、小巴、双层巴士、巴士、货车，香港涂装 |
 | `PhotoTiles.cs` | 实景网格瓦片的流式加载（PRT1/PRT2），每帧 3 ms 预算 |
 | `NearScenery.cs` | 山顶道路边 62 m 内重建的地形、树、楼 |
-| `TreeImpostors.cs` | 公告板树，按距离显示。默认是高清版：24 个变体（按树的位置选，`TreeModels.VariantFor`），512 px 的视图纹理数组，512 m 一块，另存一张 64 m 的近处网格给 `TreeModels`。`Legacy = true`（NearScenery 的山顶道树，或高清数据缺失时）：旧的 4 种树图集，256 m 一块，样子不变 |
+| `TreeImpostors.cs` | 公告板树，按距离显示。默认是高清版：24 个变体（按树的位置选，`TreeModels.VariantFor`），512 px 的视图纹理数组，512 m 一块，另存一张 64 m 的近处网格给 `TreeModels`。`Legacy = true`（NearScenery 的山顶道树，或高清数据缺失时）：旧的 4 种树图集，256 m 一块，样子不变；`Collide`：用近处网格做树干碰撞（半径树高的 3 %，高度到树高的 35 %），只有高清版有 |
 | `TreeModels.cs` | 近处的 3D 树：读 `tree_models.bytes`（TRM1）和两个纹理数组，每个变体一次实例化绘制；60 / 45 / 33 m（按细节档）以内画模型，最后 10 m × 细节比例和公告板抖动交叉淡化；时速 180–220 km/h 之间近处半径平滑缩到 0，再快全部是公告板 |
 | `Urp.cs` | 材质工厂（各着色器的模板）、Standard 转 URP Lit、相机和后处理、天空、反射探头、HDR 输出、帧率保护、HUD 的诊断数据 |
 | `CarAudio.cs` | 程序生成的声音：电机、风噪胎噪、撞击（护栏是钢铁声） |
