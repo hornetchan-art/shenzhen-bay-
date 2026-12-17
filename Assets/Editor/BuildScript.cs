@@ -92,7 +92,20 @@ public static class BuildScript {
         // BaySpeed 湾区极速: product name + acid-green flat icon (U9X side, Ferris wheel)
         PlayerSettings.productName = "湾区极速";
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AppIcon/BaySpeed-icon-1024.png");
-        if (icon != null) PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.iOS, new[] { icon }, UnityEditor.IconKind.Application);
+        if (icon != null) {
+            // every iOS icon slot (iPhone, iPad, Spotlight, Settings, notifications, App Store) from
+            // the 1024 px icon, scaled by Unity. SetIcons with one texture was ignored (it assigns a
+            // list only as long as GetIconSizes), so the IPA had Unity's template icons: the iPhone
+            // icon black, the iPad icon the Unity logo
+            var ios = UnityEditor.Build.NamedBuildTarget.iOS; int slots = 0;
+            foreach (var kind in PlayerSettings.GetSupportedIconKinds(ios)) {
+                var icons = PlayerSettings.GetPlatformIcons(ios, kind);
+                foreach (var ic in icons) ic.SetTexture(icon, 0);
+                PlayerSettings.SetPlatformIcons(ios, kind, icons);
+                slots += icons.Length;
+            }
+            Debug.Log($"BaySpeed icon: {slots} iOS icon slots");
+        }
         else Debug.LogWarning("BaySpeed icon missing");
         IosThermalFrameRate.DisableThermalCap();   // no 30 fps cap when the phone gets warm (see that file)
         var opts = new BuildPlayerOptions {
