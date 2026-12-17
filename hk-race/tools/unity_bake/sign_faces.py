@@ -243,8 +243,11 @@ def draw_shield(cv, x, y, region, ref, C):
 
 def exit_size(region, ex, C, E):
     if region == 'hk':
+        # TD exit number plate (photos hk_route3_tsing_kwai_gantry, hk_route9_exit21_tuen_mun):
+        # black, a white inner border, "EXIT" over 出 at the left, the number
         h = 1.0 * C
-        return line_w('num', ex, 0.62 * h) + 0.45 * h, h
+        lw = max(line_w('en', 'EXIT', 0.20 * h), line_w('tc', '出', 0.40 * h))
+        return 0.14 * h + lw + 0.10 * h + line_w('num', ex, 0.62 * h) + 0.16 * h, h
     h = 1.15 * C                                  # GB 5768.2-2022 exit number panel (路 49a)
     return line_w('sc', '出口', 0.40 * h, 0.25) + 0.30 * h + max(1.25 * h, line_w('num', ex, 0.5 * h) + 0.55 * h), h
 
@@ -252,8 +255,14 @@ def draw_exit(cv, x, y, region, ex, C, E, bg):
     w, h = exit_size(region, ex, C, E)
     if region == 'hk':
         cv.rect(x, y, x + w, y + h, BLACK, 0.08 * h)
+        cv.rect(x + 0.05 * h, y + 0.05 * h, x + w - 0.05 * h, y + h - 0.05 * h, WHITE, 0.06 * h)
+        cv.rect(x + 0.09 * h, y + 0.09 * h, x + w - 0.09 * h, y + h - 0.09 * h, BLACK, 0.04 * h)
+        lw = max(line_w('en', 'EXIT', 0.20 * h), line_w('tc', '出', 0.40 * h))
+        lx = x + 0.14 * h
+        cv.text(lx + (lw - line_w('en', 'EXIT', 0.20 * h)) / 2, y + 0.15 * h, 'en', 'EXIT', 0.20 * h, WHITE)
+        cv.text(lx + (lw - line_w('tc', '出', 0.40 * h)) / 2, y + 0.44 * h, 'tc', '出', 0.40 * h, WHITE)
         cap = 0.62 * h
-        cv.text(x + (w - line_w('num', ex, cap)) / 2, y + 0.19 * h, 'num', ex, cap, WHITE)
+        cv.text(lx + lw + 0.10 * h, y + 0.19 * h, 'num', ex, cap, WHITE)
         return w, h
     # green panel, white border, 出口, the number in a white ellipse in green numerals
     cv.rect(x, y, x + w, y + h, WHITE, 0.12 * h)
@@ -424,10 +433,14 @@ def disc_size(value): return 1.2 if value >= 80 else 0.9
 def layout_speed(region, value, px):
     """square image of px; the disc fills it (outside: the ring red, for mip bleeding)"""
     D = disc_size(value)
-    cv = Canvas(D, D, px / D, SPEED_RED)
+    # GB 5768.2-2022 figure 64 (PDF page 47): a thin white rim outside the red ring; the HK TD
+    # diagrams (Commons 'SVG prohibitory road signs of Hong Kong') have the red ring to the edge
+    rim = 0.02 * D if region == 'sz' else 0.0
+    cv = Canvas(D, D, px / D, WHITE if rim else SPEED_RED)
     ring = 0.10 * D if region == 'sz' else 0.085 * D     # GB 5768.2 ring 0.1 D; TSRGD about D / 12
-    cv.ellipse(0, 0, D, D, SPEED_RED)
-    cv.ellipse(ring, ring, D - ring, D - ring, WHITE)
+    cv.ellipse(0, 0, D, D, WHITE if rim else SPEED_RED)
+    cv.ellipse(rim, rim, D - rim, D - rim, SPEED_RED)
+    cv.ellipse(rim + ring, rim + ring, D - rim - ring, D - rim - ring, WHITE)
     s = str(value)
     cap = (0.40 if len(s) <= 2 else 0.33) * D
     w = line_w('num', s, cap)

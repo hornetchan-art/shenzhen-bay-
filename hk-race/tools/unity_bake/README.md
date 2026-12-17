@@ -148,18 +148,18 @@ $S/venv/bin/python $WT/hk-race/tools/unity_bake/sign_faces.py $S/bake/faces
 OMP_NUM_THREADS=4 MPLCONFIGDIR=$S/tmp $S/venv/bin/python $WT/hk-race/tools/unity_bake/road_signs.py \
   --corridor $WT/Assets/PeakRoad/Resources/Corridor --osm /projects/sandbox/work/inputs/corridor-inputs \
   --nodes $S/inputs/sign-inputs/sign_nodes.json --lan $WT/Assets/Resources/game_data.json \
-  --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out04
-$S/venv/bin/python $WT/read/tools/signscan.py $WT/Assets/PeakRoad/Resources/Corridor $S/bake/out04 \
-  --json $S/bake/out04/signscan.json          # 'violations: road 0, building 0, deck 0, support 0, tunnel 0, water 0, photo 0'
-gzip -9 -n -c $S/bake/out04/signs.bytes > $WT/Assets/PeakRoad/Resources/Corridor/signs.bytes
-cp $S/bake/out04/sign_atlas_0.png $S/bake/out04/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
+  --models $S/models/sign_models.json --fonts $S/fonts $S/bake/out05
+$S/venv/bin/python $WT/read/tools/signscan.py $WT/Assets/PeakRoad/Resources/Corridor $S/bake/out05 \
+  --json $S/bake/out05/signscan.json          # 'violations: road 0, building 0, deck 0, support 0, tunnel 0, water 0, photo 0'
+gzip -9 -n -c $S/bake/out05/signs.bytes > $WT/Assets/PeakRoad/Resources/Corridor/signs.bytes
+cp $S/bake/out05/sign_atlas_0.png $S/bake/out05/sign_atlas_1.png $WT/Assets/PeakRoad/Resources/PeakRoad/signs/
 
 # 5. Comparison composites (CI face shot | baked face | references); --faces-only without shots
-$S/venv/bin/python $WT/read/tools/signcompare.py $S/shots/sign $S/refs $S/bake/out04 $S/compare --faces-only
+$S/venv/bin/python $WT/read/tools/signcompare.py $S/shots/sign $S/refs $S/bake/out05 $S/compare --faces-only
 ```
 
 Fonts in `$S/fonts` (OFL, rendered into the atlases only): `NotoSansSC[wght].ttf`, `NotoSansTC[wght].ttf`,
 `NotoSans[wdth,wght].ttf` from `https://github.com/google/fonts/raw/main/ofl/`. Re-run step 4 after every road
 re-bake (step 1-3 outputs stay). road_signs.py exits 1 if a sign text line is only brackets, punctuation or one
-letter, or has one language missing (sign_faces.text_problems). Bake out04 (installed): 5,807 signs (direction 231,
+letter, or has one language missing (sign_faces.text_problems). Bake out05 (installed): 5,807 signs (direction 231,
 street 5,196, speed 380; 228 mounted on bridge decks, 7 shifted out of tunnels), two 4096² atlases. Formats SGM1 / SGN1: `read/SYSTEM.md` §7.
