@@ -62,17 +62,18 @@ public partial class AutoShot {
             game.PlaceOnRoadForTest(new Vector2(v.anchor.x, v.anchor.z) - td * D, v.travelYaw * Mathf.Rad2Deg, v.anchor.y);
             yield return Frames(3);
 
-            // full view (the phone's whole view distance) with the signs hidden, then shown, twice,
-            // with time stopped (traffic, timers; the parked car stands) so only the signs change
+            // full view (the phone's whole view distance) with the signs hidden, then shown, with time
+            // stopped (traffic, timers; the parked car stands). The totals still move by a few hundred
+            // draw calls between frames on CI (run 49978975821: two pairs per spot differed by up to
+            // 600), so the signs' own submitted draw calls and triangles are logged as the measure
             var cam = game.Cam;
             if (cam != null) {
                 float keep = cam.farClipPlane, keepScale = Time.timeScale;
                 cam.farClipPlane = game.map.FogEnd + 500f;
-                yield return Frames(2);                 // streaming for the longer view settles
                 Time.timeScale = 0f;                    // (fixedStep stays: with it 0 the frame guard would lower the detail)
                 long dc0 = 0, tr0 = 0, mb0 = 0, dc1 = 0, tr1 = 0, mb1 = 0;
                 string own = "", pairs = "";
-                for (int rep = 0; rep < 2; rep++) {
+                for (int rep = 0; rep < 1; rep++) {
                     signs.Visible = false;
                     yield return Frames(2);
                     long a0 = Urp.DrawCalls, b0 = Urp.Triangles; dc0 += a0; tr0 += b0; mb0 += Urp.MemoryMB;
@@ -82,7 +83,6 @@ public partial class AutoShot {
                     own = signs.FrameStats;
                     pairs += (rep > 0 ? ", " : "") + $"{a1 - a0:+0;-0}/{(b1 - b0) / 1e3f:+0.0;-0.0}k";
                 }
-                dc0 /= 2; tr0 /= 2; mb0 /= 2; dc1 /= 2; tr1 /= 2; mb1 /= 2;
                 Time.timeScale = keepScale;
                 cam.farClipPlane = keep;
                 string full = $"sign {sp.name} full view: off {dc0} draw calls, {tr0 / 1e6f:0.000}M triangles, {mb0} MB / " +
