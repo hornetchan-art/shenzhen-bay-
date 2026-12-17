@@ -74,6 +74,7 @@
 - 1a5f63d：合并 `road-fix` b6e1e9a（没推送的本地分支；只有 autoshot.yml 头部注释冲突，两行都留）。树的位置用 `road-fix` 的：`trees.bytes`、`CorridorWorld.cs`、`PeakRoadGame.cs`、`Resources/Corridor` 和 b6e1e9a 完全一样。smoke（run 49940746502）的指纹和 `trees-hd-rf-before`（road-fix + 测量代码，run 49940750735）一样：山林 124,389、行道树 92,718、山顶道 10,039。
 - 690625c：合并 `road-fix` 的最终版 81aa33e（摩羅廟街的台阶、CPU 上写的 lan 的图标、桥墩不画看不到的面），只有 STATUS.md 和 TOOLS.md 冲突，两边都留。smoke（run 49981522132）通过，数字和 road-fix 一样；IPA 发到 `ios-trees-hd`（SHA-256 `e9ce7f5d…7ee5`，下载核对一致，图标是 lan 的）。
 - 用户：“树和桥墩跟墙一样”（回答“路灯、树、桥墩、路牌柱子要不要能撞”）。树干和桥墩改成实心的（`TreeImpostors.Collide`、`CorridorWorld.CollidePiers`、`PeakRoadGame.CollideObstacles`，车按三个圆）；smoke 新加一行，沿路线检查会不会被树干或桥墩挡住。路灯和路牌柱子照旧能穿过。
+- 用户：“合并”。PR #5（`road-fix`）和 PR #4（`trees-hd`）合并到 `main`，`ios-latest` 重新出包。同时用户提了：“立交路面交汇还是有很多bug 你有系统的修路工具程序和推仓库吗”（修路第二轮 `road-fix-2`，立交交汇处）、“增加一个车库页可以导入fbx glb kn5 用装 glTFast 包 ？”和“这些模型没有自己的驾驶手感数据吗 车库里都可以改车色 可以自己调的”（车库 `garage`）。
 
 ## 完整提交列表
 

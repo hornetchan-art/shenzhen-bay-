@@ -1,14 +1,15 @@
 # 进度与待办
 
-更新于 2026-12-17，`road-fix`（修路机器人，PR #5）和 `trees-hd`（高清树，PR #4，建在 `road-fix` 上）都做完、等用户试玩和说“合并”时。合并顺序：先 PR #5，再 PR #4。`apple-hud` 已在 2026-12-15 合并到 `main`（PR #3）。路牌（`road-signs`）还在做。
+更新于 2026-12-17，`road-fix`（修路机器人，PR #5）和 `trees-hd`（高清树、树和桥墩能撞，PR #4）合并到 `main` 时（用户：“合并”）。还在做：路牌（`road-signs`）、修路第二轮（`road-fix-2`，立交交汇处，用户：“立交路面交汇还是有很多bug”）、车库（`garage`，导入 GLB/FBX/KN5）。`apple-hud` 已在 2026-12-15 合并到 `main`（PR #3）。
 
 ## 版本和安装包
 
 | 版本 | 提交 | 安装包（Release） | SHA-256 | 说明 |
 |---|---|---|---|---|
-| `trees-hd`（等合并，建在 `road-fix` 上） | 见本节下面 | `ios-trees-hd` | 见下面“高清树” | 近处 3D 树模型、512 px 远景图、24 种随机树；树的位置和 `road-fix` 一样 |
-| `road-fix`（等合并） | 4f71803 | `ios-road-fix`（312,934,729 字节，CI run 49971652495） | `7b3ab0957c5b337d1924695d5577df72ee0a91ccab85336d057be556f36f8dc7` | 修路（见下面“这一版做了什么”）；lan 的图标，名字“湾区极速”。已下载核对 |
-| `main`（现在） | 01aef5e（合并 `apple-hud`，PR #3） | `ios-latest`（305,602,850 字节，CI run 49615746790） | `6e17db110c07bed6944c463c03ec3b4879096cf55d1aab0fbff8f513891a801c` | 游戏和下一行 `apple-hud` 3fba5a2 一样；Unity 默认图标，名字 shenzhen-bay-unity。已下载核对 |
+| `main`（现在） | 合并 PR #5（`road-fix`）和 PR #4（`trees-hd`） | `ios-latest` | 看 Release 页面（合并后 CI 重新出包） | 游戏和下一行 `trees-hd` a15f7fa 一样：修路、高清树、树和桥墩能撞；lan 的图标，名字“湾区极速” |
+| `trees-hd`（已合并，PR #4） | a15f7fa | `ios-trees-hd`（326,861,803 字节，CI run 50008443957） | `0a2d205535ad07768ed0ffc6f9c8e9bb9db07cc67b8d4d7939d810f137f68a3d` | 修路 + 近处 3D 树模型、512 px 远景图、24 种随机树 + 树和桥墩能撞；树的位置和 `road-fix` 一样。已下载核对 |
+| `road-fix`（已合并，PR #5） | 4f71803 | `ios-road-fix`（312,934,729 字节，CI run 49971652495） | `7b3ab0957c5b337d1924695d5577df72ee0a91ccab85336d057be556f36f8dc7` | 修路（见下面“这一版做了什么”）；lan 的图标，名字“湾区极速”。已下载核对 |
+| `main` 合并 PR #5、#4 之前 | 01aef5e（合并 `apple-hud`，PR #3） | `ios-latest` 已被替换（原来 305,602,850 字节，CI run 49615746790） | `6e17db110c07bed6944c463c03ec3b4879096cf55d1aab0fbff8f513891a801c` | 游戏和下一行 `apple-hud` 3fba5a2 一样；Unity 默认图标，名字 shenzhen-bay-unity。已下载核对 |
 | `apple-hud`（已合并，PR #3） | 3fba5a2 | `ios-apple-hud`（305,608,536 字节） | `fc850628192c96de39acb9a1f23ee2df4afbabf8ff95d6a6d31c979ec4eb2a78` | 紧凑的苹果风格 HUD，透明玻璃（自己画的，没有液态玻璃）、小地图、暂停面板、新菜单。已下载核对 |
 | `apple-hud` 第三轮 | c765421 | 已被上面的包替换 | `58dabfd1d730d723aad60d8bbeaeaeb92196be34c3bf2eb6048bbc4fe837b0b9` | 紧凑布局，深色玻璃 |
 | `apple-hud` 第二轮 | a96d34f | 已被上面的包替换，不能再下载 | `86844c0d44e25691fceb78a09ef5ad1c1552570f7cdb738bd7d69c4cfcc8df31` | 手机上用 iOS 原生界面（液态玻璃）。用户试了：手机很快发热、小屏幕东西太多 |
@@ -227,14 +228,13 @@
 
 - **CI 由谁触发**：Kiro 沙箱一开始拦下了 `gh api ... /dispatches`（在共享仓库上触发工作流）；用户明确同意后可以触发。新会话里如果又被拦，先问用户。第三轮最后的 `git push` 也被沙箱拦过一次（要用户同意）。
 - 车辆物理：继续改进自己的操控（漂移、重心转移、胎噪），还是做一个 Randomation Vehicle Physics（MIT）的“物理模式”原型（要给路面做碰撞体、重写驾驶）。问过两次，还没回答。
-- **`road-fix` 合并**：用户装 `ios-road-fix` 试过后说“合并”再合并（开 PR，合并后 `ios-latest` 重新出包，带 lan 的图标）。PR 说明里要写：改了 lan 在 8c39d32 写的 `Assets/Editor/BuildScript.cs` 图标设置（843c36f：每种 iOS 图标的每个位置都填 lan 的图标，原来只给了一张，Unity 没用上），加了 `Assets/Editor/IosAppIcon.cs`。
 - **剩下的路面 bug** 要不要接着修（“已知问题”的第一条；最值得做的是 B12 和 B09，要改桥隧纵断面的解法和分岔接桥的查询）。
-- **路牌**：问过范围（下面第 2 条），还没回答。
+- **车库的手感和车色**：用户问“这些模型没有自己的驾驶手感数据吗 车库里都可以改车色 可以自己调的”。车库机器人在做：每辆车自己的手感参数（KN5 车带着的 Assetto Corsa 明文 `data/` 文件夹能读；GLB/FBX 文件里没有，从默认值开始自己调），车库里所有车都能换车色、调手感。
 
 ## 下一步
 
-1. **`road-fix`**：等用户试玩和说“合并”；真机上有路面问题就截图（HUD 上的路名和里程能定位），用 `read/tools/roadscan.py` 扫、用 autoshot `mode: road` 拍。
-2. **路牌**（用真实数据）：地图的 OSM 输入快照（`read/data/corridor-inputs.tar.gz`）里有 615 条路带 `destination`（去向，例：“元朗;Yuen Long”“廈村;Ha Tsuen”“广深沿江高速” + S3；其中 163 条中英文都有，252 条只有英文，要补中文），12,618 条有路名（12,159 条有英文名），2,992 条有限速（50/70/80/100）。可以做快速路分岔前的去向牌、路口的路名牌、限速牌；出口编号（`motorway_junction` 节点）不在快照里，要重新从 Overpass 取。初步想法：牌面文字离线烘焙（深圳按内地样式、香港按香港样式），游戏里实例化或按块合并绘制，按距离显示。等用户确认范围。
+1. **修路第二轮**（`road-fix-2`，机器人在做）：立交交汇处的问题（护墙伸进别的车道等，用户截图：元朗公路 20.9 km、西九龍公路 39.6 km），新的检查加进 `read/tools/roadscan.py`。真机上有路面问题就截图（HUD 上的路名和里程能定位），用 `roadscan.py` 扫、用 autoshot `mode: road` 拍。
+2. **路牌**（`road-signs`，机器人在做；用户定了：三种都做、只做深港全程、支架用 Blender 5）（用真实数据）：地图的 OSM 输入快照（`read/data/corridor-inputs.tar.gz`）里有 615 条路带 `destination`（去向，例：“元朗;Yuen Long”“廈村;Ha Tsuen”“广深沿江高速” + S3；其中 163 条中英文都有，252 条只有英文，要补中文），12,618 条有路名（12,159 条有英文名），2,992 条有限速（50/70/80/100）。可以做快速路分岔前的去向牌、路口的路名牌、限速牌；出口编号（`motorway_junction` 节点）不在快照里，要重新从 Overpass 取。初步想法：牌面文字离线烘焙（深圳按内地样式、香港按香港样式），游戏里实例化或按块合并绘制，按距离显示。等用户确认范围。
 3. 看 autoshot 新拍的护栏撞断、隧道、车模截图，修发现的问题。
 4. 拿到真机的 HUD 数据后，调帧率保护的档位和预算（发热时的表现）。
 5. 按用户对车辆物理的选择做操控。
