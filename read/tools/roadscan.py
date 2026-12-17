@@ -28,6 +28,11 @@ Network (skipped with --route-only):
   X data        data anomalies (NaN, duplicates, widths, grades, buildings/trees/rails on roads, flooded
                 roads, grass on roads) and decks over a lower road running along under them (FEAT-010;
                 the parallel check needs --names for the OSM layers)
+  J interchanges (interchange.py, road-fix-2): J1 bridge parapets / tunnel sides inside another road's
+                carriageway (same level < 0.5 m, near 0.5-2.5 m; J1c passable for the car), J2 drivable
+                caps with nothing drawn, J3 deck ribbons overlapping at the same level, J4 width notches
+                at merge/diverge ends, J5 steps between overlapping decks, J6 deck slabs just above
+                another road; route lists within 15 m of the --track line, _binhai keys for binhai_track
 Half widths: roads.bytes may end in an HWD1 trailer (half width per point, tapered where ways join end to
 end). The route drive uses corridor_check.query (the half at t, as the game). The network checks A, level,
 B/G and P test carriageways at cc.SH (the larger of a segment's two end halves) as before; K uses the half at t.
@@ -1088,6 +1093,132 @@ if not A_.route_only:
         for (d_, kk), k, j, v in onr[:15]:
             print(f'     s {kk * 2:6d} deck {rname(PW_[k])} (layer {PL_[k]}) y {PY_[k]:.1f}; under it {rname(PW_[j])} (layer {PL_[j]}) at {v:+.1f} m; '
                   f'{PS_[k]:.0f} m from the deck way end')
+    print(f'({time.time() - t0:.0f} s)')
+    # ---------------------------------------------------------- J interchanges (interchange.py, road-fix-2): where
+    # roads meet at merges, diverges and overlapping decks, on the current game rules (every barrier drawn).
+    # Route lists: within 15 m of the --track line (2 m points); _binhai: of binhai_track.json
+    IXP = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'interchange.py')
+    spec_ = importlib.util.spec_from_file_location('interchange', IXP)
+    ix = importlib.util.module_from_spec(spec_); spec_.loader.exec_module(ix)
+    IXS = ix.State(cc, ROADS, HWP, PEAK)
+    def jnear(tree, xz):
+        """(distance, route s) of points xz (N x 2) to a track's 2 m points; inf without the track"""
+        xz = np.asarray(xz, float).reshape(-1, 2)
+        if tree is None or not len(xz): return np.full(len(xz), np.inf), np.zeros(len(xz), int)
+        d, k = tree.query(xz); return d, k * 2
+    def jkm(k, m): put(k, round(float(m) / 1000, 2))
+    def jm2(k, a): put(k, int(round(float(a))))
+    def jside(s): return 'L' if s < 0 else 'R'
+    print(f'J interchanges: {len(IXS.STRUCT)} structure ways, partners {len(IXS.pairs)} pairs')
+    for kind in ('bridge', 'tunnel'):
+        j1r = ix.j1(IXS, kind); pre = f'J1_{kind}'
+        acc = j1r['acc']; wm = j1r['within_m']; pm = j1r['passable_m']
+        print(f'J1 {kind} barriers ({j1r["ways"]} ways): {j1r["total_m"] / 1000:.1f} km of barrier line (both sides); inside another '
+              f'carriageway (not the way, not its partners) within {ix.NEAR} m of the deck:')
+        jkm(f'{pre}_barrier_km', j1r['total_m'])
+        for bd in ('same', 'near'):
+            sub = {k: v for k, v in acc.items() if k[0] == bd}
+            print(f'  {bd} (|dh| {"< 0.5" if bd == "same" else "0.5-2.5"} m): {wm.get(bd, 0) / 1000:.2f} km, passable for the car (J1c: '
+                  f'Query from the deck at edge + 0.6 m finds a road) {pm.get(bd, 0) / 1000:.2f} km')
+            jkm(f'{pre}_{bd}_km', wm.get(bd, 0)); jkm(f'{pre}_{bd}_passable_km', pm.get(bd, 0))
+            for rel in ('junction', 'parallel-same', 'parallel-opposite', 'crossing'):
+                jkm(f'{pre}_{bd}_{rel.replace("-", "_")}_km', sum(v for k, v in sub.items() if k[1] == rel))
+            jkm(f'{pre}_{bd}_cap_km', sum(v for k, v in sub.items() if k[3] == 'cap'))
+            for k, v in sorted(sub.items(), key=lambda kv: -kv[1]): print(f'      {k[1]:17s} other {k[2]:6s} {k[3]:3s} {v / 1000:7.2f} km')
+        jkm(f'{pre}_passable_km', sum(pm.values())); jkm(f'{pre}_within_km', sum(wm.values()))
+        st = j1r['stretches']
+        for bd in ('same', 'near'):
+            s2 = [x for x in st if x['band'] == bd]
+            print(f'  stretches >= {ix.STRETCH:.0f} m, {bd}: {len(s2)} ({sum(x["L"] for x in s2) / 1000:.2f} km, {len({x["w"] for x in s2})} ways); '
+                  + ', '.join(f'{rel} {sum(x["rel"] == rel for x in s2)}' for rel in ('junction', 'parallel-same', 'parallel-opposite', 'crossing')))
+            put(f'{pre}_{bd}_stretches', len(s2)); jkm(f'{pre}_{bd}_stretch_km', sum(x['L'] for x in s2))
+            put(f'{pre}_{bd}_ways', len({x['w'] for x in s2}))
+        q0 = [x['q0'] for x in st]; q1 = [x['q1'] for x in st]
+        for tag, tree in (('route', rtree), ('binhai', btree)):
+            d0, s0 = jnear(tree, q0); d1, s1 = jnear(tree, q1)
+            on = sorted([(min(s0[k], s1[k]), min(d0[k], d1[k]), st[k]) for k in range(len(st)) if min(d0[k], d1[k]) < 15], key=lambda x: (x[0], x[2]['w']))
+            put(f'{pre}_stretches_{tag}', len(on)); put(f'{pre}_stretch_m_{tag}', int(round(sum(x[2]['L'] for x in on))))
+            put(f'{pre}_spots_{tag}', len({x[0] // 100 for x in on}))
+            if tag == 'binhai' and A_.track == 'binhai_track.json': continue
+            print(f'  stretches within 15 m of {"the " + A_.track + " line" if tag == "route" else "binhai_track.json"}: {len(on)} '
+                  f'({sum(x[2]["L"] for x in on):.0f} m) at {len({x[0] // 100 for x in on})} 100 m spots')
+            if tag == 'binhai' and A_.track != 'route_track.json': continue
+            for s_, d_, x in on:
+                print(f'    s {s_:6d} ({d_:4.1f} m off) {x["L"]:5.1f} m {x["band"]:4s} {x["rel"]:17s} {rname(x["w"])} {jside(x["side"])} in '
+                      f'{rname(x["v"])} ({x["kind"]}{", cap" if x["cap"] else ""}) max|dh| {x["mdh"]:.2f} x {x["q0"][0]:.1f} z {x["q0"][1]:.1f}')
+        print('  longest:')
+        for x in sorted(st, key=lambda x: -x['L'])[:15]:
+            print(f'    {x["L"]:6.1f} m {x["band"]:4s} {x["rel"]:17s} {rname(x["w"])} {jside(x["side"])} in {rname(x["v"])} ({x["kind"]}) '
+                  f'x {x["q0"][0]:.1f} z {x["q0"][1]:.1f}')
+        print(f'({time.time() - t0:.0f} s)')
+    j24 = ix.j2_j4(IXS); notches = sorted(j24['notches'], key=lambda x: -x[0]); caps = sorted(j24['caps'], key=lambda x: -x[0])
+    def jend_xz(w, i): return ROADS[w][3][i, [0, 2]]
+    nd_r = jnear(rtree, [jend_xz(w, i) for _, w, i, _ in notches]); nd_b = jnear(btree, [jend_xz(w, i) for _, w, i, _ in notches])
+    cd_r = jnear(rtree, [jend_xz(w, i) for _, w, i, _ in caps]); cd_b = jnear(btree, [jend_xz(w, i) for _, w, i, _ in caps])
+    print(f'J2 drivable caps with nothing drawn (structure way ends at points of 3+ way points, {j24["nodes"]} such points; 36 polar samples): '
+          f'{len(caps)} ends, {sum(c[0] for c in caps):.0f} m2; > 5 m2 {sum(c[0] > 5 for c in caps)}; bridges '
+          f'{sum(IXS.kind(c[1]) == "bridge" for c in caps)} ({sum(c[0] for c in caps if IXS.kind(c[1]) == "bridge"):.0f} m2), tunnels '
+          f'{sum(IXS.kind(c[1]) == "tunnel" for c in caps)} ({sum(c[0] for c in caps if IXS.kind(c[1]) == "tunnel"):.0f} m2); within 15 m of the '
+          f'track line {int((cd_r[0] < 15).sum())} ({sum(c[0] for c, d in zip(caps, cd_r[0]) if d < 15):.0f} m2), 30 m {int((cd_r[0] < 30).sum())}')
+    put('J2_ends', len(caps)); jm2('J2_m2', sum(c[0] for c in caps)); put('J2_gt5m2', sum(c[0] > 5 for c in caps))
+    for kind in ('bridge', 'tunnel'):
+        put(f'J2_{kind}_ends', sum(IXS.kind(c[1]) == kind for c in caps)); jm2(f'J2_{kind}_m2', sum(c[0] for c in caps if IXS.kind(c[1]) == kind))
+    for tag, (dd, _) in (('route', cd_r), ('binhai', cd_b)):
+        put(f'J2_ends_{tag}', int((dd < 15).sum())); jm2(f'J2_m2_{tag}', sum(c[0] for c, d in zip(caps, dd) if d < 15))
+    for k in sorted(np.nonzero(cd_r[0] < 15)[0], key=lambda k: cd_r[1][k]):
+        a, w, i, na = caps[k]; xz = jend_xz(w, i)
+        print(f'    s {cd_r[1][k]:6d} ({cd_r[0][k]:4.1f} m off) {rname(w)} ({IXS.kind(w)}) end {i}: {a:5.1f} m2 ({na} of 36 samples) x {xz[0]:.1f} z {xz[1]:.1f}')
+    print(f'J4 width notches (such a structure end whose half exceeds every other way\'s half there by > 0.5 m): {len(notches)} '
+          f'(bridges {sum(IXS.kind(x[1]) == "bridge" for x in notches)}, tunnels {sum(IXS.kind(x[1]) == "tunnel" for x in notches)}; '
+          f'> 1 m {sum(x[0] > 1 for x in notches)}, > 2 m {sum(x[0] > 2 for x in notches)}, max {notches[0][0] if notches else 0:.2f} m); '
+          f'within 15 m of the track line {int((nd_r[0] < 15).sum())}, 30 m {int((nd_r[0] < 30).sum())}')
+    put('J4_ends', len(notches)); put('J4_bridge', sum(IXS.kind(x[1]) == 'bridge' for x in notches))
+    put('J4_tunnel', sum(IXS.kind(x[1]) == 'tunnel' for x in notches)); put('J4_gt1m', sum(x[0] > 1 for x in notches))
+    put('J4_gt2m', sum(x[0] > 2 for x in notches)); put('J4_max_m', round(float(notches[0][0]) if notches else 0.0, 2))
+    put('J4_ends_route', int((nd_r[0] < 15).sum())); put('J4_ends_binhai', int((nd_b[0] < 15).sum()))
+    for k in sorted(np.nonzero(nd_r[0] < 15)[0], key=lambda k: nd_r[1][k]):
+        dw, w, i, others = notches[k]; xz = jend_xz(w, i)
+        print(f'    s {nd_r[1][k]:6d} ({nd_r[0][k]:4.1f} m off) {rname(w)} ({IXS.kind(w)}) end {i} half {HWP[w][i]:.2f} sticks out {dw:.2f} m past '
+              f'{", ".join(rname(v) for v, j in others)} x {xz[0]:.1f} z {xz[1]:.1f}')
+    for dw, w, i, others in notches[:10]:
+        xz = jend_xz(w, i); print(f'    worst {dw:.2f} m {rname(w)} ({IXS.kind(w)}) x {xz[0]:.1f} z {xz[1]:.1f}')
+    print(f'({time.time() - t0:.0f} s)')
+    j35 = ix.j3_j5(IXS); ar = j35['area']; dp = j35['deck_pts']
+    print(f'J3 deck ribbons ({j35["tot_m2"] / 1e6:.3f} km2 of structure ribbon, 5 samples per 2 m) inside another structure ribbon\'s interior '
+          f'(|dh| < 0.5 m) or a ground carriageway (|dh| < 0.3 m), counted from both ribbons:')
+    for k, v in sorted(ar.items()): print(f'      {k[0]:6s} |dh| {k[1]:9s} {k[2]:8s} {v:9.0f} m2')
+    for sur, bands in (('deck', ('<0.03', '0.03-0.10', '0.10-0.5')), ('ground', ('<0.03', '0.03-0.10', '0.10-0.3'))):
+        for bd in bands:
+            jm2(f'J3_{sur}_{bd.replace("<", "lt").replace("-", "_").replace(".", "")}_m2', sum(v for k, v in ar.items() if k[0] == sur and k[1] == bd))
+    for tag, tree in (('route', rtree), ('binhai', btree)):
+        d_, s_ = jnear(tree, dp[:, :2].astype(float) if len(dp) else np.zeros((0, 2)))
+        m_ = d_ < 15; spots_ = defaultdict(float)
+        for k in np.nonzero(m_)[0]: spots_[int(s_[k]) // 100 * 100] += float(dp[k, 2])
+        jm2(f'J3_deck_m2_{tag}', sum(spots_.values())); put(f'J3_spots_{tag}', len(spots_))
+        if tag == 'binhai' and A_.track == 'binhai_track.json': continue
+        print(f'  deck/deck within 15 m of {"the track line" if tag == "route" else "binhai_track.json"}: {sum(spots_.values()):.0f} m2 at '
+              f'{len(spots_)} 100 m spots: ' + ', '.join(f'{s} ({v:.0f})' for s, v in sorted(spots_.items())))
+    j5 = j35['j5']; j5p = j35['j5_pts']
+    print('J5 deck edge samples (+-0.98 half, 2 m) inside another deck within 1.5 m (the car changes deck there): '
+          + ', '.join(f'|dh| {k} {v / 1000:.2f} km' for k, v in sorted(j5.items())))
+    jkm('J5_gt005_km', j5.get('>0.05', 0)); jkm('J5_gt010_km', j5.get('>0.10', 0)); jkm('J5_gt025_km', j5.get('>0.25', 0))
+    for tag, tree in (('route', rtree), ('binhai', btree)):
+        d_, s_ = jnear(tree, j5p[:, :2]); m_ = (d_ < 15) & (j5p[:, 3] > 0.10)
+        put(f'J5_gt010_m_{tag}', int(round(float(j5p[m_, 2].sum()))))
+        if tag == 'route':
+            print(f'  > 0.10 m within 15 m of the track line: {j5p[m_, 2].sum():.0f} m' + (' at s ' + ', '.join(str(s) for s in sorted({int(s) // 100 * 100 for s in s_[m_]})) if m_.any() else ''))
+    print(f'({time.time() - t0:.0f} s)')
+    j6r = ix.j6(IXS); j6p = j6r['pts']
+    print(f'J6 bridge deck metres (samples at 0, +-0.8 half, 2 m) over another road 0.5-3.1 m below: {sum(j6r["acc"].values()) / 1000:.2f} km; '
+          + ', '.join(f'{k[0]}/{k[1]} {v / 1000:.2f} km' for k, v in sorted(j6r['acc'].items(), key=lambda kv: -kv[1])))
+    jkm('J6_km', sum(j6r['acc'].values()))
+    for tag, tree in (('route', rtree), ('binhai', btree)):
+        d_, s_ = jnear(tree, j6p[:, :2]); spots_ = defaultdict(float)
+        for k in np.nonzero(d_ < 15)[0]: spots_[int(s_[k]) // 100 * 100] += float(j6p[k, 2])
+        put(f'J6_m_{tag}', int(round(sum(spots_.values())))); put(f'J6_spots_{tag}', len(spots_))
+        if tag == 'binhai' and A_.track == 'binhai_track.json': continue
+        print(f'  within 15 m of {"the track line" if tag == "route" else "binhai_track.json"}: {sum(spots_.values()):.0f} m at {len(spots_)} 100 m spots: '
+              + ', '.join(f'{s} ({v:.0f} m)' for s, v in sorted(spots_.items())))
     print(f'({time.time() - t0:.0f} s)')
 print(f'done ({time.time() - t0:.0f} s)')
 
