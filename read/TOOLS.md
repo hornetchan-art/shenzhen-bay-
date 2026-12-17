@@ -92,6 +92,7 @@ comm -23 <(cd $R && ls surface_*.bytes details_*.bytes | sort) <(cd out18 && ls 
 | `vehicle_profiles.py` | 画车流各车型的侧面轮廓、玻璃、车轮（数字抄自 `VehicleModels.cs`，两边要一起改） | `python vehicle_profiles.py [out.png]` |
 | `hud_mock.py` | HUD 设计稿：iPhone 13 分辨率（2532 × 1170，3 像素每点），按线性光混合把玻璃面板、文字、小地图（真实路网、路线、海）画在一张截图上。画的是第一轮的大面板布局（190 × 112 pt 的卡片），第三轮的紧凑布局没有改进去 | `HUD_FONTS=<字体目录> python hud_mock.py <截图.jpg> <输出.png> [路线位置 m]`；字体目录里要有 `InterDisplay-SemiBold.ttf` 和 `NotoSansSC-500.ttf`（可变字体用 fontTools 的 instancer 取 500 字重） |
 | `hud_glass_mock.py` | 紧凑布局（第三轮起）的设计稿，用来比较几种玻璃设置：同样按线性光混合，画在不带 GUI 的 autoshot 截图上，每种设置一列（`VARIANTS`：A = 第一到三轮的深色玻璃，D = 第四轮的透明玻璃和文字阴影）；小地图只是一块深色占位 | `HUD_FONTS=<字体目录> python hud_glass_mock.py <输出.jpg> <背景1.jpg> [<背景2.jpg> ...]`；背景用 `autoshot-<分支>` 的 `corridor/*_driving.jpg`（第四轮用了 01、05、07：桥上的天空、港岛的亮墙、山顶道的树） |
+| `tree_compare.py` | 对比两次 autoshot `trees` 模式的结果（树改前 / 改后）：读两边的 `status.txt`，写 `table.md`（每个树点、每档 Detail 的 draw call、三角形、内存的前后差值，60 m 内树数，树的统计行），并把两边都有的截图拼成左右对照图（左前右后，带标签）。`--selftest` 用假数据自测 | `python tree_compare.py <改前目录> <改后目录> <输出目录>`；目录是 `treeshot-<分支>` 的 `trees/` |
 | `requirements.txt` | 开发机的 Python 包版本 | `pip install -r requirements.txt` |
 
 ## 5. 没有脚本的手工步骤
