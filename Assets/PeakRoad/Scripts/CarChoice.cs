@@ -27,24 +27,49 @@ public static class CarChoice {
     public static readonly bool[] Amphibious = { false, false, true, false };
     public static bool AmphibiousSelected => Amphibious[Index];
 
-    // Assign the paint-mask material to slot 0 of every renderer; extra slots are the
-    // separated glass (GT100k slot 1 "GlassTint") and get the tinted car-glass shader
-    // instead of being flattened into the paint material. Returns the paint material.
+    // Assign materials by the FBX material names: the body ("Material_0") gets the
+    // paint-mask material, the separated glass ("GlassTint") the tinted car-glass
+    // shader, and the GT100k's cockpit parts ("CockpitDark/Seat/Trim/Screen") their
+    // own dark trim materials - none of them flattened into paint, so a recolour
+    // never touches glass or interior. Returns the paint material.
     public static Material ApplyMaterials(GameObject inst, int ci) {
         var tex = Resources.Load<Texture2D>(Textures[ci]);
         var mask = Resources.Load<Texture2D>(PaintMasks[ci]);
         var mat = Urp.CarPaintMask(tex, mask, PaintLum[ci]);
-        Material glass = null;
+        var cache = new System.Collections.Generic.Dictionary<string, Material>();
+        Material For(string name) {
+            if (cache.TryGetValue(name, out var m)) return m;
+            string n = name.ToLowerInvariant();
+            if (n.Contains("glass")) m = Urp.CarGlass();
+            else if (n.Contains("cockpit")) m = CockpitMaterial(n);
+            else m = mat;
+            cache[name] = m;
+            return m;
+        }
         foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
             var ms = r.sharedMaterials;
-            if (ms.Length <= 1) { r.sharedMaterial = mat; continue; }
-            ms[0] = mat;
-            for (int i = 1; i < ms.Length; i++)
-                ms[i] = glass != null ? glass : (glass = Urp.CarGlass());
+            for (int i = 0; i < ms.Length; i++)
+                ms[i] = For(ms[i] != null ? ms[i].name : "");
             r.sharedMaterials = ms;
         }
         CarPaint.Apply(new System.Collections.Generic.List<Material> { mat });
         return mat;
+    }
+
+    // GT100k cockpit trim (colours from the model's Cockpit* materials, lifted a
+    // touch so the interior reads through the tinted glass); the centre screen
+    // glows faintly blue
+    static Material CockpitMaterial(string n) {
+        Material m;
+        if (n.Contains("screen")) {
+            m = Urp.Lit(new Color(0.010f, 0.030f, 0.060f), 0.2f, 0.75f);
+            m.SetColor("_EmissionColor", new Color(0.05f, 0.22f, 0.42f));
+            m.EnableKeyword("_EMISSION");
+        } else if (n.Contains("seat")) m = Urp.Lit(new Color(0.026f, 0.028f, 0.036f), 0f, 0.12f);
+        else if (n.Contains("trim")) m = Urp.Lit(new Color(0.055f, 0.060f, 0.070f), 0.35f, 0.45f);
+        else m = Urp.Lit(new Color(0.020f, 0.022f, 0.028f), 0f, 0.25f);
+        m.name = "cockpit";
+        return m;
     }
 
     public static int Index {

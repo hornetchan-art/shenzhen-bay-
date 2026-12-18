@@ -18,6 +18,7 @@ public class GameMenu : MonoBehaviour {
     }
 
     public void Launch(string map) {
+        ExitGarage();   // take the 3D showroom (camera/lights) down before the game builds its own
         // All maps run the same track game; Shenzhen adds lan's OSM city as scenery, the
         // corridor puts both into one world joined by the real road network.
         var go = new GameObject("TrackGame");
@@ -116,75 +117,127 @@ public class GameMenu : MonoBehaviour {
         float gy = sy + sd + 16f;
         Hud.Capsule(pcx - 70f, gy, 140f, 30f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
         Hud.Text(pcx, gy + 20f, CarChoice.UseImported ? "车库 · 已导入" : "车库", Hud.Cjk, 14f, Hud.Label, 0);
-        if (Hud.Clicked(pcx - 70f, gy, 140f, 30f)) { garage = true; imported = ImportedCar.Scan(); }
+        if (Hud.Clicked(pcx - 70f, gy, 140f, 30f)) EnterGarage();
         Hud.TextShadow = 0f;
     }
 
-    // Garage: the four own cars with preview + info, plus GLB/KN5 files dropped
-    // into the app folder from the iOS Files app (FBX listed, needs GLB conversion).
+    // Garage: the selected car on the centre bay of the true-3D showroom
+    // (GarageShowroom, drag to orbit), the four own cars as cards along the
+    // bottom, body-colour swatches above them, and the GLB/KN5 import panel
+    // (files dropped into the app folder from the iOS Files app; FBX listed,
+    // needs GLB conversion) top-right. Without the showroom model it falls
+    // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
     static readonly Texture2D[] previews = new Texture2D[4];
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m · V12声浪", "GT跑车 · 4.85m · V12声浪", "硬派SUV · 5.28m · 可浮水", "GT跑车 · 4.85m · V12声浪" };
+        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m" };
+    GarageShowroom showroom;
+
+    void EnterGarage() {
+        garage = true;
+        imported = ImportedCar.Scan();
+        if (showroom == null) {
+            var go = new GameObject("GarageShowroom");
+            var sr = go.AddComponent<GarageShowroom>();
+            if (sr.Build()) showroom = sr;
+            else Destroy(go);   // no model: photo backdrop fallback in Garage()
+        }
+    }
+
+    void ExitGarage() {
+        garage = false;
+        if (showroom != null) { showroom.Shutdown(); Destroy(showroom.gameObject); showroom = null; }
+    }
+
     void Garage() {
         float W = Hud.W, H = Hud.H;
-        // its own full page over the luxury-showroom backdrop (garage_bg.jpg: dark
-        // marble, warm light strips, Shenzhen Bay night skyline), washed darker so
-        // the glass cards and white text stay readable; plain dark if missing
-        Background(ref garageBg, ref garageBgTried, "garage_bg", 0.45f);
+        if (showroom == null)
+            Background(ref garageBg, ref garageBgTried, "garage_bg", 0.45f);
         Hud.TextShadow = 0.55f;
         float x0 = Hud.SafeL + 24f, y0 = Hud.SafeT + 14f;
         Hud.Text(x0, y0 + 24f, "车库", Hud.Cjk, 26f, Hud.Label);
         Hud.Capsule(x0 + 2f, y0 + 32f, 44f, 2.5f, new Color(0.85f, 0.68f, 0.38f, 0.95f));   // showroom gold accent
-        Hud.Text(x0 + 64f, y0 + 22f, "选一台车 · 导入 GLB/KN5", Hud.Cjk, 12f, Hud.Secondary);
+        Hud.Text(x0 + 64f, y0 + 22f, showroom != null ? "拖动旋转 · 选一台车" : "选一台车 · 导入 GLB/KN5",
+                 Hud.Cjk, 12f, Hud.Secondary);
         Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
         Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
-        if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) garage = false;
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 36f) / 4f, cy = y0 + 44f, ch = 150f;
-        for (int i = 0; i < 4; i++) {
-            float cx = x0 + i * (cw + 12f);
-            bool on = !CarChoice.UseImported && CarChoice.Index == i;
-            if (on) Hud.Round(cx - 2f, cy - 2f, cw + 4f, ch + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
-            Hud.Glass(cx, cy, cw, ch, 18f, Hud.Kind.Card);
-            if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("car_preview_" + i);
-            if (previews[i] != null && Event.current.type == EventType.Repaint)
-                GUI.DrawTexture(Hud.Px(cx + 8f, cy + 8f, cw - 16f, 86f), previews[i], ScaleMode.ScaleAndCrop);
-            Hud.Disc(cx + 20f, cy + 116f, 14f, CarChoice.Swatches[i]);
-            Hud.Text(cx + 34f, cy + 121f, CarChoice.Names[i], Hud.Cjk, 15f, Hud.Label);
-            Hud.Text(cx + 12f, cy + 140f, carInfo[i], Hud.Cjk, 11f, Hud.Secondary);
-            if (on) Hud.Text(cx + cw - 12f, cy + 121f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
-            if (Hud.Clicked(cx, cy, cw, ch)) { CarChoice.Index = i; CarChoice.UseImported = false; }
-        }
-        float iy = cy + ch + 18f;
-        Hud.Text(x0, iy + 14f, "导入车辆", Hud.Cjk, 16f, Hud.Label);
-        Hud.Text(x0 + 76f, iy + 14f, "文件App > 我的iPhone > 湾区极速 放 GLB/KN5 后刷新", Hud.Cjk, 11.5f, Hud.Secondary);
-        Hud.Capsule(W - Hud.SafeR - 96f, iy - 6f, 72f, 28f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
-        Hud.Text(W - Hud.SafeR - 60f, iy + 13f, "刷新", Hud.Cjk, 13f, Hud.Label, 0);
-        if (Hud.Clicked(W - Hud.SafeR - 96f, iy - 6f, 72f, 28f)) imported = ImportedCar.Scan();
+        if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) { ExitGarage(); Hud.TextShadow = 0f; return; }
+
+        // import panel, top-right under the back button
+        float iw = 312f, ix = W - Hud.SafeR - iw - 24f, iy = y0 + 42f;
         if (imported == null) imported = ImportedCar.Scan();
-        float ly = iy + 26f;
+        int rows = Mathf.Max(1, Mathf.Min(imported.Count, 4));
+        float ih = 34f + rows * 32f + (CarChoice.UseImported ? 34f : 6f);
+        Hud.Glass(ix, iy, iw, ih, 16f, Hud.Kind.Card);
+        Hud.Text(ix + 14f, iy + 22f, "导入车辆", Hud.Cjk, 14f, Hud.Label);
+        Hud.Text(ix + 72f, iy + 22f, "文件App > 我的iPhone > 湾区极速", Hud.Cjk, 10.5f, Hud.Secondary);
+        Hud.Capsule(ix + iw - 66f, iy + 6f, 52f, 24f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+        Hud.Text(ix + iw - 40f, iy + 22f, "刷新", Hud.Cjk, 12f, Hud.Label, 0);
+        if (Hud.Clicked(ix + iw - 66f, iy + 6f, 52f, 24f)) imported = ImportedCar.Scan();
+        float ly = iy + 34f;
         if (imported.Count == 0)
-            Hud.Text(x0, ly + 14f, "暂无导入文件 · FBX需先转GLB · 加密KN5不支持", Hud.Cjk, 12f, Hud.Tertiary);
+            Hud.Text(ix + 14f, ly + 20f, "暂无导入文件 · 放 GLB/KN5 后刷新 · FBX需转GLB", Hud.Cjk, 11f, Hud.Tertiary);
         for (int i = 0; i < imported.Count && i < 4; i++) {
             string f = imported[i];
             bool sup = ImportedCar.Supported(f);
             bool on = CarChoice.UseImported && CarChoice.ImportedPath == f;
-            Hud.Glass(x0, ly + i * 36f, W - Hud.SafeL - Hud.SafeR - 48f, 30f, 12f, Hud.Kind.Card);
-            Hud.Text(x0 + 14f, ly + i * 36f + 20f,
+            if (on) Hud.Round(ix + 6f, ly + i * 32f, iw - 12f, 28f, 10f, Hud.Alpha(new Color(0.85f, 0.68f, 0.38f), 0.35f));
+            Hud.Text(ix + 14f, ly + i * 32f + 19f,
                 System.IO.Path.GetFileName(f) + (sup ? "" : "  (FBX: 请转GLB)"),
-                Hud.Cjk, 13f, sup ? Hud.Label : Hud.Tertiary);
-            if (on) Hud.Text(W - Hud.SafeR - 36f, ly + i * 36f + 20f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
-            if (sup && Hud.Clicked(x0, ly + i * 36f, W - Hud.SafeL - Hud.SafeR - 48f, 30f)) {
+                Hud.Cjk, 12.5f, sup ? Hud.Label : Hud.Tertiary);
+            if (on) Hud.Text(ix + iw - 14f, ly + i * 32f + 19f, "使用中", Hud.Cjk, 11.5f, Hud.Green, 1);
+            if (sup && Hud.Clicked(ix + 6f, ly + i * 32f, iw - 12f, 28f)) {
                 CarChoice.ImportedPath = f; CarChoice.UseImported = true;
+                if (showroom != null) showroom.ShowImported();
             }
         }
         if (CarChoice.UseImported) {
-            float fy = ly + Mathf.Min(imported.Count, 4) * 36f + 8f;
+            float fy = ly + rows * 32f + 2f;
             bool flip = PlayerPrefs.GetInt("car.importedFlip", 0) == 1;
-            Hud.Capsule(x0, fy, 150f, 28f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
-            Hud.Text(x0 + 75f, fy + 19f, flip ? "车头方向: 已翻转" : "车头反了? 点此翻转", Hud.Cjk, 12f, Hud.Label, 0);
-            if (Hud.Clicked(x0, fy, 150f, 28f)) {
+            Hud.Capsule(ix + 10f, fy, 150f, 26f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+            Hud.Text(ix + 85f, fy + 18f, flip ? "车头方向: 已翻转" : "车头反了? 点此翻转", Hud.Cjk, 11.5f, Hud.Label, 0);
+            if (Hud.Clicked(ix + 10f, fy, 150f, 26f)) {
                 PlayerPrefs.SetInt("car.importedFlip", flip ? 0 : 1); PlayerPrefs.Save();
+                if (showroom != null) showroom.ShowImported();
+            }
+        }
+
+        // body colour swatches, bottom-right above the cards (same choice as the menu)
+        float cardH = 86f, cardY = H - Hud.SafeB - cardH - 14f;
+        int n = CarPaint.Colors.Length;
+        const float sd = 24f, sg = 10f;
+        float sw = n * sd + (n - 1) * sg;
+        float sx0 = W - Hud.SafeR - 24f - sw, sy = cardY - 44f;
+        Hud.Text(sx0 - 8f, sy + 17f, "车身颜色 · " + CarPaint.Name, Hud.Cjk, 12f, Hud.Secondary, 1);
+        for (int i = 0; i < n; i++) {
+            float cx = sx0 + i * (sd + sg) + sd / 2f, cyy = sy + sd / 2f;
+            bool on = i == CarPaint.Index;
+            if (on) { Hud.Disc(cx, cyy, sd + 6f, Hud.Label); Hud.Disc(cx, cyy, sd + 1f, new Color(0.035f, 0.04f, 0.055f)); }
+            else Hud.Disc(cx, cyy, sd, Hud.Alpha(Color.white, 0.25f));
+            Hud.Disc(cx, cyy, sd - 3f, CarPaint.Colors[i]);
+            if (Hud.Clicked(cx - sd / 2f - sg / 2f, sy - 4f, sd + sg, sd + 8f)) {
+                CarPaint.Index = i;
+                if (showroom != null) showroom.RefreshColour();
+            }
+        }
+
+        // the four own cars along the bottom; tapping one puts it on the plinth
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 36f) / 4f;
+        for (int i = 0; i < 4; i++) {
+            float cx = x0 + i * (cw + 12f);
+            bool on = !CarChoice.UseImported && CarChoice.Index == i;
+            if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
+            Hud.Glass(cx, cardY, cw, cardH, 18f, Hud.Kind.Card);
+            if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("car_preview_" + i);
+            if (previews[i] != null && Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(Hud.Px(cx + 8f, cardY + 8f, 72f, cardH - 16f), previews[i], ScaleMode.ScaleAndCrop);
+            Hud.Disc(cx + 96f, cardY + 28f, 14f, CarChoice.Swatches[i]);
+            Hud.Text(cx + 110f, cardY + 33f, CarChoice.Names[i], Hud.Cjk, 15f, Hud.Label);
+            Hud.Text(cx + 88f, cardY + 56f, carInfo[i], Hud.Cjk, 10.5f, Hud.Secondary);
+            if (on) Hud.Text(cx + cw - 12f, cardY + 33f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
+            if (Hud.Clicked(cx, cardY, cw, cardH)) {
+                CarChoice.Index = i; CarChoice.UseImported = false;
+                if (showroom != null) showroom.SetCar(i);
             }
         }
         Hud.TextShadow = 0f;

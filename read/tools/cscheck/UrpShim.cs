@@ -20,6 +20,6 @@ namespace UnityEngine.Rendering.Universal {
     public class Bloom : VolumeComponent { public MinFloatParameter threshold, intensity; public ClampedFloatParameter scatter; public DownscaleParameter downscale; public ClampedIntParameter maxIterations; }
     public class ColorAdjustments : VolumeComponent { public FloatParameter postExposure; public ClampedFloatParameter contrast, saturation; }
     public class UniversalAdditionalCameraData : MonoBehaviour { public bool renderPostProcessing; public AntialiasingMode antialiasing; public bool renderShadows; }
-    public class UniversalRenderPipelineAsset : RenderPipelineAsset { public float renderScale, shadowDistance; public int msaaSampleCount; public override RenderPipeline CreatePipeline() => null; }
+    public class UniversalRenderPipelineAsset : RenderPipelineAsset { public float renderScale, shadowDistance; public int msaaSampleCount, additionalLightsPerObjectLimit; public override RenderPipeline CreatePipeline() => null; }
     public static class CameraExtensions { public static UniversalAdditionalCameraData GetUniversalAdditionalCameraData(this Camera c) => null; }
 }
