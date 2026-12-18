@@ -9,4 +9,6 @@
     <type fullname="UnityEngine.MeshCollider" preserve="all"/>
     <type fullname="UnityEngine.Rigidbody" preserve="all"/>
   </assembly>
+  <assembly fullname="SharpCompress" preserve="all"/>
+  <assembly fullname="ZstdSharp" preserve="all"/>
 </linker>

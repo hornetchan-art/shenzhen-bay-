@@ -48,6 +48,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     // physics state (hk-race step())
     float x, z, yaw, v, steer, y, grade, shake;
     float flyAlt, flyRate;   // Roadster lift above the surface (m) and its rate (m/s)
+    bool floatingNow; float waterYNow; WakeFx wakeFx;
     int idx;
     float s, d;
 
@@ -863,7 +864,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         x = np.x; z = np.y;
         float h1 = open.Height(x, z);
         bool floating = CarChoice.AmphibiousSelected && !open.OnRoad(new Vector2(x, z)) && open.IsWater(new Vector2(x, z));
-        if (floating) h1 = -0.2f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // draft + gentle bob
+        floatingNow = floating; waterYNow = 0f;
+        if (floating) h1 = -0.36f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged + bob
         y = Mathf.Lerp(y, h1 - PeakTrack.RoadLift, 1 - Mathf.Exp(-dt * (floating ? 3f : 20f)));
         grade = Mathf.Abs(v * dt) > 1e-3f ? (h1 - h0) / (v * dt) : 0;
 
@@ -995,8 +997,10 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         x = np.x; z = np.y;
         float ty = garageStep ? garageH : hit.ok ? hit.h : world.OffSurface(np, ys);
-        if (!garageStep && CarChoice.AmphibiousSelected && !hit.ok && world.IsWater(np))
-            ty = world.SeaLevel(np) + 0.1f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // float, wheels submerged
+        floatingNow = !garageStep && CarChoice.AmphibiousSelected && !hit.ok && world.IsWater(np);
+        waterYNow = floatingNow ? world.SeaLevel(np) : 0f;
+        if (floatingNow)
+            ty = world.SeaLevel(np) - 0.36f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged
         // another road, or another road leading the at-grade blend (a road joins it at full weight
         // where the car crosses the end of its last segment: 2 cm in one frame beside Mosque
         // Street on Robinson Road, s 48,857, which made the smoke probe at 0.90 2.8 mm)
@@ -1454,6 +1458,10 @@ public partial class PeakRoadGame : MonoBehaviour {
         float pitchT = flyAlt > 0.5f ? Mathf.Clamp(-flyRate * 1.2f, -7f, 5f)   // nose up climbing, down descending
                                      : -Mathf.Atan(slope) * Mathf.Rad2Deg;
         float rollT = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 2f;
+        if (floatingNow) {   // boat bob: pitch/roll on the swell, bow up with speed
+            pitchT = Mathf.Sin(Time.time * 1.7f) * 1.6f - Mathf.Clamp01(Mathf.Abs(v) / 27.8f) * 2.5f;
+            rollT += Mathf.Sin(Time.time * 1.3f + 1.1f) * 2.2f;
+        }
         if (snap) { pitch1 = pitch2 = pitchT; roll1 = rollT; stepOff = 0; surfaceVy = 0; }
         else {
             float k = 1 - Mathf.Exp(-dt * 12f);
@@ -1465,7 +1473,15 @@ public partial class PeakRoadGame : MonoBehaviour {
         car.position = carAbs - origin;
         car.rotation = Quaternion.Euler(pitch2, yaw * Mathf.Rad2Deg, roll1);
         foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
-        if (engine != null) { engine.Speed = Mathf.Abs(v) / VMax; engine.Throttle = inGas ? 1f : 0f; engine.OffRoad = world != null && offF > 0.5f; }
+        if (engine != null) {
+            engine.Speed = Mathf.Abs(v) / VMax; engine.Throttle = inGas ? 1f : 0f;
+            engine.OffRoad = world != null && offF > 0.5f;
+            engine.Water = floatingNow ? 0.35f + 0.65f * Mathf.Clamp01(Mathf.Abs(v) / 27.8f) : 0f;
+            // city ambience: present in town, ducked by speed/wind and on open water
+            engine.City = (floatingNow ? 0.25f : 1f) * (1f - 0.75f * Mathf.Clamp01(Mathf.Abs(v) / 60f));
+        }
+        if (wakeFx == null) wakeFx = new GameObject("WakeFx").AddComponent<WakeFx>();
+        wakeFx.Tick(dt, floatingNow, carAbs, fwd, Mathf.Abs(v), waterYNow, origin);
         if (traffic != null) { traffic.PlayerVel = new Vector2(fwd.x, fwd.z) * v; traffic.PlayerPos = carAbs; traffic.PlayerFwd = new Vector2(fwd.x, fwd.z); }
 
         // The camera is placed relative to the car every frame; only its heading is smoothed.

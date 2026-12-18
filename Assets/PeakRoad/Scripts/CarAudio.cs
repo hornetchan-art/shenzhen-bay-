@@ -53,6 +53,8 @@ public class CarAudio : MonoBehaviour {
     public float Speed;      // 0..1 of top speed (500 km/h)
     public float Throttle;   // 0..1
     public bool OffRoad;
+    public float Water;      // 0..1 amphibious: hull lap + wake splash
+    public float City;       // 0..1 urban ambience: rumble, distant traffic, rare horn
 
     // per-cylinder variation, index = firing number mod 12 (2 crank revs)
     static readonly float[] CylAmp = { 1.00f, 0.90f, 1.06f, 0.94f, 1.02f, 0.87f, 1.04f, 0.92f, 0.98f, 1.07f, 0.89f, 0.96f };
@@ -65,9 +67,10 @@ public class CarAudio : MonoBehaviour {
     AudioSource src;
     int rate = 44100;
     // targets, written on the main thread
-    volatile float tSpeed, tThrottle, tRough, tVolume;
+    volatile float tSpeed, tThrottle, tRough, tVolume, tWater, tCity;
     // audio thread state
     float sSpeed, sThrottle, sRough, sVol, lp1, lp2, sRpm = IdleRpm;
+    float sWater, sCity, waterLp, waterLp2, cityLp, cityLp2, hornEnv, hornPhase; double ambT;
     int count;
     readonly System.Random rnd = new System.Random(7);
     // engine
@@ -134,6 +137,7 @@ public class CarAudio : MonoBehaviour {
 
     void Update() {
         tSpeed = Mathf.Clamp01(Speed); tThrottle = Mathf.Clamp01(Throttle); tRough = OffRoad ? 1f : 0f;
+        tWater = Mathf.Clamp01(Water); tCity = Mathf.Clamp01(City);
         tVolume = Muted ? 0f : 0.6f;
         Rpm = ComputeRpm(tSpeed * 500f, tThrottle, out int gear); Gear = gear;
     }
@@ -148,6 +152,7 @@ public class CarAudio : MonoBehaviour {
         for (int i = 0; i < data.Length; i++) {
             sSpeed += (tSpeed - sSpeed) * k; sThrottle += (tThrottle - sThrottle) * k;
             sRough += (tRough - sRough) * k; sVol += (tVolume - sVol) * k;
+            sWater += (tWater - sWater) * k * 0.4f; sCity += (tCity - sCity) * k * 0.2f;
             if ((count++ & 63) == 0) {
                 float targetRpm = ComputeRpm(sSpeed * 500f, sThrottle, out _);
                 sRpm += (targetRpm - sRpm) * 0.35f;               // revs chase the gearbox model
@@ -267,7 +272,30 @@ public class CarAudio : MonoBehaviour {
                 crash = lpT2 * 9f * envThud + ring * 0.35f * envRing + white * 0.25f * envThud * envThud;
                 envThud *= Mathf.Exp(-dt * 14f); envRing *= Mathf.Exp(-dt * 5f);
             }
-            float x = (engine + wind * 0.7f + crash) * sVol;
+            // water: band-passed noise lapping at ~0.45 Hz, splash hiss with speed
+            ambT += dt;
+            float lap = 0.55f + 0.45f * Mathf.Sin(Tau * 0.45f * (float)ambT)
+                              * Mathf.Sin(Tau * 0.13f * (float)ambT + 0.8f);
+            float aW = 1f - Mathf.Exp(-Tau * (500f + 1600f * sWater) * dt);
+            waterLp += aW * (white - waterLp); waterLp2 += aW * (waterLp - waterLp2);
+            float water = (waterLp - waterLp2) * 2.4f * lap * sWater
+                        + (white - waterLp) * 0.10f * sWater * sWater;
+            // city: deep traffic rumble with slow swells (passing vehicles),
+            // a faint two-tone horn every ~20-40 s
+            float swell = 0.6f + 0.4f * Mathf.Sin(Tau * 0.05f * (float)ambT + 2f)
+                                * Mathf.Sin(Tau * 0.021f * (float)ambT);
+            float aC = 1f - Mathf.Exp(-Tau * 220f * dt);
+            cityLp += aC * (white - cityLp); cityLp2 += aC * (cityLp - cityLp2);
+            float city = cityLp2 * 3.2f * swell * sCity;
+            if (hornEnv <= 1e-3f && sCity > 0.3f && rnd.NextDouble() < dt / 28f) hornEnv = 1f;
+            if (hornEnv > 1e-3f) {
+                hornPhase += dt;
+                float honk = Mathf.Sin(Tau * 370f * hornPhase) + 0.8f * Mathf.Sin(Tau * 466f * hornPhase);
+                float env = Mathf.Min(1f, hornPhase * 18f) * Mathf.Exp(-Mathf.Max(0f, hornPhase - 0.35f) * 6f);
+                city += honk * 0.012f * env * sCity;
+                if (hornPhase > 1.2f) { hornEnv = 0f; hornPhase = 0f; }
+            }
+            float x = (engine + wind * 0.7f + crash + water * 0.5f + city * 0.35f) * sVol;
             data[i] = x * (27f + x * x) / (27f + 9f * x * x);   // soft clip
         }
     }
