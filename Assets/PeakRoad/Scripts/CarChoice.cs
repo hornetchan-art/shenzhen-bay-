@@ -25,4 +25,15 @@ public static class CarChoice {
         set { PlayerPrefs.SetInt("car.choice", Mathf.Clamp(value, 0, Names.Length - 1)); PlayerPrefs.Save(); }
     }
     public static string Name => Names[Index];
+
+    // A car imported in the garage (GLB/KN5 from the Files app) overrides the
+    // own-car choice until an own car is picked again.
+    public static bool UseImported {
+        get => PlayerPrefs.GetInt("car.useImported", 0) == 1 && ImportedPath.Length > 0;
+        set { PlayerPrefs.SetInt("car.useImported", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static string ImportedPath {
+        get => PlayerPrefs.GetString("car.importedPath", "");
+        set { PlayerPrefs.SetString("car.importedPath", value ?? ""); PlayerPrefs.Save(); }
+    }
 }

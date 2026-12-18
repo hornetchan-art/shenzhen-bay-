@@ -573,6 +573,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             paintMats = new List<Material>();
             AddBlobShadow(root);
             Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, texture {(tex != null ? "4K" : "MISSING")}");
+            if (CarChoice.UseImported) ImportedCar.LoadInto(root, CarChoice.ImportedPath);
             return root;
         }
         // Prefer the U9X model (Assets/Resources/u9x.fbx: "2024 BYD Yangwang U9" by Ddiaz Design,

@@ -47,8 +47,9 @@ public class GameMenu : MonoBehaviour {
         if (launched || AutoShot.NoGui) return;
         UiFont.Apply();
         Hud.Begin();
-        Menu();
+        if (garage) Garage(); else Menu();
     }
+    bool garage;
 
     // the poster cover-filling the screen (centre-cropped, never stretched) under a light
     // dark wash so the white text stays readable; false when the texture is missing
@@ -108,6 +109,75 @@ public class GameMenu : MonoBehaviour {
             else Hud.Disc(cx, cyy, sd, Hud.Alpha(Color.white, 0.25f));
             Hud.Disc(cx, cyy, sd - 3f, CarPaint.Colors[i]);
             if (Hud.Clicked(cx - sd / 2f - sg / 2f, sy - 4f, sd + sg, sd + 8f)) CarPaint.Index = i;
+        }
+        float gy = sy + sd + 16f;
+        Hud.Capsule(pcx - 70f, gy, 140f, 30f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+        Hud.Text(pcx, gy + 20f, CarChoice.UseImported ? "车库 · 已导入" : "车库", Hud.Cjk, 14f, Hud.Label, 0);
+        if (Hud.Clicked(pcx - 70f, gy, 140f, 30f)) { garage = true; imported = ImportedCar.Scan(); }
+        Hud.TextShadow = 0f;
+    }
+
+    // Garage: the three own cars with preview + info, plus GLB/KN5 files dropped
+    // into the app folder from the iOS Files app (FBX listed, needs GLB conversion).
+    System.Collections.Generic.List<string> imported;
+    static readonly Texture2D[] previews = new Texture2D[3];
+    static readonly string[] carInfo = {
+        "电动超跑 · 4.68m · V12声浪", "GT跑车 · 4.85m · V12声浪", "硬派SUV · 5.28m · 可浮水" };
+    void Garage() {
+        float W = Hud.W, H = Hud.H;
+        Background();
+        Hud.Dim(new Color(0.02f, 0.03f, 0.05f, 0.55f));
+        Hud.TextShadow = 0.55f;
+        float x0 = Hud.SafeL + 24f, y0 = Hud.SafeT + 14f;
+        Hud.Text(x0, y0 + 22f, "车库", Hud.Cjk, 24f, Hud.Label);
+        Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
+        Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
+        if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) garage = false;
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 24f) / 3f, cy = y0 + 44f, ch = 150f;
+        for (int i = 0; i < 3; i++) {
+            float cx = x0 + i * (cw + 12f);
+            bool on = !CarChoice.UseImported && CarChoice.Index == i;
+            Hud.Glass(cx, cy, cw, ch, 18f, Hud.Kind.Card);
+            if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("car_preview_" + i);
+            if (previews[i] != null && Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(Hud.Px(cx + 8f, cy + 8f, cw - 16f, 86f), previews[i], ScaleMode.ScaleAndCrop);
+            Hud.Disc(cx + 20f, cy + 116f, 14f, CarChoice.Swatches[i]);
+            Hud.Text(cx + 34f, cy + 121f, CarChoice.Names[i], Hud.Cjk, 15f, Hud.Label);
+            Hud.Text(cx + 12f, cy + 140f, carInfo[i], Hud.Cjk, 11f, Hud.Secondary);
+            if (on) Hud.Text(cx + cw - 12f, cy + 121f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
+            if (Hud.Clicked(cx, cy, cw, ch)) { CarChoice.Index = i; CarChoice.UseImported = false; }
+        }
+        float iy = cy + ch + 18f;
+        Hud.Text(x0, iy + 14f, "导入车辆", Hud.Cjk, 16f, Hud.Label);
+        Hud.Text(x0 + 76f, iy + 14f, "文件App > 我的iPhone > 湾区极速 放 GLB/KN5 后刷新", Hud.Cjk, 11.5f, Hud.Secondary);
+        Hud.Capsule(W - Hud.SafeR - 96f, iy - 6f, 72f, 28f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+        Hud.Text(W - Hud.SafeR - 60f, iy + 13f, "刷新", Hud.Cjk, 13f, Hud.Label, 0);
+        if (Hud.Clicked(W - Hud.SafeR - 96f, iy - 6f, 72f, 28f)) imported = ImportedCar.Scan();
+        if (imported == null) imported = ImportedCar.Scan();
+        float ly = iy + 26f;
+        if (imported.Count == 0)
+            Hud.Text(x0, ly + 14f, "暂无导入文件 · FBX需先转GLB · 加密KN5不支持", Hud.Cjk, 12f, Hud.Tertiary);
+        for (int i = 0; i < imported.Count && i < 4; i++) {
+            string f = imported[i];
+            bool sup = ImportedCar.Supported(f);
+            bool on = CarChoice.UseImported && CarChoice.ImportedPath == f;
+            Hud.Glass(x0, ly + i * 36f, W - Hud.SafeL - Hud.SafeR - 48f, 30f, 12f, Hud.Kind.Card);
+            Hud.Text(x0 + 14f, ly + i * 36f + 20f,
+                System.IO.Path.GetFileName(f) + (sup ? "" : "  (FBX: 请转GLB)"),
+                Hud.Cjk, 13f, sup ? Hud.Label : Hud.Tertiary);
+            if (on) Hud.Text(W - Hud.SafeR - 36f, ly + i * 36f + 20f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
+            if (sup && Hud.Clicked(x0, ly + i * 36f, W - Hud.SafeL - Hud.SafeR - 48f, 30f)) {
+                CarChoice.ImportedPath = f; CarChoice.UseImported = true;
+            }
+        }
+        if (CarChoice.UseImported) {
+            float fy = ly + Mathf.Min(imported.Count, 4) * 36f + 8f;
+            bool flip = PlayerPrefs.GetInt("car.importedFlip", 0) == 1;
+            Hud.Capsule(x0, fy, 150f, 28f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+            Hud.Text(x0 + 75f, fy + 19f, flip ? "车头方向: 已翻转" : "车头反了? 点此翻转", Hud.Cjk, 12f, Hud.Label, 0);
+            if (Hud.Clicked(x0, fy, 150f, 28f)) {
+                PlayerPrefs.SetInt("car.importedFlip", flip ? 0 : 1); PlayerPrefs.Save();
+            }
         }
         Hud.TextShadow = 0f;
     }
