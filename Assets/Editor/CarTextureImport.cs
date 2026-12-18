@@ -7,12 +7,12 @@ using UnityEngine;
 // keep the full 4K here. ASTC 4x4 via CompressedHQ on iOS, mipmaps + trilinear + 8x
 // aniso for grazing angles.
 public class CarTextureImport : AssetPostprocessor {
-    public override uint GetVersion() => 4;
+    public override uint GetVersion() => 5;
 
     void OnPreprocessTexture() {
         string p = assetPath.Replace('\\', '/');
         bool isMask = p.EndsWith("_paintmask.png");
-        if (!isMask && !p.EndsWith("/Resources/bayspeed_car_tex.jpg") && !p.EndsWith("/Resources/gt_car_tex.jpg") && !p.EndsWith("/Resources/u8_car_tex.jpg") && !p.EndsWith("/Resources/gt100k_car_tex.jpg") && !p.EndsWith("/Resources/roadster_car_tex.jpg")) return;
+        if (!isMask && !p.EndsWith("/Resources/bayspeed_car_tex.jpg") && !p.EndsWith("/Resources/gt_car_tex.jpg") && !p.EndsWith("/Resources/u8_car_tex.jpg") && !p.EndsWith("/Resources/gt100k_car_tex.jpg") && !p.EndsWith("/Resources/roadster_car_tex.jpg") && !p.EndsWith("/Resources/moto_car_tex.jpg")) return;
         var ti = (TextureImporter)assetImporter;
         ti.textureType = TextureImporterType.Default;
         ti.sRGBTexture = !isMask;   // paint masks are data, not colour

@@ -128,9 +128,9 @@ public class GameMenu : MonoBehaviour {
     // needs GLB conversion) top-right. Without the showroom model it falls
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
-    static readonly Texture2D[] previews = new Texture2D[6];
+    static readonly Texture2D[] previews = new Texture2D[7];
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m" };
+        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m" };
     GarageShowroom showroom;
 
     int seenPickVersion;
@@ -241,9 +241,9 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // the six own cars along the bottom; tapping one puts it on the plinth
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 60f) / 6f;
-        for (int i = 0; i < 6; i++) {
+        // the seven own vehicles along the bottom; tapping one puts it on the plinth
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 72f) / 7f;
+        for (int i = 0; i < 7; i++) {
             float cx = x0 + i * (cw + 12f);
             bool on = !CarChoice.UseImported && CarChoice.Index == i;
             if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));

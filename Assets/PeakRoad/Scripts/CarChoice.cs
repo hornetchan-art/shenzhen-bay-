@@ -7,15 +7,15 @@ using UnityEngine;
 // through a per-car paint mask (PeakRoad/CarPaintMask): swatch 0 keeps the baked paint,
 // the other swatches paint any colour inside the mask only.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X" };
-    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x" };
-    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "" };
+    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托" };
+    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car" };
+    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f };
-    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f };   // metres
+    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f };
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
@@ -24,12 +24,13 @@ public static class CarChoice {
         new Color(0.20f, 0.32f, 0.48f),   // steel blue GT100k (100k-face, glass separated)
         new Color(0.93f, 0.94f, 0.95f),   // pearl white flying Roadster (200k-face)
         new Color(0.22f, 0.20f, 0.25f),   // U9X purple-grey (Ddiaz Design, CC BY-NC-SA)
+        new Color(0.93f, 0.94f, 0.95f),   // pearl white RR motorcycle (100k-face)
     };
     // the SUV floats: in water it drives at up to 100 km/h instead of stopping at the shore
-    public static readonly bool[] Amphibious = { false, false, true, false, false, false };
+    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false };
     public static bool AmphibiousSelected => Amphibious[Index];
     // the Roadster flies: past 100 km/h it gradually lifts, up to 100 m (PeakRoadGame)
-    public static readonly bool[] Flying = { false, false, false, false, true, false };
+    public static readonly bool[] Flying = { false, false, false, false, true, false, false };
     public static bool FlyingSelected => Flying[Index];
 
     // Assign materials by the FBX material names: the body ("Material_0") gets the
@@ -38,6 +39,8 @@ public static class CarChoice {
     // own dark trim materials - none of them flattened into paint, so a recolour
     // never touches glass or interior. Returns the paint material.
     public const int U9xIndex = 5;
+    public const int MotoIndex = 6;
+    public static bool MotorcycleSelected => !UseImported && Index == MotoIndex;
 
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
