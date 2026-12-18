@@ -128,9 +128,9 @@ public class GameMenu : MonoBehaviour {
     // needs GLB conversion) top-right. Without the showroom model it falls
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
-    static readonly Texture2D[] previews = new Texture2D[4];
+    static readonly Texture2D[] previews = new Texture2D[5];
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m" };
+        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m" };
     GarageShowroom showroom;
 
     void EnterGarage() {
@@ -221,19 +221,19 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // the four own cars along the bottom; tapping one puts it on the plinth
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 36f) / 4f;
-        for (int i = 0; i < 4; i++) {
+        // the five own cars along the bottom; tapping one puts it on the plinth
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 48f) / 5f;
+        for (int i = 0; i < 5; i++) {
             float cx = x0 + i * (cw + 12f);
             bool on = !CarChoice.UseImported && CarChoice.Index == i;
             if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
             Hud.Glass(cx, cardY, cw, cardH, 18f, Hud.Kind.Card);
             if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("car_preview_" + i);
             if (previews[i] != null && Event.current.type == EventType.Repaint)
-                GUI.DrawTexture(Hud.Px(cx + 8f, cardY + 8f, 72f, cardH - 16f), previews[i], ScaleMode.ScaleAndCrop);
-            Hud.Disc(cx + 96f, cardY + 28f, 14f, CarChoice.Swatches[i]);
-            Hud.Text(cx + 110f, cardY + 33f, CarChoice.Names[i], Hud.Cjk, 15f, Hud.Label);
-            Hud.Text(cx + 88f, cardY + 56f, carInfo[i], Hud.Cjk, 10.5f, Hud.Secondary);
+                GUI.DrawTexture(Hud.Px(cx + 8f, cardY + 8f, 56f, cardH - 16f), previews[i], ScaleMode.ScaleAndCrop);
+            Hud.Disc(cx + 80f, cardY + 28f, 14f, CarChoice.Swatches[i]);
+            Hud.Text(cx + 94f, cardY + 33f, CarChoice.Names[i], Hud.Cjk, 15f, Hud.Label);
+            Hud.Text(cx + 72f, cardY + 56f, carInfo[i], Hud.Cjk, 10.5f, Hud.Secondary);
             if (on) Hud.Text(cx + cw - 12f, cardY + 33f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
             if (Hud.Clicked(cx, cardY, cw, cardH)) {
                 CarChoice.Index = i; CarChoice.UseImported = false;
