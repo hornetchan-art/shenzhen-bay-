@@ -13,6 +13,7 @@ public static class IosFileSharing {
     public static void OnPostprocessBuild(BuildTarget target, string path) {
 #if UNITY_IOS
         if (target != BuildTarget.iOS) return;
+        try {
         string plistPath = path + "/Info.plist";
         var plist = new PlistDocument();
         plist.ReadFromFile(plistPath);
@@ -38,6 +39,9 @@ public static class IosFileSharing {
                 .CreateArray("public.filename-extension").AddString(ext);
         }
         plist.WriteToFile(plistPath);
+        } catch (System.Exception ex) {
+            UnityEngine.Debug.LogWarning("IosFileSharing: " + ex);
+        }
 #endif
     }
 }

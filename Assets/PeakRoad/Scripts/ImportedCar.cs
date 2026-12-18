@@ -278,35 +278,49 @@ public static class ImportedCar {
 #endif
 
     // ---------------- ZIP / 7Z / RAR via SharpCompress ----------------
-    // Extracts model + texture files, returns the biggest model inside.
+    // Called by reflection (like glTFast) so a missing/incompatible plugin
+    // assembly can never break the Unity build; archive import then reports
+    // unavailable instead. Extracts model + texture files, returns the
+    // biggest model inside.
     public static string ExtractArchive(string path) {
         try {
+            var factory = Type.GetType("SharpCompress.Archives.ArchiveFactory, SharpCompress");
+            if (factory == null) { Status = "解压组件未装入"; return null; }
             string outDir = Path.Combine(Dir, "imported",
                 Path.GetFileNameWithoutExtension(path));
             Directory.CreateDirectory(outDir);
             string best = null; long bestSize = -1;
-            using (var archive = SharpCompress.Archives.ArchiveFactory.Open(path)) {
-                foreach (var entry in archive.Entries) {
-                    if (entry.IsDirectory || entry.Key == null) continue;
-                    string ext = Path.GetExtension(entry.Key).ToLowerInvariant();
+            object archive = factory.GetMethod("Open", new[] { typeof(string) })
+                                    .Invoke(null, new object[] { path });
+            using (archive as IDisposable) {
+                var entries = (System.Collections.IEnumerable)
+                    archive.GetType().GetProperty("Entries").GetValue(archive);
+                foreach (object entry in entries) {
+                    var et = entry.GetType();
+                    if ((bool)et.GetProperty("IsDirectory").GetValue(entry)) continue;
+                    string key = (string)et.GetProperty("Key").GetValue(entry);
+                    if (key == null) continue;
+                    long size = (long)et.GetProperty("Size").GetValue(entry);
+                    string ext = Path.GetExtension(key).ToLowerInvariant();
                     bool model = ext == ".glb" || ext == ".fbx" || ext == ".kn5";
                     bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
                                    ext == ".dds" || ext == ".tga" || ext == ".bmp";
                     if (!model && !texture) continue;
-                    if (entry.Size > 300L * 1024 * 1024) continue;
-                    // flatten: no directory traversal out of outDir
-                    string dst = Path.Combine(outDir, Path.GetFileName(entry.Key));
-                    using (var src = entry.OpenEntryStream())
+                    if (size > 300L * 1024 * 1024) continue;
+                    string dst = Path.Combine(outDir, Path.GetFileName(key));
+                    using (var src = (Stream)et.GetMethod("OpenEntryStream").Invoke(entry, null))
                     using (var dstF = File.Create(dst)) src.CopyTo(dstF);
-                    if (model && entry.Size > bestSize) { best = dst; bestSize = entry.Size; }
+                    if (model && size > bestSize) { best = dst; bestSize = size; }
                 }
             }
             if (best == null) Status = "压缩包里没有 GLB/FBX/KN5";
             else Status = "已解压 " + Path.GetFileName(path);
             return best;
         } catch (Exception ex) {
-            Status = "解压失败: " + ex.Message;
-            Debug.LogWarning("ImportedCar archive: " + ex);
+            var inner = ex is TargetInvocationException tie && tie.InnerException != null
+                ? tie.InnerException : ex;
+            Status = "解压失败: " + inner.Message;
+            Debug.LogWarning("ImportedCar archive: " + inner);
             return null;
         }
     }
