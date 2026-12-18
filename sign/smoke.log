@@ -1,0 +1,195 @@
+Processor: AMD EPYC 7763 64-Core Processor, 4 core(s) @ 3240 MHz 
+Available Memory: 15983 MB 
+Linux Kernel and distribution: Linux 7.0 Ubuntu 26.04 64bit
+System Language: C
+Keyboard Layout: us
+Selected window backend: (null) 
+Mono path[0] = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/Managed'
+Mono config path = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+PlayerPrefs - Creating folder: /home/runner/.config/unity3d/DefaultCompany
+PlayerPrefs - Creating folder: /home/runner/.config/unity3d/DefaultCompany/shenzhen-bay-unity
+Unable to load player prefs
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path /home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/UnitySubsystems
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+Forced to initialize FMOD to to the device driver's system output rate 48000, this may impact performance and/or give inconsistent experiences compared to selected sample rate 48000
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+FMOD initialized on nosound output
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.087 seconds
+- Finished resetting the current domain, in  0.003 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+UnloadTime: 0.595071 ms
+LaunchArgs: -batchmode -nographics -smoketest -logFile /home/runner/work/shenzhen-bay-/shenzhen-bay-/smoke.log
+SMOKE menu ok after 0.0s errors=0
+URP: HDR output available=False active=False flags=None
+Car model normalized: rawSize=(0.56, 0.28, 1.18) scale=4.0 finalSize=(2.24, 1.12, 4.68)
+PeakRoad: using BaySpeed car 极光绿跑, colour 原厂紫灰
+BankOfChinaTower: at E143.3 N1292.3 ground 15.0 m sink 12 m, up=(0.00, 0.00, 0.00) raw (74.00, 367.89, 80.00) scale 1.031
+TwoIFC: at E-85.5 N1937.8 ground 5.0 m sink 0 m, up=(0.00, 0.00, 0.00) raw (86.00, 415.37, 86.00) scale 1
+ICC: at E17.5 N3974.2 ground 10.0 m sink 0 m, up=(0.00, 0.00, 0.00) raw (92.00, 484.18, 124.00) scale 1
+URP: 0 Standard materials converted to URP Lit
+PeakRoad: track 1923 pts 3844 m, scene built in 1022 ms
+TreeImpostors: 10039 trees in 24 chunks
+NearScenery: 128 buildings
+NearScenery: 10039 trees, built in 111 ms
+PeakRoad: preloaded 326 photomesh tiles in 496 ms
+Traffic: 14 cars, 148 spawn points, 0 junction points
+SMOKE peak ready=True in 1.7s new errors=0 status=s=8.0 v=0.0 d=0.00 y=240.9 state=Ready cp=0 tiles=328/575 pending=50 trees=10039 traffic=12 crashes=0
+SMOKE peak memory: 419 meshes, 1.75 M vertices, 1.36 M triangles, mesh data ~82 MB; allocated 85 MB, reserved 163 MB, managed 5 MB
+SMOKE peak minimap: material ok, 640x640 at 5 m, 0 road segments, 1388 route segments, water 0%, 7 ms
+SMOKE peak trees: Trees 10039 trees fp=49f1bc7f5bef9ccd chunks 24 atlas 2048x1024
+SMOKE peak after driving: s=29.5 v=23.0 d=-3.30 y=242.0 state=Run cp=0 tiles=352/575 pending=0 trees=10039 traffic=14 crashes=0 errors=0
+Unloading 5 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 4.288291 ms
+Unloading 903 unused Assets to reduce memory usage. Loaded Objects now: 2041.
+Total: 2.181410 ms (FindLiveObjects: 0.118652 ms CreateObjectMapping: 0.043331 ms MarkObjects: 0.998743 ms  DeleteObjects: 1.020434 ms)
+
+URP: HDR output available=False active=False flags=None
+CorridorWorld: height grid 741 x 731 at 60 m
+CorridorWorld: ground raster 2221 x 2191 at 20 m, surface True
+CorridorWorld: 769 road continuations mitred
+CorridorWorld: 16094 roads, 288016 segments, 173 road chunks, piers 5025 placed (798 moved, 484 sideways), 201 dropped; barriers (both sides) bridges 527.69 km drawn, 25.33 km not (another carriageway at their level), tunnels 182.04 / 6.68 km; 179 cap aprons (1616 of 9436 m2 drawn, the rest under other carriageways); 2463 deck ribbon vertices drawn lower; geometry 1479 ms (barrier tests 256 ms, deck order 160 ms, aprons 82 ms)
+Rails: 167543 sections (0 W-beam), instanced False
+Facades: 24 slices, arrays 24 x 1024 / 24 x 512
+Chunsun model: up=(270.00, 0.00, 0.00) raw (0.00, 0.01, 0.00) scale 33034.79
+Roads: 2382 ribbons, 73384 verts
+Props: 0 trees, 500 lamps
+Corridor: 9561 Shenzhen buildings in 114 chunks, facades: village 732 res 4976 tower_res 1686 low_office 1203 office 964
+Corridor: lan's city placed (5 objects, 9561 buildings, 9561 with facades)
+CorridorWorld: baked surface 1702 + 304 chunks, 3196317 vertices, 3419491 triangles
+CorridorWorld: sea in 15391 strips
+Corridor: Peak Road built, 19 guardrail openings at junctions
+CorridorWorld: 16956 Hong Kong buildings, 3865 with a photomesh model (far), 3863 with measured colours; facades: tower_res 3089 village 4287 res 8541 office 857 low_office 182
+TreeModels: 24 variants (10/2/2/10), 86282 tris, parts 20 slices, impostors 192 slices 512 px
+TreeImpostors: 92631 trees in 787 chunks (HD, 512 m, near grid 17404 cells)
+TreeImpostors: 124388 trees in 1036 chunks (HD, 512 m, near grid 27816 cells)
+CorridorWorld: 17006 street lamps (instanced: False); skipped: other road 3094, under a deck 12, building 38, pier 58
+Rails: 109389 W-beam sections in 1588 lines
+RoadSigns: 5804 signs (direction 233, street 5190, speed 381; Shenzhen 3407, Hong Kong 2397), structures 6126 instances of 14 models, panels 5804 in 726 cells; dropped road 0 building 0 deck 0 support 0 tunnel 0 water 0 photo 0 pier 5 bounds 0 barrier 2; own 7.6 MB; 430 ms (models + atlases 39 ms, read + check 374 ms, panel meshes 17 ms)
+Car model normalized: rawSize=(0.56, 0.28, 1.18) scale=4.0 finalSize=(2.24, 1.12, 4.68)
+PeakRoad: using BaySpeed car 极光绿跑, colour 原厂紫灰
+BankOfChinaTower: at E143.3 N1292.3 ground 8.2 m sink 12 m, up=(0.00, 0.00, 0.00) raw (74.08, 368.11, 80.08) scale 1.031
+TwoIFC: at E-85.5 N1937.8 ground 0.2 m sink 0 m, up=(0.00, 0.00, 0.00) raw (86.10, 415.67, 86.10) scale 0.999
+ICC: at E17.5 N3974.2 ground 1.0 m sink 0 m, up=(0.00, 0.00, 0.00) raw (92.09, 484.42, 124.15) scale 0.999
+URP: 30 Standard materials converted to URP Lit
+PeakRoad: track 3689 pts 7376 m, scene built in 6109 ms
+TreeImpostors: 10039 trees in 24 chunks
+NearScenery: 128 buildings
+NearScenery: 10039 trees, built in 75 ms
+PeakRoad: preloaded 0 photomesh tiles in 32 ms
+Traffic: 110 cars, 76325 spawn points, 11465 junction points
+URP: quality rung 1 (scale 0.75, MSAA 4x, detail 0, reflections True, shadows 90 m; GPU 38.2/0.0 ms, thermal 0)
+SMOKE binhai ready=True in 6.4s new errors=0 status=s=8.0 v=0.0 d=0.00 y=-20.4 state=Ready cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0
+SMOKE binhai memory: 3600 meshes, 6.99 M vertices, 5.33 M triangles, mesh data ~328 MB; allocated 170 MB, reserved 299 MB, managed 173 MB
+SMOKE binhai minimap: material ok, 640x640 at 5 m, 19489 road segments, 818 route segments, water 1%, 143 ms
+SMOKE binhai trees: Forest 124388 trees fp=2ee28bcc876b17f0 chunks 1036 impostors 512 px x 192 slices; StreetTrees 92631 trees fp=177ad6b165652bff chunks 787 impostors 512 px x 192 slices; Trees 10039 trees fp=49f1bc7f5bef9ccd chunks 24 atlas 2048x1024
+SMOKE binhai after driving: s=33.4 v=24.3 d=-0.02 y=-20.4 state=Run cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 errors=0
+SMOKE binhai probe 200 route points: on a road 200, on structures 40, max |road - route| 0.1 m; drive along 3689 points: no road at the car's level 0, largest step 0.16 m at s=4772 m
+SMOKE binhai obstacles: 5025 piers, 217019 tree trunks solid; route points of 3689 where the car touches a pier 0, a trunk 0
+Unloading 3 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 11.652069 ms
+Unloading 7168 unused Assets to reduce memory usage. Loaded Objects now: 1786.
+Total: 73.446266 ms (FindLiveObjects: 0.437376 ms CreateObjectMapping: 0.161702 ms MarkObjects: 62.712622 ms  DeleteObjects: 10.134107 ms)
+
+URP: HDR output available=False active=False flags=None
+CorridorWorld: height grid 741 x 731 at 60 m
+CorridorWorld: ground raster 2221 x 2191 at 20 m, surface True
+CorridorWorld: 769 road continuations mitred
+CorridorWorld: 16094 roads, 288016 segments, 173 road chunks, piers 5025 placed (798 moved, 484 sideways), 201 dropped; barriers (both sides) bridges 527.69 km drawn, 25.33 km not (another carriageway at their level), tunnels 182.04 / 6.68 km; 179 cap aprons (1616 of 9436 m2 drawn, the rest under other carriageways); 2463 deck ribbon vertices drawn lower; geometry 1492 ms (barrier tests 259 ms, deck order 160 ms, aprons 86 ms)
+Rails: 167543 sections (0 W-beam), instanced False
+Chunsun model: up=(270.00, 0.00, 0.00) raw (0.00, 0.01, 0.00) scale 33034.79
+Roads: 2382 ribbons, 73384 verts
+Props: 0 trees, 500 lamps
+Corridor: 9561 Shenzhen buildings in 114 chunks, facades: village 732 res 4976 tower_res 1686 low_office 1203 office 964
+Corridor: lan's city placed (5 objects, 9561 buildings, 9561 with facades)
+CorridorWorld: baked surface 1702 + 304 chunks, 3196317 vertices, 3419491 triangles
+CorridorWorld: sea in 15391 strips
+Corridor: Peak Road built, 19 guardrail openings at junctions
+CorridorWorld: 16956 Hong Kong buildings, 3865 with a photomesh model (far), 3863 with measured colours; facades: tower_res 3089 village 4287 res 8541 office 857 low_office 182
+TreeImpostors: 92631 trees in 787 chunks (HD, 512 m, near grid 17404 cells)
+TreeImpostors: 124388 trees in 1036 chunks (HD, 512 m, near grid 27816 cells)
+CorridorWorld: 17006 street lamps (instanced: False); skipped: other road 3094, under a deck 12, building 38, pier 58
+Rails: 109389 W-beam sections in 1588 lines
+RoadSigns: 5804 signs (direction 233, street 5190, speed 381; Shenzhen 3407, Hong Kong 2397), structures 6126 instances of 14 models, panels 5804 in 726 cells; dropped road 0 building 0 deck 0 support 0 tunnel 0 water 0 photo 0 pier 5 bounds 0 barrier 2; own 7.6 MB; 430 ms (models + atlases 49 ms, read + check 369 ms, panel meshes 12 ms)
+Car model normalized: rawSize=(0.56, 0.28, 1.18) scale=4.0 finalSize=(2.24, 1.12, 4.68)
+PeakRoad: using BaySpeed car 极光绿跑, colour 原厂紫灰
+BankOfChinaTower: at E143.3 N1292.3 ground 8.2 m sink 12 m, up=(0.00, 0.00, 0.00) raw (74.08, 368.11, 80.08) scale 1.031
+TwoIFC: at E-85.5 N1937.8 ground 0.2 m sink 0 m, up=(0.00, 0.00, 0.00) raw (86.10, 415.67, 86.10) scale 0.999
+ICC: at E17.5 N3974.2 ground 1.0 m sink 0 m, up=(0.00, 0.00, 0.00) raw (92.09, 484.42, 124.15) scale 0.999
+URP: 30 Standard materials converted to URP Lit
+PeakRoad: track 27103 pts 54199 m, scene built in 5998 ms
+TreeImpostors: 10039 trees in 24 chunks
+NearScenery: 128 buildings
+NearScenery: 10039 trees, built in 63 ms
+PeakRoad: preloaded 0 photomesh tiles in 33 ms
+Traffic: 110 cars, 76325 spawn points, 11465 junction points
+SMOKE corridor ready=True in 6.2s new errors=0 status=s=8.0 v=0.0 d=0.00 y=-20.4 state=Ready cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0
+SMOKE corridor memory: 3602 meshes, 6.99 M vertices, 5.34 M triangles, mesh data ~328 MB; allocated 171 MB, reserved 306 MB, managed 169 MB
+SMOKE corridor minimap: material ok, 640x640 at 5 m, 19500 road segments, 1440 route segments, water 1%, 148 ms
+SMOKE corridor trees: Forest 124388 trees fp=2ee28bcc876b17f0 chunks 1036 impostors 512 px x 192 slices; StreetTrees 92631 trees fp=177ad6b165652bff chunks 787 impostors 512 px x 192 slices; Trees 10039 trees fp=49f1bc7f5bef9ccd chunks 24 atlas 2048x1024
+SMOKE corridor after driving: s=33.4 v=24.3 d=0.02 y=-20.4 state=Run cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor probe 400 route points: on a road 400, on structures 173, max |road - route| 0.8 m; drive along 27103 points: no road at the car's level 0, largest step 0.55 m at s=47404 m
+SMOKE corridor obstacles: 5025 piers, 217019 tree trunks solid; route points of 27103 where the car touches a pier 0, a trunk 0
+SMOKE corridor signs: 5804 signs (direction 233, street 5190, speed 381; Shenzhen 3407, Hong Kong 2397), structures 6126 instances of 14 models, panels 5804 in 726 cells; dropped road 0 building 0 deck 0 support 0 tunnel 0 water 0 photo 0 pier 5 bounds 0 barrier 2; own 7.6 MB; 430 ms
+SMOKE corridor signs clearance: not placed inside the footprints of 5811 signs (legs + panel plan + 0.5 m): street trees 87, forest trees 1, lamps 10
+SMOKE corridor at 0.120: s=6517.5 v=18.5 d=0.01 y=-4.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.201: s=10906.3 v=17.6 d=0.00 y=14.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=港深西部公路 Kong Sham Western Highway traffic=110 crashes=0 buildings=19/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.386: s=20931.6 v=18.1 d=0.00 y=10.0 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=青朗公路 Tsing Long Highway traffic=110 crashes=0 buildings=49/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.561: s=30417.8 v=18.1 d=0.01 y=80.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=汀九橋 Ting Kau Bridge traffic=110 crashes=0 buildings=30/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.731: s=39631.3 v=17.6 d=0.00 y=-2.6 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=89/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.860: s=46625.0 v=18.3 d=1.31 y=-16.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=1 road=3号干线 Route 3 traffic=110 crashes=0 buildings=156/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.948: s=51391.8 v=18.1 d=0.00 y=268.7 state=Free cp=0 tiles=279/575 pending=0 trees=10039 onStruct=False routeOff=0 road=山頂道 Peak Road traffic=110 crashes=0 buildings=85/1542 rails=109389/280509 broken=0 errors=0
+SMOKE corridor at 0.990: s=53668.0 v=19.0 d=-2.05 y=390.2 state=Free cp=0 tiles=250/575 pending=0 trees=10039 onStruct=False routeOff=2 road=山頂道 Peak Road traffic=110 crashes=0 buildings=108/1542 rails=109389/280509 broken=0 errors=0
+SMOKE smooth at 0.12: 130 km/h, frame-to-frame jerk (RMS of 2nd differences): height 0.00 mm, pitch 0.000 deg, roll 0.000 deg, car seen from the camera 0.96 mm; s=6699.6 v=36.1 d=0.04 y=-4.0 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=深圳灣公路大橋 Shenzhen Bay Bridge traffic=82 crashes=0 buildings=0/1542 rails=109389/280509 broken=0
+SMOKE smooth at 0.40: 130 km/h, frame-to-frame jerk (RMS of 2nd differences): height 0.13 mm, pitch 0.000 deg, roll 0.000 deg, car seen from the camera 0.21 mm; s=21874.8 v=36.1 d=-0.17 y=3.1 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=青朗公路 Tsing Long Highway traffic=86 crashes=0 buildings=59/1542 rails=109389/280509 broken=0
+SMOKE smooth at 0.74: 130 km/h, frame-to-frame jerk (RMS of 2nd differences): height 0.36 mm, pitch 0.001 deg, roll 0.000 deg, car seen from the camera 0.58 mm; s=40301.3 v=36.1 d=-0.01 y=3.8 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=True routeOff=0 road=西九龍公路 West Kowloon Highway traffic=110 crashes=0 buildings=133/1542 rails=109389/280509 broken=0
+SMOKE smooth at 0.85: 130 km/h, frame-to-frame jerk (RMS of 2nd differences): height 1.44 mm, pitch 0.005 deg, roll 0.006 deg, car seen from the camera 1.52 mm; s=46373.2 v=36.0 d=-0.65 y=-22.4 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=1 road=西區海底隧道 Western Harbour Crossing traffic=110 crashes=0 buildings=220/1542 rails=109389/280509 broken=0
+SMOKE smooth at 0.90: 51 km/h, frame-to-frame jerk (RMS of 2nd differences): height 0.85 mm, pitch 0.004 deg, roll 0.001 deg, car seen from the camera 1.13 mm; s=48865.7 v=14.1 d=-2.91 y=79.6 state=Free cp=0 tiles=31/575 pending=0 trees=10039 onStruct=False routeOff=3 road=羅便臣道 Robinson Road traffic=110 crashes=0 buildings=357/1542 rails=109389/280509 broken=0
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 164 unused Assets to reduce memory usage. Loaded Objects now: 35487.
+Total: 41.108175 ms (FindLiveObjects: 2.447606 ms CreateObjectMapping: 0.680499 ms MarkObjects: 37.652057 ms  DeleteObjects: 0.327451 ms)
+
+SMOKE corridor signs memory: own 7.6 MB; allocated 218 MB with signs, 215 MB after unloading
+URP: quality rung 0 (scale 0.80, MSAA 4x, detail 0, reflections True, shadows 90 m; GPU 1.0/0.0 ms, thermal 0)
+Unloading 2 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 12.061774 ms
+Unloading 6724 unused Assets to reduce memory usage. Loaded Objects now: 2308.
+Total: 69.461933 ms (FindLiveObjects: 0.435863 ms CreateObjectMapping: 0.159418 ms MarkObjects: 59.758460 ms  DeleteObjects: 9.107722 ms)
+
+SMOKE done ok=True errors=0 total 69.9s
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
