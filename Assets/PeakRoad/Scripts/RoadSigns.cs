@@ -45,8 +45,8 @@ public class RoadSigns : MonoBehaviour {
     // so a cell costs one draw call; near cells 512 m (about 8 within the 450 m radius + a cell)
     const float InstCell = 256f, NearPanelCell = 512f, FarPanelCell = 1024f;
 
-    public static readonly string[] Rules = { "road", "building", "deck", "support", "tunnel", "water", "photo", "pier", "bounds" };
-    enum Rule { Road, Building, Deck, Support, Tunnel, Water, Photo, Pier, Bounds }
+    public static readonly string[] Rules = { "road", "building", "deck", "support", "tunnel", "water", "photo", "pier", "bounds", "barrier" };
+    enum Rule { Road, Building, Deck, Support, Tunnel, Water, Photo, Pier, Bounds, Barrier }
     public static readonly string[] Kinds = { "direction", "street", "speed" };
 
     class Model {
@@ -104,7 +104,7 @@ public class RoadSigns : MonoBehaviour {
         $"{kept.Count} signs (direction {counts[0, 0] + counts[0, 1]}, street {counts[1, 0] + counts[1, 1]}, speed {counts[2, 0] + counts[2, 1]}; " +
         $"Shenzhen {counts[0, 0] + counts[1, 0] + counts[2, 0]}, Hong Kong {counts[0, 1] + counts[1, 1] + counts[2, 1]}), " +
         $"structures {instances} instances of {modelsUsed} models, panels {panelCount} in {panelCells.Count} cells; " +
-        $"dropped road {dropped[0]} building {dropped[1]} deck {dropped[2]} support {dropped[3]} tunnel {dropped[4]} water {dropped[5]} photo {dropped[6]} pier {dropped[7]} bounds {dropped[8]}; " +
+        $"dropped road {dropped[0]} building {dropped[1]} deck {dropped[2]} support {dropped[3]} tunnel {dropped[4]} water {dropped[5]} photo {dropped[6]} pier {dropped[7]} bounds {dropped[8]} barrier {dropped[9]}; " +
         $"own {OwnBytes / (1024f * 1024f):0.0} MB; {loadMs:0} ms";
 
     // the signs' own memory: atlases, structure and panel meshes, instance matrices
@@ -263,7 +263,13 @@ public class RoadSigns : MonoBehaviour {
             float foot = s.p.y - (gantry ? GantryBelow : 0f);
             foreach (var leg in m.legs) {
                 var x = Leg(s, rot, leg);
-                if (s.deck) { if (!w.DeckAt(x, DeckReach, foot, SupportTol)) return (int)Rule.Support; continue; }
+                if (s.deck) {
+                    if (!w.DeckAt(x, DeckReach, foot, SupportTol)) return (int)Rule.Support;
+                    // road-fix-2 removed this leg's parapet sample (merge/diverge gore): drop the
+                    // sign rather than leave its pole alone where cars cross (sign_rf2_check.py)
+                    if (!w.DeckBarrierDrawn(x, foot)) return (int)Rule.Barrier;
+                    continue;
+                }
                 float g = w.SignGround(x, s.p.y, SupportNear);
                 if (gantry ? g < foot - SupportTol || g > s.p.y + GantryUp : Mathf.Abs(g - foot) > SupportTol) return (int)Rule.Support;
             }

@@ -66,6 +66,39 @@ public partial class CorridorWorld {
         return false;
     }
 
+    // road-fix-2 x road-signs: a deck-mounted sign leg stands in its bridge's parapet line
+    // (lateral offset half + 0.345, deck height = foot). Where road-fix-2 does not draw that
+    // parapet sample (another same-level carriageway holds it: a merge/diverge gore), the pole
+    // would stand alone in the gore, so RoadSigns drops the sign (rule "barrier"). The leg may
+    // sit a few metres past the deck's first/last point (the gore), hence the longitudinal
+    // overshoot allowance; the nearest parapet line wins. No candidate: keep the sign.
+    // Offline replica + counts: read/tools/sign_rf2_check.py (231 deck signs, 1 dropped).
+    public bool DeckBarrierDrawn(Vector2 q, float foot) {
+        if (segBarrier == null) return true;
+        if (!grid.TryGetValue(Key(Mathf.FloorToInt(q.x / Cell), Mathf.FloorToInt(q.y / Cell)), out var l)) return true;
+        float bestErr = 0.8f; int bestSeg = -1; float bestT = 0f;
+        foreach (var i in l) {
+            var s = segs[i];
+            if ((s.flags & BridgeFlag) == 0 || (s.flags & TunnelFlag) != 0) continue;
+            var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
+            float len = ab.magnitude; if (len < 1e-4f) continue;
+            float tRaw = Vector2.Dot(q - a, ab) / (len * len);
+            float over = tRaw < 0f ? -tRaw * len : tRaw > 1f ? (tRaw - 1f) * len : 0f;
+            if (over > 6f) continue;
+            float t = Mathf.Clamp01(tRaw);
+            var c = a + ab * t;
+            var rr = roadRight[s.road];
+            var rvec = Vector2.Lerp(new Vector2(rr[s.idx].x, rr[s.idx].z), new Vector2(rr[s.idx + 1].x, rr[s.idx + 1].z), t);
+            if (rvec.sqrMagnitude < 1e-8f) continue;
+            rvec.Normalize();
+            float err = Mathf.Abs(Mathf.Abs(Vector2.Dot(q - c, rvec)) - (SegHalf(s, t) + BridgeBarrierOff));
+            if (err > bestErr) continue;
+            if (Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - foot) > 0.6f) continue;
+            bestErr = err; bestSeg = i; bestT = t;
+        }
+        return bestSeg < 0 || BarrierBit(bestSeg, q, bestT);
+    }
+
     // inside a tunnel tube: within side of a tunnel carriageway's edge, with [yLo, yHi] overlapping
     // [surface - 0.5, surface + top]
     public bool InTunnelTube(Vector2 q, float side, float top, float yLo, float yHi) {
