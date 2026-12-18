@@ -54,8 +54,8 @@ public class GarageShowroom : MonoBehaviour {
         // the game's URP asset allows 0 additional lights per object (the road
         // game runs on the sun alone); the showroom's point lights need a few
         if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) {
-            addLightsLimit = urp.additionalLightsPerObjectLimit;
-            if (addLightsLimit < 4) urp.additionalLightsPerObjectLimit = 4;
+            addLightsLimit = urp.maxAdditionalLightsCount;
+            if (addLightsLimit < 4) urp.maxAdditionalLightsCount = 4;
         }
         var sun = AddLight("ShowroomKey", LightType.Directional, new Color(1f, 0.90f, 0.76f), 1.15f,
                            new Vector3(0f, 8f, -2f));
@@ -217,7 +217,7 @@ public class GarageShowroom : MonoBehaviour {
         RenderSettings.ambientIntensity = ambIntensity; RenderSettings.fog = fog;
         RenderSettings.reflectionIntensity = reflectionIntensity;
         if (addLightsLimit >= 0 && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
-            urp.additionalLightsPerObjectLimit = addLightsLimit;
+            urp.maxAdditionalLightsCount = addLightsLimit;
         Destroy(root);   // hall, car, camera, lights, probe
         root = null;
     }
