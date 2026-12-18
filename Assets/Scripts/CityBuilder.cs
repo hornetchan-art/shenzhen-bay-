@@ -423,15 +423,18 @@ public class CityBuilder : MonoBehaviour {
         // The previous offset from Chunsun landed inside a building.
         car.transform.position = new Vector3(200, 1.2f, -68);
         car.transform.rotation = Quaternion.Euler(0, 91, 0);
-        // BaySpeed's own Hunyuan car first (4.68 m, fused wheels), U9X as fallback.
-        var bsCar = Resources.Load<GameObject>("bayspeed_car");
+        // The BaySpeed car picked in the menu first (acid hypercar / blue GT, fused
+        // wheels), the other own car next, U9X as fallback.
+        int ci = CarChoice.Index;
+        var bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
+        if (bsCar == null) { ci = 1 - ci; bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]); }
         var u9x = bsCar != null ? null : Resources.Load<GameObject>("u9x");
         if (bsCar != null) {
             var inst = Instantiate(bsCar);
-            NormalizeCarModel(inst, 4.68f);
+            NormalizeCarModel(inst, CarChoice.Lengths[ci]);
             inst.transform.SetParent(car.transform, false);
             foreach (var carCol in inst.GetComponentsInChildren<Collider>()) Destroy(carCol);
-            var tex = Resources.Load<Texture2D>("bayspeed_car_tex");
+            var tex = Resources.Load<Texture2D>(CarChoice.Textures[ci]);
             if (tex != null) {   // one shared material, as in PeakRoadGame.BuildHypercar
                 var m = Urp.Lit(Color.white, 0.15f, 0.65f);
                 m.mainTexture = tex;

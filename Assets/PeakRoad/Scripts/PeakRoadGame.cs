@@ -547,26 +547,29 @@ public partial class PeakRoadGame : MonoBehaviour {
 
     GameObject BuildHypercar() {
         var root = new GameObject("PlayerHypercar");
-        // BaySpeed's own car first (Assets/Resources/bayspeed_car.fbx: original acid-green
-        // hypercar generated in Hunyuan3D from our own three-view, multi-view 50k, converted
-        // to FBX at 4.68 x 2.03 x 1.12 m, texture 4K; wheels are fused into the body, so no
-        // wheel spin/steer animation). Falls back to the U9X below, then the procedural car.
-        var bsCar = Resources.Load<GameObject>("bayspeed_car");
+        // The BaySpeed car picked in the menu first (acid-green hypercar 4.68 m or
+        // deep-blue GT 4.85 m; both original Hunyuan3D multi-view 50k models from our own
+        // three-views, converted to FBX at 2.03 m wide, texture 4K; wheels are fused into
+        // the body, so no wheel spin/steer animation). Falls back to the other own car,
+        // then the U9X below, then the procedural car.
+        int ci = CarChoice.Index;
+        var bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
+        if (bsCar == null) { ci = 1 - ci; bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]); }
         if (bsCar != null) {
             var inst = Instantiate(bsCar);
-            CityBuilder.NormalizeCarModel(inst, 4.68f);
+            CityBuilder.NormalizeCarModel(inst, CarChoice.Lengths[ci]);
             inst.transform.SetParent(root.transform, false);
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
             // One textured material for the whole car. Assign the 4K base-colour map from
             // Resources directly (FBX-embedded textures are unreliable on import, as the
             // U9X showed); the paint is baked into the texture, so 车色 does not recolour it.
-            var tex = Resources.Load<Texture2D>("bayspeed_car_tex");
+            var tex = Resources.Load<Texture2D>(CarChoice.Textures[ci]);
             var mat = Urp.Lit(Color.white, 0.15f, 0.65f);
             if (tex != null) mat.mainTexture = tex;
             foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = mat;
             paintMats = new List<Material>();
             AddBlobShadow(root);
-            Debug.Log($"PeakRoad: using BaySpeed car, texture {(tex != null ? "4K" : "MISSING")}");
+            Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, texture {(tex != null ? "4K" : "MISSING")}");
             return root;
         }
         // Prefer the U9X model (Assets/Resources/u9x.fbx: "2024 BYD Yangwang U9" by Ddiaz Design,
