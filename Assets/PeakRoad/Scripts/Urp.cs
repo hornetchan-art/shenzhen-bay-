@@ -57,6 +57,16 @@ public static class Urp {
     public static Material CarPaint(Color c, string name = "paint") =>
         new Material(Template("CarPaint", "PeakRoad/CarPaint")) { color = c, name = name };
 
+    // BaySpeed own cars: 4K base-colour map + paint mask, recoloured only inside the
+    // mask (PeakRoad/CarPaintMask); CarPaint.Apply sets colour/amount from the swatches
+    public static Material CarPaintMask(Texture tex, Texture mask, float paintLum) {
+        var m = new Material(Template("CarPaintMask", "PeakRoad/CarPaintMask")) { name = "paint" };
+        if (tex != null) m.SetTexture("_BaseMap", tex);
+        if (mask != null) m.SetTexture("_PaintMask", mask);
+        m.SetFloat("_PaintLum", paintLum);
+        return m;
+    }
+
     // sea water with wind waves (PeakRoad/Water, wave normal map Resources/PeakRoad/pbr/sea_normal);
     // falls back to a plain glossy colour
     public static Material Water(Color fallback) {
