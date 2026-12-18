@@ -76,6 +76,21 @@
 - 用户：“树和桥墩跟墙一样”（回答“路灯、树、桥墩、路牌柱子要不要能撞”）。树干和桥墩改成实心的（`TreeImpostors.Collide`、`CorridorWorld.CollidePiers`、`PeakRoadGame.CollideObstacles`，车按三个圆）；smoke 新加一行，沿路线检查会不会被树干或桥墩挡住。路灯和路牌柱子照旧能穿过。
 - 用户：“合并”。PR #5（`road-fix`）和 PR #4（`trees-hd`）合并到 `main`，`ios-latest` 重新出包。同时用户提了：“立交路面交汇还是有很多bug 你有系统的修路工具程序和推仓库吗”（修路第二轮 `road-fix-2`，立交交汇处）、“增加一个车库页可以导入fbx glb kn5 用装 glTFast 包 ？”和“这些模型没有自己的驾驶手感数据吗 车库里都可以改车色 可以自己调的”（车库 `garage`）。
 
+## 2026-12-17：路牌（分支 `road-signs`）
+
+- 用户：“你怎么做 blender5？一个路牌再套数据？”，然后“全部 深港 blender5”。三种牌都做，只做深港全程，支架用 Blender 5.2.6 建模（`sign_models.py`，16 个模型，格式 SGM1）；牌面按 OSM 数据排版、烘焙进两张 4096² 图集（`sign_faces.py`、`road_signs.py`，深圳按 GB 5768，香港按运输署样式、繁体）；游戏里实例化绘制、按距离显示（`RoadSigns.cs`）；`signscan.py` 独立检查；autoshot `mode: sign` 拍 14 处真实地点，和参考图对照。分支从 road-fix 的 5739437 开。
+- 合并 `main`（c337957：road-fix 81aa33e 和 trees-hd；再 00c7236：lan 撤回 BaySpeed 车和 V12 声音）。冲突两边都留：autoshot 的 trees 和 sign 两种模式、路灯同时避开 lan 的楼和路牌、smoke 先查树干桥墩再查路牌。重新烘焙时发现 road-fix 的按点路宽（`HWD1`）：烘焙用路段起点的半宽、检查用 width / 2，第一次扫描 road 26、support 6、tunnel 1；都改成沿路段插值（601e8f9）。第一次 smoke（run 50086855738）失败：游戏用 float32 再查，丢了一块柱子离 5 m 边界 0.1 mm 的路名牌；支撑规则留 1 cm 余量（bd0f43f，out07）。
+- 结果（out07）：5,811 块（去向 234、路名 5,196、限速 381；深圳 3,410、香港 2,401），文字 OSM 占深圳 90.5 %、香港 98.4 %；signscan 和游戏的检查都是 0 违规；smoke（run 50089358103）通过，网格 5.39 → 5.40 M 三角形，路牌自己 7.6 MB；14 处 CI 地点每处最多 20 次绘制、38.1k 三角形（run 50111740784，sign 模式限时 5,400 → 7,200 s，32de06a）。
+
+## 2026-12-17：修路机器人第二轮（立交，分支 `road-fix-2`）
+
+- 用户：“立交路面交汇还是有很多bug 你有系统的修路工具程序和推仓库吗 增加一个车库页可以导入fbx glb kn5 用装 glTFast 包 ？”，附元朗公路 20.9 km 和西九龍公路 39.6 km 两张截图。车库页另开分支 `garage` 做。分支从 `trees-hd` 的 48d80a8 开。
+- 原因：汇合 / 分出的地方每条桥都把护墙画满全长，内侧护墙斜穿另一条桥面的车道而车能开过去；宽的路端圆头能开上去但没画。全路网按种类查（J1–J6，`.agents/tasks/road-fix-2/bugs.md`）。
+- 9f43c23（FEAT-001，“修之前”，推成 `road-fix-2-before`）：`read/tools/interchange.py`（J1–J6）、`roadscan.py` 的 J 部分、`roadspot.py`；第一轮的 6 个脚本搬进 `read/tools/`；autoshot road_19–24。数字：J1 桥 25.21 km、隧道 6.61 km，J1c 28.81 / 7.55 km，J2 184 个 1,450 m²，J4 143，J3 60,489 m²。
+- fb310a2（FEAT-002）：同层车行道里的护墙和隧道侧墙不画，画出来的都是实的（`BarrierBlocks`，`StepCorridor` 3 行），同层重叠桥面画低 5 cm，汇合 / 分出点的桥路端画扇形补面。J1 → 0，J1c → 0，J2 → 5 个隧道端头，J4 → 4，路线换路穿过护墙 0 / 435、滨海 0 / 22。560735f：C# 和离线复现逐行对照（没改代码）。2e7ed8b：review 的意见（`pointUse` 用完释放、`JointBit` 不分配、`roadspot.py` 显示新规则）。PR #6，IPA `ios-road-fix-2`（2e7ed8b，`455958d3…49c5f3`）。
+- CI（2e7ed8b）：smoke 通过但加载 4.9 → 8.3 s；截图 road_19 / road_20 护墙没了，但 road_11（東區走廊）补面是一大块浅灰平面盖住车道线。6a22b25：补面只画在别的路面没盖住的地方（半圆减去别的路段的车行道四边形），UV 按米铺纯沥青；护墙判断每段收一次候选路段；autoshot road 模式 6600 s。smoke（run 50147726577）通过，加载 4.0 / 4.3 s，数字和 trees-hd 一样；29 张截图（run 50147732391）road_11 正常；IPA 重新出到 `ios-road-fix-2`（run 50149082793，SHA-256 `20723112…3fca`，下载核对一致）。
+- 剩下：J2 / J4 的隧道端头、J3 一部分、J5、J6（原因见 STATUS.md 已知问题）。路牌合进来时要按新的护墙再查一遍路牌杆。
+
 ## 完整提交列表
 
 日期、提交、作者、标题（标题太长的截到 200 字）。比这更新的提交用 `git log` 看。

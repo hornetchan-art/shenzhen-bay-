@@ -92,7 +92,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         SetupWorld();                                  // camera first, so the loading screen renders
         yield return null;
         if (map.MergedWorld) {
-            loadingTotal = 22;
+            loadingTotal = 23;
             if (!Stage("世界和高度", () => {
                 // floating origin: everything of the world hangs under WorldRoot, which is shifted
                 // so the car stays within ~1 km of Unity's origin (coordinates here reach 24 km,
@@ -129,9 +129,10 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
             Stage("香港楼宇", world.LoadBuildings); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
-            Stage("山林", () => forestTrees = world.LoadForest()); yield return null;
-            Stage("路灯", () => world.BuildLamps(LampBlocked)); yield return null;
+            Stage("山林", () => forestTrees = world.LoadForest(p => InSign(p, 1))); yield return null;
+            Stage("路灯", () => world.BuildLamps(p => LampBlocked(p) || InSign(p, 2))); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
+            Stage("路牌", BuildSigns); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -188,6 +189,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (forestTrees != null) forestTrees.follow = car;
         if (world != null) {
             world.follow = car;
+            if (signs != null) signs.follow = car;
             if (world.Rails != null) {                       // guardrails: drawn near the car, broken by it
                 world.Rails.follow = car;
                 world.Rails.Ground = world.Ground;
@@ -908,13 +910,15 @@ public partial class PeakRoadGame : MonoBehaviour {
         var hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead);
         // OSM junctions where a structure ends a few metres off the level of the road it meets
         if (!hit.ok && onStruct && here.ok && world.BeyondSegmentEnd(here.seg, np)) hit = world.Query(np, ys, true, 6.5f, curRoad, curLead);
+        bool barrier = world.BarrierBlocks(here, hit, p, np); if (barrier) hit = default;
         if (!hit.ok) {
             // the road edge is a wall on bridges, in tunnels and around The Peak, and wherever
             // the ground beside it is water, a steep cut slope (> 37 degrees, a rise of more than
             // 0.75 m per metre; leaving a ground road measured over EdgeRun, so kerbs and road
             // edges are driven over) or the map edge (expressways: their guardrails are solid
             // where they stand, Rails.Collide above)
-            bool walled = here.ok && (here.structure || world.IsPhoto(p));
+            // drawn parapets and tunnel walls are solid; where another carriageway at the same level holds them they are not drawn
+            bool walled = here.ok && (here.structure || barrier || world.IsPhoto(p));
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
@@ -1304,8 +1308,11 @@ public partial class PeakRoadGame : MonoBehaviour {
                         }
                         float h = 6f + (float)rnd.NextDouble() * 6f;
                         int seed = rnd.Next();
-                        trees.Add(new Vector3(tp.x, world.Ground(tp) - 0.3f, tp.y), h, TreeImpostors.ForHeight(h, seed),
-                                  (float)rnd.NextDouble() * 6.283f, 0.85f + 0.25f * (float)rnd.NextDouble());
+                        float rot = (float)rnd.NextDouble() * 6.283f, tint = 0.85f + 0.25f * (float)rnd.NextDouble();
+                        // a road sign stands here: skip only the tree (its numbers are drawn as before,
+                        // so every other tree keeps its position and shape)
+                        if (InSign(tp, 0)) continue;
+                        trees.Add(new Vector3(tp.x, world.Ground(tp) - 0.3f, tp.y), h, TreeImpostors.ForHeight(h, seed), rot, tint);
                     }
                 }
                 run += len;

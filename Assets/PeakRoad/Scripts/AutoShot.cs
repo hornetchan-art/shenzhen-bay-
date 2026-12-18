@@ -74,6 +74,14 @@ public partial class AutoShot : MonoBehaviour {
             Application.Quit(0);
             yield break;
         }
+        // -autoshot-signs (autoshot.yml mode sign): the road signs at 11 real places (AutoShotSigns.cs)
+        if (merged && System.Array.IndexOf(args, "-autoshot-signs") >= 0) {
+            yield return SignSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         // -autoshot-trees (autoshot.yml mode trees): the tree spots, before/after the HD trees
         if (merged && System.Array.IndexOf(args, "-autoshot-trees") >= 0) {
             yield return TreeSpots(dir, game, log, clock);
@@ -231,6 +239,8 @@ public partial class AutoShot : MonoBehaviour {
     }
 
     // The spots of the road bugs (.agents/tasks/road-fix/bugs.md: steps, ridges, wedge gaps, levels),
+    // and road_19-24 the interchange bugs of road-fix-2 (.agents/tasks/road-fix-2/bugs.md, J kinds: parapets
+    // in another deck's lanes at merges and diverges, width notches, twin tubes overlapping),
     // photographed the same way before and after the fixes (-autoshot-road). Route spots by metres along
     // the route, world spots by position and heading; cameras: the game's own chase camera, or low
     // (beside the car, at the road), high (above and behind) and side (far to the right).
@@ -255,6 +265,12 @@ public partial class AutoShot : MonoBehaviour {
             ("road_16_bay_bridge_lamps", 5600f, 0, 0, 0, new[] { "side" }),
             ("road_17_tsing_kwai_deck", 36480f, 0, 0, 0, new[] { "chase" }),
             ("road_18_kwai_chung", 37700f, 0, 0, 0, new[] { "side" }),
+            ("road_19_yuen_long_merge", 20850f, 0, 0, 0, new[] { "chase", "high" }),
+            ("road_20_wkh_diverge", 39540f, 0, 0, 0, new[] { "chase", "high" }),
+            ("road_21_tsing_kwai_merge", 38410f, 0, 0, 0, new[] { "chase" }),
+            ("road_22_whc_tubes", 44390f, 0, 0, 0, new[] { "chase" }),
+            ("road_23_ting_kau_notch", 30260f, 0, 0, 0, new[] { "high" }),
+            ("road_24_glenealy_robinson", 49000f, 0, 0, 0, new[] { "high" }),
         };
         foreach (var sp in spots) {
             phase = "road " + sp.name;

@@ -522,6 +522,13 @@ public class CityBuilder : MonoBehaviour {
             return b;
         }
         var b1 = Measure();
+        // An FBX whose space transform was not baked imports nose-down in Unity
+        // (length along Y, as the GT/U8 first did on device): stand it up, nose
+        // from -Y to +Z. Correctly exported cars have height along Y, untouched.
+        if (b1.size.y > Mathf.Max(b1.size.x, b1.size.z) * 1.3f) {
+            inst.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            b1 = Measure();
+        }
         float len = Mathf.Max(b1.size.x, b1.size.z);
         if (len > 0.0001f) inst.transform.localScale = Vector3.one * (targetLength / len);
         Vector3 front = Vector3.zero, rear = Vector3.zero; bool haveF = false, haveR = false;
@@ -533,7 +540,7 @@ public class CityBuilder : MonoBehaviour {
             Vector3 nose = front - rear; nose.y = 0;
             if (nose.sqrMagnitude > 0.0001f) {
                 float yaw = Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg;
-                inst.transform.localRotation = Quaternion.Euler(0, -yaw, 0);
+                inst.transform.localRotation = Quaternion.Euler(0, -yaw, 0) * inst.transform.localRotation;
             }
         }
         var b2 = Measure();

@@ -125,11 +125,12 @@ public class GameMenu : MonoBehaviour {
         "电动超跑 · 4.68m · V12声浪", "GT跑车 · 4.85m · V12声浪", "硬派SUV · 5.28m · 可浮水" };
     void Garage() {
         float W = Hud.W, H = Hud.H;
-        Background();
-        Hud.Dim(new Color(0.02f, 0.03f, 0.05f, 0.55f));
-        Hud.TextShadow = 0.55f;
+        // its own full page: opaque showroom background, no welcome poster behind it
+        Hud.Dim(new Color(0.035f, 0.045f, 0.065f, 1f));
+        Hud.TextShadow = 0f;
         float x0 = Hud.SafeL + 24f, y0 = Hud.SafeT + 14f;
-        Hud.Text(x0, y0 + 22f, "车库", Hud.Cjk, 24f, Hud.Label);
+        Hud.Text(x0, y0 + 24f, "车库", Hud.Cjk, 26f, Hud.Label);
+        Hud.Text(x0 + 64f, y0 + 22f, "选一台车 · 导入 GLB/KN5", Hud.Cjk, 12f, Hud.Secondary);
         Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
         Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
         if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) garage = false;
