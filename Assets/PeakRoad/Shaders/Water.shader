@@ -29,7 +29,6 @@ Shader "PeakRoad/Water" {
             half4 _Deep, _Shallow;
             float _Tile, _Strength, _Speed, _Smooth, _SmoothFar, _FarDistance, _FresnelMax;
         CBUFFER_END
-        float4 _WorldOrigin;   // floating origin (PeakRoadGame)
         struct Attributes { float4 positionOS : POSITION; };
         ENDHLSL
 

@@ -30,7 +30,6 @@ Shader "PeakRoad/PBRSurface" {
             half4 _BaseColor;
             float _NormalScale, _Tiling, _SmoothMin, _SmoothMax, _Macro, _Walls;
         CBUFFER_END
-        float4 _WorldOrigin;   // floating origin (PeakRoadGame)
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
         ENDHLSL
 
@@ -58,6 +57,7 @@ Shader "PeakRoad/PBRSurface" {
                 return o;
             }
             half4 frag(Varyings i) : SV_Target {
+                PR_GarageClip(i.positionWS + _WorldOrigin.xyz);
                 half3 n = normalize(i.normalWS);
                 float3 wp = i.positionWS + _WorldOrigin.xyz;
                 float2 uv = wp.xz / _Tiling;
@@ -110,10 +110,14 @@ Shader "PeakRoad/PBRSurface" {
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            float4 vert(Attributes v) : SV_POSITION {
-                return PR_ShadowPositionCS(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; };
+            Varyings vert(Attributes v) {
+                Varyings o;
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = PR_ShadowPositionCS(o.positionWS, TransformObjectToWorldNormal(v.normalOS));
+                return o;
             }
-            half4 frag() : SV_Target { return 0; }
+            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz); return 0; }
             ENDHLSL
         }
 
@@ -124,8 +128,14 @@ Shader "PeakRoad/PBRSurface" {
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            float4 vert(Attributes v) : SV_POSITION { return TransformObjectToHClip(v.positionOS.xyz); }
-            half4 frag() : SV_Target { return 0; }
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; };
+            Varyings vert(Attributes v) {
+                Varyings o;
+                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                return o;
+            }
+            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz); return 0; }
             ENDHLSL
         }
     }

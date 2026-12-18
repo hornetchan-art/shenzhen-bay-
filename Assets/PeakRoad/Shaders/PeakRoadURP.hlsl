@@ -17,6 +17,24 @@ half3 PR_VertexColor(half3 c)
 #endif
 }
 
+float4 _WorldOrigin;   // floating origin (PeakRoadGame): render position + this = world metres
+
+// The Bank of China Tower's underground garage (merged maps, CorridorGarage.cs): the baked
+// surface is cut away over the entrance ramp trench (u -58..-10, |v| <= 6.5 in the footprint
+// frame, above the ramp) and inside the 60 x 60 garage box below the plaza slab, so the
+// ramp and the garage interior are open. wp is in true world metres.
+void PR_GarageClip(float3 wp)
+{
+    float2 d = wp.xz - float2(12528.7, -13364.2);
+    float u = dot(d, float2(0.962, -0.274));
+    float v = dot(d, float2(0.274, 0.962));
+    if (u >= -58.0 && u <= -10.0 && abs(v) <= 6.5) {
+        float t = saturate((u + 58.0) / 48.0);
+        float ramp = lerp(-15.7, -21.0, t * t * (3.0 - 2.0 * t));
+        if (wp.y > ramp + 0.04) clip(-1);
+    } else if (abs(u) <= 30.0 && abs(v) <= 30.0 && wp.y < -17.45) clip(-1);
+}
+
 half3 PR_Lambert(half3 albedo, float3 positionWS, half3 normalWS)
 {
     Light light = GetMainLight(TransformWorldToShadowCoord(positionWS));

@@ -19,7 +19,6 @@ Shader "PeakRoad/TerrainBlend" {
         CBUFFER_START(UnityPerMaterial)
             float _Scale;
         CBUFFER_END
-        float4 _WorldOrigin;   // floating origin (PeakRoadGame): texture coordinates stay in world metres
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
         ENDHLSL
 
@@ -47,6 +46,7 @@ Shader "PeakRoad/TerrainBlend" {
                 return o;
             }
             half4 frag(Varyings i) : SV_Target {
+                PR_GarageClip(i.positionWS + _WorldOrigin.xyz);
                 float3 p = (i.positionWS + _WorldOrigin.xyz) / _Scale;
                 // two ground textures at different scales break up visible tiling
                 half3 g1 = SAMPLE_TEXTURE2D(_Ground, sampler_Ground, p.xz).rgb;
@@ -71,10 +71,14 @@ Shader "PeakRoad/TerrainBlend" {
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            float4 vert(Attributes v) : SV_POSITION {
-                return PR_ShadowPositionCS(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; };
+            Varyings vert(Attributes v) {
+                Varyings o;
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = PR_ShadowPositionCS(o.positionWS, TransformObjectToWorldNormal(v.normalOS));
+                return o;
             }
-            half4 frag() : SV_Target { return 0; }
+            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz); return 0; }
             ENDHLSL
         }
 
@@ -85,8 +89,14 @@ Shader "PeakRoad/TerrainBlend" {
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            float4 vert(Attributes v) : SV_POSITION { return TransformObjectToHClip(v.positionOS.xyz); }
-            half4 frag() : SV_Target { return 0; }
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; };
+            Varyings vert(Attributes v) {
+                Varyings o;
+                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                return o;
+            }
+            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz); return 0; }
             ENDHLSL
         }
     }

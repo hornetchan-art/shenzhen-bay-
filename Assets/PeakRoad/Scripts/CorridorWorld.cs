@@ -1363,6 +1363,13 @@ public partial class CorridorWorld : MonoBehaviour {
             float g = float.MaxValue; foreach (var q in pts) g = Mathf.Min(g, Ground(q));
             float baseY = g - 1.5f, top = g + h;
             var centre = Vector2.zero; foreach (var q in pts) centre += q; centre /= np;
+            // Bank of China Tower: our landmark model stands here (BuildHongKongLandmarks)
+            // over its underground garage (CorridorGarage), so the OSM box is not drawn;
+            // its footprint stays solid on the plaza
+            if (h >= 40f && h <= 60f && (centre - new Vector2(12528.7f, -13364.2f)).sqrMagnitude < 4f) {
+                AddCollider(pts, baseY, top);
+                continue;
+            }
             if (photo) PhotoBuildings++;
             if (hasWall) measured++;
             // the facade textures are mid-grey photos: twice the measured colour brings them to it

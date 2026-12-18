@@ -24,6 +24,12 @@ public class PhotoTiles : MonoBehaviour {
     // material for the tiles (null: URP Unlit, textured); the corridor's photomesh buildings use
     // PeakRoad/BuildingFar, which needs the building centres of PRT2 tiles (uv2)
     public Material Template;
+    // standalone Peak Road: tiles whose circle meets this oriented box (centre, axes, half
+    // width, frame metres) use ClipTemplate instead (PeakRoad/PhotoClip cuts the photomesh
+    // Bank of China Tower out where our landmark model stands); null: no clipping
+    public Material ClipTemplate;
+    public Vector2 ClipCentre, ClipAxisU, ClipAxisV;
+    public float ClipHalf;
     public float LoadRadius = 900f, UnloadRadius = 1150f;
     public float BudgetMs = 3f;       // loading time per frame (at least one tile per frame)
     // corridor buildings: the radii follow Urp.PhotoFar (the frame-rate guard's detail level),
@@ -118,7 +124,8 @@ public class PhotoTiles : MonoBehaviour {
         var go = new GameObject(t.id);
         go.transform.SetParent(transform, false);
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var mat = Template != null ? new Material(Template) : Urp.Unlit(Color.white);   // the photo already contains the light
+        var mat = ClipTemplate != null && ClipIntersects(t) ? new Material(ClipTemplate)
+                : Template != null ? new Material(Template) : Urp.Unlit(Color.white);   // the photo already contains the light
         if (t.tex != null) {
             var tex = Resources.Load<Texture2D>(Folder + "/tiles/" + t.tex);
             if (tex != null) { tex.wrapMode = TextureWrapMode.Clamp; mat.mainTexture = tex; textures[i] = tex; }
@@ -128,6 +135,14 @@ public class PhotoTiles : MonoBehaviour {
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // the photo contains its shadows
         go.layer = Urp.NoReflectLayer;
         live[i] = go;
+    }
+
+    // the tile's circle meets the clip box (centre clamped into the box, in its axes)
+    bool ClipIntersects(Tile t) {
+        var d = new Vector2(t.c[0], t.c[2]) - ClipCentre;
+        float du = Vector2.Dot(d, ClipAxisU) - Mathf.Clamp(Vector2.Dot(d, ClipAxisU), -ClipHalf, ClipHalf);
+        float dv = Vector2.Dot(d, ClipAxisV) - Mathf.Clamp(Vector2.Dot(d, ClipAxisV), -ClipHalf, ClipHalf);
+        return du * du + dv * dv <= t.r * t.r;
     }
 
     void Unload(int i) {
