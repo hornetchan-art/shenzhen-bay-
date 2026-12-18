@@ -128,13 +128,16 @@ public class GameMenu : MonoBehaviour {
     // needs GLB conversion) top-right. Without the showroom model it falls
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
-    static readonly Texture2D[] previews = new Texture2D[5];
+    static readonly Texture2D[] previews = new Texture2D[6];
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m" };
+        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m" };
     GarageShowroom showroom;
+
+    int seenPickVersion;
 
     void EnterGarage() {
         garage = true;
+        ImportedCar.CheckPending();   // share-sheet "Open in" file, if any
         imported = ImportedCar.Scan();
         if (showroom == null) {
             var go = new GameObject("GarageShowroom");
@@ -157,11 +160,22 @@ public class GameMenu : MonoBehaviour {
         float x0 = Hud.SafeL + 24f, y0 = Hud.SafeT + 14f;
         Hud.Text(x0, y0 + 24f, "车库", Hud.Cjk, 26f, Hud.Label);
         Hud.Capsule(x0 + 2f, y0 + 32f, 44f, 2.5f, new Color(0.85f, 0.68f, 0.38f, 0.95f));   // showroom gold accent
-        Hud.Text(x0 + 64f, y0 + 22f, showroom != null ? "拖动旋转 · 选一台车" : "选一台车 · 导入 GLB/KN5",
+        Hud.Text(x0 + 64f, y0 + 22f, showroom != null ? "拖动旋转 · 选一台车" : "选一台车 · 导入 GLB/FBX/KN5/ZIP/7Z",
                  Hud.Cjk, 12f, Hud.Secondary);
         Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
         Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
         if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) { ExitGarage(); Hud.TextShadow = 0f; return; }
+
+        // a file just arrived via document picker / share sheet: select it
+        if (ImportedCar.PickVersion != seenPickVersion) {
+            seenPickVersion = ImportedCar.PickVersion;
+            imported = ImportedCar.Scan();
+            if (ImportedCar.LastPicked.Length > 0 && ImportedCar.Supported(ImportedCar.LastPicked)) {
+                CarChoice.ImportedPath = ImportedCar.LastPicked;
+                CarChoice.UseImported = true;
+                if (showroom != null) showroom.ShowImported();
+            }
+        }
 
         // import panel, top-right under the back button
         float iw = 312f, ix = W - Hud.SafeR - iw - 24f, iy = y0 + 42f;
@@ -170,20 +184,23 @@ public class GameMenu : MonoBehaviour {
         float ih = 34f + rows * 32f + (CarChoice.UseImported ? 34f : 6f);
         Hud.Glass(ix, iy, iw, ih, 16f, Hud.Kind.Card);
         Hud.Text(ix + 14f, iy + 22f, "导入车辆", Hud.Cjk, 14f, Hud.Label);
-        Hud.Text(ix + 72f, iy + 22f, "文件App > 我的iPhone > 湾区极速", Hud.Cjk, 10.5f, Hud.Secondary);
+        Hud.Text(ix + 72f, iy + 22f, "GLB/FBX/KN5/ZIP/7Z · 或分享到湾区极速", Hud.Cjk, 10.5f, Hud.Secondary);
+        Hud.Capsule(ix + iw - 132f, iy + 6f, 62f, 24f, new Color(0.85f, 0.68f, 0.38f, 0.95f));
+        Hud.Text(ix + iw - 101f, iy + 22f, "选择文件", Hud.Cjk, 12f, new Color(0.08f, 0.09f, 0.11f), 0);
+        if (Hud.Clicked(ix + iw - 132f, iy + 6f, 62f, 24f)) ImportedCar.PickFile();
         Hud.Capsule(ix + iw - 66f, iy + 6f, 52f, 24f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
         Hud.Text(ix + iw - 40f, iy + 22f, "刷新", Hud.Cjk, 12f, Hud.Label, 0);
         if (Hud.Clicked(ix + iw - 66f, iy + 6f, 52f, 24f)) imported = ImportedCar.Scan();
         float ly = iy + 34f;
         if (imported.Count == 0)
-            Hud.Text(ix + 14f, ly + 20f, "暂无导入文件 · 放 GLB/KN5 后刷新 · FBX需转GLB", Hud.Cjk, 11f, Hud.Tertiary);
+            Hud.Text(ix + 14f, ly + 20f, "暂无导入文件 · 点选择文件导入 GLB/FBX/KN5/ZIP/7Z", Hud.Cjk, 11f, Hud.Tertiary);
         for (int i = 0; i < imported.Count && i < 4; i++) {
             string f = imported[i];
             bool sup = ImportedCar.Supported(f);
             bool on = CarChoice.UseImported && CarChoice.ImportedPath == f;
             if (on) Hud.Round(ix + 6f, ly + i * 32f, iw - 12f, 28f, 10f, Hud.Alpha(new Color(0.85f, 0.68f, 0.38f), 0.35f));
             Hud.Text(ix + 14f, ly + i * 32f + 19f,
-                System.IO.Path.GetFileName(f) + (sup ? "" : "  (FBX: 请转GLB)"),
+                System.IO.Path.GetFileName(f) + (ImportedCar.IsArchive(f) ? "  (解压导入)" : ""),
                 Hud.Cjk, 12.5f, sup ? Hud.Label : Hud.Tertiary);
             if (on) Hud.Text(ix + iw - 14f, ly + i * 32f + 19f, "使用中", Hud.Cjk, 11.5f, Hud.Green, 1);
             if (sup && Hud.Clicked(ix + 6f, ly + i * 32f, iw - 12f, 28f)) {
@@ -201,6 +218,9 @@ public class GameMenu : MonoBehaviour {
                 if (showroom != null) showroom.ShowImported();
             }
         }
+
+        if (ImportedCar.Status.Length > 0)
+            Hud.Text(ix + 4f, iy + ih + 16f, ImportedCar.Status, Hud.Cjk, 11f, Hud.Secondary);
 
         // body colour swatches, bottom-right above the cards (same choice as the menu)
         float cardH = 86f, cardY = H - Hud.SafeB - cardH - 14f;
@@ -221,9 +241,9 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // the five own cars along the bottom; tapping one puts it on the plinth
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 48f) / 5f;
-        for (int i = 0; i < 5; i++) {
+        // the six own cars along the bottom; tapping one puts it on the plinth
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 60f) / 6f;
+        for (int i = 0; i < 6; i++) {
             float cx = x0 + i * (cw + 12f);
             bool on = !CarChoice.UseImported && CarChoice.Index == i;
             if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));

@@ -168,13 +168,21 @@ public class RoadSigns : MonoBehaviour {
             if (bad >= 0) { dropped[bad]++; continue; }
 
             counts[kind, region]++;
+            // user request: signs 2x bigger. Panels double in width/height about
+            // their bottom edge (clearance underneath unchanged); structures
+            // stretch vertically only, so legs stay planted where validated.
+            for (int k = 0; k < panels.Count; k++) {
+                var p = panels[k];
+                p.c.y += p.h * 0.5f; p.w *= 2f; p.h *= 2f;
+                panels[k] = p;
+            }
             int cls = kind == 0 ? 1 : 0;           // direction signs: far class
             foreach (var s in structs) {
                 if (s.model >= models.Count) continue;
                 var cell = new Vector2Int(Mathf.FloorToInt(s.p.x / InstCell), Mathf.FloorToInt(s.p.z / InstCell));
                 if (!instCells[cls].TryGetValue(cell, out var lists)) instCells[cls][cell] = lists = new List<Matrix4x4>[models.Count];
                 if (lists[s.model] == null) lists[s.model] = new List<Matrix4x4>();
-                lists[s.model].Add(Matrix4x4.TRS(s.p, Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f), Vector3.one));
+                lists[s.model].Add(Matrix4x4.TRS(s.p, Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f), new Vector3(1.4f, 1.9f, 1.4f)));
                 used[s.model] = true; instances++;
             }
             float pc = cls == 1 ? FarPanelCell : NearPanelCell;

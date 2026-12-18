@@ -4,8 +4,10 @@ using UnityEditor.Callbacks;
 using UnityEditor.iOS.Xcode;
 #endif
 
-// Let the player drop GLB/KN5 car files into the app from the iOS Files app
-// (On My iPhone > 湾区极速); the garage scans that Documents folder.
+// Let the player drop GLB/FBX/KN5/ZIP/7Z car files into the app from the iOS
+// Files app (On My iPhone > 湾区极速), and share them into the app from other
+// apps ("Open in 湾区极速" in the share sheet, handled by CarImport.mm).
+// The garage scans that Documents folder.
 public static class IosFileSharing {
     [PostProcessBuild(10)]
     public static void OnPostprocessBuild(BuildTarget target, string path) {
@@ -16,6 +18,25 @@ public static class IosFileSharing {
         plist.ReadFromFile(plistPath);
         plist.root.SetBoolean("UIFileSharingEnabled", true);
         plist.root.SetBoolean("LSSupportsOpeningDocumentsInPlace", true);
+
+        // document types we can open: our model/archive extensions
+        string[] exts = { "glb", "fbx", "kn5", "zip", "7z", "rar" };
+        var docTypes = plist.root.CreateArray("CFBundleDocumentTypes");
+        var utis = plist.root.CreateArray("UTImportedTypeDeclarations");
+        foreach (string ext in exts) {
+            string uti = "com.bayspeed.car." + ext;
+            var doc = docTypes.AddDict();
+            doc.SetString("CFBundleTypeName", ext.ToUpperInvariant() + " car file");
+            doc.SetString("CFBundleTypeRole", "Viewer");
+            doc.SetString("LSHandlerRank", "Alternate");
+            doc.CreateArray("LSItemContentTypes").AddString(uti);
+            var decl = utis.AddDict();
+            decl.SetString("UTTypeIdentifier", uti);
+            decl.SetString("UTTypeDescription", ext.ToUpperInvariant() + " car file");
+            decl.CreateArray("UTTypeConformsTo").AddString("public.data");
+            decl.CreateDict("UTTypeTagSpecification")
+                .CreateArray("public.filename-extension").AddString(ext);
+        }
         plist.WriteToFile(plistPath);
 #endif
     }

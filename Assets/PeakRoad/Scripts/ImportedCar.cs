@@ -16,9 +16,12 @@ using UnityEngine;
 //        CSP-encrypted kn5 cannot be read and is reported as such). DDS
 //        textures inside kn5 are not decoded - parts get flat colours from
 //        their material names, so a kn5 car looks plain but drives.
-//  FBX : no reliable pure-managed runtime loader exists and the repo has no
-//        Assimp/native plugin, so FBX is listed but not loadable - convert
-//        to GLB first (Blender: export glTF Binary).
+//  FBX : native ufbx (Assets/Plugins/iOS/ufbx.c + CarFbx.c wrapper), iOS only.
+//        Embedded textures load; external textures are looked up beside the file.
+//  ZIP/7Z/RAR: extracted with SharpCompress (Assets/Plugins/*.dll) into
+//        Documents/imported/<name>/, the biggest GLB/FBX/KN5 inside loads.
+// Files arrive via the garage 选择文件 document picker, the iOS share sheet
+// "Open in 湾区极速" (CarImport.mm), or dropping into Documents directly.
 public static class ImportedCar {
     public static string Dir => Application.persistentDataPath;
     public static string Status = "";
@@ -28,8 +31,16 @@ public static class ImportedCar {
         try {
             foreach (var f in Directory.GetFiles(Dir)) {
                 string e = Path.GetExtension(f).ToLowerInvariant();
-                if (e == ".glb" || e == ".kn5" || e == ".fbx") list.Add(f);
+                if (e == ".glb" || e == ".kn5" || e == ".fbx" ||
+                    e == ".zip" || e == ".7z" || e == ".rar") list.Add(f);
             }
+            // models extracted from archives earlier
+            string imp = Path.Combine(Dir, "imported");
+            if (Directory.Exists(imp))
+                foreach (var f in Directory.GetFiles(imp, "*", SearchOption.AllDirectories)) {
+                    string e = Path.GetExtension(f).ToLowerInvariant();
+                    if (e == ".glb" || e == ".kn5" || e == ".fbx") list.Add(f);
+                }
         } catch (Exception ex) { Status = ex.Message; }
         list.Sort();
         return list;
@@ -37,8 +48,53 @@ public static class ImportedCar {
 
     public static bool Supported(string path) {
         string e = Path.GetExtension(path).ToLowerInvariant();
-        return e == ".glb" || e == ".kn5";
+        return e == ".glb" || e == ".kn5" || e == ".fbx" ||
+               e == ".zip" || e == ".7z" || e == ".rar";
     }
+
+    public static bool IsArchive(string path) {
+        string e = Path.GetExtension(path).ToLowerInvariant();
+        return e == ".zip" || e == ".7z" || e == ".rar";
+    }
+
+    // ---- document picker / share-sheet bridge (CarImport.mm) ----
+    public static string LastPicked = "";
+    public static int PickVersion;
+
+    public static void PickFile() {
+        EnsurePicker();
+#if UNITY_IOS && !UNITY_EDITOR
+        PR_PickCarFile();
+#else
+        Status = "文件选择仅 iOS 可用";
+#endif
+    }
+
+    static void EnsurePicker() {
+        if (GameObject.Find("CarImportPicker") != null) return;
+        var go = new GameObject("CarImportPicker");
+        UnityEngine.Object.DontDestroyOnLoad(go);
+        go.AddComponent<CarImportPicker>();
+    }
+
+    // an "Open in" file can arrive before the garage exists; check on entry
+    public static void CheckPending() {
+        EnsurePicker();
+#if UNITY_IOS && !UNITY_EDITOR
+        IntPtr p = PR_PendingImport();
+        if (p != IntPtr.Zero) {
+            string path = System.Runtime.InteropServices.Marshal.PtrToStringAnsi(p);
+            if (!string.IsNullOrEmpty(path)) { LastPicked = path; PickVersion++; }
+        }
+#endif
+    }
+
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern void PR_PickCarFile();
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern IntPtr PR_PendingImport();
+#endif
 
     // Load the chosen file into root, replacing its current children on success.
     // The fallback own-car stays visible until the import is ready.
@@ -47,8 +103,15 @@ public static class ImportedCar {
             var holder = new GameObject("ImportedCar");
             holder.SetActive(false);
             string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (IsArchive(path)) {
+                string inner = ExtractArchive(path);
+                if (inner == null) { UnityEngine.Object.Destroy(holder); return; }
+                path = inner;
+                ext = Path.GetExtension(path).ToLowerInvariant();
+            }
             bool ok = ext == ".kn5" ? LoadKn5(path, holder.transform)
                     : ext == ".glb" ? await LoadGlb(path, holder.transform)
+                    : ext == ".fbx" ? LoadFbx(path, holder.transform)
                     : false;
             if (!ok || root == null) { UnityEngine.Object.Destroy(holder); return; }
             Normalize(holder, 4.8f);
@@ -107,6 +170,145 @@ public static class ImportedCar {
         }
         Status = "glTFast 接口不匹配";
         return false;
+    }
+
+
+    // ---------------- FBX via native ufbx ----------------
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern int PR_FbxLoad(string path, out int tris, out int mats);
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern int PR_FbxCopy(float[] pos, float[] nrm, float[] uv, int[] mat);
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern int PR_FbxMaterial(int i, float[] rgba,
+        System.Text.StringBuilder name, int nameLen,
+        out IntPtr texData, out int texLen,
+        System.Text.StringBuilder texName, int texNameLen);
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern void PR_FbxFree();
+#endif
+
+    static bool LoadFbx(string path, Transform parent) {
+#if UNITY_IOS && !UNITY_EDITOR
+        if (PR_FbxLoad(path, out int tris, out int matCount) == 0) {
+            Status = "FBX 解析失败"; PR_FbxFree(); return false;
+        }
+        try {
+            var pos = new float[tris * 9]; var nrm = new float[tris * 9];
+            var uv = new float[tris * 6]; var matIdx = new int[tris];
+            int t = PR_FbxCopy(pos, nrm, uv, matIdx);
+            var byMat = new Dictionary<int, List<int>>();
+            for (int i = 0; i < t; i++) {
+                if (!byMat.TryGetValue(matIdx[i], out var l)) byMat[matIdx[i]] = l = new List<int>();
+                l.Add(i);
+            }
+            var verts = new Vector3[t * 3]; var norms = new Vector3[t * 3]; var uvs = new Vector2[t * 3];
+            for (int i = 0; i < t * 3; i++) {
+                verts[i] = new Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+                norms[i] = new Vector3(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]);
+                uvs[i] = new Vector2(uv[i * 2], uv[i * 2 + 1]);
+            }
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = verts; mesh.normals = norms; mesh.uv = uvs;
+            mesh.subMeshCount = byMat.Count;
+            var mats = new Material[byMat.Count];
+            int sub = 0;
+            foreach (var kv in byMat) {
+                var idx = new int[kv.Value.Count * 3];
+                for (int i = 0; i < kv.Value.Count; i++) {
+                    idx[i * 3] = kv.Value[i] * 3; idx[i * 3 + 1] = kv.Value[i] * 3 + 1; idx[i * 3 + 2] = kv.Value[i] * 3 + 2;
+                }
+                mesh.SetTriangles(idx, sub);
+                mats[sub] = FbxMaterial(path, kv.Key, matCount);
+                sub++;
+            }
+            mesh.RecalculateBounds();
+            var go = new GameObject("fbx");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            return true;
+        } finally { PR_FbxFree(); }
+#else
+        Status = "FBX 导入仅 iOS 可用";
+        return false;
+#endif
+    }
+
+#if UNITY_IOS && !UNITY_EDITOR
+    static Material FbxMaterial(string fbxPath, int i, int matCount) {
+        var rgba = new float[4] { 0.8f, 0.8f, 0.8f, 1f };
+        string name = "", texName = "";
+        Texture2D tex = null;
+        if (i >= 0 && i < matCount) {
+            var nameSb = new System.Text.StringBuilder(256);
+            var texSb = new System.Text.StringBuilder(512);
+            if (PR_FbxMaterial(i, rgba, nameSb, 256, out IntPtr texData, out int texLen, texSb, 512) != 0) {
+                name = nameSb.ToString(); texName = texSb.ToString();
+                if (texData != IntPtr.Zero && texLen > 0) {
+                    var bytes = new byte[texLen];
+                    System.Runtime.InteropServices.Marshal.Copy(texData, bytes, 0, texLen);
+                    tex = new Texture2D(2, 2);
+                    if (!tex.LoadImage(bytes)) { UnityEngine.Object.Destroy(tex); tex = null; }
+                }
+            }
+        }
+        if (tex == null && texName.Length > 0) {
+            // external texture beside the FBX (or in a .fbm folder next to it)
+            string dir = Path.GetDirectoryName(fbxPath);
+            string file = Path.GetFileName(texName.Replace('\\', '/'));
+            foreach (string cand in new[] {
+                         Path.Combine(dir, file),
+                         Path.Combine(dir, Path.GetFileNameWithoutExtension(fbxPath) + ".fbm", file) }) {
+                if (!File.Exists(cand)) continue;
+                tex = new Texture2D(2, 2);
+                if (tex.LoadImage(File.ReadAllBytes(cand))) break;
+                UnityEngine.Object.Destroy(tex); tex = null;
+            }
+        }
+        string n = name.ToLowerInvariant();
+        if (n.Contains("glass")) return Urp.CarGlass();
+        var col = new Color(rgba[0], rgba[1], rgba[2], rgba[3]);
+        if (tex != null && col.r > 0.75f && col.g > 0.75f && col.b > 0.75f) col = Color.white;
+        var m = Urp.Lit(col, 0.1f, 0.6f);
+        if (tex != null) m.mainTexture = tex;
+        m.name = name.Length > 0 ? name : "fbx";
+        return m;
+    }
+#endif
+
+    // ---------------- ZIP / 7Z / RAR via SharpCompress ----------------
+    // Extracts model + texture files, returns the biggest model inside.
+    public static string ExtractArchive(string path) {
+        try {
+            string outDir = Path.Combine(Dir, "imported",
+                Path.GetFileNameWithoutExtension(path));
+            Directory.CreateDirectory(outDir);
+            string best = null; long bestSize = -1;
+            using (var archive = SharpCompress.Archives.ArchiveFactory.Open(path)) {
+                foreach (var entry in archive.Entries) {
+                    if (entry.IsDirectory || entry.Key == null) continue;
+                    string ext = Path.GetExtension(entry.Key).ToLowerInvariant();
+                    bool model = ext == ".glb" || ext == ".fbx" || ext == ".kn5";
+                    bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
+                                   ext == ".dds" || ext == ".tga" || ext == ".bmp";
+                    if (!model && !texture) continue;
+                    if (entry.Size > 300L * 1024 * 1024) continue;
+                    // flatten: no directory traversal out of outDir
+                    string dst = Path.Combine(outDir, Path.GetFileName(entry.Key));
+                    using (var src = entry.OpenEntryStream())
+                    using (var dstF = File.Create(dst)) src.CopyTo(dstF);
+                    if (model && entry.Size > bestSize) { best = dst; bestSize = entry.Size; }
+                }
+            }
+            if (best == null) Status = "压缩包里没有 GLB/FBX/KN5";
+            else Status = "已解压 " + Path.GetFileName(path);
+            return best;
+        } catch (Exception ex) {
+            Status = "解压失败: " + ex.Message;
+            Debug.LogWarning("ImportedCar archive: " + ex);
+            return null;
+        }
     }
 
     // ---------------- KN5 (unencrypted) ----------------
@@ -204,5 +406,13 @@ public static class ImportedCar {
             meshes++;
         }
         for (int i = 0; i < children; i++) ReadNode(br, go.transform, matNames, ref meshes);
+    }
+}
+
+public class CarImportPicker : MonoBehaviour {
+    public void OnPicked(string path) {
+        ImportedCar.LastPicked = path;
+        ImportedCar.PickVersion++;
+        ImportedCar.Status = "已收到 " + System.IO.Path.GetFileName(path);
     }
 }

@@ -538,6 +538,10 @@ public class CityBuilder : MonoBehaviour {
                 inst.transform.localRotation = Quaternion.Euler(0, -yaw, 0) * inst.transform.localRotation;
             }
         }
+        // The U9X imports upside down with its nose the right way round (seen on
+        // device): roll 180 degrees about the forward axis, nose stays forward.
+        if (inst.name.StartsWith("u9x"))
+            inst.transform.localRotation = Quaternion.Euler(0f, 0f, 180f) * inst.transform.localRotation;
         var b2 = Measure();
         inst.transform.localPosition = new Vector3(-b2.center.x, -b2.min.y, -b2.center.z);
         Debug.Log($"Car model normalized: rawSize={b1.size} scale={inst.transform.localScale.x:F1} finalSize={b2.size}");

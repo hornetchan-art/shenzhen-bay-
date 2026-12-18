@@ -599,15 +599,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             // (seen on device). Turning it 180 degrees about the side axis (X) fixed the roof but
             // swapped nose and tail, so roll it 180 degrees about the forward axis (Z) instead,
             // then stand it on the road again (wheels at y = 0, centred on the car root).
-            var holder = new GameObject("u9x").transform;
-            holder.SetParent(root.transform, false);
-            holder.localRotation = Quaternion.Euler(0f, 0f, 180f);
-            inst.transform.SetParent(holder, false);
-            var rends = inst.GetComponentsInChildren<Renderer>();
-            if (rends.Length > 0) {
-                var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds);
-                holder.localPosition = new Vector3(-bb.center.x, -bb.min.y, -bb.center.z);
-            }
+            inst.transform.SetParent(root.transform, false);
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
             // URP: the model's built-in Standard materials become URP Lit; the windows get the
             // car-glass shader (tinted, with the sky's reflection)

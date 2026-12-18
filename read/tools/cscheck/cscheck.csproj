@@ -20,4 +20,7 @@
   <ItemGroup>
     <PackageReference Include="UnityEngine.Modules" Version="2021.3.33" />
   </ItemGroup>
+  <ItemGroup>
+    <Reference Include="SharpCompress"><HintPath>$(Repo)Assets/Plugins/SharpCompress.dll</HintPath></Reference>
+  </ItemGroup>
 </Project>

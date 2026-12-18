@@ -7,15 +7,15 @@ using UnityEngine;
 // through a per-car paint mask (PeakRoad/CarPaintMask): swatch 0 keeps the baked paint,
 // the other swatches paint any colour inside the mask only.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster" };
-    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car" };
-    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask" };
+    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X" };
+    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x" };
+    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f };
-    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f };   // metres
+    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f };
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
@@ -23,12 +23,13 @@ public static class CarChoice {
         new Color(0.92f, 0.92f, 0.90f),   // pearl white amphibious SUV
         new Color(0.20f, 0.32f, 0.48f),   // steel blue GT100k (100k-face, glass separated)
         new Color(0.93f, 0.94f, 0.95f),   // pearl white flying Roadster (200k-face)
+        new Color(0.22f, 0.20f, 0.25f),   // U9X purple-grey (Ddiaz Design, CC BY-NC-SA)
     };
     // the SUV floats: in water it drives at up to 100 km/h instead of stopping at the shore
-    public static readonly bool[] Amphibious = { false, false, true, false, false };
+    public static readonly bool[] Amphibious = { false, false, true, false, false, false };
     public static bool AmphibiousSelected => Amphibious[Index];
     // the Roadster flies: past 100 km/h it gradually lifts, up to 100 m (PeakRoadGame)
-    public static readonly bool[] Flying = { false, false, false, false, true };
+    public static readonly bool[] Flying = { false, false, false, false, true, false };
     public static bool FlyingSelected => Flying[Index];
 
     // Assign materials by the FBX material names: the body ("Material_0") gets the
@@ -36,7 +37,10 @@ public static class CarChoice {
     // shader, and the GT100k's cockpit parts ("CockpitDark/Seat/Trim/Screen") their
     // own dark trim materials - none of them flattened into paint, so a recolour
     // never touches glass or interior. Returns the paint material.
+    public const int U9xIndex = 5;
+
     public static Material ApplyMaterials(GameObject inst, int ci) {
+        if (ci == U9xIndex) return ApplyU9xMaterials(inst);
         var tex = Resources.Load<Texture2D>(Textures[ci]);
         var mask = Resources.Load<Texture2D>(PaintMasks[ci]);
         var mat = Urp.CarPaintMask(tex, mask, PaintLum[ci]);
@@ -74,6 +78,42 @@ public static class CarChoice {
         else m = Urp.Lit(new Color(0.020f, 0.022f, 0.028f), 0f, 0.25f);
         m.name = "cockpit";
         return m;
+    }
+
+
+    // The U9X (Ddiaz Design U9, CC BY-NC-SA) keeps its own multi-material look:
+    // paint gets the clear-coat swatch colour, glass the car-glass shader, and
+    // everything else (carbon/details, textures lost on import) gloss black.
+    static Material ApplyU9xMaterials(GameObject inst) {
+        Material glassMat = null, paintMat = null;
+        foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+            var ms = r.sharedMaterials; bool changed = false;
+            for (int i = 0; i < ms.Length; i++) {
+                if (ms[i] == null) continue;
+                string n = ms[i].name.ToLowerInvariant();
+                if (n.Contains("glass")) { ms[i] = glassMat = glassMat != null ? glassMat : Urp.CarGlass(); changed = true; }
+                else if (n.Contains("carpaint") || n.Contains("paint")) {
+                    ms[i] = paintMat = paintMat != null ? paintMat : Urp.CarPaint(CarPaint.Color, ms[i].name);
+                    changed = true;
+                } else if (Urp.IsStandard(ms[i])) { ms[i] = Urp.FromStandard(ms[i]); changed = true; }
+            }
+            if (changed) r.sharedMaterials = ms;
+        }
+        foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+            var ms = r.materials; bool changed = false;
+            for (int i = 0; i < ms.Length; i++) {
+                if (ms[i] == null) continue;
+                string n = ms[i].name.ToLowerInvariant();
+                if (n.Contains("paint") || n.Contains("glass")) continue;
+                if (n.Contains("light")) { Urp.SetSurface(ms[i], 0f, 0.9f); changed = true; continue; }
+                ms[i].color = new Color(0.03f, 0.03f, 0.035f);
+                Urp.SetSurface(ms[i], 0.1f, n.Contains("carbon") ? 0.6f : 0.4f);
+                changed = true;
+            }
+            if (changed) r.materials = ms;
+        }
+        if (paintMat != null) CarPaint.Apply(new System.Collections.Generic.List<Material> { paintMat });
+        return paintMat;
     }
 
     public static int Index {
