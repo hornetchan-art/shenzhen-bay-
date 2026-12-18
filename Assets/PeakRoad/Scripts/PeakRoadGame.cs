@@ -570,16 +570,17 @@ public partial class PeakRoadGame : MonoBehaviour {
             CityBuilder.NormalizeCarModel(inst, CarChoice.Lengths[ci]);
             inst.transform.SetParent(root.transform, false);
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-            // One textured material for the whole car. Assign the 4K base-colour map from
-            // Resources directly (FBX-embedded textures are unreliable on import, as the
-            // U9X showed); the paint is baked into the texture, so 车色 does not recolour it.
+            // One paint-mask material for the whole car: 4K base-colour map + paint mask
+            // from Resources (FBX-embedded textures are unreliable on import, as the U9X
+            // showed). 车色 swatches recolour inside the mask only (swatch 0 = original).
             var tex = Resources.Load<Texture2D>(CarChoice.Textures[ci]);
-            var mat = Urp.Lit(Color.white, 0.15f, 0.65f);
-            if (tex != null) mat.mainTexture = tex;
+            var mask = Resources.Load<Texture2D>(CarChoice.PaintMasks[ci]);
+            var mat = Urp.CarPaintMask(tex, mask, CarChoice.PaintLum[ci]);
             foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = mat;
-            paintMats = new List<Material>();
+            paintMats = new List<Material> { mat };
+            CarPaint.Apply(paintMats);
             AddBlobShadow(root);
-            Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, texture {(tex != null ? "4K" : "MISSING")}");
+            Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, texture {(tex != null ? "4K" : "MISSING")}, paint mask {(mask != null ? "ok" : "MISSING")}, colour {CarPaint.Name}");
             if (CarChoice.UseImported) ImportedCar.LoadInto(root, CarChoice.ImportedPath);
             return root;
         }

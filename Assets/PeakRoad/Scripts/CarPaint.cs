@@ -42,6 +42,14 @@ public static class CarPaint {
 
     public static void Apply(List<Material> mats) {
         if (mats == null) return;
-        foreach (var m in mats) if (m != null) m.color = Color;
+        foreach (var m in mats) {
+            if (m == null) continue;
+            if (m.HasProperty("_PaintAmount")) {
+                // BaySpeed own cars (CarPaintMask): swatch 0 = original baked paint,
+                // any other swatch recolours inside the paint mask only
+                m.SetFloat("_PaintAmount", Index == 0 ? 0f : 1f);
+                m.SetColor("_PaintColor", Color);
+            } else m.color = Color;
+        }
     }
 }
