@@ -960,7 +960,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 np = p; v *= 0.3f; hit = here;
             }
         }
-        if (szCity != null) {                                               // lan's buildings
+        if (szCity != null && !(hit.ok && hit.structure)) {                 // lan's buildings (not in tunnels/on bridges)
             var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(np.x, ys, np.y));
             var lp = new Vector2(l3.x, l3.z);
             var n = szCity.Collide(ref lp, CarHalfW + 0.2f);
@@ -971,7 +971,8 @@ public partial class PeakRoadGame : MonoBehaviour {
                 hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead);
             }
         }
-        var nb = world.CollideBuildings(ref np, ys, CarHalfW + 0.2f);        // Hong Kong buildings
+        var nb = hit.ok && hit.structure ? Vector2.zero
+               : world.CollideBuildings(ref np, ys, CarHalfW + 0.2f);        // Hong Kong buildings (not in tunnels/on bridges)
         if (nb != Vector2.zero) { SolidHit(nb, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         var no = CollideObstacles(ref np, ys, fwd2);                           // bridge piers, tree trunks
         if (no != Vector2.zero) { SolidHit(no, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }

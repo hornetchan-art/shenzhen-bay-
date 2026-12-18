@@ -12,7 +12,8 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bTraffic, bHdr, bExit, bResume;
+    Rect bSheet, bSound, bHdr, bExit, bResume;
+    readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
     MiniMap miniMap;
@@ -113,7 +114,7 @@ public partial class PeakRoadGame {
             if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
-            else if (traffic != null && Hud.Contains(bTraffic, p)) { Traffic.On = !Traffic.On; traffic.SetVisible(Traffic.On); }
+            else if (traffic != null && TrafficTap(p)) { }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
             else for (int i = 0; i < bSwatch.Length; i++)
                 if (Hud.Contains(bSwatch[i], p)) { CarPaint.Index = i; CarPaint.Apply(paintMats); break; }
@@ -413,7 +414,7 @@ public partial class PeakRoadGame {
         Hud.Round(gx, gy, gw, rows * rowH, 12f, Hud.Alpha(Color.white, 0.08f));
         float ry = gy;
         bSound = SwitchRow(gx, ry, gw, rowH, "声音", !CarAudio.Muted, true); ry += rowH;
-        if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); bTraffic = SwitchRow(gx, ry, gw, rowH, "车流", Traffic.On, true); ry += rowH; } else bTraffic = new Rect();
+        if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
         if (hdrRow) {
             Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
             bool sw = Urp.HdrSwitchable;
@@ -441,6 +442,34 @@ public partial class PeakRoadGame {
         Hud.Capsule(gx + bw + 12f, by, bw, 44f, Hud.Blue);
         Hud.Text(gx + bw + 12f + bw / 2f, by + 27.5f, "继续", Hud.Cjk, 15f, Hud.Label, 0);
         bResume = Hud.Px(gx + bw + 12f, by, bw, 44f);
+    }
+
+    // 车流密度: 关 / 低 / 中 / 高 (高 = 深圳晚高峰) as a segmented control
+    void TrafficRow(float x, float y, float w, float h) {
+        Hud.Text(x + 16f, y + h / 2f + 5.5f, "车流", Hud.Cjk, 15f, Hud.Label);
+        string[] names = { "关", "低", "中", "高" };
+        int sel = Traffic.On ? Traffic.Density + 1 : 0;
+        float sw = 44f, sx = x + w - 16f - names.Length * sw, sy = y + (h - 30f) / 2f;
+        Hud.Round(sx, sy, names.Length * sw, 30f, 9f, Hud.Alpha(Color.white, 0.10f));
+        for (int i = 0; i < names.Length; i++) {
+            if (i == sel) Hud.Round(sx + i * sw + 2f, sy + 2f, sw - 4f, 26f, 7f, Hud.Alpha(Color.white, 0.92f));
+            Hud.Text(sx + i * sw + sw / 2f, sy + 20f, names[i], Hud.Cjk, 13f,
+                     i == sel ? new Color(0.08f, 0.09f, 0.11f) : Hud.Secondary, 0);
+            bTraffic[i] = Hud.Px(sx + i * sw, sy - 4f, sw, 38f);
+        }
+    }
+
+    bool TrafficTap(Vector2 p) {
+        for (int i = 0; i < bTraffic.Length; i++) {
+            if (!Hud.Contains(bTraffic[i], p)) continue;
+            if (i == 0) { Traffic.On = false; traffic.SetVisible(false); }
+            else {
+                Traffic.On = true; Traffic.Density = i - 1;
+                traffic.SetVisible(true); traffic.Populate();   // refill at the new density at once
+            }
+            return true;
+        }
+        return false;
     }
 
     // a list row with a label and an iOS-style switch (or, if it cannot change here, the state as text)

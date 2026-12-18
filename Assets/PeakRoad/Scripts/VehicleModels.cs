@@ -6,7 +6,8 @@ using UnityEngine;
 // side profile - bumpers, bonnet, wheel arches, boot -, a glasshouse leaning inwards with its
 // windscreen, rear window, pillars and side windows, wheels in the arches (tyres with shoulders,
 // dished rims with spokes, hubs), head and tail lights, indicators, grilles, number plates (Hong
-// Kong: white front, yellow rear; Shenzhen: blue, yellow on large vehicles), mirrors, door lines,
+// Kong: white front, yellow rear; Shenzhen: green NEV plates on 90% of cars, else blue,
+// yellow on large vehicles), mirrors, door lines,
 // sill trim; taxis with their roof sign, buses and minibuses with window bands, doors on the kerb
 // side, destination displays and their liveries. Each vertex carries its colour and its surface
 // in uv0 (smoothness, metalness, emission, clear coat) for PeakRoad/Vehicle, so a vehicle is one
@@ -20,7 +21,7 @@ public static class VehicleModels {
     static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
 
     // colours (sRGB) and surfaces (smoothness, metalness, emission, clear coat) of every part
-    public static void Palette(Color32 paint, Color32 accent, Color32 roof, bool hk, bool large, float metallic, float coat,
+    public static void Palette(Color32 paint, Color32 accent, Color32 roof, bool hk, bool large, bool nev, float metallic, float coat,
                                out Color32[] col, out Vector4[] surf) {
         int n = (int)P.Count;
         var cs = new Color32[n]; var ss = new Vector4[n];
@@ -40,8 +41,9 @@ public static class VehicleModels {
         Set(P.Black, C(10, 10, 11), 0.2f, 0f);
         Set(P.Chrome, C(205, 207, 211), 0.85f, 1f);
         var blue = C(28, 72, 170); var white = C(234, 234, 228); var yellow = C(236, 198, 40);
-        Set(P.Plate, hk ? white : large ? yellow : blue, 0.5f, 0f);
-        Set(P.PlateRear, hk ? yellow : large ? yellow : blue, 0.5f, 0f);
+        var green = C(105, 212, 160);   // Shenzhen NEV plate (pale green gradient, one colour here)
+        Set(P.Plate, hk ? white : nev ? green : large ? yellow : blue, 0.5f, 0f);
+        Set(P.PlateRear, hk ? yellow : nev ? green : large ? yellow : blue, 0.5f, 0f);
         Set(P.Display, C(255, 150, 30), 0.6f, 0f, 2.2f);       // LED destination display
         Set(P.Sign, C(240, 240, 236), 0.6f, 0f, 0.4f);         // taxi roof sign
     }
@@ -605,13 +607,13 @@ public static class VehicleModels {
     // the detailed model of a kind in its livery: paint = body (minibus: the roof colour), accent =
     // the second colour (taxi roof, minibus body, bus skirt and stripes, truck box)
     // a kind's palette: private cars in metallic paint, taxis, buses and trucks in solid colours
-    public static void KindPalette(int kind, Color32 paint, Color32 accent, bool hk, out Color32[] col, out Vector4[] surf) {
+    public static void KindPalette(int kind, Color32 paint, Color32 accent, bool hk, bool nev, out Color32[] col, out Vector4[] surf) {
         bool large = kind >= Minibus, solid = kind == Taxi || large;
-        Palette(paint, accent, kind == Taxi ? accent : paint, hk, large, solid ? 0.05f : 0.45f, large ? 0.5f : 1f, out col, out surf);
+        Palette(paint, accent, kind == Taxi ? accent : paint, hk, large, nev, solid ? 0.05f : 0.45f, large ? 0.5f : 1f, out col, out surf);
     }
 
-    public static Mesh Detailed(int kind, Color32 paint, Color32 accent, bool hk) {
-        KindPalette(kind, paint, accent, hk, out var col, out var surf);
+    public static Mesh Detailed(int kind, Color32 paint, Color32 accent, bool hk, bool nev = false) {
+        KindPalette(kind, paint, accent, hk, nev, out var col, out var surf);
         var k = new Kit(col, surf);
         switch (kind) {
             case Sedan: Car(k, SedanShape(false), kind); break;

@@ -1342,7 +1342,7 @@ public partial class CorridorWorld : MonoBehaviour {
             mats[f, 4] = Mat("shopfront", f == 1); mats[f, 5] = Mat(null, f == 1);
         }
         var tints = new[] { new Color32(255, 255, 255, 255), new Color32(214, 230, 255, 255), new Color32(255, 240, 216, 255), new Color32(230, 235, 230, 255) };
-        int measured = 0;
+        int measured = 0, portalSkipped = 0;
         // the facade texture array (PeakRoad/Facade): every building of a chunk in one mesh, a
         // facade chosen by its kind and height, tinted towards the colours measured on the photomesh
         bool arr = arr0;
@@ -1370,6 +1370,10 @@ public partial class CorridorWorld : MonoBehaviour {
                 AddCollider(pts, baseY, top);
                 continue;
             }
+            // a footprint over a tunnel/bridge carriageway (the portal/ventilation
+            // building at a tunnel mouth, drawn from a base at road level) would
+            // wall the entrance shut, visually and as a collider: skip it whole
+            if (FootprintOverStructure(pts, baseY, top)) { portalSkipped++; continue; }
             if (photo) PhotoBuildings++;
             if (hasWall) measured++;
             // the facade textures are mid-grey photos: twice the measured colour brings them to it
@@ -1433,7 +1437,34 @@ public partial class CorridorWorld : MonoBehaviour {
             for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i]);
         if (arr) for (int f = 0; f < 2; f++) Emit(fkits[f], "Buildings" + (f == 1 ? " near" : ""), Facades.Material(f == 1));
         var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
-        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings, {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}");
+        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}");
+    }
+
+    // a structure road's centreline runs through this footprint at a height the
+    // building would block (its base near the road, its top above the car)
+    bool FootprintOverStructure(List<Vector2> pts, float baseY, float top) {
+        if (segs == null || segs.Count == 0) return false;
+        Vector2 mn = pts[0], mx = pts[0];
+        foreach (var q in pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+        for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
+            for (int gy = Mathf.FloorToInt(mn.y / Cell); gy <= Mathf.FloorToInt(mx.y / Cell); gy++) {
+                if (!grid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    var s = segs[i];
+                    if (s.flags == 0) continue;
+                    foreach (var f in new[] { 0f, 0.5f, 1f }) {
+                        var q = Vector3.Lerp(s.a, s.b, f);
+                        if (q.y + s.lift < baseY - 3f || q.y + s.lift > top - 0.3f) continue;
+                        var p = new Vector2(q.x, q.z);
+                        bool inside = false;
+                        for (int a = 0, c = pts.Count - 1; a < pts.Count; c = a++)
+                            if ((pts[a].y > p.y) != (pts[c].y > p.y) &&
+                                p.x < (pts[c].x - pts[a].x) * (p.y - pts[a].y) / (pts[c].y - pts[a].y) + pts[a].x) inside = !inside;
+                        if (inside) return true;
+                    }
+                }
+            }
+        return false;
     }
 
     void AddCollider(List<Vector2> pts, float baseY, float top) {

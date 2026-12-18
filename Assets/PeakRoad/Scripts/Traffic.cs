@@ -39,6 +39,16 @@ public class Traffic : MonoBehaviour {
         get => PlayerPrefs.GetInt("traffic.on", 1) == 1;
         set { PlayerPrefs.SetInt("traffic.on", value ? 1 : 0); PlayerPrefs.Save(); }
     }
+    // traffic density, picked in the pause sheet: 0 low, 1 medium (the counts the
+    // game passes in), 2 high - Shenzhen rush hour: twice the cars, spawned
+    // closer together, shorter gaps and slower speeds (WantSpeed, Update)
+    public static readonly string[] DensityNames = { "低", "中", "高" };
+    public static int Density {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("traffic.density", 1), 0, 2);
+        set { PlayerPrefs.SetInt("traffic.density", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); }
+    }
+    static readonly float[] DensityScale = { 0.5f, 1f, 2f };
+    int Cap => Mathf.Min(cars.Count, Mathf.RoundToInt(count * DensityScale[Density] * Urp.DetailScale));
     public int Live { get; private set; }
     public int Crashes { get; private set; }
     public Vector2 PlayerVel;                // set by the game every frame
@@ -115,7 +125,7 @@ public class Traffic : MonoBehaviour {
                 }
             }
         }
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < count * 2; i++) {   // the high-density pool; Cap limits how many are live
             var car = new Car { go = new GameObject("car") };
             car.go.transform.SetParent(transform, false);
             car.go.layer = Urp.NoReflectLayer;          // not in the player's reflections
@@ -131,7 +141,7 @@ public class Traffic : MonoBehaviour {
             car.go.SetActive(false);
             cars.Add(car);
         }
-        Debug.Log($"Traffic: {count} cars, {spawnPts.Count} spawn points, {junctions.Count} junction points");
+        Debug.Log($"Traffic: {count} cars (pool {cars.Count}, density {DensityNames[Density]}), {spawnPts.Count} spawn points, {junctions.Count} junction points");
     }
 
     // fill the roads around the player (start of a race, teleport)
@@ -141,7 +151,7 @@ public class Traffic : MonoBehaviour {
         var f = PlayerFwd;
         foreach (var c in cars) { c.live = false; c.go.SetActive(false); }
         Live = 0;
-        foreach (var c in cars) if (Spawn(c, p2, f, 60f, 1500f)) Live++;
+        for (int i = 0; i < Cap; i++) if (Spawn(cars[i], p2, f, 60f, 1500f)) Live++;
         SetVisible(On);
     }
 
@@ -269,18 +279,19 @@ public class Traffic : MonoBehaviour {
                 accent = new[] { C(220, 220, 216), C(170, 172, 176), C(220, 120, 40) }[rnd.Next(3)];
                 break;
         }
-        var m = Models(c.kind, paint, accent, region != 0);
+        bool nev = region == 0 && c.kind != Kind.Truck && rnd.NextDouble() < 0.9;   // Shenzhen: 90% green NEV plates
+        var m = Models(c.kind, paint, accent, region != 0, nev);
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         c.halfLen = t.halfLen; c.halfW = t.halfW;
     }
 
     // the detailed and the simple mesh of a kind in a livery, made on first use
-    (Mesh near, Mesh far) Models(Kind k, Color32 paint, Color32 accent, bool hk) {
+    (Mesh near, Mesh far) Models(Kind k, Color32 paint, Color32 accent, bool hk, bool nev) {
         long key = ((long)k << 50) | ((long)paint.r << 42) | ((long)paint.g << 34) | ((long)paint.b << 26)
-                 | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 1L : 0L);
+                 | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 2L : 0L) | (nev ? 1L : 0L);
         if (models.TryGetValue(key, out var m)) return m;
-        var near = VehicleModels.Detailed((int)k, paint, accent, hk);
-        var far = SimpleModel(templates[k], (int)k, paint, accent, hk);
+        var near = VehicleModels.Detailed((int)k, paint, accent, hk, nev);
+        var far = SimpleModel(templates[k], (int)k, paint, accent, hk, nev);
         near.UploadMeshData(true); far.UploadMeshData(true);   // shared and static: no CPU copies
         models[key] = m = (near, far);
         return m;
@@ -290,8 +301,8 @@ public class Traffic : MonoBehaviour {
     static readonly VehicleModels.P[] SimpleParts = {
         VehicleModels.P.Paint, VehicleModels.P.Accent, VehicleModels.P.Glass, VehicleModels.P.Tyre,
         VehicleModels.P.Head, VehicleModels.P.Tail, VehicleModels.P.Trim };
-    static Mesh SimpleModel(Template t, int kind, Color32 paint, Color32 accent, bool hk) {
-        VehicleModels.KindPalette(kind, paint, accent, hk, out var col, out var surf);
+    static Mesh SimpleModel(Template t, int kind, Color32 paint, Color32 accent, bool hk, bool nev) {
+        VehicleModels.KindPalette(kind, paint, accent, hk, nev, out var col, out var surf);
         var cols = new Color32[t.v.Length]; var su = new List<Vector4>(t.v.Length);
         for (int i = 0; i < cols.Length; i++) { int p = (int)SimpleParts[t.part[i]]; cols[i] = col[p]; su.Add(surf[p]); }
         var m = new Mesh { name = "traffic simple " + kind };
@@ -304,6 +315,7 @@ public class Traffic : MonoBehaviour {
         var r = net.Roads[c.road];
         float v = (r.flags & CorridorWorld.LinkFlag) != 0 ? 14f : r.cls switch { 0 => 25f, 1 => 21f, 2 => 15f, 3 => 13f, 4 => 11f, _ => 9f };
         if (c.kind == Kind.DoubleDecker || c.kind == Kind.Bus || c.kind == Kind.Truck || c.kind == Kind.Minibus) v *= 0.82f;
+        if (Density == 2) v *= 0.72f;   // rush hour crawls
         return v * (0.88f + 0.24f * (float)rnd.NextDouble());
     }
 
@@ -336,7 +348,8 @@ public class Traffic : MonoBehaviour {
             var at = r.pts[idx];
             if (Vector2.Distance(new Vector2(at.x, at.z), around) < rMin * 0.8f) continue;
             bool clash = false;
-            foreach (var o in cars) if (o.live && o != c && (o.pos - at).sqrMagnitude < 900f) { clash = true; break; }
+            float clashD = Density == 2 ? 169f : 900f;   // rush hour: cars queue ~13 m apart, not 30 m
+            foreach (var o in cars) if (o.live && o != c && (o.pos - at).sqrMagnitude < clashD) { clash = true; break; }
             if (clash) continue;
             c.road = road;
             c.dir = (r.flags & CorridorWorld.OneWayFlag) != 0 || rnd.NextDouble() < 0.5 ? 1 : -1;
@@ -465,16 +478,17 @@ public class Traffic : MonoBehaviour {
             }
             Ahead(c, pp, PlayerVel, 2.5f, ref gap, ref aheadV);
             float vt = c.stopT > 0 ? 0 : c.vWant;
-            if (gap < float.MaxValue) vt = Mathf.Min(vt, Mathf.Max(0, (gap - 3f) * 0.8f) + Mathf.Max(0, aheadV));
+            if (gap < float.MaxValue) vt = Mathf.Min(vt, Mathf.Max(0, (gap - (Density == 2 ? 1.8f : 3f)) * 0.8f) + Mathf.Max(0, aheadV));
             c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : 2.5f) * dt);
             c.stopT -= dt;
         }
         // fewer cars on the frame guard's lower rungs (the extra ones leave once out of sight);
         // at most 3 new cars a frame (each spawn tries up to 40 places)
-        int live = 0, cap = Mathf.RoundToInt(count * Urp.DetailScale), spawns = 0;
+        int live = 0, cap = Cap, spawns = 0, spawnMax = Density == 2 ? 6 : 3;
+        float spawnRMin = Density == 2 ? 320f : 500f;
         for (int i = 0; i < cars.Count; i++) {
             var c = cars[i];
-            if (!c.live) { if (i < cap && spawns++ < 3 && Spawn(c, p2, pf, 500f, 1500f)) live++; continue; }
+            if (!c.live) { if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++; continue; }
             bool ok = Advance(c, c.v * dt);
             if (ok) Place(c, dt, false);
             float away = Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2);
@@ -482,7 +496,7 @@ public class Traffic : MonoBehaviour {
             if (detail != c.detailed) { c.detailed = detail; c.nearR.enabled = detail; c.farR.enabled = !detail; }
             if (!ok || away > 1700f || (i >= cap && away > 400f)) {
                 c.live = false; c.go.SetActive(false);
-                if (i < cap && spawns++ < 3 && Spawn(c, p2, pf, 500f, 1500f)) live++;
+                if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
                 continue;
             }
             live++;
