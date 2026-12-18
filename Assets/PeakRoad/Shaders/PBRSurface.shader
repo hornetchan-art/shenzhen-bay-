@@ -17,6 +17,7 @@ Shader "PeakRoad/PBRSurface" {
         _SmoothMax ("Smoothness at roughness 0", Range(0, 1)) = 0.7
         _Macro ("Large-scale brightness variation", Range(0, 1)) = 0.35
         _Walls ("Vertical faces textured upright", Float) = 0
+        _GarageClipBox ("Cut inside BOC garage box", Float) = 1
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -28,7 +29,7 @@ Shader "PeakRoad/PBRSurface" {
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
-            float _NormalScale, _Tiling, _SmoothMin, _SmoothMax, _Macro, _Walls;
+            float _NormalScale, _Tiling, _SmoothMin, _SmoothMax, _Macro, _Walls, _GarageClipBox;
         CBUFFER_END
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
         ENDHLSL
@@ -57,7 +58,7 @@ Shader "PeakRoad/PBRSurface" {
                 return o;
             }
             half4 frag(Varyings i) : SV_Target {
-                PR_GarageClip(i.positionWS + _WorldOrigin.xyz);
+                PR_GarageClip(i.positionWS + _WorldOrigin.xyz, _GarageClipBox);
                 half3 n = normalize(i.normalWS);
                 float3 wp = i.positionWS + _WorldOrigin.xyz;
                 float2 uv = wp.xz / _Tiling;
@@ -117,7 +118,7 @@ Shader "PeakRoad/PBRSurface" {
                 o.positionCS = PR_ShadowPositionCS(o.positionWS, TransformObjectToWorldNormal(v.normalOS));
                 return o;
             }
-            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz); return 0; }
+            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz, _GarageClipBox); return 0; }
             ENDHLSL
         }
 
@@ -135,7 +136,7 @@ Shader "PeakRoad/PBRSurface" {
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 return o;
             }
-            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz); return 0; }
+            half4 frag(Varyings i) : SV_Target { PR_GarageClip(i.positionWS + _WorldOrigin.xyz, _GarageClipBox); return 0; }
             ENDHLSL
         }
     }

@@ -575,7 +575,7 @@ public partial class CorridorWorld : MonoBehaviour {
         var asphalt = MeshKit.Lit(Color.white, 0f, 0.1f);
         asphalt.mainTexture = RoadAtlas();
         // bridge decks, parapets and piers: CC0 concrete (PBR), textured upright on vertical faces
-        var concrete = Urp.PbrSurface("concrete", new Color(1.25f, 1.25f, 1.2f), 2.5f, 0.05f, 0.35f);
+        var concrete = Urp.PbrSurface("concrete", new Color(1.25f, 1.25f, 1.2f), 2.5f, 0.05f, 0.35f, 1f, false);
         if (concrete.HasProperty("_Walls")) concrete.SetFloat("_Walls", 1f);
         // tunnels: lit by their own lamps only (PeakRoad/Tunnel): tiled walls, a dark dado and
         // ceiling, walkways, the road with its markings, rows of luminaires, jet fans, exit signs
@@ -1826,9 +1826,9 @@ public partial class CorridorWorld : MonoBehaviour {
         var ground = TerrainMaterial();
         Material sat = satTex != null && satFrame != null && satRect.width > 0 ? Urp.Unlit(Color.white, satTex) : ground;
         // CC0 PBR texture sets (ambientCG): asphalt, paving blocks, concrete (kerbs, headwalls)
-        var asphalt = Urp.PbrSurface("asphalt", new Color(0.6f, 0.6f, 0.62f), 3.0f, 0.05f, 0.55f);
+        var asphalt = Urp.PbrSurface("asphalt", new Color(0.6f, 0.6f, 0.62f), 3.0f, 0.05f, 0.55f, 1f, false);
         var paving = Urp.PbrSurface("paving", new Color(0.86f, 0.86f, 0.86f), 1.6f, 0.05f, 0.5f);
-        var concrete = Urp.PbrSurface("concrete", new Color(1.5f, 1.5f, 1.45f), 2.5f, 0.05f, 0.4f);
+        var concrete = Urp.PbrSurface("concrete", new Color(1.5f, 1.5f, 1.45f), 2.5f, 0.05f, 0.4f, 1f, false);
         var marks = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
         var steel = MeshKit.Lit(new Color(0.80f, 0.81f, 0.84f), 0.6f, 0.5f);
         int tris = 0, verts = 0;

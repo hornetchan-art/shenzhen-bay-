@@ -424,7 +424,7 @@ public partial class PeakRoadGame {
         float py = ry + 14f + 15f;
         float lw = Hud.Width("车身颜色", Hud.Cjk, 13f);
         Hud.Text(gx + 4f, py, "车身颜色", Hud.Cjk, 13f, Hud.Secondary);
-        Hud.Text(gx + 4f + lw + 6f, py, CarPaint.Name, Hud.Cjk, 13f, Hud.Label);
+        Hud.Text(gx + 4f + lw + 6f, py, CarPaint.DisplayName, Hud.Cjk, 13f, Hud.Label);
         int n = CarPaint.Colors.Length;
         float sgap = (gw - n * sd) / Mathf.Max(1, n - 1), sy = py + 12f;
         for (int i = 0; i < n; i++) {

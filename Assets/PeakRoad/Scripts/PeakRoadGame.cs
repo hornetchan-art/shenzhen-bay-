@@ -912,7 +912,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // BOC underground garage: engage driving east into the ramp mouth from Garden Road,
         // or already underground; disengage back out on the road west of the ramp
         bool garageHere = world.GarageHeight(p, ys, out _);
-        if (!inGarage && !Airborne && (world.GarageMouth(p, new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sign(v)) || (garageHere && ys < -18.2f))) inGarage = true;
+        if (!inGarage && !Airborne && world.GarageMouth(p, new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sign(v))) inGarage = true;   // mouth only: a tunnel passing under the tower must not be captured
         else if (inGarage && !garageHere && ys > -17f) inGarage = false;
         onRoadNow = here.ok || (inGarage && garageHere);
         // Off the road the car slows to ~60 km/h. offF eases between road and off-road over
@@ -998,7 +998,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             var nt = traffic.CollidePlayer(ref np, ys, fwd2, v, out float impact);
             if (nt != Vector2.zero) { SolidHit(nt, fwd2, impact); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         }
-        var ngs = Airborne ? Vector2.zero : world.CollideGarage(ref np, ys, CarHalfW + 0.2f);   // trench sides at plaza level
+        var ngs = Airborne || ys <= -17f ? Vector2.zero : world.CollideGarage(ref np, ys, CarHalfW + 0.2f);   // trench sides at plaza level
         if (ngs != Vector2.zero) { SolidHit(ngs, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         }
         x = np.x; z = np.y;

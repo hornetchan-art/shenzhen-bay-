@@ -92,7 +92,7 @@ public static class Urp {
 
     // road surfaces with a CC0 PBR texture set from Resources/PeakRoad/pbr (<set>_color,
     // <set>_normal, <set>_mask); tiling in metres per texture tile; falls back to URP Lit
-    public static Material PbrSurface(string set, Color tint, float tiling, float smoothMin, float smoothMax, float normalScale = 1f) {
+    public static Material PbrSurface(string set, Color tint, float tiling, float smoothMin, float smoothMax, float normalScale = 1f, bool garageClipBox = true) {
         var col = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_color");
         var nrm = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_normal");
         var mask = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_mask");
@@ -105,6 +105,7 @@ public static class Urp {
         m.SetTexture("_BaseMap", col); m.SetTexture("_NormalMap", nrm); m.SetTexture("_MaskMap", mask);
         m.SetFloat("_Tiling", tiling); m.SetFloat("_SmoothMin", smoothMin); m.SetFloat("_SmoothMax", smoothMax);
         m.SetFloat("_NormalScale", normalScale);
+        m.SetFloat("_GarageClipBox", garageClipBox ? 1f : 0f);
         return m;
     }
 

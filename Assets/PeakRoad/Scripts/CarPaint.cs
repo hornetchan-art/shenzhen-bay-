@@ -4,7 +4,7 @@ using UnityEngine;
 // Body colours for the player's car (menu and in-game "车色" button), saved in PlayerPrefs.
 // Applied to the car-paint materials of the U9X model ("...Carpaint...") or the stand-in car.
 public static class CarPaint {
-    public static readonly string[] Names = { "原厂紫灰", "珍珠白", "曜石黑", "赛道红", "天际蓝", "竞速黄", "极光绿", "熔岩橙", "钛银" };
+    public static readonly string[] Names = { "原厂色", "珍珠白", "曜石黑", "赛道红", "天际蓝", "竞速黄", "极光绿", "熔岩橙", "钛银" };
     public static readonly Color[] Colors = {
         new Color(0.2195f, 0.1989f, 0.2483f),   // the model's own paint
         new Color(0.90f, 0.90f, 0.88f),
@@ -22,6 +22,10 @@ public static class CarPaint {
         set { PlayerPrefs.SetInt("car.paint", ((value % Names.Length) + Names.Length) % Names.Length); PlayerPrefs.Save(); }
     }
     public static string Name => Names[Index];
+    // swatch 0 keeps each car's baked paint, so its label is that car's factory colour
+    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白" };
+    public static string DisplayName => Index == 0 && CarChoice.Index < Factory.Length
+        ? Factory[CarChoice.Index] : Name;
     public static Color Color => Colors[Index];
     public static void Next() => Index = Index + 1;
 

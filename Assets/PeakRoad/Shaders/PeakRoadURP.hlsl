@@ -23,7 +23,7 @@ float4 _WorldOrigin;   // floating origin (PeakRoadGame): render position + this
 // surface is cut away over the entrance ramp trench (u -58..-10, |v| <= 6.5 in the footprint
 // frame, above the ramp) and inside the 60 x 60 garage box below the plaza slab, so the
 // ramp and the garage interior are open. wp is in true world metres.
-void PR_GarageClip(float3 wp)
+void PR_GarageClip(float3 wp, float clipBox = 1.0)
 {
     float2 d = wp.xz - float2(12528.7, -13364.2);
     float u = dot(d, float2(0.962, -0.274));
@@ -32,7 +32,7 @@ void PR_GarageClip(float3 wp)
         float t = saturate((u + 58.0) / 48.0);
         float ramp = lerp(-15.7, -21.0, t * t * (3.0 - 2.0 * t));
         if (wp.y > ramp + 0.04) clip(-1);
-    } else if (abs(u) <= 30.0 && abs(v) <= 30.0 && wp.y < -17.45) clip(-1);
+    } else if (clipBox > 0.5 && abs(u) <= 30.0 && abs(v) <= 30.0 && wp.y < -17.45) clip(-1);
 }
 
 half3 PR_Lambert(half3 albedo, float3 positionWS, half3 normalWS)

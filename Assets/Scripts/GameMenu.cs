@@ -99,10 +99,10 @@ public class GameMenu : MonoBehaviour {
         }
         // body colour: tap a swatch
         float py = ry + 42f;
-        float lw = Hud.Width("车身颜色", Hud.Cjk, 13f), nw = Hud.Width(CarPaint.Name, Hud.Cjk, 13f);
+        float lw = Hud.Width("车身颜色", Hud.Cjk, 13f), nw = Hud.Width(CarPaint.DisplayName, Hud.Cjk, 13f);
         float pcx = x0 + cw / 2f;
         Hud.Text(pcx - (lw + 6f + nw) / 2f, py, "车身颜色", Hud.Cjk, 13f, Hud.Secondary);
-        Hud.Text(pcx - (lw + 6f + nw) / 2f + lw + 6f, py, CarPaint.Name, Hud.Cjk, 13f, Hud.Label);
+        Hud.Text(pcx - (lw + 6f + nw) / 2f + lw + 6f, py, CarPaint.DisplayName, Hud.Cjk, 13f, Hud.Label);
         int n = CarPaint.Colors.Length;
         const float sd = 26f, sg = 12f;
         float sx0 = pcx - (n * sd + (n - 1) * sg) / 2f, sy = py + 10f;
@@ -208,7 +208,7 @@ public class GameMenu : MonoBehaviour {
         const float sd = 24f, sg = 10f;
         float sw = n * sd + (n - 1) * sg;
         float sx0 = W - Hud.SafeR - 24f - sw, sy = cardY - 44f;
-        Hud.Text(sx0 - 8f, sy + 17f, "车身颜色 · " + CarPaint.Name, Hud.Cjk, 12f, Hud.Secondary, 1);
+        Hud.Text(sx0 - 8f, sy + 17f, "车身颜色 · " + CarPaint.DisplayName, Hud.Cjk, 12f, Hud.Secondary, 1);
         for (int i = 0; i < n; i++) {
             float cx = sx0 + i * (sd + sg) + sd / 2f, cyy = sy + sd / 2f;
             bool on = i == CarPaint.Index;
@@ -230,11 +230,11 @@ public class GameMenu : MonoBehaviour {
             Hud.Glass(cx, cardY, cw, cardH, 18f, Hud.Kind.Card);
             if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("car_preview_" + i);
             if (previews[i] != null && Event.current.type == EventType.Repaint)
-                GUI.DrawTexture(Hud.Px(cx + 8f, cardY + 8f, 56f, cardH - 16f), previews[i], ScaleMode.ScaleAndCrop);
-            Hud.Disc(cx + 80f, cardY + 28f, 14f, CarChoice.Swatches[i]);
-            Hud.Text(cx + 94f, cardY + 33f, CarChoice.Names[i], Hud.Cjk, 15f, Hud.Label);
-            Hud.Text(cx + 72f, cardY + 56f, carInfo[i], Hud.Cjk, 10.5f, Hud.Secondary);
-            if (on) Hud.Text(cx + cw - 12f, cardY + 33f, "使用中", Hud.Cjk, 12f, Hud.Green, 1);
+                GUI.DrawTexture(Hud.Px(cx + 8f, cardY + 7f, cw - 16f, 34f), previews[i], ScaleMode.ScaleAndCrop);
+            Hud.Disc(cx + 17f, cardY + 57f, 13f, CarChoice.Swatches[i]);
+            Hud.Text(cx + 29f, cardY + 62f, CarChoice.Names[i], Hud.Cjk, 13.5f, Hud.Label);
+            Hud.Text(cx + 10f, cardY + 79f, carInfo[i], Hud.Cjk, 10f, Hud.Secondary);
+            if (on) Hud.Text(cx + cw - 10f, cardY + 62f, "使用中", Hud.Cjk, 11f, Hud.Green, 1);
             if (Hud.Clicked(cx, cardY, cw, cardH)) {
                 CarChoice.Index = i; CarChoice.UseImported = false;
                 if (showroom != null) showroom.SetCar(i);

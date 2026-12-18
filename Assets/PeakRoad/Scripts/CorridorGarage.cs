@@ -220,7 +220,7 @@ public partial class CorridorWorld {
             mesh.UploadMeshData(true);
         }
         EmitKit(plain, "Garage", Urp.Tunnel(null, 0.3f), false);
-        EmitKit(tiles, "GarageWalls", Urp.Tunnel(Resources.Load<Texture2D>("PeakRoad/textures/tunnel_tiles"), 0.55f), false);
+        EmitKit(tiles, "GarageWalls", Urp.Tunnel(null, 0.35f), false);   // white painted walls (vertex colour white)
         EmitKit(slab, "GaragePlaza", MeshKit.Lit(new Color(0.66f, 0.65f, 0.62f), 0f, 0.25f), true);
         EmitKit(linesW, "GarageLines", MeshKit.Glow(new Color(0.72f, 0.75f, 0.78f)), false);
         EmitKit(linesY, "GarageDashes", MeshKit.Glow(new Color(0.85f, 0.66f, 0.16f)), false);

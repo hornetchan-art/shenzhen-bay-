@@ -48,22 +48,22 @@ public class GarageShowroom : MonoBehaviour {
         ambIntensity = RenderSettings.ambientIntensity; fog = RenderSettings.fog;
         reflectionIntensity = RenderSettings.reflectionIntensity;
         RenderSettings.ambientMode = AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(0.30f, 0.29f, 0.34f);
+        RenderSettings.ambientLight = new Color(0.62f, 0.60f, 0.66f);
         RenderSettings.fog = false;
-        RenderSettings.reflectionIntensity = 0.8f;
+        RenderSettings.reflectionIntensity = 1.1f;
         // the game's URP asset allows 0 additional lights per object (the road
         // game runs on the sun alone); the showroom's point lights need a few
         if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) {
             addLightsLimit = urp.maxAdditionalLightsCount;
             if (addLightsLimit < 4) urp.maxAdditionalLightsCount = 4;
         }
-        var sun = AddLight("ShowroomKey", LightType.Directional, new Color(1f, 0.90f, 0.76f), 1.15f,
+        var sun = AddLight("ShowroomKey", LightType.Directional, new Color(1f, 0.90f, 0.76f), 2.0f,
                            new Vector3(0f, 8f, -2f));
         sun.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
         sun.shadows = LightShadows.Soft;
-        AddLight("BayGlow", LightType.Point, new Color(1f, 0.85f, 0.62f), 80f, new Vector3(0f, 6.4f, 5.8f), 20f);
-        AddLight("GlassWash", LightType.Point, new Color(0.55f, 0.70f, 1f), 45f, new Vector3(0f, 4.5f, 13.5f), 24f);
-        AddLight("FrontFill", LightType.Point, new Color(1f, 0.93f, 0.82f), 40f, new Vector3(-4f, 4f, -4f), 22f);
+        AddLight("BayGlow", LightType.Point, new Color(1f, 0.85f, 0.62f), 220f, new Vector3(0f, 6.4f, 5.8f), 20f);
+        AddLight("GlassWash", LightType.Point, new Color(0.55f, 0.70f, 1f), 130f, new Vector3(0f, 4.5f, 13.5f), 24f);
+        AddLight("FrontFill", LightType.Point, new Color(1f, 0.93f, 0.82f), 140f, new Vector3(-4f, 4f, -4f), 22f);
 
         // one static reflection capture so the polished floor and the car's paint
         // pick up the light strips (the car itself is left out of the capture)
@@ -74,7 +74,7 @@ public class GarageShowroom : MonoBehaviour {
         probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
         probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
         probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
-        probe.backgroundColor = new Color(0.03f, 0.04f, 0.07f);
+        probe.backgroundColor = new Color(0.10f, 0.13f, 0.20f);
         probe.cullingMask = ~(1 << Urp.CarLayer);
         probe.resolution = 256;
         probe.hdr = true;
@@ -93,7 +93,7 @@ public class GarageShowroom : MonoBehaviour {
         camGo.transform.SetParent(root.transform, false);
         var cam = camGo.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.02f, 0.03f, 0.06f);
+        cam.backgroundColor = new Color(0.06f, 0.08f, 0.13f);
         cam.fieldOfView = 50f;
         cam.nearClipPlane = 0.1f;
         cam.farClipPlane = 140f;
@@ -257,17 +257,17 @@ public class GarageShowroom : MonoBehaviour {
 
     static Material MakeHallMaterial(string name) {
         switch (name) {
-            case "PolishedDarkStone": return Lit(name, new Color(0.018f, 0.020f, 0.026f), 0f, 0.92f);
-            case "BayPlinth":         return Lit(name, new Color(0.030f, 0.033f, 0.042f), 0.1f, 0.85f);
+            case "PolishedDarkStone": return Lit(name, new Color(0.055f, 0.058f, 0.070f), 0f, 0.92f);
+            case "BayPlinth":         return Lit(name, new Color(0.085f, 0.090f, 0.105f), 0.1f, 0.85f);
             case "BrushedGold":       return Lit(name, new Color(0.72f, 0.46f, 0.13f), 1f, 0.72f);
             case "GoldGlow":          return Lit(name, new Color(0.50f, 0.32f, 0.08f), 0.6f, 0.5f,
                                                  new Color(1f, 0.55f, 0.16f) * 1.6f);
             case "LightStrip":        return Lit(name, Color.white, 0f, 0.4f, new Color(1f, 0.88f, 0.72f) * 3.5f);
             case "LightStripCool":    return Lit(name, Color.white, 0f, 0.4f, new Color(0.82f, 0.90f, 1f) * 2.2f);
-            case "PillarStone":       return Lit(name, new Color(0.045f, 0.048f, 0.058f), 0.1f, 0.78f);
-            case "CharcoalPanel":     return Lit(name, new Color(0.022f, 0.024f, 0.030f), 0.15f, 0.45f);
-            case "CeilingDark":       return Lit(name, new Color(0.030f, 0.032f, 0.040f), 0f, 0.20f);
-            case "BlackMetal":        return Lit(name, new Color(0.050f, 0.055f, 0.065f), 0.9f, 0.65f);
+            case "PillarStone":       return Lit(name, new Color(0.13f, 0.135f, 0.155f), 0.1f, 0.78f);
+            case "CharcoalPanel":     return Lit(name, new Color(0.07f, 0.075f, 0.09f), 0.15f, 0.45f);
+            case "CeilingDark":       return Lit(name, new Color(0.10f, 0.105f, 0.12f), 0f, 0.20f);
+            case "BlackMetal":        return Lit(name, new Color(0.14f, 0.15f, 0.17f), 0.9f, 0.65f);
             case "TileSeam":          return Lit(name, new Color(0.008f, 0.008f, 0.010f), 0f, 0.25f);
             case "Harbor":            return Lit(name, new Color(0.012f, 0.030f, 0.060f), 0.2f, 0.92f);
             case "MountainRidge":     return Lit(name, new Color(0.045f, 0.070f, 0.125f), 0f, 0.1f);
@@ -278,7 +278,7 @@ public class GarageShowroom : MonoBehaviour {
             case "BeaconRed":         return Lit(name, new Color(0.3f, 0f, 0f), 0f, 0.4f,
                                                  new Color(1f, 0.05f, 0.02f) * 3f);
             case "DuskSky": {
-                var m = Urp.Unlit(new Color(0.10f, 0.18f, 0.42f));
+                var m = Urp.Unlit(new Color(0.22f, 0.34f, 0.62f));
                 m.name = name;
                 m.SetFloat("_Cull", 0f);   // visible from either side while orbiting
                 return m;
@@ -294,7 +294,7 @@ public class GarageShowroom : MonoBehaviour {
                 m.renderQueue = (int)RenderQueue.Transparent;
                 return m;
             }
-            default: return Lit(name, new Color(0.05f, 0.05f, 0.06f), 0f, 0.5f);
+            default: return Lit(name, new Color(0.14f, 0.14f, 0.16f), 0f, 0.5f);
         }
     }
 }
