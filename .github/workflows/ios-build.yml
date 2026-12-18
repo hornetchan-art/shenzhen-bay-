@@ -88,7 +88,7 @@ jobs:
           xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcode.log 2>&1 || {
-              grep -E "error:|BUILD FAILED" xcode.log | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+              grep -E "error:|BUILD FAILED|Undefined symbols|ld: |symbol\(s\) not found" xcode.log | head -30 | while IFS= read -r line; do echo "::error::$line"; done
               tail -60 xcode.log; exit 1; }
           tail -20 xcode.log
           APP=$(find dd/Build/Products -name "*.app" -maxdepth 3 -exec du -sk {} + | sort -nr | head -1 | cut -f2)
