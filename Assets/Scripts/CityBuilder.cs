@@ -427,7 +427,10 @@ public class CityBuilder : MonoBehaviour {
         // wheels), the other own car next, U9X as fallback.
         int ci = CarChoice.Index;
         var bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
-        if (bsCar == null) { ci = 1 - ci; bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]); }
+        for (int k = 1; bsCar == null && k < CarChoice.Models.Length; k++) {
+            ci = (CarChoice.Index + k) % CarChoice.Models.Length;
+            bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
+        }
         var u9x = bsCar != null ? null : Resources.Load<GameObject>("u9x");
         if (bsCar != null) {
             var inst = Instantiate(bsCar);

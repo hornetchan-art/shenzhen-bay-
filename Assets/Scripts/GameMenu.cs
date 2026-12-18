@@ -82,7 +82,7 @@ public class GameMenu : MonoBehaviour {
         // car choice: two pills (acid hypercar / blue GT), saved for both modes
         float ry = cy + 3f * ch + 2f * gap + 14f;
         Hud.Text(x0 + 4f, ry + 5f, "选车", Hud.Cjk, 13f, Hud.Secondary);
-        float pw = (cw - 52f) / 2f;
+        float pw = (cw - 52f - (CarChoice.Names.Length - 1) * 8f) / CarChoice.Names.Length;
         for (int i = 0; i < CarChoice.Names.Length; i++) {
             float px = x0 + 44f + i * (pw + 8f);
             bool on = i == CarChoice.Index;

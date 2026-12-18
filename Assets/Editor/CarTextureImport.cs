@@ -11,7 +11,7 @@ public class CarTextureImport : AssetPostprocessor {
 
     void OnPreprocessTexture() {
         string p = assetPath.Replace('\\', '/');
-        if (!p.EndsWith("/Resources/bayspeed_car_tex.jpg") && !p.EndsWith("/Resources/gt_car_tex.jpg")) return;
+        if (!p.EndsWith("/Resources/bayspeed_car_tex.jpg") && !p.EndsWith("/Resources/gt_car_tex.jpg") && !p.EndsWith("/Resources/u8_car_tex.jpg")) return;
         var ti = (TextureImporter)assetImporter;
         ti.textureType = TextureImporterType.Default;
         ti.sRGBTexture = true;

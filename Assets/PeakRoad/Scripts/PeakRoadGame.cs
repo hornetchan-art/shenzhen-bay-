@@ -554,7 +554,10 @@ public partial class PeakRoadGame : MonoBehaviour {
         // then the U9X below, then the procedural car.
         int ci = CarChoice.Index;
         var bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
-        if (bsCar == null) { ci = 1 - ci; bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]); }
+        for (int k = 1; bsCar == null && k < CarChoice.Models.Length; k++) {
+            ci = (CarChoice.Index + k) % CarChoice.Models.Length;
+            bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
+        }
         if (bsCar != null) {
             var inst = Instantiate(bsCar);
             CityBuilder.NormalizeCarModel(inst, CarChoice.Lengths[ci]);
@@ -806,11 +809,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         steer += (target - steer) * Mathf.Min(1, dt * (target != 0 ? 5 : 8));
         var p = new Vector2(x, z);
         bool onRoad = open.OnRoad(p) || Mathf.Abs(d) < map.RoadHalf + 1f;
-        float vmax = onRoad ? VMax : 17f;              // ~60 km/h on grass / dirt
+        bool inWater = CarChoice.AmphibiousSelected && !onRoad && open.IsWater(p);
+        float vmax = inWater ? 8f : onRoad ? VMax : 17f;   // floating: ~29 km/h; grass ~60
         float acc = 0;
         if (inGas) acc += v < 0 ? 16 : Propulsion(v, vmax);
         if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
-        acc -= Mathf.Sign(v) * (Drag(v) + (onRoad ? 0 : 1.5f));
+        acc -= Mathf.Sign(v) * (Drag(v) + (inWater ? 2.5f : onRoad ? 0 : 1.5f));
         v += acc * dt;
         if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
         v = Mathf.Min(v, VMax);
@@ -821,7 +825,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // (the Binhai track corridor always counts as road: its OSM snapshot may sit a few
         // metres off lan's road ribbons near the bridge interchange, which is reclaimed land)
         bool nearTrack = Mathf.Abs(d) < PeakTrack.RoadLift + map.RoadHalf + 6f;
-        if ((!nearTrack && open.IsWater(np)) || !open.Bounds.Contains(np)) { np = p; v *= 0.3f; shake = Mathf.Max(shake, 0.4f); }
+        if ((!nearTrack && open.IsWater(np) && !CarChoice.AmphibiousSelected) || !open.Bounds.Contains(np)) { np = p; v *= 0.3f; shake = Mathf.Max(shake, 0.4f); }
         var n = open.Collide(ref np, CarHalfW + 0.2f);
         if (n != Vector2.zero) {
             float into = -Vector2.Dot(fwd2 * Mathf.Sign(v), n);   // > 0 when driving into the wall
@@ -835,7 +839,9 @@ public partial class PeakRoadGame : MonoBehaviour {
         float h0 = open.Height(x, z);
         x = np.x; z = np.y;
         float h1 = open.Height(x, z);
-        y = Mathf.Lerp(y, h1 - PeakTrack.RoadLift, 1 - Mathf.Exp(-dt * 20));
+        bool floating = CarChoice.AmphibiousSelected && !open.OnRoad(new Vector2(x, z)) && open.IsWater(new Vector2(x, z));
+        if (floating) h1 = -0.2f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // draft + gentle bob
+        y = Mathf.Lerp(y, h1 - PeakTrack.RoadLift, 1 - Mathf.Exp(-dt * (floating ? 3f : 20f)));
         grade = Mathf.Abs(v * dt) > 1e-3f ? (h1 - h0) / (v * dt) : 0;
 
         // race progress along the Binhai track
@@ -878,7 +884,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         // crossing the road edge switched between full power and ~3 g of braking every few
         // centimetres, which shook the car along every road edge.
         offF = Mathf.MoveTowards(offF, here.ok ? 0f : 1f, dt * 4f);
-        float vTop = Mathf.Lerp(VMax, 17f, offF);
+        bool inWater = CarChoice.AmphibiousSelected && !here.ok && world.IsWater(p);
+        float vTop = inWater ? 8f : Mathf.Lerp(VMax, 17f, offF);   // floating ~29 km/h
         float acc = 0;
         if (inGas) acc += v < 0 ? 16 : Propulsion(v, vTop);
         if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
@@ -912,7 +919,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
                 float run = here.ok ? Mathf.Max(stepLen, EdgeRun) : stepLen;
                 bool cliff = stepLen > 0.01f && (s1 - s0) / run > 0.75f;
-                walled = world.IsWater(np) || world.IsPhoto(np) || !world.InBounds(np) || cliff;
+                walled = (world.IsWater(np) && !CarChoice.AmphibiousSelected) || world.IsPhoto(np) || !world.InBounds(np) || cliff;
             }
             if (walled && here.ok) {
                 np = world.ClampToSegment(here.seg, np, CarHalfW + 0.05f, out var inward);
@@ -944,6 +951,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         x = np.x; z = np.y;
         float ty = hit.ok ? hit.h : world.OffSurface(np, ys);
+        if (CarChoice.AmphibiousSelected && !hit.ok && world.IsWater(np))
+            ty = world.SeaLevel(np) + 0.1f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // float, wheels submerged
         // another road, or another road leading the at-grade blend (a road joins it at full weight
         // where the car crosses the end of its last segment: 2 cm in one frame beside Mosque
         // Street on Robinson Road, s 48,857, which made the smoke probe at 0.90 2.8 mm)

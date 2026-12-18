@@ -6,15 +6,19 @@ using UnityEngine;
 // are unreliable on import); wheels are fused into the body on both, and the paint is
 // baked into the texture, so 车色 does not recolour either car.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "深海蓝GT" };
-    public static readonly string[] Models = { "bayspeed_car", "gt_car" };
-    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex" };
-    public static readonly float[] Lengths = { 4.68f, 4.85f };   // metres
+    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV" };
+    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car" };
+    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex" };
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
         new Color(0.05f, 0.16f, 0.38f),   // deep-sea blue
+        new Color(0.92f, 0.92f, 0.90f),   // pearl white amphibious SUV
     };
+    // the SUV floats: in water it drives slowly instead of stopping at the shore
+    public static readonly bool[] Amphibious = { false, false, true };
+    public static bool AmphibiousSelected => Amphibious[Index];
 
     public static int Index {
         get => Mathf.Clamp(PlayerPrefs.GetInt("car.choice", 0), 0, Names.Length - 1);
