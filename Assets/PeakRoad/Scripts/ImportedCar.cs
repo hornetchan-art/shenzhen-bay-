@@ -284,8 +284,10 @@ public static class ImportedCar {
     // biggest model inside.
     public static string ExtractArchive(string path) {
         try {
+            if (Path.GetExtension(path).ToLowerInvariant() == ".zip")
+                return ExtractZip(path);
             var factory = Type.GetType("SharpCompress.Archives.ArchiveFactory, SharpCompress");
-            if (factory == null) { Status = "解压组件未装入"; return null; }
+            if (factory == null) { Status = "7z/rar 解压组件未装入"; return null; }
             string outDir = Path.Combine(Dir, "imported",
                 Path.GetFileNameWithoutExtension(path));
             Directory.CreateDirectory(outDir);
@@ -323,6 +325,30 @@ public static class ImportedCar {
             Debug.LogWarning("ImportedCar archive: " + inner);
             return null;
         }
+    }
+
+
+    // ZIP via built-in System.IO.Compression: no plugin dependency
+    static string ExtractZip(string path) {
+        string outDir = Path.Combine(Dir, "imported",
+            Path.GetFileNameWithoutExtension(path));
+        Directory.CreateDirectory(outDir);
+        string best = null; long bestSize = -1;
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(path)) {
+            foreach (var entry in zip.Entries) {
+                string ext = Path.GetExtension(entry.FullName).ToLowerInvariant();
+                bool model = ext == ".glb" || ext == ".fbx" || ext == ".kn5";
+                bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
+                               ext == ".dds" || ext == ".tga" || ext == ".bmp";
+                if ((!model && !texture) || entry.Length > 300L * 1024 * 1024) continue;
+                string dst = Path.Combine(outDir, Path.GetFileName(entry.FullName));
+                using (var src = entry.Open())
+                using (var dstF = File.Create(dst)) src.CopyTo(dstF);
+                if (model && entry.Length > bestSize) { best = dst; bestSize = entry.Length; }
+            }
+        }
+        Status = best == null ? "压缩包里没有 GLB/FBX/KN5" : "已解压 " + Path.GetFileName(path);
+        return best;
     }
 
     // ---------------- KN5 (unencrypted) ----------------
