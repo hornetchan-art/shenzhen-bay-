@@ -1,0 +1,83 @@
+name: sign-rf2 smoke + sign shots (temporary)
+on:
+  push:
+    branches: [bayspeed-signs-rf2-ci]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-LinuxURP-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-LinuxURP-
+            Library-Linux-
+      - name: Build Linux player
+        uses: game-ci/unity-builder@v5
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneLinux64
+          containerRegistryImageVersion: '4'
+          buildMethod: BuildScript.BuildLinux
+      - name: Smoke test
+        run: |
+          sudo chown -R "$USER" Build
+          chmod +x Build/Linux/ShenzhenBay
+          set +e
+          timeout 900 Build/Linux/ShenzhenBay -batchmode -nographics -smoketest -logFile "$PWD/smoke.log"
+          echo "player exit code $?"
+          set -e
+          grep -E "SMOKE|RoadSigns:|CorridorWorld:.*barrier|Exception" smoke.log | head -60
+          grep -q "SMOKE done ok=True" smoke.log
+          grep -E "SMOKE corridor signs:" smoke.log
+      - name: Autoshot sign mode
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1 libvulkan-dev vulkan-tools libgl1-mesa-dri > /dev/null
+          mkdir -p shots/sign
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          layer="$PWD/.github/ci/vk_gpu_layer"
+          cc -shared -fPIC -O2 -fvisibility=hidden -o "$layer/libgpu_layer.so" "$layer/gpu_layer.c"
+          export VK_ADD_LAYER_PATH="$layer" VK_INSTANCE_LAYERS=VK_LAYER_CI_report_gpu
+          export MESA_VK_WSI_PRESENT_MODE=immediate vblank_mode=0
+          log="$PWD/shots/sign/player.log"
+          xvfb-run -a -s "-screen 0 1280x720x24" Build/Linux/ShenzhenBay -corridor -force-vulkan -autoshot-signs \
+            -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "$log" -autoshot "$PWD/shots/sign" &
+          pid=$!; t0=$SECONDS; shown=0; frames=-1; since=$SECONDS
+          while kill -0 $pid 2>/dev/null; do
+            sleep 20
+            [ -f "$log" ] || continue
+            n=$(grep -c "" "$log")
+            if [ "$n" -gt "$shown" ]; then
+              sed -n "$((shown + 1)),${n}p" "$log" | grep -E "AUTOSHOT|Exception" | grep -v "AUTOSHOT watchdog" | sed "s/^/[$((SECONDS - t0))s] /" || true
+              shown=$n
+            fi
+            f=$(grep -o "AUTOSHOT watchdog frames=[0-9]*" "$log" | tail -1 | grep -o "[0-9]*$" || echo -1)
+            [ "$f" != "$frames" ] && { frames=$f; since=$SECONDS; }
+            if [ $((SECONDS - since)) -gt 480 ] || [ $((SECONDS - t0)) -gt 7200 ]; then
+              echo "stopped after $((SECONDS - t0)) s"; pkill -f "Build/Linux/ShenzhenBay" || true; sleep 5; break
+            fi
+          done
+          wait $pid || echo "player exit $?"
+          grep -E "AUTOSHOT (start|DONE)|Exception" "$log" | head -20 || true
+          ls shots/sign
+          cp smoke.log shots/sign/smoke.log
+      - name: Publish screenshots
+        if: always()
+        run: |
+          cd shots
+          git init -q -b shots
+          git config user.name "autoshot-bot"
+          git config user.email "autoshot-bot@users.noreply.github.com"
+          echo "run ${{ github.run_id }} from ${{ github.sha }} (bayspeed-signs-rf2 124b9cb + temporary CI workflow)" > RUN.txt
+          git add -A
+          git commit -q -m "sign shots + smoke log ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "shots:signshot-bayspeed-signs-rf2"
