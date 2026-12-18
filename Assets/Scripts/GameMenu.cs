@@ -43,6 +43,7 @@ public class GameMenu : MonoBehaviour {
     // Without the poster it falls back to the plain dark background with the game title.
     bool launched;
     static Texture2D bg; static bool bgTried;
+    static Texture2D garageBg; static bool garageBgTried;
     void OnGUI() {
         if (launched || AutoShot.NoGui) return;
         UiFont.Apply();
@@ -53,17 +54,19 @@ public class GameMenu : MonoBehaviour {
 
     // the poster cover-filling the screen (centre-cropped, never stretched) under a light
     // dark wash so the white text stays readable; false when the texture is missing
-    static bool Background() {
-        if (!bgTried) { bgTried = true; bg = Resources.Load<Texture2D>("welcome_bg"); }
-        if (bg == null) { Hud.Dim(new Color(0.035f, 0.04f, 0.055f, 1f)); return false; }
+    static bool Background() => Background(ref bg, ref bgTried, "welcome_bg", 0.16f);
+
+    static bool Background(ref Texture2D tex, ref bool tried, string name, float wash) {
+        if (!tried) { tried = true; tex = Resources.Load<Texture2D>(name); }
+        if (tex == null) { Hud.Dim(new Color(0.035f, 0.04f, 0.055f, 1f)); return false; }
         if (Event.current.type == EventType.Repaint) {
-            float scale = Mathf.Max(Screen.width / (float)bg.width, Screen.height / (float)bg.height);
-            float w = bg.width * scale, h = bg.height * scale;
+            float scale = Mathf.Max(Screen.width / (float)tex.width, Screen.height / (float)tex.height);
+            float w = tex.width * scale, h = tex.height * scale;
             var keep = GUI.color; GUI.color = Color.white;
-            GUI.DrawTexture(new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h), bg);
+            GUI.DrawTexture(new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h), tex);
             GUI.color = keep;
         }
-        Hud.Dim(new Color(0.02f, 0.03f, 0.05f, 0.16f));
+        Hud.Dim(new Color(0.02f, 0.03f, 0.05f, wash));
         return true;
     }
 
@@ -125,11 +128,14 @@ public class GameMenu : MonoBehaviour {
         "电动超跑 · 4.68m · V12声浪", "GT跑车 · 4.85m · V12声浪", "硬派SUV · 5.28m · 可浮水", "GT跑车 · 4.85m · V12声浪" };
     void Garage() {
         float W = Hud.W, H = Hud.H;
-        // its own full page: opaque showroom background, no welcome poster behind it
-        Hud.Dim(new Color(0.035f, 0.045f, 0.065f, 1f));
-        Hud.TextShadow = 0f;
+        // its own full page over the luxury-showroom backdrop (garage_bg.jpg: dark
+        // marble, warm light strips, Shenzhen Bay night skyline), washed darker so
+        // the glass cards and white text stay readable; plain dark if missing
+        Background(ref garageBg, ref garageBgTried, "garage_bg", 0.45f);
+        Hud.TextShadow = 0.55f;
         float x0 = Hud.SafeL + 24f, y0 = Hud.SafeT + 14f;
         Hud.Text(x0, y0 + 24f, "车库", Hud.Cjk, 26f, Hud.Label);
+        Hud.Capsule(x0 + 2f, y0 + 32f, 44f, 2.5f, new Color(0.85f, 0.68f, 0.38f, 0.95f));   // showroom gold accent
         Hud.Text(x0 + 64f, y0 + 22f, "选一台车 · 导入 GLB/KN5", Hud.Cjk, 12f, Hud.Secondary);
         Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
         Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
@@ -138,6 +144,7 @@ public class GameMenu : MonoBehaviour {
         for (int i = 0; i < 4; i++) {
             float cx = x0 + i * (cw + 12f);
             bool on = !CarChoice.UseImported && CarChoice.Index == i;
+            if (on) Hud.Round(cx - 2f, cy - 2f, cw + 4f, ch + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
             Hud.Glass(cx, cy, cw, ch, 18f, Hud.Kind.Card);
             if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("car_preview_" + i);
             if (previews[i] != null && Event.current.type == EventType.Repaint)
