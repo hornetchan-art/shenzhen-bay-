@@ -4,9 +4,9 @@
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "UnityAppController.h"
+#include <string.h>
 
 extern "C" void UnitySendMessage(const char *obj, const char *method, const char *msg);
-extern UIViewController *UnityGetGLViewController(void);
 
 static NSString *DocumentsDir(void) {
     return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;

@@ -84,9 +84,13 @@ jobs:
         run: |
           mkdir -p Build && tar -xzf xcode-project.tgz -C Build
           cd Build/iOS
+          set -o pipefail
           xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcode.log 2>&1 || {
+              grep -E "error:|BUILD FAILED" xcode.log | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+              tail -60 xcode.log; exit 1; }
+          tail -20 xcode.log
           APP=$(find dd/Build/Products -name "*.app" -maxdepth 3 -exec du -sk {} + | sort -nr | head -1 | cut -f2)
           test -n "$APP" || { echo "::error::no .app produced"; exit 1; }
           du -sh "$APP"
