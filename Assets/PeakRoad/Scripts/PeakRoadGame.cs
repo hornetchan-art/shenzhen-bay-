@@ -144,7 +144,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); })) yield break;
-        if (map.Photomesh) Stage("中银大厦", BuildBankOfChina);   // HK maps only, before URP conversion below
+        if (map.Photomesh) Stage("香港地标", BuildHongKongLandmarks);   // HK maps only, before URP conversion below
         // lan's city (and anything else) still on the built-in Standard shader: URP Lit
         int urpConverted = 0;
         foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) urpConverted += Urp.ConvertStandard(go);
@@ -474,28 +474,37 @@ public partial class PeakRoadGame : MonoBehaviour {
     // ------------------------------------------------------------ car (stylised U9 Xtreme-like hypercar)
     // Built from public dimensions (L 4966 / W 2029 / H 1295 mm, wheelbase 2900 mm, 20" wheels);
     // no manufacturer meshes or logos.
-    // Bank of China Tower (Hong Kong), our own procedural model (Assets/Resources/boc_tower.fbx,
-    // 52 x 52 m plan, roof 315 m, mast tips 367.4 m, four triangular shafts N63/W126/E189/S315)
-    // replacing the blurry LandsD photomesh tower at its real site 22.27917 N, 114.16139 E.
-    // Peak frame: x = east, z = north, metres from 22.2675 N, 114.1600 E, so the tower sits at
-    // east (114.16139-114.1600) * 103067 = 143 m, north (22.27917-22.2675) * 110734 = 1292 m.
-    // Model local axes are x east / y north / z up with the north facade to the harbour, i.e.
-    // design yaw 0 in this frame; the FBX axis conversion on import is not device-verified yet,
-    // so check on device that the tallest (south) shaft faces away from the harbour.
-    void BuildBankOfChina() {
-        var asset = Resources.Load<GameObject>("boc_tower");
-        if (asset == null) { Debug.LogWarning("BOC tower model missing (Resources/boc_tower)"); return; }
-        const float East = 143.3f, North = 1292.3f, Height = 367.4f;
+    // Hong Kong landmark towers, our own procedural models replacing the blurry LandsD
+    // photomesh towers at their real sites. Peak frame: x = east, z = north, metres from
+    // 22.2675 N, 114.1600 E (east = dLon * 103067, north = dLat * 110734). Model local axes
+    // are x east / y north / z up, i.e. design yaw 0 in this frame; the FBX axis conversion
+    // on import is not device-verified yet, so check orientations on device.
+    void BuildHongKongLandmarks() {
+        // Bank of China Tower: 52 x 52 m plan, roof 315 m, mast tips 367.4 m, four
+        // triangular shafts N63/W126/E189/S315, site 22.27917 N, 114.16139 E.
+        BuildLandmarkTower("boc_tower", "BankOfChinaTower", 143.3f, 1292.3f, 367.4f, 15f);
+        // Two IFC: 415.4 m incl. open fin crown, site 22.28500 N, 114.15917 E
+        // (verified; waterfront Central, ground fallback ~5 m in this frame).
+        BuildLandmarkTower("ifc_tower", "TwoIFC", -85.5f, 1937.8f, 415.4f, 5f);
+        // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
+        // harbour, ground fallback ~10 m in this frame).
+        BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
+    }
+
+    void BuildLandmarkTower(string resource, string holderName, float East, float North,
+                            float Height, float fallbackGroundY) {
+        var asset = Resources.Load<GameObject>(resource);
+        if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
-        // Peak Road alone has no height grid, 15 m is that same ground height in this frame
-        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : 15f;
-        var holder = new GameObject("BankOfChinaTower").transform;
+        // Peak Road alone has no height grid, so use the same ground height in this frame
+        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        var holder = new GameObject(holderName).transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
         var rends = inst.GetComponentsInChildren<Renderer>();
-        if (rends.Length == 0) { Debug.LogWarning("BOC tower model has no renderers"); Destroy(holder.gameObject); return; }
+        if (rends.Length == 0) { Debug.LogWarning($"{holderName} model has no renderers"); Destroy(holder.gameObject); return; }
         Bounds Measure() { var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds); return bb; }
         // FBX may import Y-up or Z-up: keep the orientation where the tower is tallest (as Chunsun)
         Quaternion bestRot = Quaternion.identity; float bestRatio = 0f;
@@ -509,7 +518,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var b0 = Measure();
         float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
         if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
-            Debug.LogWarning($"BOC tower model rejected (size {b0.size})"); Destroy(holder.gameObject); return;
+            Debug.LogWarning($"{holderName} model rejected (size {b0.size})"); Destroy(holder.gameObject); return;
         }
         inst.transform.localScale = Vector3.one * sc;
         var b1 = Measure();
@@ -518,7 +527,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         var minLocal = holder.InverseTransformPoint(b1.min);
         inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-        // glass curtain-wall grid texture from Resources (FBX-embedded textures are unreliable)
+        // glass curtain-wall grid texture from Resources (FBX-embedded textures are unreliable;
+        // boc_facade is the same facade_grid.png the IFC/ICC models were built with)
         var tex = Resources.Load<Texture2D>("boc_facade");
         if (tex != null) foreach (var r in rends) {
             var ms = r.sharedMaterials; bool changed = false;
@@ -532,14 +542,14 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
             if (changed) r.sharedMaterials = ms;
         }
-        Debug.Log($"BOC tower: at E{East} N{North} ground {groundY:0.0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
+        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
     }
 
     GameObject BuildHypercar() {
         var root = new GameObject("PlayerHypercar");
         // BaySpeed's own car first (Assets/Resources/bayspeed_car.fbx: original acid-green
         // hypercar generated in Hunyuan3D from our own three-view, multi-view 50k, converted
-        // to FBX at 4.68 x 2.03 x 1.12 m, textures 2K; wheels are fused into the body, so no
+        // to FBX at 4.68 x 2.03 x 1.12 m, texture 4K; wheels are fused into the body, so no
         // wheel spin/steer animation). Falls back to the U9X below, then the procedural car.
         var bsCar = Resources.Load<GameObject>("bayspeed_car");
         if (bsCar != null) {
@@ -547,7 +557,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             CityBuilder.NormalizeCarModel(inst, 4.68f);
             inst.transform.SetParent(root.transform, false);
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-            // One textured material for the whole car. Assign the 2K base-colour map from
+            // One textured material for the whole car. Assign the 4K base-colour map from
             // Resources directly (FBX-embedded textures are unreliable on import, as the
             // U9X showed); the paint is baked into the texture, so 车色 does not recolour it.
             var tex = Resources.Load<Texture2D>("bayspeed_car_tex");
@@ -556,7 +566,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = mat;
             paintMats = new List<Material>();
             AddBlobShadow(root);
-            Debug.Log($"PeakRoad: using BaySpeed car, texture {(tex != null ? "2K" : "MISSING")}");
+            Debug.Log($"PeakRoad: using BaySpeed car, texture {(tex != null ? "4K" : "MISSING")}");
             return root;
         }
         // Prefer the U9X model (Assets/Resources/u9x.fbx: "2024 BYD Yangwang U9" by Ddiaz Design,
