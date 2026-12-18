@@ -437,12 +437,7 @@ public class CityBuilder : MonoBehaviour {
             NormalizeCarModel(inst, CarChoice.Lengths[ci]);
             inst.transform.SetParent(car.transform, false);
             foreach (var carCol in inst.GetComponentsInChildren<Collider>()) Destroy(carCol);
-            var tex = Resources.Load<Texture2D>(CarChoice.Textures[ci]);
-            if (tex != null) {   // paint-mask material, as in PeakRoadGame.BuildHypercar
-                var m = Urp.CarPaintMask(tex, Resources.Load<Texture2D>(CarChoice.PaintMasks[ci]), CarChoice.PaintLum[ci]);
-                foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = m;
-                CarPaint.Apply(new System.Collections.Generic.List<Material> { m });
-            }
+            CarChoice.ApplyMaterials(inst, ci);   // paint mask + glass, as in PeakRoadGame
         } else if (u9x != null) {
             var inst = Instantiate(u9x);
             NormalizeCarModel(inst, 4.97f); // real U9X length, metres

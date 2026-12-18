@@ -573,14 +573,10 @@ public partial class PeakRoadGame : MonoBehaviour {
             // One paint-mask material for the whole car: 4K base-colour map + paint mask
             // from Resources (FBX-embedded textures are unreliable on import, as the U9X
             // showed). 车色 swatches recolour inside the mask only (swatch 0 = original).
-            var tex = Resources.Load<Texture2D>(CarChoice.Textures[ci]);
-            var mask = Resources.Load<Texture2D>(CarChoice.PaintMasks[ci]);
-            var mat = Urp.CarPaintMask(tex, mask, CarChoice.PaintLum[ci]);
-            foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.sharedMaterial = mat;
+            var mat = CarChoice.ApplyMaterials(inst, ci);
             paintMats = new List<Material> { mat };
-            CarPaint.Apply(paintMats);
             AddBlobShadow(root);
-            Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, texture {(tex != null ? "4K" : "MISSING")}, paint mask {(mask != null ? "ok" : "MISSING")}, colour {CarPaint.Name}");
+            Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, colour {CarPaint.Name}");
             if (CarChoice.UseImported) ImportedCar.LoadInto(root, CarChoice.ImportedPath);
             return root;
         }
