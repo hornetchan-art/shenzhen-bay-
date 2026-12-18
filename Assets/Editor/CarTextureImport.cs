@@ -12,7 +12,7 @@ public class CarTextureImport : AssetPostprocessor {
     void OnPreprocessTexture() {
         string p = assetPath.Replace('\\', '/');
         bool isMask = p.EndsWith("_paintmask.png");
-        if (!isMask && !p.EndsWith("/Resources/bayspeed_car_tex.jpg") && !p.EndsWith("/Resources/gt_car_tex.jpg") && !p.EndsWith("/Resources/u8_car_tex.jpg")) return;
+        if (!isMask && !p.EndsWith("/Resources/bayspeed_car_tex.jpg") && !p.EndsWith("/Resources/gt_car_tex.jpg") && !p.EndsWith("/Resources/u8_car_tex.jpg") && !p.EndsWith("/Resources/gt100k_car_tex.jpg")) return;
         var ti = (TextureImporter)assetImporter;
         ti.textureType = TextureImporterType.Default;
         ti.sRGBTexture = !isMask;   // paint masks are data, not colour

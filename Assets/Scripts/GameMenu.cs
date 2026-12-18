@@ -117,12 +117,12 @@ public class GameMenu : MonoBehaviour {
         Hud.TextShadow = 0f;
     }
 
-    // Garage: the three own cars with preview + info, plus GLB/KN5 files dropped
+    // Garage: the four own cars with preview + info, plus GLB/KN5 files dropped
     // into the app folder from the iOS Files app (FBX listed, needs GLB conversion).
     System.Collections.Generic.List<string> imported;
-    static readonly Texture2D[] previews = new Texture2D[3];
+    static readonly Texture2D[] previews = new Texture2D[4];
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m · V12声浪", "GT跑车 · 4.85m · V12声浪", "硬派SUV · 5.28m · 可浮水" };
+        "电动超跑 · 4.68m · V12声浪", "GT跑车 · 4.85m · V12声浪", "硬派SUV · 5.28m · 可浮水", "GT跑车 · 4.85m · V12声浪" };
     void Garage() {
         float W = Hud.W, H = Hud.H;
         // its own full page: opaque showroom background, no welcome poster behind it
@@ -134,8 +134,8 @@ public class GameMenu : MonoBehaviour {
         Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
         Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
         if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) garage = false;
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 24f) / 3f, cy = y0 + 44f, ch = 150f;
-        for (int i = 0; i < 3; i++) {
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 36f) / 4f, cy = y0 + 44f, ch = 150f;
+        for (int i = 0; i < 4; i++) {
             float cx = x0 + i * (cw + 12f);
             bool on = !CarChoice.UseImported && CarChoice.Index == i;
             Hud.Glass(cx, cy, cw, ch, 18f, Hud.Kind.Card);
