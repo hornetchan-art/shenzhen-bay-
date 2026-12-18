@@ -484,7 +484,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     void BuildHongKongLandmarks() {
         // Bank of China Tower: 52 x 52 m plan, roof 315 m, mast tips 367.4 m, four
         // triangular shafts N63/W126/E189/S315, site 22.27917 N, 114.16139 E.
-        BuildLandmarkTower("boc_tower", "BankOfChinaTower", 143.3f, 1292.3f, 367.4f, 15f);
+        BuildLandmarkTower("boc_tower", "BankOfChinaTower", 143.3f, 1292.3f, 367.4f, 15f, sink: 12f);
         // Two IFC: 415.4 m incl. open fin crown, site 22.28500 N, 114.15917 E
         // (verified; waterfront Central, ground fallback ~5 m in this frame).
         BuildLandmarkTower("ifc_tower", "TwoIFC", -85.5f, 1937.8f, 415.4f, 5f);
@@ -493,8 +493,13 @@ public partial class PeakRoadGame : MonoBehaviour {
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
     }
 
+    // sink: bury the model's base this far below ground (the BOC model's white stone
+    // podium, 74 m square and 10 m tall, clipped through the LandsD photomesh podium and
+    // the terrain; sunk 12 m it reads as an underground garage/podium and the shafts
+    // emerge from the ground, hiding the overlap. The model is scaled so the mast tip
+    // stays Height above ground.)
     void BuildLandmarkTower(string resource, string holderName, float East, float North,
-                            float Height, float fallbackGroundY) {
+                            float Height, float fallbackGroundY, float sink = 0f) {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
@@ -502,7 +507,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         var holder = new GameObject(holderName).transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
-        holder.localPosition = new Vector3(East, groundY, North);
+        holder.localPosition = new Vector3(East, groundY - sink, North);
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
         var rends = inst.GetComponentsInChildren<Renderer>();
@@ -518,7 +523,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         inst.transform.localRotation = bestRot;
         var b0 = Measure();
-        float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
+        float sc = b0.size.y > 1e-6f ? (Height + sink) / b0.size.y : 0f;
         if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
             Debug.LogWarning($"{holderName} model rejected (size {b0.size})"); Destroy(holder.gameObject); return;
         }
@@ -544,7 +549,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
             if (changed) r.sharedMaterials = ms;
         }
-        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
+        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
     }
 
     GameObject BuildHypercar() {
@@ -813,7 +818,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var p = new Vector2(x, z);
         bool onRoad = open.OnRoad(p) || Mathf.Abs(d) < map.RoadHalf + 1f;
         bool inWater = CarChoice.AmphibiousSelected && !onRoad && open.IsWater(p);
-        float vmax = inWater ? 8f : onRoad ? VMax : 17f;   // floating: ~29 km/h; grass ~60
+        float vmax = inWater ? 27.8f : onRoad ? VMax : 17f;   // floating: 100 km/h; grass ~60
         float acc = 0;
         if (inGas) acc += v < 0 ? 16 : Propulsion(v, vmax);
         if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
@@ -888,7 +893,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // centimetres, which shook the car along every road edge.
         offF = Mathf.MoveTowards(offF, here.ok ? 0f : 1f, dt * 4f);
         bool inWater = CarChoice.AmphibiousSelected && !here.ok && world.IsWater(p);
-        float vTop = inWater ? 8f : Mathf.Lerp(VMax, 17f, offF);   // floating ~29 km/h
+        float vTop = inWater ? 27.8f : Mathf.Lerp(VMax, 17f, offF);   // floating 100 km/h
         float acc = 0;
         if (inGas) acc += v < 0 ? 16 : Propulsion(v, vTop);
         if (inBrake) acc -= v > 0.5f ? 19 : (v > -VRev ? 4 : 0);
