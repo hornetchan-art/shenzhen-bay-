@@ -1432,7 +1432,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     // ------------------------------------------------------------ camera + loop
     Vector3 camPos, camLook;
     float camYaw, camY, lookY;
-    int view;                                   // 0 near chase, 1 far chase, 2 bonnet (HUD: ViewLabels)
+    int view;                                   // 0 near chase, 1 far chase, 2 cockpit interior
+    CockpitFx cockpitFx;
     // surface height under q near the car's level (front/rear wheels, camera)
     float SurfaceAt(Vector2 q, float yref) {
         if (world != null) {
@@ -1495,10 +1496,23 @@ public partial class PeakRoadGame : MonoBehaviour {
         var cfwd = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
         float sp = Mathf.Max(0, v);
         Vector3 want, look; float fov;
-        if (view == 2) {                         // bonnet camera
-            want = carAbs + fwd * 0.6f + Vector3.up * 1.15f;
-            look = carAbs + fwd * 25f + Vector3.up * 1.0f;
-            fov = 66f + Mathf.Min(14f, sp * 0.1f);
+        if (cockpitFx == null) {
+            var cg = new GameObject("CockpitFx");
+            cg.transform.SetParent(car, false);
+            cockpitFx = cg.AddComponent<CockpitFx>();
+            cockpitFx.Ensure(CarChoice.MotorcycleSelected);
+        }
+        cockpitFx.gameObject.SetActive(view == 2);
+        if (view == 2) {                         // cockpit interior, driver head
+            cockpitFx.SetSteer(steer);
+            var right = new Vector3(fwd.z, 0, -fwd.x);
+            bool moto = CarChoice.MotorcycleSelected;
+            want = carAbs + (moto ? Vector3.zero : -right * 0.40f)
+                 + fwd * (moto ? -0.15f : -0.25f)
+                 + Vector3.up * (moto ? 1.32f : 1.18f);
+            look = want + fwd * 25f + Vector3.up * (moto ? -1.6f : -1.1f)
+                 + right * steer * 2.0f;         // look into the turn a little
+            fov = 68f + Mathf.Min(12f, sp * 0.1f);
         } else if (view == 1) {                  // far chase
             want = carAbs - cfwd * 7.5f + Vector3.up * 2.8f;
             look = carAbs + cfwd * 6f + Vector3.up * 1.1f;
