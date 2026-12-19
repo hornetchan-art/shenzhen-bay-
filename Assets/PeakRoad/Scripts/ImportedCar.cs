@@ -157,7 +157,7 @@ public static class ImportedCar {
                     : ext == ".fbx" ? LoadFbx(path, holder.transform)
                     : false;
             if (!ok || root == null) { UnityEngine.Object.Destroy(holder); return; }
-            Normalize(holder, 4.8f);
+            Normalize(holder, 4.8f, ext);
             ClearRoot(root);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
@@ -182,8 +182,13 @@ public static class ImportedCar {
     }
 
     // Scale longest horizontal axis to targetLength, centre, ground at y=0,
-    // optional 180 flip (garage toggle) for models whose nose points -Z.
-    static void Normalize(GameObject go, float targetLength) {
+    // nose to +Z (the game's forward). A GLB's nose is +Z in glTF space
+    // (verified on the Valkyrie: front wheels z +1.41, rear z -1.53) and
+    // glTFast's right-to-left-handed conversion negates Z, so an imported
+    // GLB drove nose-reversed by default (lan, 2026-12-19): yaw it 180.
+    // The garage flip toggle adds another 180 for models authored the
+    // other way. Length along X is yawed onto Z first.
+    static void Normalize(GameObject go, float targetLength, string ext) {
         Bounds Measure() {
             var r = go.GetComponentsInChildren<Renderer>();
             var b = r.Length > 0 ? r[0].bounds : new Bounds();
@@ -191,10 +196,14 @@ public static class ImportedCar {
             return b;
         }
         var b1 = Measure();
+        float yaw = 0f;
+        if (b1.size.x > b1.size.z) yaw -= 90f;               // length X -> Z, nose +X -> +Z
+        if (ext == ".glb") yaw += 180f;                      // glTF nose +Z arrives as -Z
+        if (PlayerPrefs.GetInt("car.importedFlip", 0) == 1) yaw += 180f;
+        go.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+        b1 = Measure();
         float len = Mathf.Max(b1.size.x, b1.size.z);
         if (len > 0.001f) go.transform.localScale = Vector3.one * (targetLength / len);
-        if (PlayerPrefs.GetInt("car.importedFlip", 0) == 1)
-            go.transform.localRotation = Quaternion.Euler(0, 180, 0);
         var b2 = Measure();
         go.transform.localPosition = new Vector3(-b2.center.x, -b2.min.y, -b2.center.z);
         foreach (var c in go.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
@@ -281,9 +290,60 @@ public static class ImportedCar {
         Color c = m.color;
         return (c.r + c.g + c.b) / 3f > 0.25f;   // bright flat colour only; dark trim stays
     }
+    // Recolour by the texture's main colour only (lan, 2026-12-19): the
+    // dominant colour cluster of the base map (128x128 blit + histogram,
+    // dark trim/glass/tyre texels excluded) becomes _MainColor, and the
+    // shader masks by chromaticity distance to it - livery stripes, decals
+    // and lights are not dyed. Falls back to the texel rule if unreadable.
+    static Material MakePaint(Texture tex, string name) {
+        var m = Urp.CarPaintAuto(tex, name);
+        try {
+            var rt = RenderTexture.GetTemporary(128, 128, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(tex, rt);
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var small = new Texture2D(128, 128, TextureFormat.RGBA32, false);
+            small.ReadPixels(new Rect(0, 0, 128, 128), 0, 0); small.Apply();
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            var px = small.GetPixels32();
+            UnityEngine.Object.Destroy(small);
+            // bucket by hue (12 bins) or bright-neutral: raw RGB clusters lose
+            // to the atlas background / dark trim, and white paint spread over
+            // many shading levels never wins a single RGB cluster (measured
+            // offline on the own cars' textures: acid green, GT blue and the
+            // white cars all resolve to their paint this way)
+            var count = new Dictionary<int, int>(); var sum = new Dictionary<int, Vector3>();
+            foreach (var c in px) {
+                float lum = (c.r + c.g + c.b) / 765f;
+                if (c.a < 128 || lum < 0.07f) continue;
+                int mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
+                float sat = (mx - mn) / (float)Mathf.Max(mx, 1);
+                int key;
+                if (sat < 0.12f) {
+                    if (lum < 0.30f) continue;   // dark neutral: trim/glass/atlas background
+                    key = 12;                    // bright neutral paint (white/silver)
+                } else {
+                    Color.RGBToHSV(new Color(c.r / 255f, c.g / 255f, c.b / 255f), out float h, out _, out _);
+                    key = Mathf.FloorToInt(h * 12f) % 12;
+                }
+                count[key] = count.TryGetValue(key, out int n) ? n + 1 : 1;
+                sum[key] = (sum.TryGetValue(key, out var s) ? s : Vector3.zero) + new Vector3(c.r, c.g, c.b);
+            }
+            int bestKey = -1, bestN = 0;
+            foreach (var kv in count) if (kv.Value > bestN) { bestN = kv.Value; bestKey = kv.Key; }
+            if (bestKey >= 0) {
+                var avg = sum[bestKey] / bestN / 255f;
+                var main = new Color(avg.x, avg.y, avg.z);
+                m.SetColor("_MainColor", main);
+                m.SetFloat("_AutoMask", 2f);
+                m.SetFloat("_PaintLum", Mathf.Max(0.05f, (main.r + main.g + main.b) / 3f));
+                Debug.Log($"ImportedCar: main colour {main} from {bestN} texels, recolour masks to it only");
+            }
+        } catch (Exception ex) { Debug.LogWarning("ImportedCar main colour: " + ex.Message); }
+        return m;
+    }
     static Material PaintVersion(Material m) {
         if (!IsPaintCandidate(m, out bool textured)) return m;
-        if (textured) return Urp.CarPaintAuto(m.mainTexture, m.name + " paint");
+        if (textured) return MakePaint(m.mainTexture, m.name + " paint");
         if (!paintOrig.ContainsKey(m)) paintOrig[m] = m.color;
         return m;
     }
@@ -333,7 +393,7 @@ public static class ImportedCar {
             var probe = Urp.Lit(col, 0.1f, 0.6f); probe.name = src.name; probe.mainTexture = tex;
             if (IsPaintCandidate(probe, out _)) {
                 UnityEngine.Object.Destroy(probe);
-                return Urp.CarPaintAuto(tex, src.name + " paint");
+                return MakePaint(tex, src.name + " paint");
             }
             UnityEngine.Object.Destroy(probe);
         }

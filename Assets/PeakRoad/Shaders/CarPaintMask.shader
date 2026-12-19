@@ -13,7 +13,8 @@ Shader "PeakRoad/CarPaintMask" {
         [MainColor] _PaintColor ("Paint colour", Color) = (0.68, 0.04, 0.05, 1)
         _PaintAmount ("Recolour amount", Range(0, 1)) = 0
         _PaintLum ("Paint mean luminance", Float) = 0.4
-        _AutoMask ("Auto paint mask (imported cars)", Range(0, 1)) = 0
+        _AutoMask ("Auto paint mask (imported cars: 1 texel rule, 2 main colour only)", Range(0, 2)) = 0
+        _MainColor ("Texture main colour (imported cars)", Color) = (1, 1, 1, 1)
         _Metallic ("Base coat metalness", Range(0, 1)) = 0.55
         _Smoothness ("Base coat smoothness", Range(0, 1)) = 0.6
         _ClearCoatMask ("Clear coat", Range(0, 1)) = 1
@@ -25,7 +26,7 @@ Shader "PeakRoad/CarPaintMask" {
         #define _CLEARCOAT 1
         #include "PeakRoadURP.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            half4 _PaintColor;
+            half4 _PaintColor, _MainColor;
             half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
             half _PaintAmount, _PaintLum, _AutoMask;
         CBUFFER_END
@@ -77,7 +78,18 @@ Shader "PeakRoad/CarPaintMask" {
                 half lum0 = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
                 half autoMask = max(smoothstep(0.30h, 0.48h, lum0) * (1.0h - smoothstep(0.25h, 0.45h, sat)),
                                     smoothstep(0.35h, 0.55h, sat) * smoothstep(0.06h, 0.15h, lum0));
-                half mask = lerp(maskTex, autoMask, _AutoMask) * _PaintAmount;
+                // main-colour-only mode (lan, 2026-12-19): only texels near the
+                // texture's dominant colour recolour - livery stripes, decals,
+                // lights and trim keep their colours. Chromaticity distance, so
+                // baked shading of the same paint still counts.
+                half3 chroma = tex / max(lum0, 0.001h);
+                half mainLum = max(dot(_MainColor.rgb, half3(0.3333h, 0.3333h, 0.3333h)), 0.001h);
+                half3 mainChroma = _MainColor.rgb / mainLum;
+                half dist = length(chroma - mainChroma);
+                half mainMask = (1.0h - smoothstep(0.16h, 0.34h, dist))
+                              * smoothstep(0.22h, 0.40h, lum0 / mainLum);
+                half derived = _AutoMask > 1.5h ? mainMask : autoMask;
+                half mask = lerp(maskTex, derived, saturate(_AutoMask)) * _PaintAmount;
                 half lum = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
                 half3 paint = _PaintColor.rgb * (lum / max(_PaintLum, 0.05h));
                 SurfaceData s = (SurfaceData)0;
