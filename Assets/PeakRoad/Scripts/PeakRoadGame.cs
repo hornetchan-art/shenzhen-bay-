@@ -128,6 +128,10 @@ public partial class PeakRoadGame : MonoBehaviour {
                 yield return null;
             }
             Stage("海面", world.BuildSea);
+            // ground by zone (lan, 2026-12-19): sea in front of Chunsun, stone paving
+            // under buildings, golf-course grass beside Shahe West Road
+            Stage("分区地面", () => GroundZones.Build(world.ShenzhenRoot, city,
+                (x, z) => world.LocalGround(world.ShenzhenRoot, x, z), szCity)); yield return null;
             Stage("地下车库", world.BuildGarage); yield return null;
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
             Stage("香港楼宇", world.LoadBuildings); yield return null;
@@ -286,6 +290,9 @@ public partial class PeakRoadGame : MonoBehaviour {
         var sea = new MeshKit(); float big = 30000f;
         sea.Face(new Vector3(-big, -0.6f, -big), new Vector3(-big, -0.6f, big), new Vector3(big, -0.6f, -big), new Vector3(big, -0.6f, big));
         MeshKit.Object("Sea", sea.Build("sea", false), Urp.Water(new Color(0.16f, 0.36f, 0.4f)), transform);
+        // ground by zone: sea in front of Chunsun, stone paving under buildings,
+        // golf-course grass beside Shahe West Road (DEM ground sits at h - 0.4)
+        GroundZones.Build(transform, city, (x, z) => city.HeightAt(x, z), null, -0.4f);
     }
 
     // procedural ground tint by height (TerrainBlend vertex colour: rgb tint,
@@ -326,6 +333,13 @@ public partial class PeakRoadGame : MonoBehaviour {
                 }
                 carry = (carry + len) % 16f;
             }
+        }
+        // trees on the golf course beside Shahe West Road (grass + trees, lan 2026-12-19)
+        foreach (var p in GroundZones.GolfTreeSpots(open)) {
+            float h = 7f + (float)rnd.NextDouble() * 7f;
+            trees.Add(new Vector3(p.x, open.Height(p.x, p.y) - 0.3f, p.y), h,
+                      TreeImpostors.ForHeight(h, rnd.Next()), (float)rnd.NextDouble() * 6.283f,
+                      0.9f + 0.2f * (float)rnd.NextDouble());
         }
         trees.Build();
         trees.follow = car != null ? car : null;
@@ -1387,6 +1401,16 @@ public partial class PeakRoadGame : MonoBehaviour {
                 }
                 run += len;
             }
+        }
+        // trees on the golf course beside Shahe West Road (grass + trees, lan 2026-12-19)
+        foreach (var lp in GroundZones.GolfTreeSpots(szCity)) {
+            var w = world.ShenzhenRoot.TransformPoint(new Vector3(lp.x, 0, lp.y));
+            var tp = new Vector2(w.x, w.z);
+            if (world.IsWater(tp) || world.NearAnyRoad(tp, 1.5f)) continue;
+            float h = 7f + (float)rnd.NextDouble() * 7f;
+            trees.Add(new Vector3(tp.x, world.Ground(tp) - 0.3f, tp.y), h,
+                      TreeImpostors.ForHeight(h, rnd.Next()), (float)rnd.NextDouble() * 6.283f,
+                      0.9f + 0.2f * (float)rnd.NextDouble());
         }
         trees.Build();
         streetTrees = trees;
