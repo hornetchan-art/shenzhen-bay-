@@ -27,7 +27,7 @@ public static class GroundZones {
         Vector3 off = parent != null && parent.name == "ShenzhenFrame" ? parent.position : Vector3.zero;
         Shader.SetGlobalVector("_ShenzhenOffset", new Vector4(off.x, off.z, 0f, 0f));
         BuildZoneMask(city);
-        int lake = BuildChunsunLake(parent, groundLift);
+        int lake = BuildChunsunLake(parent, height, groundLift);
         int trees = PlantZoneTrees(parent, city, height, open, groundLift);
         Debug.Log($"GroundZones: plan-image zones, lake {lake} tris, zone trees {trees}, offset {off.x:0},{off.z:0}");
     }
@@ -95,11 +95,11 @@ public static class GroundZones {
         float r = LakeRadius(a) * f;
         return new Vector3(680f + Mathf.Cos(a) * 430f * r, y, -1120f + Mathf.Sin(a) * 155f * r);
     }
-    static int BuildChunsunLake(Transform parent, float lift) {
+    static int BuildChunsunLake(Transform parent, Func<float, float, float> height, float lift) {
         const int seg = 96;
         // water disc (centre fan + rings so the wave normals have vertices to vary over)
         var mk = new MeshKit();
-        float wy = lift + 0.32f;
+        float wy = (height != null ? height(680f, -1120f) : 0f) + lift + 0.35f;   // sit on the terrain, not under it
         int centre = mk.Vertex(new Vector3(680f, wy, -1120f));
         var rings = new int[5][];
         for (int ring = 0; ring < rings.Length; ring++) {
@@ -122,18 +122,21 @@ public static class GroundZones {
         var go = MeshKit.Object("ChunsunLake", mk.Build("chunsun lake"), water, parent);
         go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         // sand inner rim + stone promenade outer rim
-        Rim(parent, lift + 0.24f, 0.985f, 1.035f, new Color(0.84f, 0.76f, 0.57f), "LakeSandRim");
-        Rim(parent, lift + 0.18f, 1.03f, 1.22f, new Color(0.76f, 0.75f, 0.71f), "LakeStonePromenade");
+        Rim(parent, height, lift + 0.24f, 0.985f, 1.035f, new Color(0.84f, 0.76f, 0.57f), "LakeSandRim");
+        Rim(parent, height, lift + 0.18f, 1.03f, 1.22f, new Color(0.76f, 0.75f, 0.71f), "LakeStonePromenade");
         return tris;
     }
-    static void Rim(Transform parent, float y, float f0, float f1, Color col, string name) {
+    static void Rim(Transform parent, Func<float, float, float> height, float lift, float f0, float f1, Color col, string name) {
         const int seg = 96;
         var mk = new MeshKit();
         var inner = new int[seg]; var outer = new int[seg];
         for (int i = 0; i < seg; i++) {
             float a = i * 6.283185f / seg;
-            inner[i] = mk.Vertex(LakePoint(a, f0, y));
-            outer[i] = mk.Vertex(LakePoint(a, f1, y));
+            var ip = LakePoint(a, f0, 0f); var op = LakePoint(a, f1, 0f);
+            ip.y = (height != null ? height(ip.x, ip.z) : 0f) + lift;
+            op.y = (height != null ? height(op.x, op.z) : 0f) + lift;
+            inner[i] = mk.Vertex(ip);
+            outer[i] = mk.Vertex(op);
         }
         for (int i = 0; i < seg; i++) {
             int i2 = (i + 1) % seg;
