@@ -231,6 +231,7 @@ public class GarageShowroom : MonoBehaviour {
     // Destroy is deferred to end of frame; take the camera/lights out of play
     // now so a game launched in the same frame cannot adopt the garage camera
     public void Shutdown() {
+        ImportedCar.DetachCache();   // keep the loaded import for the game (no re-parse)
         if (root == null) return;
         foreach (var cam in root.GetComponentsInChildren<Camera>()) { cam.enabled = false; cam.tag = "Untagged"; }
         foreach (var l in root.GetComponentsInChildren<Light>()) l.enabled = false;

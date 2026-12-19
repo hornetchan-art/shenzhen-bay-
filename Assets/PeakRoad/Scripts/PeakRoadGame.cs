@@ -219,6 +219,16 @@ public partial class PeakRoadGame : MonoBehaviour {
         });
         BuildMiniMap();                    // the HUD's minimap (the first raster is made on a worker thread)
         ready = true;
+        if (CarChoice.UseImported && car != null)
+            StartCoroutine(LoadImportedLater(car.gameObject));
+    }
+
+    // swap the fallback own car for the imported one once driving can start;
+    // a garage-loaded import is reused from cache instantly, a cold parse
+    // at worst hitches gameplay briefly instead of freezing the loader
+    System.Collections.IEnumerator LoadImportedLater(GameObject root) {
+        yield return null; yield return null;
+        if (root != null) ImportedCar.LoadInto(root, CarChoice.ImportedPath);
     }
 
     // ------------------------------------------------------------ world
@@ -589,7 +599,9 @@ public partial class PeakRoadGame : MonoBehaviour {
                 riderFx = RiderFx.Attach(root.transform);   // nobody rides it otherwise
             AddBlobShadow(root);
             Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, colour {CarPaint.Name}");
-            if (CarChoice.UseImported) ImportedCar.LoadInto(root, CarChoice.ImportedPath);
+            // imported car loads after the loading screen (Start, ready):
+            // parsing it here blocked the main thread inside the 赛车 stage
+            // and froze the loading screen on 15/24 拱门
             return root;
         }
         // Prefer the U9X model (Assets/Resources/u9x.fbx: "2024 BYD Yangwang U9" by Ddiaz Design,

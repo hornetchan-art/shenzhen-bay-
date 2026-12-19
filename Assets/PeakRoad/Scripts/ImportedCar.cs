@@ -99,10 +99,43 @@ public static class ImportedCar {
     static extern IntPtr PR_PendingImport();
 #endif
 
+    // The last successfully loaded import, kept alive across garage -> game:
+    // parsing a 12 MB GLB with 4K textures blocks the main thread for
+    // seconds, and doing it again in the 赛车 loading stage froze the
+    // loading screen on the previous step (15/24 拱门) long enough to look
+    // hung. Reusing the garage instance also halves the texture memory.
+    static GameObject cached;
+    static string cachedKey = "";
+    static string CacheKey(string path) =>
+        path + "|" + PlayerPrefs.GetInt("car.importedFlip", 0);
+
+    // garage closing: pull the cached import out before the showroom (and
+    // everything under it) is destroyed
+    public static void DetachCache() {
+        if (cached == null) return;
+        cached.transform.SetParent(null, false);
+        UnityEngine.Object.DontDestroyOnLoad(cached);
+        cached.SetActive(false);
+    }
+
     // Load the chosen file into root, replacing its current children on success.
     // The fallback own-car stays visible until the import is ready.
     public static async void LoadInto(GameObject root, string path) {
         string origPath = path;
+        // cache hit: instant, no re-parse (garage -> game, re-selecting)
+        if (cached != null && cachedKey == CacheKey(path) && root != null) {
+            cached.transform.SetParent(null, false);
+            ClearRoot(root);
+            cached.transform.SetParent(root.transform, false);
+            cached.SetActive(true);
+            LoadedPath = origPath;
+            Status = "已导入 " + Path.GetFileName(path);
+            return;
+        }
+        // let the caller's frame render first (loading screen / garage UI):
+        // the parse below is largely synchronous on the main thread
+        await Task.Yield();
+        if (root == null) return;
         try {
             var holder = new GameObject("ImportedCar");
             holder.SetActive(false);
@@ -119,16 +152,24 @@ public static class ImportedCar {
                     : false;
             if (!ok || root == null) { UnityEngine.Object.Destroy(holder); return; }
             Normalize(holder, 4.8f);
-            for (int i = root.transform.childCount - 1; i >= 0; i--)
-                UnityEngine.Object.Destroy(root.transform.GetChild(i).gameObject);
+            ClearRoot(root);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
+            cached = holder; cachedKey = CacheKey(origPath);
             LoadedPath = origPath;
             Status = "已导入 " + Path.GetFileName(path);
             Debug.Log("ImportedCar: " + Status);
         } catch (Exception ex) {
             Status = "导入失败: " + ex.Message;
             Debug.LogWarning("ImportedCar: " + ex);
+        }
+    }
+
+    // replace root's car, keeping the game's blob shadow
+    static void ClearRoot(GameObject root) {
+        for (int i = root.transform.childCount - 1; i >= 0; i--) {
+            var child = root.transform.GetChild(i).gameObject;
+            if (child.name != "blobShadow") UnityEngine.Object.Destroy(child);
         }
     }
 
