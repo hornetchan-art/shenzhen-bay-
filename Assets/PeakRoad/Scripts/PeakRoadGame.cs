@@ -585,6 +585,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             // showed). 车色 swatches recolour inside the mask only (swatch 0 = original).
             var mat = CarChoice.ApplyMaterials(inst, ci);
             paintMats = new List<Material> { mat };
+            if (ci == CarChoice.MotoIndex && !CarChoice.UseImported)
+                riderFx = RiderFx.Attach(root.transform);   // nobody rides it otherwise
             AddBlobShadow(root);
             Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, colour {CarPaint.Name}");
             if (CarChoice.UseImported) ImportedCar.LoadInto(root, CarChoice.ImportedPath);
@@ -1434,6 +1436,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     float camYaw, camY, lookY;
     int view;                                   // 0 near chase, 1 far chase, 2 cockpit interior
     CockpitFx cockpitFx;
+    RiderFx riderFx;
     // surface height under q near the car's level (front/rear wheels, camera)
     float SurfaceAt(Vector2 q, float yref) {
         if (world != null) {
@@ -1503,6 +1506,10 @@ public partial class PeakRoadGame : MonoBehaviour {
             cockpitFx.Ensure(CarChoice.MotorcycleSelected);
         }
         cockpitFx.gameObject.SetActive(view == 2);
+        if (riderFx != null) {   // hang off further than the bike; hidden inside the helmet view
+            riderFx.SetVisible(view != 2);
+            riderFx.SetLean(steer, Mathf.Abs(v) / 30f, Mathf.Max(dt, 0.001f));
+        }
         if (view == 2) {                         // cockpit interior, driver head
             cockpitFx.SetSteer(steer);
             var right = new Vector3(fwd.z, 0, -fwd.x);

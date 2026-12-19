@@ -7,7 +7,7 @@ using UnityEngine;
 // real interior, so this prop sits over the body; camera at the driver head.
 public class CockpitFx : MonoBehaviour {
     Transform wheel;
-    bool built;
+    bool built, builtMoto;
 
     static Material Mat(Color c, float rough = 0.7f, float metal = 0f) =>
         Urp.Lit(c, metal, 1f - rough);
@@ -25,18 +25,21 @@ public class CockpitFx : MonoBehaviour {
     }
 
     public void Ensure(bool moto) {
-        if (built) return;
-        built = true;
+        if (built && builtMoto == moto) return;
+        if (built)   // vehicle kind changed (import loaded/failed): rebuild
+            for (int i = transform.childCount - 1; i >= 0; i--)
+                Destroy(transform.GetChild(i).gameObject);
+        built = true; builtMoto = moto; wheel = null;
         var dark = Mat(new Color(0.025f, 0.027f, 0.033f), 0.55f);
         var trim = Mat(new Color(0.07f, 0.075f, 0.085f), 0.35f, 0.4f);
         var screen = Mat(new Color(0.01f, 0.05f, 0.09f), 0.15f, 0.2f);
         var accent = Mat(new Color(0.85f, 0.68f, 0.38f), 0.3f, 0.6f);
         if (moto) {
-            // clip-on bars + TFT dash, helmet-height camera does the rest
-            Box("dash", new Vector3(0, 0.98f, 0.62f), new Vector3(0.34f, 0.16f, 0.05f), screen, new Vector3(-24, 0, 0));
+            // clip-on bars + TFT dash only: the bike's own tank/fairing is
+            // already in view, a fake tank box just overlapped it
+            Box("dash", new Vector3(0, 1.00f, 0.60f), new Vector3(0.30f, 0.15f, 0.04f), screen, new Vector3(-24, 0, 0));
             Box("barL", new Vector3(-0.30f, 0.92f, 0.42f), new Vector3(0.34f, 0.035f, 0.035f), trim, new Vector3(0, 18, 0));
             Box("barR", new Vector3(0.30f, 0.92f, 0.42f), new Vector3(0.34f, 0.035f, 0.035f), trim, new Vector3(0, -18, 0));
-            Box("tank", new Vector3(0, 0.72f, 0.05f), new Vector3(0.42f, 0.30f, 0.85f), dark);
             return;
         }
         // dashboard slab + top pad, sloping down to the windscreen

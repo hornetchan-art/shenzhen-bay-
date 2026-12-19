@@ -25,6 +25,9 @@ using UnityEngine;
 public static class ImportedCar {
     public static string Dir => Application.persistentDataPath;
     public static string Status = "";
+    // path of the import that actually loaded ("" = none/fallback own car);
+    // CarChoice.MotorcycleSelected keys off this, not just the selection
+    public static string LoadedPath = "";
 
     public static List<string> Scan() {
         var list = new List<string>();
@@ -99,6 +102,7 @@ public static class ImportedCar {
     // Load the chosen file into root, replacing its current children on success.
     // The fallback own-car stays visible until the import is ready.
     public static async void LoadInto(GameObject root, string path) {
+        string origPath = path;
         try {
             var holder = new GameObject("ImportedCar");
             holder.SetActive(false);
@@ -119,6 +123,7 @@ public static class ImportedCar {
                 UnityEngine.Object.Destroy(root.transform.GetChild(i).gameObject);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
+            LoadedPath = origPath;
             Status = "已导入 " + Path.GetFileName(path);
             Debug.Log("ImportedCar: " + Status);
         } catch (Exception ex) {
@@ -277,40 +282,35 @@ public static class ImportedCar {
     }
 #endif
 
-    // ---------------- ZIP / 7Z / RAR via SharpCompress ----------------
-    // Called by reflection (like glTFast) so a missing/incompatible plugin
-    // assembly can never break the Unity build; archive import then reports
-    // unavailable instead. Extracts model + texture files, returns the
-    // biggest model inside.
+    // ---------------- ZIP / 7Z / RAR ----------------
+    // ZIP via built-in System.IO.Compression. 7Z/RAR via SharpCompress
+    // (Assets/Plugins/SharpCompress.dll) called DIRECTLY, not by reflection:
+    // a reflection-only reference is stripped by IL2CPP, which is exactly
+    // how "7z/rar 解压组件未装入" happened on device. The direct reference
+    // keeps ArchiveFactory and the SevenZip/Rar readers reachable for the
+    // linker (link.xml preserve=all was too much - it dragged in every
+    // transitive dependency and failed the Unity stage).
+    // Extracts model + texture files, returns the biggest model inside.
     public static string ExtractArchive(string path) {
         try {
             if (Path.GetExtension(path).ToLowerInvariant() == ".zip")
                 return ExtractZip(path);
-            var factory = Type.GetType("SharpCompress.Archives.ArchiveFactory, SharpCompress");
-            if (factory == null) { Status = "7z/rar 解压组件未装入"; return null; }
             string outDir = Path.Combine(Dir, "imported",
                 Path.GetFileNameWithoutExtension(path));
             Directory.CreateDirectory(outDir);
             string best = null; long bestSize = -1;
-            object archive = factory.GetMethod("Open", new[] { typeof(string) })
-                                    .Invoke(null, new object[] { path });
-            using (archive as IDisposable) {
-                var entries = (System.Collections.IEnumerable)
-                    archive.GetType().GetProperty("Entries").GetValue(archive);
-                foreach (object entry in entries) {
-                    var et = entry.GetType();
-                    if ((bool)et.GetProperty("IsDirectory").GetValue(entry)) continue;
-                    string key = (string)et.GetProperty("Key").GetValue(entry);
-                    if (key == null) continue;
-                    long size = (long)et.GetProperty("Size").GetValue(entry);
-                    string ext = Path.GetExtension(key).ToLowerInvariant();
+            using (var archive = SharpCompress.Archives.ArchiveFactory.Open(path)) {
+                foreach (var entry in archive.Entries) {
+                    if (entry.IsDirectory || entry.Key == null) continue;
+                    long size = entry.Size;
+                    string ext = Path.GetExtension(entry.Key).ToLowerInvariant();
                     bool model = ext == ".glb" || ext == ".fbx" || ext == ".kn5";
                     bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
                                    ext == ".dds" || ext == ".tga" || ext == ".bmp";
                     if (!model && !texture) continue;
                     if (size > 300L * 1024 * 1024) continue;
-                    string dst = Path.Combine(outDir, Path.GetFileName(key));
-                    using (var src = (Stream)et.GetMethod("OpenEntryStream").Invoke(entry, null))
+                    string dst = Path.Combine(outDir, Path.GetFileName(entry.Key));
+                    using (var src = entry.OpenEntryStream())
                     using (var dstF = File.Create(dst)) src.CopyTo(dstF);
                     if (model && size > bestSize) { best = dst; bestSize = size; }
                 }

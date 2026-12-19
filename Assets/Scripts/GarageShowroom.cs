@@ -18,7 +18,8 @@ public class GarageShowroom : MonoBehaviour {
     static readonly Vector3 HallOffset = new Vector3(3.3f, 0f, 0f);
     static readonly Vector3 CarPos = new Vector3(0f, 0.09f, 5.8f);
     static readonly Vector3 Target = new Vector3(0f, 0.75f, 5.8f);
-    const float Radius = 9.2f;
+    float radius = 4.2f;          // orbit distance; fit per vehicle, pinch to zoom
+    float pinchDist;              // last two-finger distance, 0 = not pinching
 
     GameObject root;        // everything built here hangs off this
     GameObject carHolder;   // the selected car (own or imported), nose to camera
@@ -126,7 +127,11 @@ public class GarageShowroom : MonoBehaviour {
         inst.transform.SetParent(carHolder.transform, false);
         foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
         paintMat = CarChoice.ApplyMaterials(inst, ci);   // paint mask + glass + cockpit
-        foreach (var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Urp.CarLayer;
+        if (ci == CarChoice.MotoIndex) RiderFx.Attach(carHolder.transform);
+        foreach (var t in carHolder.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Urp.CarLayer;
+        // near-fullscreen fit: the bike is half a car's length, so it comes closer
+        radius = ci == CarChoice.MotoIndex ? 2.9f : Mathf.Clamp(CarChoice.Lengths[ci] * 0.88f, 3.9f, 4.7f);
+        PlaceCamera();
     }
 
     // an imported GLB/KN5 on the plinth instead (async; the own car shows until ready)
@@ -134,6 +139,7 @@ public class GarageShowroom : MonoBehaviour {
         if (carHolder == null) return;
         ClearCar();
         SetCar(CarChoice.Index);   // fallback while the import loads
+        radius = 4.3f; PlaceCamera();
         ImportedCar.LoadInto(carHolder, CarChoice.ImportedPath);
     }
 
@@ -151,6 +157,27 @@ public class GarageShowroom : MonoBehaviour {
     // ------------------------------------------------------------ orbit
     void Update() {
         if (root == null) return;
+        // pinch zoom (two fingers) / mouse wheel: model near-fullscreen by
+        // default, pinch out to inspect, in to see the whole hall
+        if (Input.touchCount >= 2) {
+            var t0 = Input.GetTouch(0); var t1 = Input.GetTouch(1);
+            float d = Vector2.Distance(t0.position, t1.position);
+            if (pinchDist > 0f && d > 0f) {
+                radius = Mathf.Clamp(radius * pinchDist / d, 2.0f, 11f);
+                idleFor = 0f;
+                PlaceCamera();
+            }
+            pinchDist = d;
+            dragging = false;
+            return;
+        }
+        pinchDist = 0f;
+        float wheel = Input.GetAxis("Mouse ScrollWheel");
+        if (Mathf.Abs(wheel) > 0.001f) {
+            radius = Mathf.Clamp(radius * (1f - wheel * 0.9f), 2.0f, 11f);
+            idleFor = 0f;
+            PlaceCamera();
+        }
         bool down = false; Vector2 pointer = Vector2.zero;
         if (Input.touchCount > 0) {
             var t = Input.GetTouch(0);
@@ -187,7 +214,7 @@ public class GarageShowroom : MonoBehaviour {
     static bool OverUi(Vector2 px) {
         float x = px.x / Hud.S, y = Hud.H - px.y / Hud.S;
         if (y < Hud.SafeT + 58f) return true;                       // header + back
-        if (y > Hud.H - Hud.SafeB - 168f) return true;              // colour row + car cards
+        if (y > Hud.H - Hud.SafeB - 132f) return true;              // colour row + car cards
         if (x > Hud.W - Hud.SafeR - 336f && y < Hud.SafeT + 300f) return true;   // import panel
         return false;
     }
@@ -196,7 +223,7 @@ public class GarageShowroom : MonoBehaviour {
         var cam = root != null ? root.GetComponentInChildren<Camera>() : null;
         if (cam == null) return;
         float y = yaw * Mathf.Deg2Rad, p = pitch * Mathf.Deg2Rad;
-        var off = new Vector3(Mathf.Sin(y) * Mathf.Cos(p), Mathf.Sin(p), -Mathf.Cos(y) * Mathf.Cos(p)) * Radius;
+        var off = new Vector3(Mathf.Sin(y) * Mathf.Cos(p), Mathf.Sin(p), -Mathf.Cos(y) * Mathf.Cos(p)) * radius;
         cam.transform.position = Target + off;
         cam.transform.LookAt(Target);
     }

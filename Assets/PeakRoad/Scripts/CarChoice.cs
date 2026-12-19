@@ -40,7 +40,12 @@ public static class CarChoice {
     // never touches glass or interior. Returns the paint material.
     public const int U9xIndex = 5;
     public const int MotoIndex = 6;
-    public static bool MotorcycleSelected => !UseImported && Index == MotoIndex;
+    // An imported car overrides the own-car choice only once it actually
+    // loads; while it is missing/failed the fallback own car is what drives,
+    // so the bike keeps its lean/rider/cockpit (a failed .7z import used to
+    // put the car dashboard over the motorcycle).
+    public static bool MotorcycleSelected =>
+        Index == MotoIndex && !(UseImported && ImportedCar.LoadedPath == ImportedPath);
 
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
