@@ -116,7 +116,7 @@ Shader "PeakRoad/TerrainBlend" {
                     albedo = lerp(albedo, ZoneCol(0.62, 0.63, 0.58) * detail, saturate(mask.r * 3.0) * 0.72);
                     // stone paving under/around buildings + Chunsun lake plaza ring:
                     // 3 m tiles, per-tile shade, dark grout (plan image 石道)
-                    float plaza = 1.0 - smoothstep(1.05, 1.45, Ellipse(sz, float2(680, -1120), float2(430, 155)));
+                    float plaza = 1.0 - smoothstep(1.02, 1.18, Ellipse(sz, float2(680, -1120), float2(430, 155)));
                     float stoneAmt = saturate(max(mask.r * 1.65 - 0.05, plaza * 0.95));
                     if (stoneAmt > 0.001) {
                         float2 tp = sz / 3.0;
@@ -134,6 +134,8 @@ Shader "PeakRoad/TerrainBlend" {
                         float sand = smoothstep(-6.0, 4.0, dCoast) * (1.0 - smoothstep(14.0, 38.0, dCoast));
                         albedo = lerp(albedo, ZoneCol(0.86, 0.79, 0.60) * detail, sand * 0.9);
                     }
+                    float redGrass = 1.0 - smoothstep(0.85, 1.0, Ellipse(sz, float2(1400, -680), float2(520, 480)));
+                    albedo = lerp(albedo, g2, redGrass * inRect);   // marked area: grass, not lake (lan)
                     albedo = lerp(albedo, rock * i.color.rgb, i.color.a);   // steep slopes stay rock
                 }
                 return half4(MixFog(PR_Lambert(albedo, i.positionWS, nrm), i.fog), 1);
