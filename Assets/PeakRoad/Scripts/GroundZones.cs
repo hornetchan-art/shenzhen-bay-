@@ -20,9 +20,13 @@ public static class GroundZones {
     // coastline south of Houhai: Chunsun (680,-798) faces the bay, the shore runs
     // east past Shenzhen Bay Park; west of the Shekou peninsula and in Qianhai Bay
     // the water is on the other sides
+    // the real Shenzhen Bay shoreline is one long concave arc: south of Chunsun/
+    // Houhai it runs east almost straight, then curves north-east past Shenzhen
+    // Bay Park. Quadratic Bezier (400,-1280) -> control (2200,-1250) -> (5143,-560),
+    // not two straight segments.
     static float CoastY(float x) {
-        if (x < 1800f) return Mathf.Lerp(-1150f, -800f, Mathf.Clamp01((x - 550f) / 1250f));
-        return Mathf.Lerp(-800f, -520f, Mathf.Clamp01((x - 1800f) / 3343f));
+        float t = Mathf.Clamp01((x - 400f) / 4743f), u = 1f - t;
+        return u * u * -1280f + 2f * u * t * -1250f + t * t * -560f;
     }
     public static bool IsSea(Vector2 p) {
         // Shenzhen Bay south of the Houhai coast, in front of Chunsun; the west
@@ -117,7 +121,7 @@ public static class GroundZones {
     // ground it covers; roads (bridges, sea walls) stay uncovered
     static int BuildSea(Transform parent, Func<float, float, float> height, OpenRoads open, float lift) {
         var mk = new MeshKit();
-        const float step = 50f;
+        const float step = 25f;   // fine enough that the curved shore reads as an arc, not steps
         int quads = 0;
         for (float x = -6500f; x < 5200f; x += step)
             for (float z = -4400f; z < 2600f; z += step) {
