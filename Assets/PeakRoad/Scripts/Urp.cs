@@ -95,6 +95,10 @@ public static class Urp {
         if (t == null || nrm == null) { Debug.LogWarning("URP: water material or wave map missing"); return Lit(fallback, 0f, 0.9f); }
         var m = new Material(t) { name = "sea" };
         m.SetTexture("_NormalMap", nrm);
+        // plan-image water: brighter turquoise body, strong sky reflection
+        m.SetColor("_Deep", new Color(0.006f, 0.09f, 0.16f));
+        m.SetColor("_Shallow", new Color(0.02f, 0.34f, 0.34f));
+        m.SetFloat("_Smooth", 0.95f); m.SetFloat("_FresnelMax", 0.65f);
         return m;
     }
 

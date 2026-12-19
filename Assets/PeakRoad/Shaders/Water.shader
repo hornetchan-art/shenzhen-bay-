@@ -25,6 +25,11 @@ Shader "PeakRoad/Water" {
         HLSLINCLUDE
         #include "PeakRoadURP.hlsl"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
+        float4 _ShenzhenOffset;  // Shenzhen local -> absolute world xz (GroundZones)
+        float WaterCoastY(float x) {
+            float t = saturate((x - 400.0) / 4743.0), u = 1.0 - t;
+            return u * u * -1280.0 + 2.0 * u * t * -1250.0 + t * t * -560.0;
+        }
         CBUFFER_START(UnityPerMaterial)
             half4 _Deep, _Shallow;
             float _Tile, _Strength, _Speed, _Smooth, _SmoothFar, _FarDistance, _FresnelMax;
@@ -77,6 +82,25 @@ Shader "PeakRoad/Water" {
                 // water body: dark, lighter where the waves face the sun and the viewer
                 half facing = saturate(dot(n, sun.direction)) * saturate(dot(n, v));
                 half3 body = lerp(_Deep.rgb, _Shallow.rgb, facing);
+                // plan image: deep navy offshore -> turquoise shallows at the curved
+                // Shenzhen shoreline; the Chunsun lake is teal with a deep centre
+                float2 sz = xz - _ShenzhenOffset.xy;
+                if (sz.x > 400.0 && sz.x < 5200.0 && sz.y > -2600.0 && sz.y < 600.0) {
+                    float dCoast = WaterCoastY(sz.x) - sz.y;   // metres offshore
+                    float shallow = smoothstep(650.0, 40.0, dCoast);
+                    half3 turquoise = pow(half3(0.10, 0.72, 0.68), 2.2);
+                    half3 navy = pow(half3(0.015, 0.22, 0.38), 2.2);
+                    body = lerp(lerp(navy, turquoise, shallow), body, 0.25);
+                    float foam = smoothstep(14.0, 2.0, abs(dCoast - 4.0)) * (0.5 + 0.5 * facing);
+                    body += foam * 0.10;
+                }
+                float2 lq = (sz - float2(680, -1120)) / float2(430, 155);
+                float lakeE = dot(lq, lq);
+                if (lakeE < 1.6) {
+                    half3 teal = pow(half3(0.05, 0.55, 0.58), 2.2);
+                    half3 deepTeal = pow(half3(0.01, 0.28, 0.38), 2.2);
+                    body = lerp(body, lerp(deepTeal, teal, smoothstep(0.05, 0.95, lakeE)), 0.75);
+                }
                 half3 c = PR_Reflective(body, half3(0.02, 0.02, 0.02), lerp(_Smooth, _SmoothFar, far), n, v, i.positionWS, 0.3, true, _FresnelMax);
                 return half4(MixFog(c, i.fog), 1);
             }

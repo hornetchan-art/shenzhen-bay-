@@ -90,6 +90,13 @@ public partial class AutoShot : MonoBehaviour {
             Application.Quit(0);
             yield break;
         }
+        if (merged && System.Array.IndexOf(args, "-autoshot-ground") >= 0) {
+            yield return GroundSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         if (hudShots) {
             if (merged) yield return HudShots(dir, game, log, clock);
             File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
@@ -359,6 +366,33 @@ public partial class AutoShot : MonoBehaviour {
     }
 
     static float lastFrameLog;
+    // plan-image ground zones: Chunsun lake/plaza, curved coast, golf course, stone city
+    IEnumerator GroundSpots(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        game.hud = false;
+        game.Teleport(0.011f * game.RouteLength);
+        yield return Frames(3);
+        var cam = game.Cam;
+        var frame = game.World != null ? game.World.ShenzhenRoot : null;
+        if (cam == null || frame == null) { log.WriteLine("ground: no camera/frame"); yield break; }
+        game.enabled = false;
+        cam.farClipPlane = 7000f;
+        var spots = new (string name, Vector3 at, Vector3 look)[] {
+            ("ground_01_lake_aerial", new Vector3(680f, 620f, -2050f), new Vector3(680f, 0f, -980f)),
+            ("ground_02_coast_chunsun", new Vector3(-900f, 520f, -2100f), new Vector3(1100f, 60f, -850f)),
+            ("ground_03_golf_aerial", new Vector3(3500f, 750f, -650f), new Vector3(3500f, 0f, 1150f)),
+            ("ground_04_lake_ground", new Vector3(120f, 14f, -1330f), new Vector3(760f, 18f, -1030f)),
+            ("ground_05_stone_city", new Vector3(300f, 420f, -350f), new Vector3(300f, 0f, 650f)),
+        };
+        foreach (var sp in spots) {
+            phase = sp.name;
+            cam.transform.position = frame.TransformPoint(sp.at);
+            cam.transform.LookAt(frame.TransformPoint(sp.look));
+            yield return Frames(4);
+            yield return Shot(dir, sp.name, game, log, clock);
+        }
+        game.enabled = true;
+    }
+
     static IEnumerator Frames(int n) {
         for (int i = 0; i < n; i++) {
             yield return null;
