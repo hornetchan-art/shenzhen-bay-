@@ -142,8 +142,8 @@ public static class GroundZones {
         var go = MeshKit.Object("ChunsunLake", mk.Build("chunsun lake"), water, parent);
         go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         // sand inner rim + stone promenade outer rim
-        Rim(parent, height, lift + 0.24f, 0.985f, 1.035f, new Color(0.84f, 0.76f, 0.57f), "LakeSandRim");
-        Rim(parent, height, lift + 0.18f, 1.03f, 1.22f, new Color(0.76f, 0.75f, 0.71f), "LakeStonePromenade");
+        Rim(parent, height, lift + 0.24f, 0.995f, 1.02f, new Color(0.82f, 0.74f, 0.56f), "LakeSandRim");
+        Rim(parent, height, lift + 0.18f, 1.02f, 1.10f, new Color(0.74f, 0.73f, 0.69f), "LakeStonePromenade");
         return tris;
     }
     static void Rim(Transform parent, Func<float, float, float> height, float lift, float f0, float f1, Color col, string name) {
