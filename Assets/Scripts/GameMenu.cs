@@ -105,7 +105,7 @@ public class GameMenu : MonoBehaviour {
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m" };
+        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m", "赛车 · 4.97m" };
     GarageShowroom showroom;
 
     int seenPickVersion;
@@ -230,7 +230,7 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // the seven own vehicles along the bottom, then every imported car as
+        // the eight own vehicles along the bottom, then every imported car as
         // its own card (an import is a new car option, not just a panel row);
         // tapping one puts it on the plinth
         var extra = new System.Collections.Generic.List<string>();
@@ -242,13 +242,14 @@ public class GameMenu : MonoBehaviour {
                 if (System.IO.Path.GetFileNameWithoutExtension(e) == stem) { dup = true; break; }
             if (!dup && extra.Count < 4) extra.Add(f);
         }
-        int total = 7 + extra.Count;
+        int own = CarChoice.Names.Length;
+        int total = own + extra.Count;
         float gap = total > 7 ? 8f : 12f;
         float cw = (W - Hud.SafeL - Hud.SafeR - 48f - gap * (total - 1)) / total;
         for (int i = 0; i < total; i++) {
             float cx = x0 + i * (cw + gap);
-            bool imp = i >= 7;
-            string f = imp ? extra[i - 7] : null;
+            bool imp = i >= own;
+            string f = imp ? extra[i - own] : null;
             bool on = imp ? CarChoice.UseImported && CarChoice.ImportedPath == f
                           : !CarChoice.UseImported && CarChoice.Index == i;
             if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));

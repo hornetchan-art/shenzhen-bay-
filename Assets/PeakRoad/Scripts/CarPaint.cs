@@ -23,7 +23,7 @@ public static class CarPaint {
     }
     public static string Name => Names[Index];
     // swatch 0 keeps each car's baked paint, so its label is that car's factory colour
-    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白", "原厂紫灰", "珍珠白" };
+    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白", "原厂紫灰", "珍珠白", "珍珠白" };
     public static string DisplayName => Index == 0
         ? (CarChoice.UseImported ? "原厂色" : Factory[CarChoice.Index]) : Name;
     public static Color Color => Colors[Index];
