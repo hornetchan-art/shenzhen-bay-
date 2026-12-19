@@ -84,6 +84,7 @@ public static class Urp {
         m.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
         m.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
         m.SetFloat("_Scale", 14f);
+        GroundZones.Apply(m);
         return m;
     }
 
@@ -99,6 +100,7 @@ public static class Urp {
         m.SetColor("_Deep", new Color(0.006f, 0.09f, 0.16f));
         m.SetColor("_Shallow", new Color(0.02f, 0.34f, 0.34f));
         m.SetFloat("_Smooth", 0.95f); m.SetFloat("_FresnelMax", 0.65f);
+        GroundZones.Apply(m);
         return m;
     }
 

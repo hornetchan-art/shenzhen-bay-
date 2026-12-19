@@ -8,6 +8,9 @@ Shader "PeakRoad/TerrainBlend" {
         _Ground2 ("Ground 2", 2D) = "white" {}
         _Rock ("Rock", 2D) = "white" {}
         _Scale ("Metres per tile", Float) = 6
+        _ZoneMask ("Zone mask", 2D) = "black" {}
+        _ZoneRect ("Zone rect", Vector) = (0,0,0,0)
+        _ShenzhenOffset ("Shenzhen offset", Vector) = (0,0,0,0)
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -17,8 +20,6 @@ Shader "PeakRoad/TerrainBlend" {
         TEXTURE2D(_Ground2); SAMPLER(sampler_Ground2);
         TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
         TEXTURE2D(_ZoneMask); SAMPLER(sampler_ZoneMask);
-        float4 _ZoneRect;        // Shenzhen bbox: minX, minZ, sizeX, sizeZ (GroundZones)
-        float4 _ShenzhenOffset;  // Shenzhen local -> absolute world xz
         half3 ZoneCol(float r, float g, float b) { return pow(half3(r, g, b), 2.2); }  // sRGB -> linear
         float ZoneHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
         float CoastY(float x) {
@@ -28,6 +29,8 @@ Shader "PeakRoad/TerrainBlend" {
         float Ellipse(float2 p, float2 c, float2 r) { float2 q = (p - c) / r; return dot(q, q); }
         CBUFFER_START(UnityPerMaterial)
             float _Scale;
+            float4 _ZoneRect;        // Shenzhen bbox: minX, minZ, sizeX, sizeZ (GroundZones)
+            float4 _ShenzhenOffset;  // Shenzhen local -> absolute world xz
         CBUFFER_END
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
         ENDHLSL
@@ -79,6 +82,8 @@ Shader "PeakRoad/TerrainBlend" {
                 if (all(zuv > 0.0) && all(zuv < 1.0) && _ZoneRect.z > 1.0) {
                     half4 mask = SAMPLE_TEXTURE2D(_ZoneMask, sampler_ZoneMask, zuv);
                     float detail = 0.82 + 0.36 * g1.g;   // texture detail over flat zone colours
+                    // city open ground: muted grass, not the brown mountain texture
+                    albedo = lerp(albedo, g2 * half3(0.85, 1.05, 0.80) * 1.45, 0.82);
                     // park grass (bright, plan image) and forest hills (dark)
                     half3 park = ZoneCol(0.30, 0.62, 0.24) * detail;
                     albedo = lerp(albedo, park, saturate(mask.g * 1.4 - 0.25) * 0.85);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 // Ground by zone, following lan's plan image (2026-12-19): turquoise sea along a
@@ -9,6 +10,17 @@ using UnityEngine;
 // Shenzhen coordinates); this class supplies the building-proximity stone mask,
 // the lake/rim geometry and the golf/lake/coast trees. No satellite texture.
 public static class GroundZones {
+    // zone uniforms are material properties (SRP batcher ignores SetGlobal for
+    // these), applied to every terrain/water material whenever it is created
+    static Texture2D maskTex; static Vector4 zoneRect, szOffset;
+    static readonly List<Material> mats = new List<Material>();
+    public static void Apply(Material m) {
+        if (m == null) return;
+        if (!mats.Contains(m)) mats.Add(m);
+        if (maskTex != null && m.HasProperty("_ZoneMask")) m.SetTexture("_ZoneMask", maskTex);
+        if (m.HasProperty("_ZoneRect")) m.SetVector("_ZoneRect", zoneRect);
+        if (m.HasProperty("_ShenzhenOffset")) m.SetVector("_ShenzhenOffset", szOffset);
+    }
     public static readonly Rect Golf = Rect.MinMaxRect(2950f, -50f, 4050f, 2050f);
     public static bool IsGolf(Vector2 p) => Golf.Contains(p);
 
@@ -25,7 +37,8 @@ public static class GroundZones {
         // Shenzhen local -> absolute world offset (corridor frame position; 0 on the
         // standalone Shenzhen map), so the shaders can recover Shenzhen coordinates
         Vector3 off = parent != null && parent.name == "ShenzhenFrame" ? parent.position : Vector3.zero;
-        Shader.SetGlobalVector("_ShenzhenOffset", new Vector4(off.x, off.z, 0f, 0f));
+        szOffset = new Vector4(off.x, off.z, 0f, 0f);
+        Shader.SetGlobalVector("_ShenzhenOffset", szOffset);
         BuildZoneMask(city);
         int lake = BuildChunsunLake(parent, height, groundLift);
         int trees = PlantZoneTrees(parent, city, height, open, groundLift);
@@ -83,8 +96,11 @@ public static class GroundZones {
             name = "zone mask", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 4
         };
         tex.SetPixels32(px); tex.Apply(true, true);
+        maskTex = tex;   // keep a managed reference or the texture is unloaded
+        zoneRect = new Vector4(minX, minZ, sizeX, sizeZ);
         Shader.SetGlobalTexture("_ZoneMask", tex);
-        Shader.SetGlobalVector("_ZoneRect", new Vector4(minX, minZ, sizeX, sizeZ));
+        Shader.SetGlobalVector("_ZoneRect", zoneRect);
+        foreach (var m in mats) Apply(m);
     }
 
     // irregular lake in front of Chunsun (680,-798), as in the plan image: blob

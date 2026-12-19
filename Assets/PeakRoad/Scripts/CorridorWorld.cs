@@ -1170,6 +1170,7 @@ public partial class CorridorWorld : MonoBehaviour {
         terrainMat.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
         terrainMat.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
         terrainMat.SetFloat("_Scale", 14f);
+        GroundZones.Apply(terrainMat);
         return terrainMat;
     }
 

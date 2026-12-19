@@ -40,6 +40,7 @@ public class NearScenery : MonoBehaviour {
         mat.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
         mat.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
         mat.SetFloat("_Scale", 5f);
+        GroundZones.Apply(mat);
         for (int k = 0; ; k++) {
             var asset = Resources.Load<TextAsset>($"PeakRoad/scene/terrain_{k:00}");
             if (asset == null) break;
