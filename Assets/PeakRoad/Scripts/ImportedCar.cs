@@ -128,6 +128,7 @@ public static class ImportedCar {
             ClearRoot(root);
             cached.transform.SetParent(root.transform, false);
             cached.SetActive(true);
+            FixMaterials(cached.transform);   // idempotent: never show a glTF/error shader
             LoadedPath = origPath;
             Status = "已导入 " + Path.GetFileName(path);
             return;
@@ -160,9 +161,11 @@ public static class ImportedCar {
             ClearRoot(root);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
+            int mats = FixMaterials(holder.transform);
+            RecheckMaterials(holder);   // glTFast may finish assigning materials after instantiation returns
             cached = holder; cachedKey = CacheKey(origPath);
             LoadedPath = origPath;
-            Status = "已导入 " + Path.GetFileName(path);
+            Status = "已导入 " + Path.GetFileName(path) + " · 材质" + mats;
             Debug.Log("ImportedCar: " + Status);
         } catch (Exception ex) {
             Status = "导入失败: " + ex.Message;
@@ -211,7 +214,7 @@ public static class ImportedCar {
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
             Status = "GLB 场景生成失败"; return false;
         }
-        FixGlbMaterials(parent);
+        FixMaterials(parent);
         return true;
     }
 
@@ -224,16 +227,37 @@ public static class ImportedCar {
     // texture, colour, metalness and smoothness. Normal/metallic maps and
     // emission keywords are dropped on purpose: enabling those keywords on
     // URP Lit risks the same stripped-variant magenta.
-    static void FixGlbMaterials(Transform root) {
+    // Idempotent: materials already on the game's own shaders are left
+    // alone, everything else (glTFast graphs, error/missing shaders, FBX/KN5
+    // leftovers) is converted. Returns how many material slots were checked.
+    // lan's imported car still rendered pink after the first conversion, so
+    // this now also runs again a few frames after activation and on every
+    // cache reuse - if glTFast assigns its materials after
+    // InstantiateMainSceneAsync returns, the late assignment is caught too.
+    public static int FixMaterials(Transform root) {
+        if (root == null) return 0;
         var cache = new Dictionary<Material, Material>();
+        int slots = 0;
         foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
             var ms = r.sharedMaterials; bool changed = false;
             for (int i = 0; i < ms.Length; i++) {
-                if (ms[i] == null) continue;
+                slots++;
+                if (ms[i] == null) { ms[i] = Urp.Lit(new Color(0.5f, 0.5f, 0.52f), 0.1f, 0.6f); changed = true; continue; }
+                string sh = ms[i].shader != null ? ms[i].shader.name : "";
+                if (sh == "Universal Render Pipeline/Lit" || sh.StartsWith("PeakRoad/")) continue;
                 if (!cache.TryGetValue(ms[i], out var m)) cache[ms[i]] = m = ConvertGlbMaterial(ms[i]);
                 ms[i] = m; changed = true;
             }
             if (changed) r.sharedMaterials = ms;
+        }
+        return slots;
+    }
+
+    static async void RecheckMaterials(GameObject holder) {
+        for (int i = 0; i < 5; i++) {
+            await Task.Yield();
+            if (holder == null) return;
+            FixMaterials(holder.transform);
         }
     }
 
@@ -252,11 +276,11 @@ public static class ImportedCar {
 
     static Material ConvertGlbMaterial(Material src) {
         string n = src.name.ToLowerInvariant();
-        ColOf(src, out var col, "_BaseColor", "_Color");
+        ColOf(src, out var col, "_BaseColor", "_Color", "baseColorFactor");
         if (n.Contains("glass") || n.Contains("window") || col.a < 0.6f) {
             var g = Urp.CarGlass(); g.name = src.name; return g;
         }
-        var tex = TexOf(src, "_BaseMap", "_MainTex");
+        var tex = TexOf(src, "_BaseMap", "_MainTex", "baseColorTexture");
         float metallic = Mathf.Clamp(FloatOf(src, 0.1f, "_Metallic"), 0f, 0.85f);
         float smooth = FloatOf(src, 0.6f, "_Smoothness", "_Glossiness");
         if (tex != null) smooth = Mathf.Max(smooth, 0.45f);   // glTF defaults (roughness 1) look chalky

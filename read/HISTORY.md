@@ -278,3 +278,4 @@
 - 2026-12-17 `843c36f` Kiro Agent: fix: iOS app icons from lan's BaySpeed icon at every size (BuildScript, lan's 8c39d32)
 - 2026-12-17 `09f5275` Kiro Agent: fix: iOS app icons scaled on the CPU after the build (IosAppIcon.cs), not by Unity
 - 2026-12-17 `4f71803` Kiro Agent: fix: bridge piers without their hidden top and bottom faces (mesh data back to the baseline)
+- 2026-12-19 (bayspeed-signs-rf2): imported car still pink on device -> material conversion made idempotent and re-run after activation/cache reuse (late glTFast material assignment caught), status line shows material slot count; garage 导入车辆 button moved next to 返回, import panel only opens on tap; gantry direction-sign panels offset 0.45 m in front of the truss toward traffic; aerial/satellite ground texture import pinned to 4096 ASTC HQ + aniso 8 (was Unity default 2048, smeared).

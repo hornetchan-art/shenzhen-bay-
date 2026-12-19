@@ -188,6 +188,18 @@ public class RoadSigns : MonoBehaviour {
                 TryGantry(w, szCity, anchor, travelYaw, structs, panels, out var gStructs, out var gPanels)) {
                 structs = gStructs; panels = gPanels; gantryConverted++;
             }
+            // panels hang in FRONT of the gantry truss (toward approaching
+            // traffic), not embedded in its centre: offset along the panel's
+            // front normal past the truss depth (structure z scale 1.2)
+            bool onGantry = false;
+            foreach (var s in structs)
+                if (s.model < models.Count && models[s.model].mount == 2) onGantry = true;
+            if (onGantry)
+                for (int k = 0; k < panels.Count; k++) {
+                    var p = panels[k];
+                    p.c += new Vector3(Mathf.Sin(p.yaw), 0f, Mathf.Cos(p.yaw)) * 0.45f;
+                    panels[k] = p;
+                }
             int cls = kind == 0 ? 1 : 0;           // direction signs: far class
             foreach (var s in structs) {
                 if (s.model >= models.Count) continue;

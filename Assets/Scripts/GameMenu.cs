@@ -110,9 +110,11 @@ public class GameMenu : MonoBehaviour {
 
     int seenPickVersion;
     string importMenuFor;   // imported card tapped: its menu is open
+    bool importOpen;        // import panel: hidden until 导入车辆 (next to 返回) is tapped
 
     void EnterGarage() {
         garage = true;
+        importOpen = false;
         ImportedCar.CheckPending();   // share-sheet "Open in" file, if any
         imported = ImportedCar.Scan();
         if (showroom == null) {
@@ -141,6 +143,13 @@ public class GameMenu : MonoBehaviour {
         Hud.Capsule(W - Hud.SafeR - 96f, y0, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
         Hud.Text(W - Hud.SafeR - 60f, y0 + 20f, "返回", Hud.Cjk, 14f, new Color(0.08f, 0.09f, 0.11f), 0);
         if (Hud.Clicked(W - Hud.SafeR - 96f, y0, 72f, 30f)) { ExitGarage(); Hud.TextShadow = 0f; return; }
+        // 导入车辆 button right next to 返回; the import panel only opens on tap
+        float ibx = W - Hud.SafeR - 96f - 104f;
+        Hud.Capsule(ibx, y0, 96f, 30f, importOpen
+            ? new Color(0.85f, 0.68f, 0.38f, 0.95f) : Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+        Hud.Text(ibx + 48f, y0 + 20f, "导入车辆", Hud.Cjk, 14f,
+                 importOpen ? new Color(0.08f, 0.09f, 0.11f) : Hud.Label, 0);
+        if (Hud.Clicked(ibx, y0, 96f, 30f)) importOpen = !importOpen;
 
         // a file just arrived via document picker / share sheet: select it
         if (ImportedCar.PickVersion != seenPickVersion) {
@@ -153,51 +162,54 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // import panel, top-right under the back button
-        float iw = 312f, ix = W - Hud.SafeR - iw - 24f, iy = y0 + 42f;
-        if (imported == null) imported = ImportedCar.Scan();
-        int rows = Mathf.Max(1, Mathf.Min(imported.Count, 4));
-        float ih = 34f + rows * 32f + (CarChoice.UseImported ? 34f : 6f);
-        Hud.Glass(ix, iy, iw, ih, 16f, Hud.Kind.Card);
-        Hud.Text(ix + 14f, iy + 22f, "导入车辆", Hud.Cjk, 14f, Hud.Label);
-        Hud.Capsule(ix + iw - 132f, iy + 6f, 62f, 24f, new Color(0.85f, 0.68f, 0.38f, 0.95f));
-        Hud.Text(ix + iw - 101f, iy + 22f, "选择文件", Hud.Cjk, 12f, new Color(0.08f, 0.09f, 0.11f), 0);
-        if (Hud.Clicked(ix + iw - 132f, iy + 6f, 62f, 24f)) ImportedCar.PickFile();
-        Hud.Capsule(ix + iw - 66f, iy + 6f, 52f, 24f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
-        Hud.Text(ix + iw - 40f, iy + 22f, "刷新", Hud.Cjk, 12f, Hud.Label, 0);
-        if (Hud.Clicked(ix + iw - 66f, iy + 6f, 52f, 24f)) imported = ImportedCar.Scan();
-        float ly = iy + 34f;
-        if (imported.Count == 0)
-            Hud.Text(ix + 14f, ly + 20f, "暂无导入文件 · 点选择文件导入 GLB/FBX/KN5/ZIP/7Z", Hud.Cjk, 11f, Hud.Tertiary);
-        for (int i = 0; i < imported.Count && i < 4; i++) {
-            string f = imported[i];
-            bool sup = ImportedCar.Supported(f);
-            bool on = CarChoice.UseImported && CarChoice.ImportedPath == f;
-            if (on) Hud.Round(ix + 6f, ly + i * 32f, iw - 12f, 28f, 10f, Hud.Alpha(new Color(0.85f, 0.68f, 0.38f), 0.35f));
-            string fn = System.IO.Path.GetFileName(f);
-            if (fn.Length > 26) fn = fn.Substring(0, 25) + "…";
-            Hud.Text(ix + 14f, ly + i * 32f + 19f,
-                fn + (ImportedCar.IsArchive(f) ? "  (解压导入)" : ""),
-                Hud.Cjk, 12.5f, sup ? Hud.Label : Hud.Tertiary);
-            if (on) Hud.Text(ix + iw - 14f, ly + i * 32f + 19f, "使用中", Hud.Cjk, 11.5f, Hud.Green, 1);
-            if (sup && Hud.Clicked(ix + 6f, ly + i * 32f, iw - 12f, 28f)) {
-                CarChoice.ImportedPath = f; CarChoice.UseImported = true;
-                if (showroom != null) showroom.ShowImported();
+        // import panel, top-right under the buttons: only after tapping 导入车辆
+        if (importOpen) {
+            // import panel, top-right under the back button
+            float iw = 312f, ix = W - Hud.SafeR - iw - 24f, iy = y0 + 42f;
+            if (imported == null) imported = ImportedCar.Scan();
+            int rows = Mathf.Max(1, Mathf.Min(imported.Count, 4));
+            float ih = 34f + rows * 32f + (CarChoice.UseImported ? 34f : 6f);
+            Hud.Glass(ix, iy, iw, ih, 16f, Hud.Kind.Card);
+            Hud.Text(ix + 14f, iy + 22f, "导入车辆", Hud.Cjk, 14f, Hud.Label);
+            Hud.Capsule(ix + iw - 132f, iy + 6f, 62f, 24f, new Color(0.85f, 0.68f, 0.38f, 0.95f));
+            Hud.Text(ix + iw - 101f, iy + 22f, "选择文件", Hud.Cjk, 12f, new Color(0.08f, 0.09f, 0.11f), 0);
+            if (Hud.Clicked(ix + iw - 132f, iy + 6f, 62f, 24f)) ImportedCar.PickFile();
+            Hud.Capsule(ix + iw - 66f, iy + 6f, 52f, 24f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+            Hud.Text(ix + iw - 40f, iy + 22f, "刷新", Hud.Cjk, 12f, Hud.Label, 0);
+            if (Hud.Clicked(ix + iw - 66f, iy + 6f, 52f, 24f)) imported = ImportedCar.Scan();
+            float ly = iy + 34f;
+            if (imported.Count == 0)
+                Hud.Text(ix + 14f, ly + 20f, "暂无导入文件 · 点选择文件导入 GLB/FBX/KN5/ZIP/7Z", Hud.Cjk, 11f, Hud.Tertiary);
+            for (int i = 0; i < imported.Count && i < 4; i++) {
+                string f = imported[i];
+                bool sup = ImportedCar.Supported(f);
+                bool on = CarChoice.UseImported && CarChoice.ImportedPath == f;
+                if (on) Hud.Round(ix + 6f, ly + i * 32f, iw - 12f, 28f, 10f, Hud.Alpha(new Color(0.85f, 0.68f, 0.38f), 0.35f));
+                string fn = System.IO.Path.GetFileName(f);
+                if (fn.Length > 26) fn = fn.Substring(0, 25) + "…";
+                Hud.Text(ix + 14f, ly + i * 32f + 19f,
+                    fn + (ImportedCar.IsArchive(f) ? "  (解压导入)" : ""),
+                    Hud.Cjk, 12.5f, sup ? Hud.Label : Hud.Tertiary);
+                if (on) Hud.Text(ix + iw - 14f, ly + i * 32f + 19f, "使用中", Hud.Cjk, 11.5f, Hud.Green, 1);
+                if (sup && Hud.Clicked(ix + 6f, ly + i * 32f, iw - 12f, 28f)) {
+                    CarChoice.ImportedPath = f; CarChoice.UseImported = true;
+                    if (showroom != null) showroom.ShowImported();
+                }
             }
-        }
-        if (CarChoice.UseImported) {
-            float fy = ly + rows * 32f + 2f;
-            bool flip = PlayerPrefs.GetInt("car.importedFlip", 0) == 1;
-            Hud.Capsule(ix + 10f, fy, 150f, 26f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
-            Hud.Text(ix + 85f, fy + 18f, flip ? "车头方向: 已翻转" : "车头反了? 点此翻转", Hud.Cjk, 11.5f, Hud.Label, 0);
-            if (Hud.Clicked(ix + 10f, fy, 150f, 26f)) {
-                PlayerPrefs.SetInt("car.importedFlip", flip ? 0 : 1); PlayerPrefs.Save();
-                if (showroom != null) showroom.ShowImported();
+            if (CarChoice.UseImported) {
+                float fy = ly + rows * 32f + 2f;
+                bool flip = PlayerPrefs.GetInt("car.importedFlip", 0) == 1;
+                Hud.Capsule(ix + 10f, fy, 150f, 26f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+                Hud.Text(ix + 85f, fy + 18f, flip ? "车头方向: 已翻转" : "车头反了? 点此翻转", Hud.Cjk, 11.5f, Hud.Label, 0);
+                if (Hud.Clicked(ix + 10f, fy, 150f, 26f)) {
+                    PlayerPrefs.SetInt("car.importedFlip", flip ? 0 : 1); PlayerPrefs.Save();
+                    if (showroom != null) showroom.ShowImported();
+                }
             }
-        }
 
-        if (ImportedCar.Status.Length > 0)
-            Hud.Text(ix + 4f, iy + ih + 16f, ImportedCar.Status, Hud.Cjk, 11f, Hud.Secondary);
+            if (ImportedCar.Status.Length > 0)
+                Hud.Text(ix + 4f, iy + ih + 16f, ImportedCar.Status, Hud.Cjk, 11f, Hud.Secondary);
+        }
 
         // body colour swatches, bottom-right above the cards (same choice as the menu)
         float cardH = 56f, cardY = H - Hud.SafeB - cardH - 14f;   // text-only cards: the 3D model above is the picture
