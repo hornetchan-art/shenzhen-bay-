@@ -43,6 +43,8 @@ public static class GroundZones {
         int lake = BuildChunsunLake(parent, height, groundLift);
         int trees = PlantZoneTrees(parent, city, height, open, groundLift);
         Debug.Log($"GroundZones: plan-image zones, lake {lake} tris, zone trees {trees}, offset {off.x:0},{off.z:0}");
+        foreach (var m in mats) if (m != null && m.HasProperty("_ZoneRect"))
+            Debug.Log($"GroundZones mat {m.name} shader {m.shader.name} rect {m.GetVector("_ZoneRect")} off {m.GetVector("_ShenzhenOffset")} mask {(m.HasProperty("_ZoneMask") && m.GetTexture("_ZoneMask") != null)}");
     }
 
     // R = stone paving (building footprints dilated ~12 m), G = golf/park grass,
@@ -95,6 +97,8 @@ public static class GroundZones {
         var tex = new Texture2D(W, H, TextureFormat.RGBA32, true) {
             name = "zone mask", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 4
         };
+        int rSum = 0, gSum = 0; foreach (var c in px) { rSum += c.r; gSum += c.g; }
+        Debug.Log($"GroundZones mask mean R {rSum / px.Length} G {gSum / px.Length} golfPx {px[(int)((500f - minZ) / sizeZ * H) * W + (int)((3500f - minX) / sizeX * W)]}");
         tex.SetPixels32(px); tex.Apply(true, true);
         maskTex = tex;   // keep a managed reference or the texture is unloaded
         zoneRect = new Vector4(minX, minZ, sizeX, sizeZ);
