@@ -148,7 +148,7 @@ public static class GroundZones {
                 float cx = 680f - 520f + (i + 0.5f) * step, cz = -1120f - 200f + (j + 0.5f) * step;
                 if (LakeF(cx, cz) > 1f) continue;
                 if (clipRoad && NearRoad(open, cx, cz)) { dropped++; continue; }
-                mk.Quad(idx[i, j], idx[i + 1, j], idx[i, j + 1], idx[i + 1, j + 1]);
+                mk.Quad(idx[i, j], idx[i, j + 1], idx[i + 1, j], idx[i + 1, j + 1]);   // +y winding
                 if (name == "ChunsunLake") tris += 2;
             }
             Material mat;
