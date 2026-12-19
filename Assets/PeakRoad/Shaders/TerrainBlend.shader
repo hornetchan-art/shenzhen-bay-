@@ -79,11 +79,12 @@ Shader "PeakRoad/TerrainBlend" {
                 // ---- plan-image zones in Shenzhen coordinates (lan, 2026-12-19) ----
                 float2 sz = i.positionWS.xz + _WorldOrigin.xz - _ShenzhenOffset.xy;
                 float2 zuv = (sz - _ZoneRect.xy) / max(_ZoneRect.zw, 1.0);
-                if (all(zuv > 0.0) && all(zuv < 1.0) && _ZoneRect.z > 1.0) {
-                    half4 mask = SAMPLE_TEXTURE2D(_ZoneMask, sampler_ZoneMask, zuv);
+                float inRect = step(0.0, zuv.x) * step(zuv.x, 1.0) * step(0.0, zuv.y) * step(zuv.y, 1.0) * step(1.0, _ZoneRect.z);
+                {
+                    half4 mask = SAMPLE_TEXTURE2D(_ZoneMask, sampler_ZoneMask, saturate(zuv)) * inRect;
                     float detail = 0.82 + 0.36 * g1.g;   // texture detail over flat zone colours
                     // city open ground: muted grass, not the brown mountain texture
-                    albedo = lerp(albedo, g2 * half3(0.85, 1.05, 0.80) * 1.45, 0.82);
+                    albedo = lerp(albedo, g2 * half3(0.85, 1.05, 0.80) * 1.45, 0.82 * inRect);
                     // park grass (bright, plan image) and forest hills (dark)
                     half3 park = ZoneCol(0.30, 0.62, 0.24) * detail;
                     albedo = lerp(albedo, park, saturate(mask.g * 1.4 - 0.25) * 0.85);
