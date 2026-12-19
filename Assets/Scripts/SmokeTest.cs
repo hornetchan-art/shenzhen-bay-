@@ -125,8 +125,15 @@ public class SmokeTest : MonoBehaviour {
         while (ImportedCar.LoadedPath != glbPath && Time.realtimeSinceStartup - t < 30f)
             yield return null;
         int renderers = holder.GetComponentsInChildren<Renderer>(true).Length;
-        bool loadOk = ImportedCar.LoadedPath == glbPath && renderers > 0;
-        Debug.Log($"SMOKE import glb load ok={loadOk} renderers={renderers} status={ImportedCar.Status}");
+        // imported materials must be converted off the glTFast shader graphs:
+        // a stripped variant renders solid magenta on device (pink car)
+        int pink = 0;
+        foreach (var r in holder.GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.sharedMaterials)
+                if (m == null || m.shader == null || m.shader.name.Contains("InternalError") ||
+                    m.shader.name.StartsWith("glTF")) pink++;
+        bool loadOk = ImportedCar.LoadedPath == glbPath && renderers > 0 && pink == 0;
+        Debug.Log($"SMOKE import glb load ok={loadOk} renderers={renderers} pinkMats={pink} status={ImportedCar.Status}");
         Destroy(holder);
         done(extractOk && loadOk);
     }

@@ -165,7 +165,66 @@ public static class ImportedCar {
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
             Status = "GLB 场景生成失败"; return false;
         }
+        FixGlbMaterials(parent);
         return true;
+    }
+
+    // glTFast builds materials on its URP shader graphs at run time; the
+    // variant a given GLB needs (e.g. metallic-roughness map, as in the
+    // Tripo U9X race car) is not in the player unless a placeholder material
+    // uses exactly those keywords, and a missing variant renders solid
+    // magenta (lan's pink car). So every imported material is converted to
+    // the game's own URP Lit (proven in the build), keeping its base-colour
+    // texture, colour, metalness and smoothness. Normal/metallic maps and
+    // emission keywords are dropped on purpose: enabling those keywords on
+    // URP Lit risks the same stripped-variant magenta.
+    static void FixGlbMaterials(Transform root) {
+        var cache = new Dictionary<Material, Material>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+            var ms = r.sharedMaterials; bool changed = false;
+            for (int i = 0; i < ms.Length; i++) {
+                if (ms[i] == null) continue;
+                if (!cache.TryGetValue(ms[i], out var m)) cache[ms[i]] = m = ConvertGlbMaterial(ms[i]);
+                ms[i] = m; changed = true;
+            }
+            if (changed) r.sharedMaterials = ms;
+        }
+    }
+
+    static Texture TexOf(Material m, params string[] names) {
+        foreach (var n in names) if (m.HasProperty(n) && m.GetTexture(n) != null) return m.GetTexture(n);
+        return null;
+    }
+    static bool ColOf(Material m, out Color c, params string[] names) {
+        foreach (var n in names) if (m.HasProperty(n)) { c = m.GetColor(n); return true; }
+        c = Color.white; return false;
+    }
+    static float FloatOf(Material m, float fallback, params string[] names) {
+        foreach (var n in names) if (m.HasProperty(n)) return m.GetFloat(n);
+        return fallback;
+    }
+
+    static Material ConvertGlbMaterial(Material src) {
+        string n = src.name.ToLowerInvariant();
+        ColOf(src, out var col, "_BaseColor", "_Color");
+        if (n.Contains("glass") || n.Contains("window") || col.a < 0.6f) {
+            var g = Urp.CarGlass(); g.name = src.name; return g;
+        }
+        var tex = TexOf(src, "_BaseMap", "_MainTex");
+        float metallic = Mathf.Clamp(FloatOf(src, 0.1f, "_Metallic"), 0f, 0.85f);
+        float smooth = FloatOf(src, 0.6f, "_Smoothness", "_Glossiness");
+        if (tex != null) smooth = Mathf.Max(smooth, 0.45f);   // glTF defaults (roughness 1) look chalky
+        var m = Urp.Lit(col, metallic, Mathf.Clamp01(smooth));
+        m.name = src.name;
+        if (tex != null) {
+            m.mainTexture = tex;
+            if (src.HasProperty("_BaseMap")) {
+                m.mainTextureScale = src.GetTextureScale("_BaseMap");
+                m.mainTextureOffset = src.GetTextureOffset("_BaseMap");
+            }
+        }
+        if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);   // glTF double-sided / thin panels
+        return m;
     }
 
 

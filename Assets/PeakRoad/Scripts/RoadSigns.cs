@@ -51,6 +51,7 @@ public class RoadSigns : MonoBehaviour {
 
     class Model {
         public string name; public byte mount; public float span, height;
+        public float mountY0, mountY1, mountX;   // panel mount band / lateral mount point (local)
         public Vector3[] legs;        // x, z, radius
         public Mesh mesh;
     }
@@ -74,7 +75,7 @@ public class RoadSigns : MonoBehaviour {
     Material steel;
     bool drawOn, loaded;
     float loadMs;
-    int instances, modelsUsed, panelCount;
+    int instances, modelsUsed, panelCount, gantryConverted;
 
     // instances per draw class (0 near, 1 far) and 256 m cell: one matrix list per model
     readonly Dictionary<Vector2Int, List<Matrix4x4>[]>[] instCells = { new Dictionary<Vector2Int, List<Matrix4x4>[]>(), new Dictionary<Vector2Int, List<Matrix4x4>[]>() };
@@ -103,7 +104,7 @@ public class RoadSigns : MonoBehaviour {
     public string Report =>
         $"{kept.Count} signs (direction {counts[0, 0] + counts[0, 1]}, street {counts[1, 0] + counts[1, 1]}, speed {counts[2, 0] + counts[2, 1]}; " +
         $"Shenzhen {counts[0, 0] + counts[1, 0] + counts[2, 0]}, Hong Kong {counts[0, 1] + counts[1, 1] + counts[2, 1]}), " +
-        $"structures {instances} instances of {modelsUsed} models, panels {panelCount} in {panelCells.Count} cells; " +
+        $"structures {instances} instances of {modelsUsed} models ({gantryConverted} direction signs on gantries), panels {panelCount} in {panelCells.Count} cells; " +
         $"dropped road {dropped[0]} building {dropped[1]} deck {dropped[2]} support {dropped[3]} tunnel {dropped[4]} water {dropped[5]} photo {dropped[6]} pier {dropped[7]} bounds {dropped[8]} barrier {dropped[9]}; " +
         $"own {OwnBytes / (1024f * 1024f):0.0} MB; {loadMs:0} ms";
 
@@ -168,13 +169,24 @@ public class RoadSigns : MonoBehaviour {
             if (bad >= 0) { dropped[bad]++; continue; }
 
             counts[kind, region]++;
-            // user request: signs 2x bigger. Panels double in width/height about
-            // their bottom edge (clearance underneath unchanged); structures
-            // stretch vertically only, so legs stay planted where validated.
+            // user request: signs 2x bigger, and direction signs mounted on
+            // gantry frames (路牌要放在龙门架上). Panels double in width/height
+            // about their bottom edge (clearance underneath unchanged). The
+            // old fixed structure stretch (1.4, 1.9, 1.4) left every panel
+            // hanging metres below its mount band - an empty gantry truss
+            // with the sign floating under it - so each structure is now
+            // scaled per sign to put its mount band centre on the panel
+            // centre (legs stay planted: post/cantilever legs sit at local
+            // x = 0, gantry legs only move out if the panel is wider than
+            // the span).
             for (int k = 0; k < panels.Count; k++) {
                 var p = panels[k];
                 p.c.y += p.h * 0.5f; p.w *= 2f; p.h *= 2f;
                 panels[k] = p;
+            }
+            if (kind == 0 && panels.Count > 0 &&
+                TryGantry(w, szCity, anchor, travelYaw, structs, panels, out var gStructs, out var gPanels)) {
+                structs = gStructs; panels = gPanels; gantryConverted++;
             }
             int cls = kind == 0 ? 1 : 0;           // direction signs: far class
             foreach (var s in structs) {
@@ -182,7 +194,8 @@ public class RoadSigns : MonoBehaviour {
                 var cell = new Vector2Int(Mathf.FloorToInt(s.p.x / InstCell), Mathf.FloorToInt(s.p.z / InstCell));
                 if (!instCells[cls].TryGetValue(cell, out var lists)) instCells[cls][cell] = lists = new List<Matrix4x4>[models.Count];
                 if (lists[s.model] == null) lists[s.model] = new List<Matrix4x4>();
-                lists[s.model].Add(Matrix4x4.TRS(s.p, Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f), new Vector3(1.4f, 1.9f, 1.4f)));
+                lists[s.model].Add(Matrix4x4.TRS(s.p, Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f),
+                                                 StructScale(s, panels)));
                 used[s.model] = true; instances++;
             }
             float pc = cls == 1 ? FarPanelCell : NearPanelCell;
@@ -230,7 +243,9 @@ public class RoadSigns : MonoBehaviour {
             var m = new Model();
             int len = b[o]; m.name = System.Text.Encoding.UTF8.GetString(b, o + 1, len); o += 1 + len;
             m.mount = b[o]; int nLegs = b[o + 1]; o += 4;
-            m.span = BitConverter.ToSingle(b, o); m.height = BitConverter.ToSingle(b, o + 4); o += 20;   // + mountY0, mountY1, mountX
+            m.span = BitConverter.ToSingle(b, o); m.height = BitConverter.ToSingle(b, o + 4);
+            m.mountY0 = BitConverter.ToSingle(b, o + 8); m.mountY1 = BitConverter.ToSingle(b, o + 12);
+            m.mountX = BitConverter.ToSingle(b, o + 16); o += 20;
             m.legs = new Vector3[nLegs];
             for (int k = 0; k < nLegs; k++, o += 12) m.legs[k] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
             int nv = BitConverter.ToInt32(b, o), ni = BitConverter.ToInt32(b, o + 4); o += 8;
@@ -246,6 +261,71 @@ public class RoadSigns : MonoBehaviour {
             models.Add(m);
             Array.Resize(ref modelTris, models.Count); modelTris[models.Count - 1] = ni / 3;
         }
+    }
+
+    // Direction signs on gantry frames: replace the post/cantilever with the
+    // narrowest gantry model that spans the (doubled) panel, centred on the
+    // road anchor, panel centred on the truss at its existing clearance.
+    // The converted sign must pass the same validity rules; where the legs
+    // would land in a carriageway/building/water (or off a bridge deck) the
+    // original mount stays. Already-gantry signs keep their structure and
+    // just get the aligned scale below.
+    bool TryGantry(CorridorWorld w, OpenRoads szCity, Vector3 anchor, float travelYaw,
+                   List<Inst> structs, List<Panel> panels,
+                   out List<Inst> gStructs, out List<Panel> gPanels) {
+        gStructs = null; gPanels = null;
+        foreach (var s in structs)
+            if (s.model < models.Count && models[s.model].mount == 2) return false;
+        bool deck = structs.Count > 0 && structs[0].deck;
+        // panels centred over the road, side by side if there are several
+        float totalW = 0f;
+        foreach (var p in panels) totalW += p.w + 0.4f;
+        totalW -= 0.4f;
+        var right = new Vector3(Mathf.Cos(travelYaw), 0f, -Mathf.Sin(travelYaw));
+        for (int mi = 0; mi < models.Count; mi++) {
+            var m = models[mi];
+            if (m.mount != 2 || m.span < totalW + 4f) continue;
+            var gs = new List<Inst> { new Inst {
+                model = (byte)mi, deck = deck,
+                p = new Vector3(anchor.x, anchor.y, anchor.z), yaw = travelYaw } };
+            var gp = new List<Panel>();
+            float xOff = -totalW * 0.5f;
+            foreach (var p0 in panels) {
+                var p = p0;
+                var c = new Vector3(anchor.x, p.c.y, anchor.z) + right * (xOff + p.w * 0.5f);
+                // keep the panel's clearance: bottom at least 5.5 m over the road
+                c.y = Mathf.Max(c.y, anchor.y + 5.5f + p.h * 0.5f);
+                p.c = c; p.overhead = 1;
+                gp.Add(p);
+                xOff += p.w + 0.4f;
+            }
+            if (Validate(w, szCity, anchor, gs, gp) < 0) {
+                gStructs = gs; gPanels = gp; return true;
+            }
+        }
+        return false;
+    }
+
+    // Per-sign structure scale aligning the mount band centre with the first
+    // panel's centre, so the doubled panel sits on its post/arm/truss instead
+    // of floating below it. X: cantilever arm end reaches the panel centre;
+    // gantry span only widens past the panel; posts just thicken a little.
+    Vector3 StructScale(Inst s, List<Panel> panels) {
+        var m = models[s.model];
+        if (panels.Count == 0) return Vector3.one;
+        var p = panels[0];
+        float mountC = (m.mountY0 + m.mountY1) * 0.5f;
+        float sy = mountC > 0.1f ? Mathf.Clamp((p.c.y - s.p.y) / mountC, 0.7f, 2.2f) : 1f;
+        float sx = 1.2f;
+        if (m.mount == 1 && Mathf.Abs(m.mountX) > 0.1f) {
+            // panel centre in the structure's local frame (x lateral)
+            var d = p.c - s.p;
+            float lx = d.x * Mathf.Cos(s.yaw) - d.z * Mathf.Sin(s.yaw);
+            sx = Mathf.Clamp(Mathf.Abs(lx / m.mountX), 0.8f, 2.2f);
+        } else if (m.mount == 2) {
+            sx = Mathf.Max(1f, (p.w + 2f) / Mathf.Max(m.span, 1f));
+        }
+        return new Vector3(sx, sy, 1.2f);
     }
 
     // ------------------------------------------------------------ validity rules (plan: Shared spec)

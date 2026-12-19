@@ -241,20 +241,45 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // the seven own vehicles along the bottom; tapping one puts it on the plinth
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - 72f) / 7f;
-        for (int i = 0; i < 7; i++) {
-            float cx = x0 + i * (cw + 12f);
-            bool on = !CarChoice.UseImported && CarChoice.Index == i;
+        // the seven own vehicles along the bottom, then every imported car as
+        // its own card (an import is a new car option, not just a panel row);
+        // tapping one puts it on the plinth
+        var extra = new System.Collections.Generic.List<string>();
+        if (imported != null) foreach (var f in imported) {
+            // an archive and the model extracted from it are one car
+            string stem = System.IO.Path.GetFileNameWithoutExtension(f);
+            bool dup = false;
+            foreach (var e in extra)
+                if (System.IO.Path.GetFileNameWithoutExtension(e) == stem) { dup = true; break; }
+            if (!dup && extra.Count < 4) extra.Add(f);
+        }
+        int total = 7 + extra.Count;
+        float gap = total > 7 ? 8f : 12f;
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - gap * (total - 1)) / total;
+        for (int i = 0; i < total; i++) {
+            float cx = x0 + i * (cw + gap);
+            bool imp = i >= 7;
+            string f = imp ? extra[i - 7] : null;
+            bool on = imp ? CarChoice.UseImported && CarChoice.ImportedPath == f
+                          : !CarChoice.UseImported && CarChoice.Index == i;
             if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
             Hud.Glass(cx, cardY, cw, cardH, 18f, Hud.Kind.Card);
-            Hud.Disc(cx + 17f, cardY + 22f, 13f, CarChoice.Swatches[i]);
-            Hud.Text(cx + 29f, cardY + 27f, CarChoice.Names[i], Hud.Cjk, 13.5f, Hud.Label);
-            Hud.Text(cx + 10f, cardY + 47f, carInfo[i], Hud.Cjk, 10f, Hud.Secondary);
+            Hud.Disc(cx + 17f, cardY + 22f, 13f, imp ? new Color(0.85f, 0.68f, 0.38f) : CarChoice.Swatches[i]);
+            string name = imp ? System.IO.Path.GetFileNameWithoutExtension(f) : CarChoice.Names[i];
+            if (name.Length > 10) name = name.Substring(0, 9) + "…";
+            Hud.Text(cx + 29f, cardY + 27f, name, Hud.Cjk, total > 8 ? 11.5f : 13.5f, Hud.Label);
+            Hud.Text(cx + 10f, cardY + 47f,
+                     imp ? "导入 · " + System.IO.Path.GetExtension(f).TrimStart('.').ToUpperInvariant() : carInfo[i],
+                     Hud.Cjk, 10f, Hud.Secondary);
             if (on) Hud.Text(cx + cw - 10f, cardY + 27f, "使用中", Hud.Cjk, 11f, Hud.Green, 1);
             if (Hud.Clicked(cx, cardY, cw, cardH)) {
-                CarChoice.Index = i; CarChoice.UseImported = false;
-                if (showroom != null) showroom.SetCar(i);
+                if (imp) {
+                    CarChoice.ImportedPath = f; CarChoice.UseImported = true;
+                    if (showroom != null) showroom.ShowImported();
+                } else {
+                    CarChoice.Index = i; CarChoice.UseImported = false;
+                    if (showroom != null) showroom.SetCar(i);
+                }
             }
         }
         Hud.TextShadow = 0f;
