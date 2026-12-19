@@ -27,6 +27,21 @@ public static class CarPaint {
     public static string DisplayName => Index == 0
         ? (CarChoice.UseImported ? "原厂色" : Factory[CarChoice.Index]) : Name;
     public static Color Color => Colors[Index];
+    // livery schemes: each swatch pairs a body colour with an accent colour
+    // (mask G channel; only the U9X race car has an accent mask, other cars
+    // ignore it). Swatch 0 keeps the factory white/acid livery.
+    public static readonly Color[] Accents = {
+        new Color(0.62f, 0.85f, 0.08f),   // factory acid
+        new Color(0.62f, 0.85f, 0.08f),   // pearl white + acid
+        new Color(0.62f, 0.85f, 0.08f),   // obsidian black + acid
+        new Color(0.93f, 0.94f, 0.95f),   // race red + white
+        new Color(0.95f, 0.70f, 0.04f),   // sky blue + racing yellow
+        new Color(0.03f, 0.03f, 0.035f),  // racing yellow + black
+        new Color(0.93f, 0.94f, 0.95f),   // aurora green + white
+        new Color(0.03f, 0.03f, 0.035f),  // lava orange + black
+        new Color(0.68f, 0.04f, 0.05f),   // titanium silver + red
+    };
+    public static Color Accent => Accents[Index];
     public static void Next() => Index = Index + 1;
 
     // the paint materials of a car: instances, so recolouring one car leaves the model asset alone
@@ -53,6 +68,7 @@ public static class CarPaint {
                 // any other swatch recolours inside the paint mask only
                 m.SetFloat("_PaintAmount", Index == 0 ? 0f : 1f);
                 m.SetColor("_PaintColor", Color);
+                if (m.HasProperty("_AccentColor")) m.SetColor("_AccentColor", Accent);
             } else m.color = Color;
         }
     }

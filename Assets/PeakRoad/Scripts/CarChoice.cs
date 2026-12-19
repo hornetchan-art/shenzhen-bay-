@@ -14,7 +14,7 @@ public static class CarChoice {
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.765f };
+    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f };
     public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f, 4.97f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
@@ -60,6 +60,9 @@ public static class CarChoice {
         var tex = Resources.Load<Texture2D>(Textures[ci]);
         var mask = Resources.Load<Texture2D>(PaintMasks[ci]);
         var mat = Urp.CarPaintMask(tex, mask, PaintLum[ci]);
+        // U9X race car: clean retexture with body (mask R) + accent (mask G)
+        // livery channels; glass stays its own GlassTint material below
+        if (ci == 7) mat.SetFloat("_AccentAmount", 1f);
         var cache = new System.Collections.Generic.Dictionary<string, Material>();
         Material For(string name) {
             if (cache.TryGetValue(name, out var m)) return m;
