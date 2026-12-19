@@ -87,11 +87,11 @@ Shader "PeakRoad/Water" {
                 float2 sz = xz - _ShenzhenOffset.xy;
                 if (sz.x > 400.0 && sz.x < 5200.0 && sz.y > -2600.0 && sz.y < 600.0) {
                     float dCoast = WaterCoastY(sz.x) - sz.y;   // metres offshore
-                    float shallow = smoothstep(650.0, 40.0, dCoast);
-                    half3 turquoise = pow(half3(0.10, 0.72, 0.68), 2.2);
+                    float shallow = 1.0 - smoothstep(40.0, 650.0, dCoast);
+                    half3 turquoise = pow(half3(0.08, 0.55, 0.55), 2.2);
                     half3 navy = pow(half3(0.015, 0.22, 0.38), 2.2);
-                    body = lerp(lerp(navy, turquoise, shallow), body, 0.25);
-                    float foam = smoothstep(14.0, 2.0, abs(dCoast - 4.0)) * (0.5 + 0.5 * facing);
+                    body = lerp(lerp(navy, turquoise, shallow), body, 0.45);
+                    float foam = (1.0 - smoothstep(2.0, 14.0, abs(dCoast - 4.0))) * (0.5 + 0.5 * facing);
                     body += foam * 0.10;
                 }
                 float2 lq = (sz - float2(680, -1120)) / float2(430, 155);

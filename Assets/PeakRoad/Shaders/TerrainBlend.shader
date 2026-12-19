@@ -86,8 +86,8 @@ Shader "PeakRoad/TerrainBlend" {
                     albedo = lerp(albedo, forest, mask.b * 0.8);
                     // golf course: mowing stripes, lighter greens, sand bunkers
                     float2 golfMin = float2(2950, -50), golfMax = float2(4050, 2050);
-                    float golf = smoothstep(golfMin.x - 25, golfMin.x + 25, sz.x) * smoothstep(golfMax.x + 25, golfMax.x - 25, sz.x)
-                               * smoothstep(golfMin.y - 25, golfMin.y + 25, sz.y) * smoothstep(golfMax.y + 25, golfMax.y - 25, sz.y);
+                    float golf = smoothstep(golfMin.x - 25, golfMin.x + 25, sz.x) * (1.0 - smoothstep(golfMax.x - 25, golfMax.x + 25, sz.x))
+                               * smoothstep(golfMin.y - 25, golfMin.y + 25, sz.y) * (1.0 - smoothstep(golfMax.y - 25, golfMax.y + 25, sz.y));
                     if (golf > 0.001) {
                         float band = step(0.5, frac((sz.x * 0.72 + sz.y * 0.72) / 24.0));
                         half3 gc = lerp(ZoneCol(0.24, 0.58, 0.20), ZoneCol(0.38, 0.72, 0.26), band) * detail;
@@ -107,7 +107,7 @@ Shader "PeakRoad/TerrainBlend" {
                     albedo = lerp(albedo, ZoneCol(0.60, 0.62, 0.56) * detail, saturate(mask.r * 3.0) * 0.55);
                     // stone paving under/around buildings + Chunsun lake plaza ring:
                     // 3 m tiles, per-tile shade, dark grout (plan image 石道)
-                    float plaza = smoothstep(2.6, 1.55, Ellipse(sz, float2(680, -1120), float2(430, 155)));
+                    float plaza = 1.0 - smoothstep(1.55, 2.6, Ellipse(sz, float2(680, -1120), float2(430, 155)));
                     float stoneAmt = saturate(max(mask.r * 1.25 - 0.08, plaza * 0.95));
                     if (stoneAmt > 0.001) {
                         float2 tp = sz / 3.0;
@@ -122,7 +122,7 @@ Shader "PeakRoad/TerrainBlend" {
                     // sandy shore band along the curved coastline (land side)
                     if (sz.x > 400.0) {
                         float dCoast = sz.y - CoastY(sz.x);
-                        float sand = smoothstep(-6.0, 4.0, dCoast) * smoothstep(38.0, 14.0, dCoast);
+                        float sand = smoothstep(-6.0, 4.0, dCoast) * (1.0 - smoothstep(14.0, 38.0, dCoast));
                         albedo = lerp(albedo, ZoneCol(0.86, 0.79, 0.60) * detail, sand * 0.9);
                     }
                     albedo = lerp(albedo, rock * i.color.rgb, i.color.a);   // steep slopes stay rock
