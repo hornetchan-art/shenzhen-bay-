@@ -78,15 +78,18 @@ Shader "PeakRoad/TerrainBlend" {
                 half3 albedo = lerp(ground, rock, i.color.a) * i.color.rgb;
                 // ---- plan-image zones in Shenzhen coordinates (lan, 2026-12-19) ----
                 float2 sz = i.positionWS.xz + _WorldOrigin.xz - _ShenzhenOffset.xy;
+                // sunken Chunsun lake: cut the flat ground inside its outline
+                // (GroundZones builds basin/water/bank below; roads draw above)
+                if (_ZoneRect.z > 1.0 && Ellipse(sz, float2(680, -1120), float2(452, 163)) < 1.0) discard;
                 float2 zuv = (sz - _ZoneRect.xy) / max(_ZoneRect.zw, 1.0);
                 float inRect = step(0.0, zuv.x) * step(zuv.x, 1.0) * step(0.0, zuv.y) * step(zuv.y, 1.0) * step(1.0, _ZoneRect.z);
                 {
                     half4 mask = SAMPLE_TEXTURE2D(_ZoneMask, sampler_ZoneMask, saturate(zuv)) * inRect;
                     float detail = 0.82 + 0.36 * g1.g;   // texture detail over flat zone colours
                     // city open ground: muted grass, not the brown mountain texture
-                    albedo = lerp(albedo, g2 * half3(0.62, 0.82, 0.58) * 0.74, 0.82 * inRect);
+                    albedo = lerp(albedo, g2, 0.85 * inRect);   // normal lawn texture (lan)
                     // park grass (bright, plan image) and forest hills (dark)
-                    half3 park = ZoneCol(0.30, 0.50, 0.28) * detail;
+                    half3 park = g2 * 1.06;   // normal lawn, slightly fresher in parks
                     albedo = lerp(albedo, park, saturate(mask.g * 1.4 - 0.25) * 0.85);
                     half3 forest = g1 * 1.55 * (0.80 + 0.35 * g1.g);   // natural dry forest, not lawn
                     albedo = lerp(albedo, forest, mask.b * 0.8);
@@ -96,12 +99,12 @@ Shader "PeakRoad/TerrainBlend" {
                                * smoothstep(golfMin.y - 25, golfMin.y + 25, sz.y) * (1.0 - smoothstep(golfMax.y - 25, golfMax.y + 25, sz.y));
                     if (golf > 0.001) {
                         float band = step(0.5, frac((sz.x * 0.72 + sz.y * 0.72) / 24.0));
-                        half3 gc = lerp(ZoneCol(0.26, 0.48, 0.24), ZoneCol(0.36, 0.58, 0.30), band) * detail;
+                        half3 gc = g2 * lerp(0.92, 1.10, band);   // lawn texture, mowing stripes as brightness
                         float green = min(min(Ellipse(sz, float2(3250, 250), float2(95, 95)),
                                               Ellipse(sz, float2(3700, 1150), float2(110, 110))),
                                           min(Ellipse(sz, float2(3350, 1750), float2(90, 90)),
                                               Ellipse(sz, float2(3900, 450), float2(80, 80))));
-                        gc = lerp(ZoneCol(0.50, 0.73, 0.38) * detail, gc, smoothstep(0.7, 1.0, green));
+                        gc = lerp(g2 * 1.22, gc, smoothstep(0.7, 1.0, green));
                         float bunker = min(min(Ellipse(sz, float2(3380, 420), float2(55, 28)),
                                                Ellipse(sz, float2(3820, 980), float2(60, 30))),
                                            min(Ellipse(sz, float2(3200, 1450), float2(50, 26)),
@@ -113,7 +116,7 @@ Shader "PeakRoad/TerrainBlend" {
                     albedo = lerp(albedo, ZoneCol(0.62, 0.63, 0.58) * detail, saturate(mask.r * 3.0) * 0.72);
                     // stone paving under/around buildings + Chunsun lake plaza ring:
                     // 3 m tiles, per-tile shade, dark grout (plan image 石道)
-                    float plaza = 1.0 - smoothstep(1.05, 1.45, Ellipse(sz, float2(680, -1120), float2(430, 155)));
+                    float plaza = 1.0 - smoothstep(1.02, 1.18, Ellipse(sz, float2(680, -1120), float2(430, 155)));
                     float stoneAmt = saturate(max(mask.r * 1.65 - 0.05, plaza * 0.95));
                     if (stoneAmt > 0.001) {
                         float2 tp = sz / 3.0;
@@ -131,6 +134,8 @@ Shader "PeakRoad/TerrainBlend" {
                         float sand = smoothstep(-6.0, 4.0, dCoast) * (1.0 - smoothstep(14.0, 38.0, dCoast));
                         albedo = lerp(albedo, ZoneCol(0.86, 0.79, 0.60) * detail, sand * 0.9);
                     }
+                    float redGrass = 1.0 - smoothstep(0.85, 1.0, Ellipse(sz, float2(1400, -680), float2(520, 480)));
+                    albedo = lerp(albedo, g2, redGrass * inRect);   // marked area: grass, not lake (lan)
                     albedo = lerp(albedo, rock * i.color.rgb, i.color.a);   // steep slopes stay rock
                 }
                 return half4(MixFog(PR_Lambert(albedo, i.positionWS, nrm), i.fog), 1);
