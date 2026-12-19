@@ -1856,6 +1856,10 @@ public partial class CorridorWorld : MonoBehaviour {
             for (int i = 0; i < nv; i++, o += 12) v[i] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
             Color32[] col = null;
             if (hc) { col = new Color32[nv]; for (int i = 0; i < nv; i++, o += 4) col[i] = new Color32(b[o], b[o + 1], b[o + 2], b[o + 3]); }
+            // city ground (submesh 1) has no baked colours; without this the COLOR
+            // attribute defaults to alpha 1, which TerrainBlend reads as full rock
+            // and the plan-image zone colours never show
+            else if (q == 1) { col = new Color32[nv]; for (int i = 0; i < nv; i++) col[i] = new Color32(255, 255, 255, 0); }
             Vector2[] uv = null;
             if (hu) { uv = new Vector2[nv]; for (int i = 0; i < nv; i++, o += 8) uv[i] = new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)); }
             var t = new int[ni];
