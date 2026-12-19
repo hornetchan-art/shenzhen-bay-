@@ -19,13 +19,13 @@ Shader "PeakRoad/Water" {
         _Smooth ("Smoothness near", Range(0, 1)) = 0.93
         _SmoothFar ("Smoothness far away", Range(0, 1)) = 0.72
         _FarDistance ("Distance of the far smoothness (m)", Float) = 900
+        _ShenzhenOffset ("Shenzhen offset", Vector) = (0,0,0,0)
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         HLSLINCLUDE
         #include "PeakRoadURP.hlsl"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
-        float4 _ShenzhenOffset;  // Shenzhen local -> absolute world xz (GroundZones)
         float WaterCoastY(float x) {
             float t = saturate((x - 400.0) / 4743.0), u = 1.0 - t;
             return u * u * -1280.0 + 2.0 * u * t * -1250.0 + t * t * -560.0;
@@ -33,6 +33,7 @@ Shader "PeakRoad/Water" {
         CBUFFER_START(UnityPerMaterial)
             half4 _Deep, _Shallow;
             float _Tile, _Strength, _Speed, _Smooth, _SmoothFar, _FarDistance, _FresnelMax;
+            float4 _ShenzhenOffset;  // Shenzhen local -> absolute world xz (GroundZones)
         CBUFFER_END
         struct Attributes { float4 positionOS : POSITION; };
         ENDHLSL
