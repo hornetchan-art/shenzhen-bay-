@@ -303,8 +303,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         Color c = h <= 0.05f ? new Color(0.10f, 0.28f, 0.30f)          // sea bed (under water)
                 : h < 3f ? new Color(0.72f, 0.74f, 0.70f)              // urban stone/concrete lowland
                 : h < 18f ? new Color(0.62f, 0.82f, 0.58f)             // city grass
-                : h < 60f ? new Color(0.55f, 0.85f, 0.52f)             // green slopes
-                : new Color(0.48f, 0.72f, 0.48f);                      // forest hills
+                : h < 60f ? new Color(0.66f, 0.74f, 0.56f)             // green slopes
+                : new Color(0.60f, 0.68f, 0.52f);                      // forest hills
         float n = 0.92f + 0.08f * Mathf.Sin(x * 0.011f + z * 0.017f) * Mathf.Sin(x * 0.0031f - z * 0.0053f);
         return new Color32((byte)(c.r * n * 255f), (byte)(c.g * n * 255f), (byte)(c.b * n * 255f), 0);
     }
