@@ -84,9 +84,9 @@ Shader "PeakRoad/TerrainBlend" {
                     half4 mask = SAMPLE_TEXTURE2D(_ZoneMask, sampler_ZoneMask, saturate(zuv)) * inRect;
                     float detail = 0.82 + 0.36 * g1.g;   // texture detail over flat zone colours
                     // city open ground: muted grass, not the brown mountain texture
-                    albedo = lerp(albedo, g2 * half3(0.72, 0.92, 0.66) * 0.98, 0.82 * inRect);
+                    albedo = lerp(albedo, g2 * half3(0.62, 0.82, 0.58) * 0.74, 0.82 * inRect);
                     // park grass (bright, plan image) and forest hills (dark)
-                    half3 park = ZoneCol(0.34, 0.57, 0.30) * detail;
+                    half3 park = ZoneCol(0.30, 0.50, 0.28) * detail;
                     albedo = lerp(albedo, park, saturate(mask.g * 1.4 - 0.25) * 0.85);
                     half3 forest = g1 * 1.55 * (0.80 + 0.35 * g1.g);   // natural dry forest, not lawn
                     albedo = lerp(albedo, forest, mask.b * 0.8);
@@ -96,7 +96,7 @@ Shader "PeakRoad/TerrainBlend" {
                                * smoothstep(golfMin.y - 25, golfMin.y + 25, sz.y) * (1.0 - smoothstep(golfMax.y - 25, golfMax.y + 25, sz.y));
                     if (golf > 0.001) {
                         float band = step(0.5, frac((sz.x * 0.72 + sz.y * 0.72) / 24.0));
-                        half3 gc = lerp(ZoneCol(0.30, 0.55, 0.26), ZoneCol(0.42, 0.65, 0.32), band) * detail;
+                        half3 gc = lerp(ZoneCol(0.26, 0.48, 0.24), ZoneCol(0.36, 0.58, 0.30), band) * detail;
                         float green = min(min(Ellipse(sz, float2(3250, 250), float2(95, 95)),
                                               Ellipse(sz, float2(3700, 1150), float2(110, 110))),
                                           min(Ellipse(sz, float2(3350, 1750), float2(90, 90)),
@@ -113,7 +113,7 @@ Shader "PeakRoad/TerrainBlend" {
                     albedo = lerp(albedo, ZoneCol(0.62, 0.63, 0.58) * detail, saturate(mask.r * 3.0) * 0.72);
                     // stone paving under/around buildings + Chunsun lake plaza ring:
                     // 3 m tiles, per-tile shade, dark grout (plan image 石道)
-                    float plaza = 1.0 - smoothstep(1.55, 2.6, Ellipse(sz, float2(680, -1120), float2(430, 155)));
+                    float plaza = 1.0 - smoothstep(1.05, 1.45, Ellipse(sz, float2(680, -1120), float2(430, 155)));
                     float stoneAmt = saturate(max(mask.r * 1.65 - 0.05, plaza * 0.95));
                     if (stoneAmt > 0.001) {
                         float2 tp = sz / 3.0;
