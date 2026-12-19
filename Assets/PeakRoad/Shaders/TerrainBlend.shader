@@ -59,7 +59,11 @@ Shader "PeakRoad/TerrainBlend" {
                 PR_GarageClip(i.positionWS + _WorldOrigin.xyz);
                 float3 p = (i.positionWS + _WorldOrigin.xyz) / _Scale;
                 // two ground textures at different scales break up visible tiling
-                half3 g1 = SAMPLE_TEXTURE2D(_Ground, sampler_Ground, p.xz).rgb;
+                half3 g1raw = SAMPLE_TEXTURE2D(_Ground, sampler_Ground, p.xz).rgb;
+                // mountains: previous less-green forest texture, desaturated olive/rock
+                // (city park/golf zones below keep their saturated greens)
+                half g1lum = dot(g1raw, half3(0.333, 0.334, 0.333));
+                half3 g1 = lerp(half3(g1lum, g1lum, g1lum), g1raw, 0.62) * half3(0.96, 1.02, 0.90);
                 half3 g2 = SAMPLE_TEXTURE2D(_Ground2, sampler_Ground2, p.xz * 0.37 + 0.21).rgb;
                 half mixG = saturate(SAMPLE_TEXTURE2D(_Ground2, sampler_Ground2, p.xz * 0.05).g * 2.2 - 0.6);
                 half3 ground = lerp(g1, g2, mixG);
@@ -78,7 +82,7 @@ Shader "PeakRoad/TerrainBlend" {
                     // park grass (bright, plan image) and forest hills (dark)
                     half3 park = ZoneCol(0.30, 0.62, 0.24) * detail;
                     albedo = lerp(albedo, park, saturate(mask.g * 1.4 - 0.25) * 0.85);
-                    half3 forest = ZoneCol(0.10, 0.34, 0.13) * (0.75 + 0.5 * g1.g);
+                    half3 forest = g1 * 1.55 * (0.80 + 0.35 * g1.g);   // natural dry forest, not lawn
                     albedo = lerp(albedo, forest, mask.b * 0.8);
                     // golf course: mowing stripes, lighter greens, sand bunkers
                     float2 golfMin = float2(2950, -50), golfMax = float2(4050, 2050);
