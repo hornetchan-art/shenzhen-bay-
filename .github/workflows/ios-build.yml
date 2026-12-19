@@ -56,6 +56,13 @@ jobs:
           containerRegistryImageVersion: '4'
           buildMethod: BuildScript.BuildIOS
 
+      - name: Surface Unity build errors
+        if: failure()
+        run: |
+          if [ -f Build/build-errors.txt ]; then
+            head -40 Build/build-errors.txt | while IFS= read -r line; do echo "::error::$line"; done
+          else echo "::error::no build-errors.txt (compile error before BuildPlayer?)"; fi
+
       # tar keeps the executable bits on Unity's build-phase scripts, which a plain
       # artifact upload would drop.
       - name: Pack Xcode project

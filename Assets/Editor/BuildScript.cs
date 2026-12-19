@@ -56,6 +56,22 @@ public static class BuildScript {
         if (rp == null) { Debug.LogError("URP pipeline asset missing"); EditorApplication.Exit(1); }
     }
 
+    // Surface build errors where CI can read them (annotations): the
+    // game-ci log itself is not visible without a GitHub login.
+    static void LogBuildReport(UnityEditor.Build.Reporting.BuildReport report) {
+        Debug.Log("BUILD RESULT: " + report.summary.result + " size=" + report.summary.totalSize);
+        var lines = new System.Collections.Generic.List<string>();
+        foreach (var step in report.steps)
+            foreach (var msg in step.messages)
+                if (msg.type == LogType.Error || msg.type == LogType.Exception || msg.type == LogType.Assert)
+                    lines.Add(step.name + ": " + msg.content);
+        try {
+            System.IO.Directory.CreateDirectory("Build");
+            System.IO.File.WriteAllLines("Build/build-errors.txt", lines);
+        } catch (System.Exception e) { Debug.LogWarning("build-errors.txt: " + e.Message); }
+        foreach (var l in lines) Debug.LogError("BUILDSTEP " + l);
+    }
+
     public static void BuildLinux() {
         EnsureShaders();
         EnsureURP();
@@ -68,7 +84,7 @@ public static class BuildScript {
             options = BuildOptions.None
         };
         var report = BuildPipeline.BuildPlayer(opts);
-        Debug.Log("BUILD RESULT: " + report.summary.result + " size=" + report.summary.totalSize);
+        LogBuildReport(report);
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             EditorApplication.Exit(1);
     }
@@ -115,7 +131,7 @@ public static class BuildScript {
             options = BuildOptions.None
         };
         var report = BuildPipeline.BuildPlayer(opts);
-        Debug.Log("BUILD RESULT: " + report.summary.result + " size=" + report.summary.totalSize);
+        LogBuildReport(report);
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             EditorApplication.Exit(1);
     }

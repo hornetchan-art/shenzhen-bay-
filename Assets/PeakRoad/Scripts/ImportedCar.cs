@@ -155,8 +155,9 @@ public static class ImportedCar {
     // stripped by IL2CPP managed stripping, so Type.GetType found nothing
     // on device ("glTFast 未装入") - same root cause as the 7z component.
     // The direct reference keeps the glTFast assembly reachable; its URP
-    // shader graphs are in GraphicsSettings Always Included Shaders so
-    // Shader.Find works in the player and variants are compiled in.
+    // shader graphs are pulled in by the placeholder materials in
+    // Resources/gltfast_placeholders (glTFast's documented approach;
+    // Always Included all-variants is too much for this build).
     static async Task<bool> LoadGlb(string path, Transform parent) {
         var gltf = new GLTFast.GltfImport();
         byte[] bytes = File.ReadAllBytes(path);
