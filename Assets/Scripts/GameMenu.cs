@@ -77,47 +77,23 @@ public class GameMenu : MonoBehaviour {
         Hud.TextShadow = 0.55f;                                    // white text over a bright poster
         const float cw = 320f, ch = 60f, gap = 10f;
         float x0 = W - Hud.SafeR - cw - 8f;
-        float top = Mathf.Max(Hud.SafeT + 6f, (H - (poster ? 348f : 380f)) / 2f);   // heading + 3 cards + car row + colour row
+        float top = Mathf.Max(Hud.SafeT + 6f, (H - (poster ? 300f : 332f)) / 2f);   // heading + 3 map cards + garage card
         if (!poster) Hud.Text(x0 + 4f, top + 16f, "港深实景驾驶", Hud.Cjk, 28f, Hud.Label);
         Hud.Text(x0 + 4f, top + (poster ? 16f : 40f), "选择地图", Hud.Cjk, 16f, Hud.Label);
         float cy = top + (poster ? 30f : 54f);
         if (Card(x0, cy, cw, ch, "香港 · 山顶道", "照片级实景 · 3.8 km 计时赛", Hud.Blue)) Launch("peak");
         if (Card(x0, cy + ch + gap, cw, ch, "深圳湾 · 滨海大道", "开放地图 · 7.4 km 计时赛", Hud.Cyan)) Launch("binhai");
         if (Card(x0, cy + 2f * (ch + gap), cw, ch, "深港全程 · 深圳湾→山顶", "54 km · 跨海大桥 · 隧道", Hud.Green)) Launch("corridor");
-        // car choice: two pills (acid hypercar / blue GT), saved for both modes
-        float ry = cy + 3f * ch + 2f * gap + 14f;
-        Hud.Text(x0 + 4f, ry + 5f, "选车", Hud.Cjk, 13f, Hud.Secondary);
-        float pw = (cw - 52f - (CarChoice.Names.Length - 1) * 8f) / CarChoice.Names.Length;
-        for (int i = 0; i < CarChoice.Names.Length; i++) {
-            float px = x0 + 44f + i * (pw + 8f);
-            bool on = i == CarChoice.Index;
-            Hud.Capsule(px, ry - 8f, pw, 28f, on ? Hud.Alpha(Color.white, 0.92f) : Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
-            Hud.Disc(px + 16f, ry + 6f, 14f, CarChoice.Swatches[i]);
-            Hud.Text(px + pw / 2f + 8f, ry + 11f, CarChoice.Names[i], Hud.Cjk, 13f,
-                     on ? new Color(0.08f, 0.09f, 0.11f) : Hud.Label, 0);
-            if (Hud.Clicked(px, ry - 10f, pw, 32f)) CarChoice.Index = i;
-        }
-        // body colour: tap a swatch
-        float py = ry + 42f;
-        float lw = Hud.Width("车身颜色", Hud.Cjk, 13f), nw = Hud.Width(CarPaint.DisplayName, Hud.Cjk, 13f);
-        float pcx = x0 + cw / 2f;
-        Hud.Text(pcx - (lw + 6f + nw) / 2f, py, "车身颜色", Hud.Cjk, 13f, Hud.Secondary);
-        Hud.Text(pcx - (lw + 6f + nw) / 2f + lw + 6f, py, CarPaint.DisplayName, Hud.Cjk, 13f, Hud.Label);
-        int n = CarPaint.Colors.Length;
-        const float sd = 26f, sg = 12f;
-        float sx0 = pcx - (n * sd + (n - 1) * sg) / 2f, sy = py + 10f;
-        for (int i = 0; i < n; i++) {
-            float cx = sx0 + i * (sd + sg) + sd / 2f, cyy = sy + sd / 2f;
-            bool on = i == CarPaint.Index;
-            if (on) { Hud.Disc(cx, cyy, sd + 6f, Hud.Label); Hud.Disc(cx, cyy, sd + 1f, new Color(0.035f, 0.04f, 0.055f)); }
-            else Hud.Disc(cx, cyy, sd, Hud.Alpha(Color.white, 0.25f));
-            Hud.Disc(cx, cyy, sd - 3f, CarPaint.Colors[i]);
-            if (Hud.Clicked(cx - sd / 2f - sg / 2f, sy - 4f, sd + sg, sd + 8f)) CarPaint.Index = i;
-        }
-        float gy = sy + sd + 16f;
-        Hud.Capsule(pcx - 70f, gy, 140f, 30f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
-        Hud.Text(pcx, gy + 20f, CarChoice.UseImported ? "车库 · 已导入" : "车库", Hud.Cjk, 14f, Hud.Label, 0);
-        if (Hud.Clicked(pcx - 70f, gy, 140f, 30f)) EnterGarage();
+        // car + colour live inside the garage now (the welcome pills were
+        // too small for seven cars and had no room for imported ones):
+        // one big direct-to-garage card showing the current vehicle
+        float gy = cy + 3f * ch + 2f * gap + 14f;
+        string vehicle = CarChoice.UseImported
+            ? System.IO.Path.GetFileNameWithoutExtension(CarChoice.ImportedPath)
+            : CarChoice.Name;
+        if (vehicle.Length > 18) vehicle = vehicle.Substring(0, 17) + "…";
+        if (Card(x0, gy, cw, ch, "车库", vehicle + " · 选车 · 换色 · 导入",
+                 new Color(0.85f, 0.68f, 0.38f))) EnterGarage();
         Hud.TextShadow = 0f;
     }
 
@@ -133,6 +109,7 @@ public class GameMenu : MonoBehaviour {
     GarageShowroom showroom;
 
     int seenPickVersion;
+    string importMenuFor;   // imported card tapped: its menu is open
 
     void EnterGarage() {
         garage = true;
@@ -275,12 +252,33 @@ public class GameMenu : MonoBehaviour {
             if (Hud.Clicked(cx, cardY, cw, cardH)) {
                 if (imp) {
                     CarChoice.ImportedPath = f; CarChoice.UseImported = true;
+                    importMenuFor = f;   // tapping an imported vehicle opens its menu
                     if (showroom != null) showroom.ShowImported();
                 } else {
                     CarChoice.Index = i; CarChoice.UseImported = false;
+                    importMenuFor = null;
                     if (showroom != null) showroom.SetCar(i);
                 }
             }
+        }
+        // imported vehicle menu: flip the nose if the model faces backwards
+        if (importMenuFor != null) {
+            float mw = 300f, mh = 92f, mx = (W - mw) / 2f, my = cardY - mh - 58f;
+            Hud.Glass(mx, my, mw, mh, 16f, Hud.Kind.Card);
+            string mn = System.IO.Path.GetFileName(importMenuFor);
+            if (mn.Length > 30) mn = mn.Substring(0, 29) + "…";
+            Hud.Text(mx + 14f, my + 24f, mn, Hud.Cjk, 13f, Hud.Label);
+            Hud.Text(mx + mw - 14f, my + 24f, "使用中", Hud.Cjk, 11f, Hud.Green, 1);
+            bool flip = PlayerPrefs.GetInt("car.importedFlip", 0) == 1;
+            Hud.Capsule(mx + 14f, my + 40f, 170f, 30f, Hud.Alpha(new Color(0.04f, 0.05f, 0.07f), 0.55f));
+            Hud.Text(mx + 99f, my + 60f, flip ? "车头方向: 已翻转" : "车头反了? 点此翻转", Hud.Cjk, 12f, Hud.Label, 0);
+            if (Hud.Clicked(mx + 14f, my + 40f, 170f, 30f)) {
+                PlayerPrefs.SetInt("car.importedFlip", flip ? 0 : 1); PlayerPrefs.Save();
+                if (showroom != null) showroom.ShowImported();
+            }
+            Hud.Capsule(mx + mw - 86f, my + 40f, 72f, 30f, Hud.Alpha(Color.white, 0.9f));
+            Hud.Text(mx + mw - 50f, my + 60f, "返回", Hud.Cjk, 12f, new Color(0.08f, 0.09f, 0.11f), 0);
+            if (Hud.Clicked(mx + mw - 86f, my + 40f, 72f, 30f)) importMenuFor = null;
         }
         Hud.TextShadow = 0f;
     }
