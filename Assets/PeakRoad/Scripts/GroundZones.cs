@@ -41,8 +41,8 @@ public static class GroundZones {
         open ??= new OpenRoads(city);
         int pads = BuildPaving(parent, city, height, groundLift);
         int golf = BuildGolf(parent, height, open, groundLift);
-        int sea = BuildSea(parent, height, open, groundLift);
-        Debug.Log($"GroundZones: {pads} stone-paving pads under buildings, {golf} golf-course grass quads, {sea} sea quads in front of Chunsun/coast");
+        int sea = BuildWaterfront(parent, height, open, groundLift);
+        Debug.Log($"GroundZones: {pads} stone-paving pads under buildings, {golf} golf-course grass quads, {sea} waterfront promenade quads in front of Chunsun/coast (sea itself is the real sea plane, no overlay)");
     }
 
     // stone paving under and around every building: the footprint dilated by ~6 m,
@@ -117,29 +117,57 @@ public static class GroundZones {
         return quads;
     }
 
-    // water over the bay in front of Chunsun and along the coast, following the
-    // ground it covers; roads (bridges, sea walls) stay uncovered
-    static int BuildSea(Transform parent, Func<float, float, float> height, OpenRoads open, float lift) {
-        var mk = new MeshKit();
-        const float step = 25f;   // fine enough that the curved shore reads as an arc, not steps
+    // Chunsun waterfront (Shenzhen Bay Park side): no sea overlay - the sea is the
+    // real water plane. Landward of the curved shore: seawall edge, stone promenade,
+    // then a grass band with trees, following the arc in front of Chunsun eastward.
+    static int BuildWaterfront(Transform parent, Func<float, float, float> height, OpenRoads open, float lift) {
+        var stone = new MeshKit(); var grass = new MeshKit();
+        const float step = 12.5f;
         int quads = 0;
-        for (float x = -6500f; x < 5200f; x += step)
-            for (float z = -4400f; z < 2600f; z += step) {
+        for (float x = 400f; x < 4200f; x += step) {
+            float coast = CoastY(x + step / 2);
+            for (float d = 0f; d < 84f; d += step) {
+                float z = coast + d;
                 var c = new Vector2(x + step / 2, z + step / 2);
-                if (!IsSea(c) || open.OnRoad(c) || open.InBuilding(c, 10f)) continue;
-                float y = lift + 0.55f;   // one flat sea level: no grass/DEM triangles poking through, no stepped quads
-                int a = mk.Vertex(new Vector3(x, y, z));
-                int b = mk.Vertex(new Vector3(x + step, y, z));
-                int cc = mk.Vertex(new Vector3(x, y, z + step));
-                int d = mk.Vertex(new Vector3(x + step, y, z + step));
-                mk.Quad(a, cc, b, d);
+                if (open.OnRoad(c) || open.InBuilding(c, 4f)) continue;
+                var mk = d < 42f ? stone : grass;   // promenade stone, then grass
+                float y0 = Mathf.Max(height(x, z), 0.8f) + lift + 0.18f;
+                float y1 = Mathf.Max(height(x + step, z + step), 0.8f) + lift + 0.18f;
+                var col = d < 42f ? new Color32(255, 255, 255, 0)
+                        : ((int)(x / 36f) % 2 == 0 ? new Color32(185, 250, 185, 0) : new Color32(140, 225, 145, 0));
+                int a = mk.Vertex(new Vector3(x, y0, z), Vector2.zero, col);
+                int b = mk.Vertex(new Vector3(x + step, y0, z), Vector2.zero, col);
+                int cc = mk.Vertex(new Vector3(x, y1, z + step), Vector2.zero, col);
+                int dd = mk.Vertex(new Vector3(x + step, y1, z + step), Vector2.zero, col);
+                mk.Quad(a, cc, b, dd);
                 quads++;
             }
-        var mesh = mk.Build("sea zone");
-        var go = MeshKit.Object("SeaZone", mesh, Urp.Water(new Color(0.16f, 0.36f, 0.4f)), parent);
-        go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        mesh.UploadMeshData(true);
+        }
+        var stoneMesh = stone.Build("waterfront promenade");
+        var go1 = MeshKit.Object("WaterfrontPromenade", stoneMesh,
+            Urp.PbrSurface("paving", new Color(0.88f, 0.89f, 0.90f), 4.5f, 0.05f, 0.5f, 1f, false), parent);
+        go1.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        stoneMesh.UploadMeshData(true);
+        var gmat = Urp.Terrain();
+        var gtex = Resources.Load<Texture2D>("PeakRoad/textures/ground_grass");
+        gmat.SetTexture("_Ground", gtex); gmat.SetTexture("_Ground2", gtex);
+        gmat.SetFloat("_Scale", 9f); gmat.name = "waterfront grass";
+        var grassMesh = grass.Build("waterfront grass");
+        var go2 = MeshKit.Object("WaterfrontGrass", grassMesh, gmat, parent);
+        go2.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        grassMesh.UploadMeshData(true);
         return quads;
+    }
+
+    // palm-like shade trees along the promenade grass band, every ~36 m
+    public static List<Vector2> WaterfrontTreeSpots(OpenRoads open) {
+        var spots = new List<Vector2>();
+        for (float x = 460f; x < 4100f; x += 36f) {
+            var p = new Vector2(x, CoastY(x) + 58f);
+            if (open != null && (open.OnRoad(p) || open.InBuilding(p, 6f))) continue;
+            spots.Add(p);
+        }
+        return spots;
     }
 
     // tree spots on the golf course (lan's frame): jittered 48 m grid, off roads,

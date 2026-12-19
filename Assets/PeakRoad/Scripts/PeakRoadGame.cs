@@ -337,6 +337,12 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         }
         // trees on the golf course beside Shahe West Road (grass + trees, lan 2026-12-19)
+        foreach (var p in GroundZones.WaterfrontTreeSpots(open)) {
+            float h = 6f + (float)rnd.NextDouble() * 4f;
+            trees.Add(new Vector3(p.x, open.Height(p.x, p.y) - 0.3f, p.y), h,
+                      TreeImpostors.ForHeight(h, rnd.Next()), (float)rnd.NextDouble() * 6.283f,
+                      0.9f + 0.2f * (float)rnd.NextDouble());
+        }
         foreach (var p in GroundZones.GolfTreeSpots(open)) {
             float h = 7f + (float)rnd.NextDouble() * 7f;
             trees.Add(new Vector3(p.x, open.Height(p.x, p.y) - 0.3f, p.y), h,
@@ -1405,6 +1411,15 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         }
         // trees on the golf course beside Shahe West Road (grass + trees, lan 2026-12-19)
+        foreach (var lp in GroundZones.WaterfrontTreeSpots(szCity)) {
+            var w = world.ShenzhenRoot.TransformPoint(new Vector3(lp.x, 0, lp.y));
+            var tp = new Vector2(w.x, w.z);
+            if (world.IsWater(tp) || world.NearAnyRoad(tp, 1.5f)) continue;
+            float h = 6f + (float)rnd.NextDouble() * 4f;
+            trees.Add(new Vector3(tp.x, world.Ground(tp) - 0.3f, tp.y), h,
+                      TreeImpostors.ForHeight(h, rnd.Next()), (float)rnd.NextDouble() * 6.283f,
+                      0.9f + 0.2f * (float)rnd.NextDouble());
+        }
         foreach (var lp in GroundZones.GolfTreeSpots(szCity)) {
             var w = world.ShenzhenRoot.TransformPoint(new Vector3(lp.x, 0, lp.y));
             var tp = new Vector2(w.x, w.z);
