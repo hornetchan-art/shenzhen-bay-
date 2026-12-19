@@ -25,6 +25,9 @@ public class SmokeTest : MonoBehaviour {
         var menu = FindAnyObjectByType<GameMenu>();
         Debug.Log($"SMOKE menu {(menu != null ? "ok" : "MISSING")} after {Time.realtimeSinceStartup - t0:0.0}s errors={errors}");
         bool ok = menu != null;
+        bool importOk = false;
+        yield return ImportCheck(r => importOk = r);
+        ok &= importOk;
         foreach (var map in new[] { "peak", "binhai", "corridor" }) {
             menu = FindAnyObjectByType<GameMenu>();
             if (menu == null) { Debug.Log("SMOKE no menu to launch " + map); ok = false; break; }
@@ -97,6 +100,35 @@ public class SmokeTest : MonoBehaviour {
         }
         Debug.Log($"SMOKE done ok={ok} errors={errors} total {Time.realtimeSinceStartup - t0:0.0}s");
         Application.Quit(ok ? 0 : 1);
+    }
+
+
+    // Import pipeline regression check: a synthetic one-triangle GLB and a
+    // .7z containing it (base64, generated offline) must extract (SharpCompress)
+    // and load (glTFast) in the player - both were silently IL2CPP-stripped
+    // when only referenced by reflection ("glTFast 未装入" / "7z 组件未装入").
+    static System.Collections.IEnumerator ImportCheck(System.Action<bool> done) {
+        const string glb64 = "Z2xURgIAAADUAgAAjAIAAEpTT057ImFzc2V0IjogeyJ2ZXJzaW9uIjogIjIuMCJ9LCAic2NlbmUiOiAwLCAic2NlbmVzIjogW3sibm9kZXMiOiBbMF19XSwgIm5vZGVzIjogW3sibWVzaCI6IDB9XSwgIm1lc2hlcyI6IFt7InByaW1pdGl2ZXMiOiBbeyJhdHRyaWJ1dGVzIjogeyJQT1NJVElPTiI6IDB9LCAiaW5kaWNlcyI6IDEsICJtYXRlcmlhbCI6IDB9XX1dLCAibWF0ZXJpYWxzIjogW3sicGJyTWV0YWxsaWNSb3VnaG5lc3MiOiB7ImJhc2VDb2xvckZhY3RvciI6IFsxLCAwLCAwLCAxXSwgIm1ldGFsbGljRmFjdG9yIjogMC4xLCAicm91Z2huZXNzRmFjdG9yIjogMC41fX1dLCAiYWNjZXNzb3JzIjogW3siYnVmZmVyVmlldyI6IDAsICJjb21wb25lbnRUeXBlIjogNTEyNiwgImNvdW50IjogMywgInR5cGUiOiAiVkVDMyIsICJtaW4iOiBbLTEsIDAsIDBdLCAibWF4IjogWzEsIDEsIDBdfSwgeyJidWZmZXJWaWV3IjogMSwgImNvbXBvbmVudFR5cGUiOiA1MTIzLCAiY291bnQiOiAzLCAidHlwZSI6ICJTQ0FMQVIifV0sICJidWZmZXJWaWV3cyI6IFt7ImJ1ZmZlciI6IDAsICJieXRlT2Zmc2V0IjogMCwgImJ5dGVMZW5ndGgiOiA2fV0sICJidWZmZXJzIjogW3siYnl0ZUxlbmd0aCI6IDQ0fV19LAAAAEJJTgAAAIC/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAEAAgAAAA==";
+        const string z764 = "N3q8ryccAARpSLoPyAEAAAAAAAAVAAAAAAAAAC7/db7gAtMBXV0AM5sGldn4/xYCsm1YsHiup2+jrCFA99sNKMOQbt0UNQkPX37p4gMXr5vALV55HkHtAsIiDrfNJbYapdgtYMyjzohM6lSs6BjCCWlXRUlKKrBGF8KWr0PvhT8CB8760vTNZ/g3qkorhgnU7cS7FlxnxBrYoAWw7awfHdOcsJAiI+R/3j6Sos0tuZbwL7LgegIvemF/SOtSpLxcMR6GjFM/N6eQI/6Tt+6fwqyYTJTITJFhBea9HgsoT2NVFCZ31Ps3ZZ2z4GyEtG3HXotgdsU9zuz/v8efnpLOm4f9a8AX+h/BWG9C8diDPt0+wqlKVweafcrTIQn5Ow2ZLFqwxdrNRqNcmSIHWA45e6kI6GAaIYYtGa/gnQJiw31x8Ir1D+XIKnedKxpNn5IM3aGW0aAX76utEtsS3z0U4nUHirbZZxpb6z8xXNeUeQtXrVdu9rXmmvyLQ36bAIxCgSyIAADgAGAAW10AAIEzB64P1ToOxlck0c/j92TRWslv34CaU9nIR6LtdQNEVF09ITaOL8HT0qFjNW+cV9U7FiKr2Kn3gf72OSM0O/jhOvvU7+vaGJyDIZuTcs5B02XtjXV50AAAAAAXBoFlAQljAAcLAQABISEBGAxhAAA=";
+        string dir = Application.persistentDataPath;
+        string glbPath = System.IO.Path.Combine(dir, "smoke_testcar.glb");
+        string z7Path = System.IO.Path.Combine(dir, "smoke_testcar.7z");
+        System.IO.File.WriteAllBytes(glbPath, System.Convert.FromBase64String(glb64));
+        System.IO.File.WriteAllBytes(z7Path, System.Convert.FromBase64String(z764));
+        string inner = ImportedCar.ExtractArchive(z7Path);
+        bool extractOk = inner != null && System.IO.File.Exists(inner);
+        Debug.Log($"SMOKE import 7z extract ok={extractOk} inner={inner} status={ImportedCar.Status}");
+        var holder = new GameObject("SmokeImport");
+        ImportedCar.LoadedPath = "";
+        ImportedCar.LoadInto(holder, glbPath);
+        float t = Time.realtimeSinceStartup;
+        while (ImportedCar.LoadedPath != glbPath && Time.realtimeSinceStartup - t < 30f)
+            yield return null;
+        int renderers = holder.GetComponentsInChildren<Renderer>(true).Length;
+        bool loadOk = ImportedCar.LoadedPath == glbPath && renderers > 0;
+        Debug.Log($"SMOKE import glb load ok={loadOk} renderers={renderers} status={ImportedCar.Status}");
+        Destroy(holder);
+        done(extractOk && loadOk);
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }

@@ -1,13 +1,15 @@
 using UnityEngine;
 
-// Cockpit interior for view 2: dashboard, instrument screen, steering wheel
-// (turns with steer), centre console, A-pillars and rear-view mirror, built
-// from primitives in car space (x right, y up, z forward, origin at ground
-// centre) and shown only in cockpit view. The fused Hunyuan cars have no
-// real interior, so this prop sits over the body; camera at the driver head.
+// Cockpit interior prop for view 2: dashboard, instrument screen, steering
+// wheel (turns with steer), centre console and A-pillars, built from
+// primitives in car space (x right, y up, z forward, origin at ground
+// centre) and shown only in cockpit view. Only for cars with NO interior
+// of their own (CarChoice.CockpitPropNeeded): GT100k/Roadster/U9X/imported
+// cars and the motorcycle get no prop at all. No header/mirror top bar,
+// and the whole prop sits low so it does not fill the windscreen.
 public class CockpitFx : MonoBehaviour {
     Transform wheel;
-    bool built, builtMoto;
+    bool built, builtProp;
 
     static Material Mat(Color c, float rough = 0.7f, float metal = 0f) =>
         Urp.Lit(c, metal, 1f - rough);
@@ -24,24 +26,18 @@ public class CockpitFx : MonoBehaviour {
         return go;
     }
 
-    public void Ensure(bool moto) {
-        if (built && builtMoto == moto) return;
+    public void Ensure(bool prop) {
+        if (built && builtProp == prop) return;
         if (built)   // vehicle kind changed (import loaded/failed): rebuild
             for (int i = transform.childCount - 1; i >= 0; i--)
                 Destroy(transform.GetChild(i).gameObject);
-        built = true; builtMoto = moto; wheel = null;
+        built = true; builtProp = prop; wheel = null;
+        transform.localPosition = new Vector3(0f, -0.16f, 0.06f);   // sit low
+        if (!prop) return;   // real cockpit / motorcycle: nothing to add
         var dark = Mat(new Color(0.025f, 0.027f, 0.033f), 0.55f);
         var trim = Mat(new Color(0.07f, 0.075f, 0.085f), 0.35f, 0.4f);
         var screen = Mat(new Color(0.01f, 0.05f, 0.09f), 0.15f, 0.2f);
         var accent = Mat(new Color(0.85f, 0.68f, 0.38f), 0.3f, 0.6f);
-        if (moto) {
-            // clip-on bars + TFT dash only: the bike's own tank/fairing is
-            // already in view, a fake tank box just overlapped it
-            Box("dash", new Vector3(0, 1.00f, 0.60f), new Vector3(0.30f, 0.15f, 0.04f), screen, new Vector3(-24, 0, 0));
-            Box("barL", new Vector3(-0.30f, 0.92f, 0.42f), new Vector3(0.34f, 0.035f, 0.035f), trim, new Vector3(0, 18, 0));
-            Box("barR", new Vector3(0.30f, 0.92f, 0.42f), new Vector3(0.34f, 0.035f, 0.035f), trim, new Vector3(0, -18, 0));
-            return;
-        }
         // dashboard slab + top pad, sloping down to the windscreen
         Box("dash", new Vector3(0, 0.86f, 0.78f), new Vector3(1.72f, 0.30f, 0.55f), dark, new Vector3(10, 0, 0));
         Box("dashTop", new Vector3(0, 1.00f, 0.92f), new Vector3(1.72f, 0.06f, 0.42f), trim, new Vector3(16, 0, 0));
@@ -55,11 +51,9 @@ public class CockpitFx : MonoBehaviour {
         // door cards
         Box("doorL", new Vector3(-0.88f, 0.72f, 0.05f), new Vector3(0.08f, 0.55f, 1.5f), dark);
         Box("doorR", new Vector3(0.88f, 0.72f, 0.05f), new Vector3(0.08f, 0.55f, 1.5f), dark);
-        // A-pillars + header + mirror
-        Box("pillarL", new Vector3(-0.80f, 1.22f, 0.88f), new Vector3(0.07f, 0.75f, 0.07f), dark, new Vector3(28, 0, -10));
-        Box("pillarR", new Vector3(0.80f, 1.22f, 0.88f), new Vector3(0.07f, 0.75f, 0.07f), dark, new Vector3(28, 0, 10));
-        Box("header", new Vector3(0, 1.52f, 0.68f), new Vector3(1.62f, 0.09f, 0.10f), dark);
-        Box("mirror", new Vector3(0, 1.42f, 0.74f), new Vector3(0.30f, 0.10f, 0.03f), trim);
+        // A-pillars only - no header/mirror top bar across the windscreen
+        Box("pillarL", new Vector3(-0.82f, 1.08f, 0.90f), new Vector3(0.06f, 0.55f, 0.06f), dark, new Vector3(28, 0, -10));
+        Box("pillarR", new Vector3(0.82f, 1.08f, 0.90f), new Vector3(0.06f, 0.55f, 0.06f), dark, new Vector3(28, 0, 10));
         // steering wheel: torus rim + spokes + hub, tilted, turns with steer
         var wg = new GameObject("wheel");
         wg.transform.SetParent(transform, false);

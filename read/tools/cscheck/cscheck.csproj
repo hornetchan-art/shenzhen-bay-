@@ -15,6 +15,7 @@
     <Compile Include="$(Repo)Assets/Scripts/**/*.cs" Exclude="$(Repo)Assets/Scripts/CarController.cs;$(Repo)Assets/Scripts/RaceManager.cs;$(Repo)Assets/Scripts/CityBuilder.cs" />
     <Compile Include="$(Repo)Assets/PeakRoad/Scripts/**/*.cs" />
     <Compile Include="UrpShim.cs" />
+    <Compile Include="GltfFastShim.cs" />
     <Compile Include="gen/*.cs" />
   </ItemGroup>
   <ItemGroup>

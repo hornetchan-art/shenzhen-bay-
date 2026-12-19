@@ -1503,8 +1503,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             var cg = new GameObject("CockpitFx");
             cg.transform.SetParent(car, false);
             cockpitFx = cg.AddComponent<CockpitFx>();
-            cockpitFx.Ensure(CarChoice.MotorcycleSelected);
         }
+        cockpitFx.Ensure(CarChoice.CockpitPropNeeded);   // rebuilds if an import loads
         cockpitFx.gameObject.SetActive(view == 2);
         if (riderFx != null) {   // hang off further than the bike; hidden inside the helmet view
             riderFx.SetVisible(view != 2);

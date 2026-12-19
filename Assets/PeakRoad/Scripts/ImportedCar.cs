@@ -9,9 +9,9 @@ using UnityEngine;
 // Documents folder (iOS Files > On My iPhone > 湾区极速, enabled by
 // IosFileSharing) show up in the garage list.
 //
-//  GLB : loaded with glTFast (com.unity.cloud.gltfast, added to the manifest;
-//        called by reflection so this file still compiles if the package is
-//        removed). Embedded textures/materials come with it.
+//  GLB : loaded with glTFast (com.unity.cloud.gltfast in the manifest),
+//        called directly - reflection-only references get IL2CPP-stripped.
+//        Embedded textures/materials come with it.
 //  KN5 : Assetto Corsa model, parsed here in pure C# (unencrypted files only;
 //        CSP-encrypted kn5 cannot be read and is reported as such). DDS
 //        textures inside kn5 are not decoded - parts get flat colours from
@@ -151,30 +151,20 @@ public static class ImportedCar {
         foreach (var c in go.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
     }
 
+    // Direct glTFast API, NOT reflection: a reflection-only reference is
+    // stripped by IL2CPP managed stripping, so Type.GetType found nothing
+    // on device ("glTFast 未装入") - same root cause as the 7z component.
+    // The direct reference keeps the glTFast assembly reachable; its URP
+    // shader graphs are in GraphicsSettings Always Included Shaders so
+    // Shader.Find works in the player and variants are compiled in.
     static async Task<bool> LoadGlb(string path, Transform parent) {
-        var type = Type.GetType("GLTFast.GltfImport, glTFast") ??
-                   Type.GetType("GLTFast.GltfImport, Unity glTFast");
-        if (type == null) { Status = "glTFast 未装入"; return false; }
-        object gltf = Activator.CreateInstance(type);
+        var gltf = new GLTFast.GltfImport();
         byte[] bytes = File.ReadAllBytes(path);
-        var load = type.GetMethod("Load", new[] { typeof(byte[]) });
-        var task = (Task)load.Invoke(gltf, new object[] { bytes });
-        await task;
-        if (!(bool)task.GetType().GetProperty("Result").GetValue(task)) { Status = "GLB 解析失败"; return false; }
-        foreach (var m in type.GetMethods()) {
-            if (m.Name != "InstantiateMainSceneAsync" && m.Name != "InstantiateMainScene") continue;
-            var ps = m.GetParameters();
-            if (ps.Length == 0 || ps[0].ParameterType != typeof(Transform)) continue;
-            var args = new object[ps.Length];
-            args[0] = parent;
-            for (int i = 1; i < ps.Length; i++)
-                args[i] = ps[i].HasDefaultValue ? ps[i].DefaultValue : Activator.CreateInstance(ps[i].ParameterType);
-            object r = m.Invoke(gltf, args);
-            if (r is Task t) { await t; return true; }
-            return true;
+        if (!await gltf.Load(bytes)) { Status = "GLB 解析失败"; return false; }
+        if (!await gltf.InstantiateMainSceneAsync(parent)) {
+            Status = "GLB 场景生成失败"; return false;
         }
-        Status = "glTFast 接口不匹配";
-        return false;
+        return true;
     }
 
 

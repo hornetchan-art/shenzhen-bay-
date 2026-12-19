@@ -46,6 +46,13 @@ public static class CarChoice {
     // put the car dashboard over the motorcycle).
     public static bool MotorcycleSelected =>
         Index == MotoIndex && !(UseImported && ImportedCar.LoadedPath == ImportedPath);
+    // Cockpit-view prop (dash/wheel) only for the fused Hunyuan cars with no
+    // interior of their own (acid/GT/U8). GT100k and Roadster carry built-in
+    // Cockpit* parts, the U9X has SM_Interior, an imported car brings its
+    // own, and the motorcycle gets none - the prop only overlapped those.
+    public static bool CockpitPropNeeded =>
+        !(UseImported && ImportedCar.LoadedPath == ImportedPath) &&
+        (Index == 0 || Index == 1 || Index == 2);
 
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
