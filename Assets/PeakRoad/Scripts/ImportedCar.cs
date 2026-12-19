@@ -141,7 +141,12 @@ public static class ImportedCar {
             holder.SetActive(false);
             string ext = Path.GetExtension(path).ToLowerInvariant();
             if (IsArchive(path)) {
-                string inner = ExtractArchive(path);
+                // decompress on a worker thread: a large 7z extracted on the
+                // main thread froze the garage/game for the whole unpack
+                Status = "解压中 " + Path.GetFileName(path) + " …";
+                string dir = Dir, archivePath = path;
+                string inner = await Task.Run(() => ExtractArchive(archivePath, dir));
+                if (root == null) { UnityEngine.Object.Destroy(holder); return; }
                 if (inner == null) { UnityEngine.Object.Destroy(holder); return; }
                 path = inner;
                 ext = Path.GetExtension(path).ToLowerInvariant();
@@ -201,7 +206,7 @@ public static class ImportedCar {
     // Always Included all-variants is too much for this build).
     static async Task<bool> LoadGlb(string path, Transform parent) {
         var gltf = new GLTFast.GltfImport();
-        byte[] bytes = File.ReadAllBytes(path);
+        byte[] bytes = await Task.Run(() => File.ReadAllBytes(path));   // large GLB: keep the UI alive
         if (!await gltf.Load(bytes)) { Status = "GLB 解析失败"; return false; }
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
             Status = "GLB 场景生成失败"; return false;
@@ -382,14 +387,15 @@ public static class ImportedCar {
     // linker (link.xml preserve=all was too much - it dragged in every
     // transitive dependency and failed the Unity stage).
     // Extracts model + texture files, returns the biggest model inside.
-    public static string ExtractArchive(string path) {
+    public static string ExtractArchive(string path, string dir = null) {
+        dir = dir ?? Dir;   // captured on the main thread when run on a worker
         try {
             if (Path.GetExtension(path).ToLowerInvariant() == ".zip")
-                return ExtractZip(path);
-            string outDir = Path.Combine(Dir, "imported",
+                return ExtractZip(path, dir);
+            string outDir = Path.Combine(dir, "imported",
                 Path.GetFileNameWithoutExtension(path));
             Directory.CreateDirectory(outDir);
-            string best = null; long bestSize = -1;
+            string best = null; long bestSize = -1, total = 0;
             using (var archive = SharpCompress.Archives.ArchiveFactory.Open(path)) {
                 foreach (var entry in archive.Entries) {
                     if (entry.IsDirectory || entry.Key == null) continue;
@@ -400,6 +406,10 @@ public static class ImportedCar {
                                    ext == ".dds" || ext == ".tga" || ext == ".bmp";
                     if (!model && !texture) continue;
                     if (size > 300L * 1024 * 1024) continue;
+                    if (texture && size > 64L * 1024 * 1024) continue;
+                    total += size;
+                    if (total > 800L * 1024 * 1024) { Status = "压缩包太大了"; return null; }
+                    Status = "解压中 " + Path.GetFileName(entry.Key);
                     string dst = Path.Combine(outDir, Path.GetFileName(entry.Key));
                     using (var src = entry.OpenEntryStream())
                     using (var dstF = File.Create(dst)) src.CopyTo(dstF);
@@ -420,11 +430,11 @@ public static class ImportedCar {
 
 
     // ZIP via built-in System.IO.Compression: no plugin dependency
-    static string ExtractZip(string path) {
-        string outDir = Path.Combine(Dir, "imported",
+    static string ExtractZip(string path, string dir) {
+        string outDir = Path.Combine(dir, "imported",
             Path.GetFileNameWithoutExtension(path));
         Directory.CreateDirectory(outDir);
-        string best = null; long bestSize = -1;
+        string best = null; long bestSize = -1, total = 0;
         using (var zip = System.IO.Compression.ZipFile.OpenRead(path)) {
             foreach (var entry in zip.Entries) {
                 string ext = Path.GetExtension(entry.FullName).ToLowerInvariant();
@@ -432,6 +442,10 @@ public static class ImportedCar {
                 bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
                                ext == ".dds" || ext == ".tga" || ext == ".bmp";
                 if ((!model && !texture) || entry.Length > 300L * 1024 * 1024) continue;
+                if (texture && entry.Length > 64L * 1024 * 1024) continue;
+                total += entry.Length;
+                if (total > 800L * 1024 * 1024) { Status = "压缩包太大了"; return null; }
+                Status = "解压中 " + Path.GetFileName(entry.FullName);
                 string dst = Path.Combine(outDir, Path.GetFileName(entry.FullName));
                 using (var src = entry.Open())
                 using (var dstF = File.Create(dst)) src.CopyTo(dstF);

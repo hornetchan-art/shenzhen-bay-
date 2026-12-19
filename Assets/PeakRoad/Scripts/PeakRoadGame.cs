@@ -1475,8 +1475,11 @@ public partial class PeakRoadGame : MonoBehaviour {
                                      : -Mathf.Atan(slope) * Mathf.Rad2Deg;
         float rollT = steer * Mathf.Min(1, Mathf.Abs(v) / 25f) * 2f;
         if (CarChoice.MotorcycleSelected)
-            // rider lean: bike rolls into the turn, up to ~42 degrees at speed
-            rollT = steer * Mathf.Clamp01(Mathf.Abs(v) / 30f) * 42f;
+            // rider lean: bike rolls INTO the turn, up to ~42 degrees at
+            // speed. Positive steer turns right (+yaw); positive Euler roll
+            // tilts the up vector left, so the lean sign is negative (a car
+            // body rolls outward, a bike leans in - it was reversed)
+            rollT = -steer * Mathf.Clamp01(Mathf.Abs(v) / 30f) * 42f;
         if (floatingNow) {   // boat bob: pitch/roll on the swell, bow up with speed
             pitchT = Mathf.Sin(Time.time * 1.7f) * 1.6f - Mathf.Clamp01(Mathf.Abs(v) / 27.8f) * 2.5f;
             rollT += Mathf.Sin(Time.time * 1.3f + 1.1f) * 2.2f;

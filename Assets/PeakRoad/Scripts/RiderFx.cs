@@ -81,9 +81,9 @@ public class RiderFx : MonoBehaviour {
         return go;
     }
 
-    // steer -1..1 (same sign as the bike roll), speed01 = |v| / 30 clamped
+    // steer -1..1 (positive = right turn; lean is negative roll), speed01 = |v| / 30 clamped
     public void SetLean(float steer, float speed01, float dt) {
-        float target = steer * Mathf.Clamp01(speed01) * 14f;
+        float target = -steer * Mathf.Clamp01(speed01) * 14f;   // into the turn (see PeakRoadGame rollT)
         lean += (target - lean) * (1f - Mathf.Exp(-dt * 6f));
         if (body != null) {
             body.localRotation = Quaternion.Euler(0f, 0f, lean);
