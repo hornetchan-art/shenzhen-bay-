@@ -69,7 +69,7 @@ public static class GroundZones {
             k.Roof(pad, g + lift + 0.12f);
             n++;
         }
-        var mat = Urp.PbrSurface("paving", new Color(0.92f, 0.91f, 0.88f), 1.6f, 0.05f, 0.5f, 1f, false);
+        var mat = Urp.PbrSurface("paving", new Color(0.84f, 0.86f, 0.88f), 4.5f, 0.05f, 0.5f, 1f, false);
         foreach (var kv in kits) {
             if (kv.Value.VertexCount == 0) continue;
             var mesh = kv.Value.Build("stone paving");
@@ -90,9 +90,10 @@ public static class GroundZones {
         for (float x = Golf.xMin; x < Golf.xMax; x += step)
             for (float z = Golf.yMin; z < Golf.yMax; z += step) {
                 var c = new Vector2(x + step / 2, z + step / 2);
-                if (open.OnRoad(c) || open.InBuilding(c, 2f) || IsSea(c)) continue;
+                if (open.OnRoad(c) || open.InBuilding(c, 18f) || IsSea(c)) continue;
+                if (open.OnRoad(new Vector2(x, z)) || open.OnRoad(new Vector2(x + step, z + step))) continue;
                 bool light = Mathf.FloorToInt((x + z) / 36f) % 2 == 0;   // mowing stripes
-                var col = light ? new Color32(225, 255, 205, 0) : new Color32(165, 225, 155, 0);
+                var col = light ? new Color32(190, 255, 190, 0) : new Color32(130, 220, 140, 0);
                 int a = mk.Vertex(new Vector3(x, height(x, z) + lift + 0.16f, z), Vector2.zero, col);
                 int b = mk.Vertex(new Vector3(x + step, height(x + step, z) + lift + 0.16f, z), Vector2.zero, col);
                 int cc = mk.Vertex(new Vector3(x, height(x, z + step) + lift + 0.16f, z + step), Vector2.zero, col);
@@ -122,7 +123,7 @@ public static class GroundZones {
             for (float z = -4400f; z < 2600f; z += step) {
                 var c = new Vector2(x + step / 2, z + step / 2);
                 if (!IsSea(c) || open.OnRoad(c) || open.InBuilding(c, 10f)) continue;
-                float y = height(c.x, c.y) + lift + 0.20f;
+                float y = lift + 0.55f;   // one flat sea level: no grass/DEM triangles poking through, no stepped quads
                 int a = mk.Vertex(new Vector3(x, y, z));
                 int b = mk.Vertex(new Vector3(x + step, y, z));
                 int cc = mk.Vertex(new Vector3(x, y, z + step));

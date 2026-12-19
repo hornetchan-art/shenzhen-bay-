@@ -282,7 +282,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             float x = Mathf.Lerp(data.bbox[0], data.bbox[2], i / (nx - 1f));
             float y = Mathf.Lerp(data.bbox[1], data.bbox[3], j / (ny - 1f));   // DEM rows run south -> north
             float h = data.dem.h[j * nx + i];
-            ids[i, j] = mk.Vertex(new Vector3(x, h - 0.4f, y), new Vector2(i / (nx - 1f), j / (ny - 1f)), GroundTint(h, x, y));
+            float gy = h <= 0.05f ? -1.6f : h - 0.4f;   // sea bed under the water, never grass above it
+            ids[i, j] = mk.Vertex(new Vector3(x, gy, y), new Vector2(i / (nx - 1f), j / (ny - 1f)), GroundTint(h, x, y));
         }
         for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx - 1; i++)
             mk.Quad(ids[i, j], ids[i, j + 1], ids[i + 1, j], ids[i + 1, j + 1]); // Cross(north, east) = up
@@ -299,10 +300,11 @@ public partial class PeakRoadGame : MonoBehaviour {
     // a = rock amount): urban grey-green lowland -> grass -> forest hills,
     // with a deterministic mottle so large flat areas are not one flat colour
     static Color32 GroundTint(float h, float x, float z) {
-        Color c = h < 3f ? new Color(0.62f, 0.64f, 0.58f)
-                : h < 18f ? new Color(0.72f, 0.74f, 0.66f)
-                : h < 60f ? new Color(0.80f, 0.88f, 0.70f)
-                : new Color(0.62f, 0.76f, 0.58f);
+        Color c = h <= 0.05f ? new Color(0.10f, 0.28f, 0.30f)          // sea bed (under water)
+                : h < 3f ? new Color(0.72f, 0.74f, 0.70f)              // urban stone/concrete lowland
+                : h < 18f ? new Color(0.62f, 0.82f, 0.58f)             // city grass
+                : h < 60f ? new Color(0.55f, 0.85f, 0.52f)             // green slopes
+                : new Color(0.48f, 0.72f, 0.48f);                      // forest hills
         float n = 0.92f + 0.08f * Mathf.Sin(x * 0.011f + z * 0.017f) * Mathf.Sin(x * 0.0031f - z * 0.0053f);
         return new Color32((byte)(c.r * n * 255f), (byte)(c.g * n * 255f), (byte)(c.b * n * 255f), 0);
     }

@@ -10,8 +10,8 @@
 Shader "PeakRoad/Water" {
     Properties {
         [Normal][NoScaleOffset] _NormalMap ("Wave normal map", 2D) = "bump" {}
-        _Deep ("Water colour", Color) = (0.02, 0.075, 0.1, 1)
-        _Shallow ("Lit wave colour", Color) = (0.035, 0.13, 0.15, 1)
+        _Deep ("Water colour", Color) = (0.015, 0.10, 0.14, 1)
+        _Shallow ("Lit wave colour", Color) = (0.03, 0.20, 0.22, 1)
         _FresnelMax ("Reflectance at grazing angles", Range(0, 1)) = 0.55
         _Tile ("Metres per wave tile", Float) = 64
         _Strength ("Wave strength", Float) = 0.7

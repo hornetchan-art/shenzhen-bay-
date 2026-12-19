@@ -33,7 +33,7 @@ Material:
     - _FarDistance: 900
     - _FresnelMax: 0.55
     m_Colors:
-    - _Deep: {r: 0.02, g: 0.075, b: 0.1, a: 1}
-    - _Shallow: {r: 0.035, g: 0.13, b: 0.15, a: 1}
+    - _Deep: {r: 0.015, g: 0.1, b: 0.14, a: 1}
+    - _Shallow: {r: 0.03, g: 0.2, b: 0.22, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

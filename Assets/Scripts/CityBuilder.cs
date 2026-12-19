@@ -71,12 +71,13 @@ public class CityBuilder : MonoBehaviour {
             float x = Mathf.Lerp(data.bbox[0], data.bbox[2], (float)i/(nx-1));
             float y = Mathf.Lerp(data.bbox[1], data.bbox[3], (float)j/(ny-1));
             float h = data.dem.h[j*nx+i];
-            v.Add(new Vector3(x, h - 0.5f, -y));
+            v.Add(new Vector3(x, h <= 0.05f ? -1.6f : h - 0.5f, -y));
             uv.Add(new Vector2((float)i/(nx-1), (float)j/(ny-1)));
-            Color c = h < 3f ? new Color(0.62f, 0.64f, 0.58f)
-                    : h < 18f ? new Color(0.72f, 0.74f, 0.66f)
-                    : h < 60f ? new Color(0.80f, 0.88f, 0.70f)
-                    : new Color(0.62f, 0.76f, 0.58f);
+            Color c = h <= 0.05f ? new Color(0.10f, 0.28f, 0.30f)
+                    : h < 3f ? new Color(0.72f, 0.74f, 0.70f)
+                    : h < 18f ? new Color(0.62f, 0.82f, 0.58f)
+                    : h < 60f ? new Color(0.55f, 0.85f, 0.52f)
+                    : new Color(0.48f, 0.72f, 0.48f);
             float n = 0.92f + 0.08f * Mathf.Sin(x * 0.011f + y * 0.017f) * Mathf.Sin(x * 0.0031f - y * 0.0053f);
             col.Add(new Color32((byte)(c.r * n * 255f), (byte)(c.g * n * 255f), (byte)(c.b * n * 255f), 0));
         }
