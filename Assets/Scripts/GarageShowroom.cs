@@ -151,7 +151,9 @@ public class GarageShowroom : MonoBehaviour {
 
     // colour swatch tapped in the garage overlay
     public void RefreshColour() {
-        if (paintMat != null) CarPaint.Apply(new List<Material> { paintMat });
+        if (CarChoice.UseImported && ImportedCar.LoadedPath == CarChoice.ImportedPath)
+            ImportedCar.RefreshPaint(carHolder.transform);
+        else if (paintMat != null) CarPaint.Apply(new List<Material> { paintMat });
     }
 
     // ------------------------------------------------------------ orbit

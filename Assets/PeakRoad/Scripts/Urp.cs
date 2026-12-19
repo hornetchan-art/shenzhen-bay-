@@ -67,6 +67,26 @@ public static class Urp {
         return m;
     }
 
+    // imported-car paint: same shader, mask derived from the texture itself
+    // (no per-car mask exists for a file the player brought in)
+    public static Material CarPaintAuto(Texture tex, string name) {
+        var m = CarPaintMask(tex, null, 0.80f);
+        m.name = name;
+        m.SetFloat("_AutoMask", 1f);
+        return m;
+    }
+
+    // procedural ground (PeakRoad/TerrainBlend): grass/forest blended into rock
+    // on slopes, vertex colour = tint + rock amount; replaces the satellite image
+    public static Material Terrain() {
+        var m = new Material(Template("TerrainBlend", "PeakRoad/TerrainBlend")) { name = "ground" };
+        m.SetTexture("_Ground", Resources.Load<Texture2D>("PeakRoad/textures/ground_forest"));
+        m.SetTexture("_Ground2", Resources.Load<Texture2D>("PeakRoad/textures/ground_grass"));
+        m.SetTexture("_Rock", Resources.Load<Texture2D>("PeakRoad/textures/rock"));
+        m.SetFloat("_Scale", 14f);
+        return m;
+    }
+
     // sea water with wind waves (PeakRoad/Water, wave normal map Resources/PeakRoad/pbr/sea_normal);
     // falls back to a plain glossy colour
     public static Material Water(Color fallback) {

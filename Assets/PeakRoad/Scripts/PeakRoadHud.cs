@@ -117,7 +117,7 @@ public partial class PeakRoadGame {
             else if (traffic != null && TrafficTap(p)) { }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
             else for (int i = 0; i < bSwatch.Length; i++)
-                if (Hud.Contains(bSwatch[i], p)) { CarPaint.Index = i; CarPaint.Apply(paintMats); break; }
+                if (Hud.Contains(bSwatch[i], p)) { CarPaint.Index = i; CarPaint.Apply(paintMats); if (car != null) ImportedCar.RefreshPaint(car.transform); break; }
             return;
         }
         if (Hud.Contains(bReset, p)) { ResetRace(8f); Recentre(true); PlaceCar(0, true); tiles.Preload(car.position, 500f); if (traffic != null) traffic.Populate(); }

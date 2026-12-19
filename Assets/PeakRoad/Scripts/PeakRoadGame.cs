@@ -114,10 +114,10 @@ public partial class PeakRoadGame : MonoBehaviour {
             yield return null;
             if (map.TrackFrame != null) Stage("赛道高度", FitTrackToRoads);
             Stage("深圳城市", BuildCorridorCity); yield return null;
-            var bbox = city != null && city.data != null ? city.data.bbox : null;
-            bool hasSat = bbox != null && bbox.Count >= 4;
-            var satRect = hasSat ? Rect.MinMaxRect(bbox[0], bbox[1], bbox[2], bbox[3]) : new Rect();
-            var satTex = hasSat ? Resources.Load<Texture2D>("satellite") : null;
+            // no satellite/aerial texture (lan, 2026-12-19): the corridor ground
+            // is procedural TerrainBlend everywhere, Shenzhen included
+            var satRect = new Rect();
+            Texture2D satTex = null;
             if (world.HasSurface) {   // baked ground + road surface, markings, guardrails
                 Stage("地面和路面", () => world.LoadSurface(world.ShenzhenRoot, satRect, satTex));
                 yield return null;
@@ -266,7 +266,7 @@ public partial class PeakRoadGame : MonoBehaviour {
 
     // ------------------------------------------------------------ Shenzhen scenery
     // lan's OSM city (buildings, landmarks, streets, props) without its own car/race, plus
-    // the DEM ground with the satellite image. Coordinates: x east, z north, same as the track.
+    // the DEM ground in procedural terrain (no satellite image). x east, z north.
     void BuildShenzhenScenery() {
         CityBuilder.SceneryOnly = true;
         city = new GameObject("ShenzhenCity").AddComponent<CityBuilder>();
@@ -277,15 +277,27 @@ public partial class PeakRoadGame : MonoBehaviour {
         for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
             float x = Mathf.Lerp(data.bbox[0], data.bbox[2], i / (nx - 1f));
             float y = Mathf.Lerp(data.bbox[1], data.bbox[3], j / (ny - 1f));   // DEM rows run south -> north
-            ids[i, j] = mk.Vertex(new Vector3(x, data.dem.h[j * nx + i] - 0.4f, y), new Vector2(i / (nx - 1f), j / (ny - 1f)));
+            float h = data.dem.h[j * nx + i];
+            ids[i, j] = mk.Vertex(new Vector3(x, h - 0.4f, y), new Vector2(i / (nx - 1f), j / (ny - 1f)), GroundTint(h, x, y));
         }
         for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx - 1; i++)
             mk.Quad(ids[i, j], ids[i, j + 1], ids[i + 1, j], ids[i + 1, j + 1]); // Cross(north, east) = up
-        var ground = Urp.Unlit(Color.white, Resources.Load<Texture2D>("satellite"));
-        MeshKit.Object("SatelliteGround", mk.Build("ground", false), ground, transform);
+        MeshKit.Object("Ground", mk.Build("ground", false), Urp.Terrain(), transform);
         var sea = new MeshKit(); float big = 30000f;
         sea.Face(new Vector3(-big, -0.6f, -big), new Vector3(-big, -0.6f, big), new Vector3(big, -0.6f, -big), new Vector3(big, -0.6f, big));
         MeshKit.Object("Sea", sea.Build("sea", false), Urp.Water(new Color(0.16f, 0.36f, 0.4f)), transform);
+    }
+
+    // procedural ground tint by height (TerrainBlend vertex colour: rgb tint,
+    // a = rock amount): urban grey-green lowland -> grass -> forest hills,
+    // with a deterministic mottle so large flat areas are not one flat colour
+    static Color32 GroundTint(float h, float x, float z) {
+        Color c = h < 3f ? new Color(0.62f, 0.64f, 0.58f)
+                : h < 18f ? new Color(0.72f, 0.74f, 0.66f)
+                : h < 60f ? new Color(0.80f, 0.88f, 0.70f)
+                : new Color(0.62f, 0.76f, 0.58f);
+        float n = 0.92f + 0.08f * Mathf.Sin(x * 0.011f + z * 0.017f) * Mathf.Sin(x * 0.0031f - z * 0.0053f);
+        return new Color32((byte)(c.r * n * 255f), (byte)(c.g * n * 255f), (byte)(c.b * n * 255f), 0);
     }
 
     // Street trees on both sides of every road at least 12 m wide, every ~16 m, kept off
@@ -1618,7 +1630,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (Input.GetKeyDown(KeyCode.R)) { ResetRace(8f); Recentre(true); PlaceCar(0, true); }
         if (Input.GetKeyDown(KeyCode.C)) { view = (view + 1) % 3; PlaceCar(0, true); }
         if (Input.GetKeyDown(KeyCode.N) && world != null) JumpNext();
-        if (Input.GetKeyDown(KeyCode.P)) { CarPaint.Next(); CarPaint.Apply(paintMats); Flash("车身颜色：" + CarPaint.Name); }
+        if (Input.GetKeyDown(KeyCode.P)) { CarPaint.Next(); CarPaint.Apply(paintMats); if (car != null) ImportedCar.RefreshPaint(car.transform); Flash("车身颜色：" + CarPaint.Name); }
     }
 
     // debug info for automated runs

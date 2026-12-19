@@ -62,33 +62,40 @@ public class CityBuilder : MonoBehaviour {
     }
 
     void BuildGround() {
-        // satellite ground displaced by real DEM heights (hills up to 323m)
+        // procedural ground displaced by real DEM heights (hills up to 323m);
+        // no satellite/aerial texture (lan, 2026-12-19)
         int nx = data.dem.nx, ny = data.dem.ny;
         var v = new List<Vector3>(); var t = new List<int>(); var uv = new List<Vector2>();
+        var col = new List<Color32>();
         for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
             float x = Mathf.Lerp(data.bbox[0], data.bbox[2], (float)i/(nx-1));
             float y = Mathf.Lerp(data.bbox[1], data.bbox[3], (float)j/(ny-1));
-            v.Add(new Vector3(x, data.dem.h[j*nx+i] - 0.5f, -y));
+            float h = data.dem.h[j*nx+i];
+            v.Add(new Vector3(x, h - 0.5f, -y));
             uv.Add(new Vector2((float)i/(nx-1), (float)j/(ny-1)));
+            Color c = h < 3f ? new Color(0.62f, 0.64f, 0.58f)
+                    : h < 18f ? new Color(0.72f, 0.74f, 0.66f)
+                    : h < 60f ? new Color(0.80f, 0.88f, 0.70f)
+                    : new Color(0.62f, 0.76f, 0.58f);
+            float n = 0.92f + 0.08f * Mathf.Sin(x * 0.011f + y * 0.017f) * Mathf.Sin(x * 0.0031f - y * 0.0053f);
+            col.Add(new Color32((byte)(c.r * n * 255f), (byte)(c.g * n * 255f), (byte)(c.b * n * 255f), 0));
         }
         for (int j = 0; j < ny-1; j++) for (int i = 0; i < nx-1; i++) {
             int a = j*nx+i;
             t.AddRange(new[]{ a, a+1, a+nx, a+1, a+nx+1, a+nx });
         }
         var gm = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-        gm.SetVertices(v); gm.SetTriangles(t, 0); gm.SetUVs(0, uv);
+        gm.SetVertices(v); gm.SetTriangles(t, 0); gm.SetUVs(0, uv); gm.SetColors(col);
         gm.RecalculateNormals(); gm.RecalculateBounds();
-        var go = new GameObject("SatelliteGround");
+        var go = new GameObject("Ground");
         go.AddComponent<MeshFilter>().mesh = gm;
-        go.AddComponent<MeshRenderer>().material = Mat("satellite", Color.white, 0.05f);
+        go.AddComponent<MeshRenderer>().material = Urp.Terrain();
         go.AddComponent<MeshCollider>().sharedMesh = gm;
         // sea surround
         var sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
         sea.name = "Sea"; sea.transform.position = new Vector3(-1500, -3, 0);
         sea.transform.localScale = new Vector3(2200, 1, 1800);
-        var sm = Mat("sat_sea", Color.white, 0.85f);
-        sm.mainTextureScale = new Vector2(80, 80);
-        sea.GetComponent<Renderer>().material = sm;
+        sea.GetComponent<Renderer>().material = Urp.Water(new Color(0.16f, 0.36f, 0.4f));
     }
 
     // Buildings merged into 1km chunks for frustum culling.

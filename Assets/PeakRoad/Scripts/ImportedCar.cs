@@ -244,13 +244,61 @@ public static class ImportedCar {
                 slots++;
                 if (ms[i] == null) { ms[i] = Urp.Lit(new Color(0.5f, 0.5f, 0.52f), 0.1f, 0.6f); changed = true; continue; }
                 string sh = ms[i].shader != null ? ms[i].shader.name : "";
-                if (sh == "Universal Render Pipeline/Lit" || sh.StartsWith("PeakRoad/")) continue;
+                if (sh.StartsWith("PeakRoad/")) continue;
+                if (sh == "Universal Render Pipeline/Lit") {
+                    // already converted (FBX/KN5 path, or a previous pass):
+                    // paint candidates still need the recolour treatment
+                    if (!cache.TryGetValue(ms[i], out var pm)) cache[ms[i]] = pm = PaintVersion(ms[i]);
+                    if (pm != ms[i]) { ms[i] = pm; changed = true; }
+                    continue;
+                }
                 if (!cache.TryGetValue(ms[i], out var m)) cache[ms[i]] = m = ConvertGlbMaterial(ms[i]);
                 ms[i] = m; changed = true;
             }
             if (changed) r.sharedMaterials = ms;
         }
+        RefreshPaint(root);
         return slots;
+    }
+
+    // ---- imported-car recolour (garage swatches + pause sheet) ----
+    // Textured paint candidates become CarPaintMask with the auto mask
+    // (shader derives paint from the texel: white/coloured paint recolours,
+    // dark trim, glass and tyres do not). Untextured paint-named or bright
+    // materials keep URP Lit and are tinted directly, original colour kept
+    // for swatch 0. Everything else (glass, lights, carbon, interior...)
+    // is left alone.
+    static readonly Dictionary<Material, Color> paintOrig = new Dictionary<Material, Color>();
+    static readonly string[] NotPaint = { "glass", "window", "tyre", "tire", "rubber", "wheel",
+        "rim", "brake", "light", "lamp", "carbon", "interior", "seat", "dash", "screen",
+        "chrome", "exhaust", "grille", "mirror", "plastic", "trim", "shadow", "badge", "rotor" };
+    static bool IsPaintCandidate(Material m, out bool textured) {
+        string n = m.name.ToLowerInvariant();
+        textured = m.mainTexture != null;
+        if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")) return true;
+        foreach (var w in NotPaint) if (n.Contains(w)) return false;
+        if (textured) return true;
+        Color c = m.color;
+        return (c.r + c.g + c.b) / 3f > 0.25f;   // bright flat colour only; dark trim stays
+    }
+    static Material PaintVersion(Material m) {
+        if (!IsPaintCandidate(m, out bool textured)) return m;
+        if (textured) return Urp.CarPaintAuto(m.mainTexture, m.name + " paint");
+        if (!paintOrig.ContainsKey(m)) paintOrig[m] = m.color;
+        return m;
+    }
+    public static void RefreshPaint(Transform root) {
+        if (root == null) return;
+        var seen = new HashSet<Material>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.sharedMaterials) {
+                if (m == null || !seen.Add(m)) continue;
+                if (m.HasProperty("_PaintAmount") && m.HasProperty("_AutoMask")) {
+                    m.SetFloat("_PaintAmount", CarPaint.Index == 0 ? 0f : 1f);
+                    m.SetColor("_PaintColor", CarPaint.Color);
+                } else if (paintOrig.TryGetValue(m, out var orig))
+                    m.color = CarPaint.Index == 0 ? orig : CarPaint.Color;
+            }
     }
 
     static async void RecheckMaterials(GameObject holder) {
@@ -281,6 +329,14 @@ public static class ImportedCar {
             var g = Urp.CarGlass(); g.name = src.name; return g;
         }
         var tex = TexOf(src, "_BaseMap", "_MainTex", "baseColorTexture");
+        if (tex != null) {
+            var probe = Urp.Lit(col, 0.1f, 0.6f); probe.name = src.name; probe.mainTexture = tex;
+            if (IsPaintCandidate(probe, out _)) {
+                UnityEngine.Object.Destroy(probe);
+                return Urp.CarPaintAuto(tex, src.name + " paint");
+            }
+            UnityEngine.Object.Destroy(probe);
+        }
         float metallic = Mathf.Clamp(FloatOf(src, 0.1f, "_Metallic"), 0f, 0.85f);
         float smooth = FloatOf(src, 0.6f, "_Smoothness", "_Glossiness");
         if (tex != null) smooth = Mathf.Max(smooth, 0.45f);   // glTF defaults (roughness 1) look chalky
@@ -571,7 +627,8 @@ public static class ImportedCar {
                     : mn.Contains("tyre") || mn.Contains("tire") || mn.Contains("rubber") ? new Color(0.02f, 0.02f, 0.02f)
                     : mn.Contains("light") ? new Color(0.9f, 0.9f, 0.85f)
                     : new Color(0.55f, 0.57f, 0.6f);
-            go.AddComponent<MeshRenderer>().sharedMaterial = Urp.Lit(col, 0.2f, 0.6f);
+            var km = Urp.Lit(col, 0.2f, 0.6f); km.name = mn.Length > 0 ? mn : "kn5";
+            go.AddComponent<MeshRenderer>().sharedMaterial = km;
             meshes++;
         }
         for (int i = 0; i < children; i++) ReadNode(br, go.transform, matNames, ref meshes);

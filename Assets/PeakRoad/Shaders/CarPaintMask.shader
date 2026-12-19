@@ -13,6 +13,7 @@ Shader "PeakRoad/CarPaintMask" {
         [MainColor] _PaintColor ("Paint colour", Color) = (0.68, 0.04, 0.05, 1)
         _PaintAmount ("Recolour amount", Range(0, 1)) = 0
         _PaintLum ("Paint mean luminance", Float) = 0.4
+        _AutoMask ("Auto paint mask (imported cars)", Range(0, 1)) = 0
         _Metallic ("Base coat metalness", Range(0, 1)) = 0.55
         _Smoothness ("Base coat smoothness", Range(0, 1)) = 0.6
         _ClearCoatMask ("Clear coat", Range(0, 1)) = 1
@@ -26,7 +27,7 @@ Shader "PeakRoad/CarPaintMask" {
         CBUFFER_START(UnityPerMaterial)
             half4 _PaintColor;
             half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
-            half _PaintAmount, _PaintLum;
+            half _PaintAmount, _PaintLum, _AutoMask;
         CBUFFER_END
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_PaintMask); SAMPLER(sampler_PaintMask);
@@ -67,7 +68,16 @@ Shader "PeakRoad/CarPaintMask" {
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 half3 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                half mask = SAMPLE_TEXTURE2D(_PaintMask, sampler_PaintMask, i.uv).r * _PaintAmount;
+                half maskTex = SAMPLE_TEXTURE2D(_PaintMask, sampler_PaintMask, i.uv).r;
+                // imported cars have no paint mask: derive one from the texel -
+                // bright near-neutral (white/silver paint) or saturated (coloured
+                // paint) counts, dark trim/glass/tyres stay untouched
+                half mx = max(tex.r, max(tex.g, tex.b)), mn = min(tex.r, min(tex.g, tex.b));
+                half sat = (mx - mn) / max(mx, 0.001h);
+                half lum0 = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
+                half autoMask = max(smoothstep(0.30h, 0.48h, lum0) * (1.0h - smoothstep(0.25h, 0.45h, sat)),
+                                    smoothstep(0.35h, 0.55h, sat) * smoothstep(0.06h, 0.15h, lum0));
+                half mask = lerp(maskTex, autoMask, _AutoMask) * _PaintAmount;
                 half lum = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
                 half3 paint = _PaintColor.rgb * (lum / max(_PaintLum, 0.05h));
                 SurfaceData s = (SurfaceData)0;
