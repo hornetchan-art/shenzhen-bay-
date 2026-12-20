@@ -76,6 +76,8 @@ public class SmokeTest : MonoBehaviour {
                     for (int kind = 0; kind < 3 && signsOk; kind++)
                         for (int region = 0; region < 2; region++) signsOk &= sg.Count(kind, region) > 0;
                     ok &= signsOk;
+                    Debug.Log($"SMOKE corridor approach aprons {game.WorldApproachAprons}");
+                    ok &= game.WorldApproachAprons > 100;
                     // drive a little at each checkpoint: bridge, highway, Ting Kau, Tsing Kwai, harbour tunnel exit, Peak Road
                     foreach (var f in new[] { 0.12f, 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f, 0.99f }) {
                         game.TeleportForTest(f * game.RouteLength);
