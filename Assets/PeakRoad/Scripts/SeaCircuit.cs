@@ -59,35 +59,34 @@ public partial class PeakRoadGame {
         plat.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.32f, 0.45f, 0.28f), 0f, 0.1f);
         Destroy(plat.GetComponent<Collider>());
         // asphalt ribbon + red/white kerbs + barriers, one mesh each
-        var verts = new List<Vector3>(); var tris = new List<int>();
-        var kVerts = new List<Vector3>(); var kTris = new List<int>(); var kCols = new List<Color>();
-        int m = local.Length;
-        for (int i = 0; i < m; i++) {
-            var c = local[i]; var nx = local[(i + 1) % m]; var pv = local[(i + m - 1) % m];
-            var dir = (nx - pv); dir.y = 0; dir.Normalize();
-            var right = new Vector3(dir.z, 0, -dir.x);
-            verts.Add(c - right * 7f + Vector3.up * 0.32f);
-            verts.Add(c + right * 7f + Vector3.up * 0.32f);
-            int a = i * 2, b = ((i + 1) % m) * 2;
-            tris.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
-            foreach (var side in new[] { -1f, 1f }) {
-                int baseI = kVerts.Count;
-                kVerts.Add(c + right * (side * 7f) + Vector3.up * 0.34f);
-                kVerts.Add(c + right * (side * 8.2f) + Vector3.up * 0.34f);
-                var col = (i / 2) % 2 == 0 ? new Color(0.8f, 0.12f, 0.1f) : Color.white;
-                kCols.Add(col); kCols.Add(col);
-                if (i > 0) {
-                    int pa = baseI - 4 + (side > 0 ? 2 : 0);
-                    kTris.AddRange(new[] { pa, baseI, pa + 1, pa + 1, baseI, baseI + 1 });
-                }
+        // asphalt ribbon as segment boxes (mesh ribbon did not render in autoshot)
+        var asphaltMat = Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f);
+        var kerbRed = Urp.Lit(new Color(0.75f, 0.12f, 0.10f), 0f, 0.2f);
+        var kerbWhite = Urp.Lit(Color.white, 0f, 0.2f);
+        for (int i = 0; i < n; i++) {
+            var a = local[i]; var b = local[(i + 1) % n];
+            var mid = (a + b) * 0.5f; var d = b - a; d.y = 0f;
+            float len = d.magnitude; if (len < 0.1f) continue;
+            float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            seg.name = "asphalt seg"; seg.transform.SetParent(root.transform, false);
+            seg.transform.localPosition = new Vector3(mid.x, seaY + 0.02f, mid.z);
+            seg.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            seg.transform.localScale = new Vector3(14f, 0.6f, len + 1.5f);
+            seg.GetComponent<MeshRenderer>().sharedMaterial = asphaltMat;
+            Object.Destroy(seg.GetComponent<Collider>());
+            var side = new Vector3(d.z, 0f, -d.x).normalized;
+            for (int k = -1; k <= 1; k += 2) {
+                var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                kerb.name = "kerb"; kerb.transform.SetParent(root.transform, false);
+                var kp = mid + side * (7.6f * k);
+                kerb.transform.localPosition = new Vector3(kp.x, seaY + 0.05f, kp.z);
+                kerb.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                kerb.transform.localScale = new Vector3(1.2f, 0.65f, len + 0.5f);
+                kerb.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? kerbRed : kerbWhite;
+                Object.Destroy(kerb.GetComponent<Collider>());
             }
         }
-        var asphaltMat = Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f);
-        if (asphaltMat.HasProperty("_Cull")) asphaltMat.SetFloat("_Cull", 0f);   // ribbon winding vs frame rotation
-        MakeMesh(root, "asphalt", verts, tris, null, asphaltMat);
-        var kerbMat = Urp.Lit(Color.white, 0f, 0.2f);
-        if (kerbMat.HasProperty("_Cull")) kerbMat.SetFloat("_Cull", 0f);
-        MakeMesh(root, "kerbs", kVerts, kTris, kCols, kerbMat);
         // start gantry on the main straight
         var s0 = local[8]; var s1 = local[16];
         var sd = (s1 - s0); sd.y = 0; sd.Normalize();
@@ -107,7 +106,7 @@ public partial class PeakRoadGame {
         beam.transform.localScale = new Vector3(19f, 1.2f, 0.6f);
         beam.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.1f, 0.55f, 0.3f), 0f, 0.4f);
         Destroy(beam.GetComponent<Collider>());
-        Debug.Log($"SeaCircuit: platform + {m}-point Zhuhai-layout ribbon at y={seaY:0.0}, centre {seaWorld[0]}");
+        Debug.Log($"SeaCircuit: platform + {n}-point Zhuhai-layout ribbon at y={seaY:0.0}, centre {seaWorld[0]}");
     }
 
     static void MakeMesh(Transform parent, string name, List<Vector3> v, List<int> t,
