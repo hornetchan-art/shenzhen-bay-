@@ -438,8 +438,9 @@ public static class ImportedCar {
         var seen = new HashSet<Material>(); int n = 0;
         foreach (var r in root.GetComponentsInChildren<Renderer>(true))
             foreach (var m in r.sharedMaterials)
-                if (m != null && seen.Add(m) && m.HasProperty("_PaintAmount") &&
-                    m.GetFloat("_PaintAmount") > 0.5f) n++;
+                if (m != null && seen.Add(m) && m.shader != null &&
+                    m.shader.name == "PeakRoad/CarPaintMask" && m.HasProperty("_AutoMask") &&
+                    m.GetFloat("_AutoMask") > 0.5f) n++;   // main-body paint materials
         return n;
     }
 
