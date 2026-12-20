@@ -134,8 +134,23 @@ public class SmokeTest : MonoBehaviour {
                     m.shader.name.StartsWith("glTF")) pink++;
         bool loadOk = ImportedCar.LoadedPath == glbPath && renderers > 0 && pink == 0;
         Debug.Log($"SMOKE import glb load ok={loadOk} renderers={renderers} pinkMats={pink} status={ImportedCar.Status}");
+        // textured GLB (embedded PNG, Valkyrie-style material name): the
+        // base-colour texture must survive conversion off the glTFast
+        // shader graph (lan's imported Valkyrie showed no texture)
+        const string texGlb64 = "Z2xURgIAAACEBQAAkAQAAEpTT057ImFzc2V0IjogeyJ2ZXJzaW9uIjogIjIuMCJ9LCAic2NlbmUiOiAwLCAic2NlbmVzIjogW3sibm9kZXMiOiBbMF19XSwgIm5vZGVzIjogW3sibWVzaCI6IDAsICJuYW1lIjogIkxPRF9BX0JPRFlfbW1fbWlzYyJ9XSwgIm1lc2hlcyI6IFt7InByaW1pdGl2ZXMiOiBbeyJhdHRyaWJ1dGVzIjogeyJQT1NJVElPTiI6IDAsICJOT1JNQUwiOiAxLCAiVEVYQ09PUkRfMCI6IDJ9LCAiaW5kaWNlcyI6IDMsICJtYXRlcmlhbCI6IDB9XX1dLCAibWF0ZXJpYWxzIjogW3sibmFtZSI6ICIyMDIwX2FzdG9ubWFydGluX3ZhbGt5cmllX21pc2MuZXRjLnBuZyIsICJwYnJNZXRhbGxpY1JvdWdobmVzcyI6IHsiYmFzZUNvbG9yVGV4dHVyZSI6IHsiaW5kZXgiOiAwfSwgIm1ldGFsbGljRmFjdG9yIjogMC41LCAicm91Z2huZXNzRmFjdG9yIjogMC41fX1dLCAidGV4dHVyZXMiOiBbeyJzb3VyY2UiOiAwfV0sICJpbWFnZXMiOiBbeyJidWZmZXJWaWV3IjogNCwgIm1pbWVUeXBlIjogImltYWdlL3BuZyIsICJuYW1lIjogIm1pc2MuZXRjIn1dLCAiYWNjZXNzb3JzIjogW3siYnVmZmVyVmlldyI6IDAsICJjb21wb25lbnRUeXBlIjogNTEyNiwgImNvdW50IjogNCwgInR5cGUiOiAiVkVDMyIsICJtaW4iOiBbLTEsIDAsIDBdLCAibWF4IjogWzEsIDEsIDBdfSwgeyJidWZmZXJWaWV3IjogMSwgImNvbXBvbmVudFR5cGUiOiA1MTI2LCAiY291bnQiOiA0LCAidHlwZSI6ICJWRUMzIn0sIHsiYnVmZmVyVmlldyI6IDIsICJjb21wb25lbnRUeXBlIjogNTEyNiwgImNvdW50IjogNCwgInR5cGUiOiAiVkVDMiJ9LCB7ImJ1ZmZlclZpZXciOiAzLCAiY29tcG9uZW50VHlwZSI6IDUxMjMsICJjb3VudCI6IDYsICJ0eXBlIjogIlNDQUxBUiJ9XSwgImJ1ZmZlclZpZXdzIjogW3siYnVmZmVyIjogMCwgImJ5dGVPZmZzZXQiOiAwLCAiYnl0ZUxlbmd0aCI6IDQ4fSwgeyJidWZmZXIiOiAwLCAiYnl0ZU9mZnNldCI6IDQ4LCAiYnl0ZUxlbmd0aCI6IDQ4fSwgeyJidWZmZXIiOiAwLCAiYnl0ZU9mZnNldCI6IDk2LCAiYnl0ZUxlbmd0aCI6IDMyfSwgeyJidWZmZXIiOiAwLCAiYnl0ZU9mZnNldCI6IDEyOCwgImJ5dGVMZW5ndGgiOiAxMn0sIHsiYnVmZmVyIjogMCwgImJ5dGVPZmZzZXQiOiAxNDAsICJieXRlTGVuZ3RoIjogNzV9XSwgImJ1ZmZlcnMiOiBbeyJieXRlTGVuZ3RoIjogMjE1fV19ICAg2AAAAEJJTgAAAIC/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AACAPwAAAAAAAIC/AACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAACAPwAAgD8AAAAAAACAPwAAAQACAAAAAgADAIlQTkcNChoKAAAADUlIRFIAAAAEAAAABAgGAAAAqfGefgAAABJJREFUeJxj+M/A8B+EkSCpAgA0SB/hA64EAAAAAABJRU5ErkJgggA=";
+        string texPath = System.IO.Path.Combine(dir, "smoke_texcar.glb");
+        System.IO.File.WriteAllBytes(texPath, System.Convert.FromBase64String(texGlb64));
+        ImportedCar.LoadedPath = "";
+        ImportedCar.LoadInto(holder, texPath);
+        t = Time.realtimeSinceStartup;
+        while (ImportedCar.LoadedPath != texPath && Time.realtimeSinceStartup - t < 30f)
+            yield return null;
+        for (int i = 0; i < 30; i++) yield return null;   // late texture assignment window
+        int textured = ImportedCar.TexturedCount(holder.transform);
+        bool texOk = ImportedCar.LoadedPath == texPath && textured > 0;
+        Debug.Log($"SMOKE import textured glb ok={texOk} texturedMats={textured} status={ImportedCar.Status}");
         Destroy(holder);
-        done(extractOk && loadOk);
+        done(extractOk && loadOk && texOk);
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }

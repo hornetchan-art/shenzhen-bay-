@@ -59,11 +59,20 @@ public static class CarPaint {
         return list;
     }
 
+    // white-model accent material (U9X race car): recoloured as a pair
+    // with the body whenever the body paint is applied
+    static Material accentMat;
+    public static void RegisterAccent(Material m) => accentMat = m;
+
     public static void Apply(List<Material> mats) {
         if (mats == null) return;
         foreach (var m in mats) {
             if (m == null) continue;
-            if (m.HasProperty("_PaintAmount")) {
+            if (m.name == "paintbody") {
+                // swatch 0 = factory white/acid, others pair body+accent
+                m.color = Index == 0 ? new Color(0.93f, 0.94f, 0.95f) : Color;
+                if (accentMat != null) accentMat.color = Accent;
+            } else if (m.HasProperty("_PaintAmount")) {
                 // BaySpeed own cars (CarPaintMask): swatch 0 = original baked paint,
                 // any other swatch recolours inside the paint mask only
                 m.SetFloat("_PaintAmount", Index == 0 ? 0f : 1f);

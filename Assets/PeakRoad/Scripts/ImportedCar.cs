@@ -165,7 +165,7 @@ public static class ImportedCar {
             RecheckMaterials(holder);   // glTFast may finish assigning materials after instantiation returns
             cached = holder; cachedKey = CacheKey(origPath);
             LoadedPath = origPath;
-            Status = "已导入 " + Path.GetFileName(path) + " · 材质" + mats;
+            Status = "已导入 " + Path.GetFileName(path) + " · 材质" + mats + " · 贴图" + TexturedCount(holder.transform);
             Debug.Log("ImportedCar: " + Status);
         } catch (Exception ex) {
             Status = "导入失败: " + ex.Message;
@@ -281,9 +281,15 @@ public static class ImportedCar {
     static readonly string[] NotPaint = { "glass", "window", "tyre", "tire", "rubber", "wheel",
         "rim", "brake", "light", "lamp", "carbon", "interior", "seat", "dash", "screen",
         "chrome", "exhaust", "grille", "mirror", "plastic", "trim", "shadow", "badge", "rotor" };
+    static bool IsPaintCandidateName(string name) {
+        string n = name.ToLowerInvariant();
+        if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")) return true;
+        foreach (var w in NotPaint) if (n.Contains(w)) return false;
+        return true;   // textured, not a known trim part: treat as paint
+    }
     static bool IsPaintCandidate(Material m, out bool textured) {
         string n = m.name.ToLowerInvariant();
-        textured = m.mainTexture != null;
+        textured = TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null;
         if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")) return true;
         foreach (var w in NotPaint) if (n.Contains(w)) return false;
         if (textured) return true;
@@ -343,7 +349,7 @@ public static class ImportedCar {
     }
     static Material PaintVersion(Material m) {
         if (!IsPaintCandidate(m, out bool textured)) return m;
-        if (textured) return MakePaint(m.mainTexture, m.name + " paint");
+        if (textured) return MakePaint(TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex"), m.name + " paint");
         if (!paintOrig.ContainsKey(m)) paintOrig[m] = m.color;
         return m;
     }
@@ -361,16 +367,56 @@ public static class ImportedCar {
             }
     }
 
+    // glTFast can assign a material's base-colour texture AFTER
+    // InstantiateMainSceneAsync returns (Valkyrie import showed a plain
+    // untextured car, lan 2026-12-20): conversion ran first, captured a
+    // null texture, and the late assignment landed on the discarded
+    // original material. Keep (original -> converted) pairs and copy the
+    // texture across whenever it shows up, for a few seconds.
+    static readonly List<(Material src, Material dst)> pendingTex =
+        new List<(Material, Material)>();
+    static void SyncPendingTextures() {
+        for (int i = pendingTex.Count - 1; i >= 0; i--) {
+            var (src, dst) = pendingTex[i];
+            if (src == null || dst == null) { pendingTex.RemoveAt(i); continue; }
+            var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex");
+            if (tex == null) continue;
+            if (dst.HasProperty("_BaseMap") && dst.GetTexture("_BaseMap") == null)
+                dst.SetTexture("_BaseMap", tex);
+            if (dst.mainTexture == null) dst.mainTexture = tex;
+            pendingTex.RemoveAt(i);
+        }
+    }
+    public static int TexturedCount(Transform root) {
+        var seen = new HashSet<Material>(); int n = 0;
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.sharedMaterials)
+                if (m != null && seen.Add(m) &&
+                    TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null) n++;
+        return n;
+    }
+
     static async void RecheckMaterials(GameObject holder) {
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 240; i++) {   // ~4 s at 60 fps
             await Task.Yield();
             if (holder == null) return;
             FixMaterials(holder.transform);
+            SyncPendingTextures();
         }
     }
 
     static Texture TexOf(Material m, params string[] names) {
         foreach (var n in names) if (m.HasProperty(n) && m.GetTexture(n) != null) return m.GetTexture(n);
+        // glTFast shader-graph property names vary by version/extension;
+        // take any texture that is not a data map (normal/metal/occlusion)
+        foreach (var n in m.GetTexturePropertyNames()) {
+            string ln = n.ToLowerInvariant();
+            if (ln.Contains("normal") || ln.Contains("metal") || ln.Contains("rough") ||
+                ln.Contains("occlusion") || ln.Contains("emissive") || ln.Contains("specular") ||
+                ln.Contains("mask") || ln.Contains("bump")) continue;
+            var t = m.GetTexture(n);
+            if (t != null) return t;
+        }
         return null;
     }
     static bool ColOf(Material m, out Color c, params string[] names) {
@@ -388,25 +434,25 @@ public static class ImportedCar {
         if (n.Contains("glass") || n.Contains("window") || col.a < 0.6f) {
             var g = Urp.CarGlass(); g.name = src.name; return g;
         }
-        var tex = TexOf(src, "_BaseMap", "_MainTex", "baseColorTexture");
-        if (tex != null) {
-            var probe = Urp.Lit(col, 0.1f, 0.6f); probe.name = src.name; probe.mainTexture = tex;
-            if (IsPaintCandidate(probe, out _)) {
-                UnityEngine.Object.Destroy(probe);
-                return MakePaint(tex, src.name + " paint");
-            }
-            UnityEngine.Object.Destroy(probe);
+        var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex");
+        if (tex != null && IsPaintCandidateName(src.name)) {
+            var pm = MakePaint(tex, src.name + " paint");
+            pendingTex.Add((src, pm));
+            return pm;
         }
         float metallic = Mathf.Clamp(FloatOf(src, 0.1f, "_Metallic"), 0f, 0.85f);
         float smooth = FloatOf(src, 0.6f, "_Smoothness", "_Glossiness");
         if (tex != null) smooth = Mathf.Max(smooth, 0.45f);   // glTF defaults (roughness 1) look chalky
         var m = Urp.Lit(col, metallic, Mathf.Clamp01(smooth));
         m.name = src.name;
+        pendingTex.Add((src, m));   // texture may arrive late (see SyncPendingTextures)
         if (tex != null) {
+            m.SetTexture("_BaseMap", tex);
             m.mainTexture = tex;
-            if (src.HasProperty("_BaseMap")) {
-                m.mainTextureScale = src.GetTextureScale("_BaseMap");
-                m.mainTextureOffset = src.GetTextureOffset("_BaseMap");
+            string st = src.HasProperty("baseColorTexture") ? "baseColorTexture" : "_BaseMap";
+            if (src.HasProperty(st)) {
+                m.SetTextureScale("_BaseMap", src.GetTextureScale(st));
+                m.SetTextureOffset("_BaseMap", src.GetTextureOffset(st));
             }
         }
         if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);   // glTF double-sided / thin panels
