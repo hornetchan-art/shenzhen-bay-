@@ -229,20 +229,13 @@ public static class ImportedCar {
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
             Status = "GLB 场景生成失败"; return false;
         }
-        // glTFast names every URP material 'UrpLit' (the placeholder), so
-        // name matching cannot find the embedded texture (Valkyrie 贴图0).
-        // GetMaterial(i) is the Unity material for glTF material i: restore
-        // its real name and decoded base-colour texture by index.
-        for (int i = 0; i < glbTexByIndex.Count; i++) {
-            var gm = await gltf.GetMaterialAsync(i);   // sync GetMaterial can return an unused instance
-            if (gm == null) continue;
-            if (i < glbMatNames.Count && glbMatNames[i] != null) gm.name = glbMatNames[i];
-            var gt = glbTexByIndex[i];
-            if (gt != null && gm.HasProperty("_BaseMap") && gm.GetTexture("_BaseMap") == null) {
-                gm.SetTexture("_BaseMap", gt);
-                gm.mainTexture = gt;
-            }
-        }
+        // glTFast names every URP material 'UrpLit' (the placeholder) and
+        // GetMaterial(i) is not the renderers' instance, so name/index
+        // lookup on materials cannot work (Valkyrie 贴图0). Assign by
+        // primitive order instead: renderer order in the instantiated
+        // hierarchy follows scene node order, and we parsed each
+        // primitive's glTF material index from the GLB ourselves.
+        AssignGlbTexturesByPrimitive(parent);
         FixMaterials(parent);
         return true;
     }
@@ -495,7 +488,12 @@ public static class ImportedCar {
     [Serializable] class GlbRoot {
         public GlbMaterial[] materials; public GlbTexture[] textures;
         public GlbImage[] images; public GlbBufferView[] bufferViews;
+        public int scene; public GlbScene[] scenes; public GlbNode[] nodes; public GlbMesh[] meshes;
     }
+    [Serializable] class GlbScene { public int[] nodes; }
+    [Serializable] class GlbNode { public int mesh = -1; public int[] children; }
+    [Serializable] class GlbMesh { public GlbPrim[] primitives; }
+    [Serializable] class GlbPrim { public int material = -1; }
     [Serializable] class GlbMaterial { public string name; public GlbPbr pbrMetallicRoughness; }
     [Serializable] class GlbPbr { public GlbTexRef baseColorTexture; }
     [Serializable] class GlbTexRef { public int index = -1; }
@@ -505,6 +503,33 @@ public static class ImportedCar {
     static readonly Dictionary<string, Texture2D> glbTexByMat = new Dictionary<string, Texture2D>();
     static readonly List<Texture2D> glbTexByIndex = new List<Texture2D>();
     static readonly List<string> glbMatNames = new List<string>();
+    static readonly List<int> glbPrimMats = new List<int>();   // material index per primitive, scene order
+    static void AssignGlbTexturesByPrimitive(Transform parent) {
+        if (glbPrimMats.Count == 0) return;
+        var rends = parent.GetComponentsInChildren<Renderer>(true);
+        int slots = 0; foreach (var r in rends) slots += r.sharedMaterials.Length;
+        if (slots != glbPrimMats.Count) {
+            Debug.LogWarning($"ImportedCar: primitive/material slots {slots} != glTF primitives {glbPrimMats.Count}, texture assignment skipped");
+            return;
+        }
+        int k = 0;
+        foreach (var r in rends) {
+            var ms = r.sharedMaterials; bool changed = false;
+            for (int j = 0; j < ms.Length; j++, k++) {
+                int mi = glbPrimMats[k];
+                if (mi < 0 || mi >= glbTexByIndex.Count || ms[j] == null) continue;
+                var tex = glbTexByIndex[mi];
+                if (tex == null && glbMatNames[mi] == null) continue;
+                var m = new Material(ms[j]);
+                if (glbMatNames[mi] != null) m.name = glbMatNames[mi];
+                if (tex != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") == null) {
+                    m.SetTexture("_BaseMap", tex); m.mainTexture = tex;
+                }
+                ms[j] = m; changed = true;
+            }
+            if (changed) r.sharedMaterials = ms;
+        }
+    }
     static string NormName(string n) {
         var sb = new System.Text.StringBuilder();
         foreach (char c in (n ?? "").ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
@@ -519,13 +544,32 @@ public static class ImportedCar {
         return null;
     }
     static void ExtractGlbTextures(byte[] bytes) {
-        glbTexByMat.Clear(); glbTexByIndex.Clear(); glbMatNames.Clear();
+        glbTexByMat.Clear(); glbTexByIndex.Clear(); glbMatNames.Clear(); glbPrimMats.Clear();
         try {
             if (bytes.Length < 20 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) return;  // 'glTF'
             int jsonLen = (int)BitConverter.ToUInt32(bytes, 12);
             string json = System.Text.Encoding.UTF8.GetString(bytes, 20, jsonLen);
             var root = JsonUtility.FromJson<GlbRoot>(json);
-            if (root?.materials == null || root.images == null || root.bufferViews == null) return;
+            if (root?.materials == null) return;
+            // primitive material indices in scene order (depth-first nodes)
+            if (root.scenes != null && root.nodes != null && root.meshes != null &&
+                root.scene >= 0 && root.scene < root.scenes.Length) {
+                void Walk(int ni) {
+                    if (ni < 0 || ni >= root.nodes.Length) return;
+                    var node = root.nodes[ni];
+                    if (node.mesh >= 0 && node.mesh < root.meshes.Length &&
+                        root.meshes[node.mesh].primitives != null)
+                        foreach (var prim in root.meshes[node.mesh].primitives)
+                            glbPrimMats.Add(prim.material);
+                    if (node.children != null) foreach (var c in node.children) Walk(c);
+                }
+                if (root.scenes[root.scene].nodes != null)
+                    foreach (var ni in root.scenes[root.scene].nodes) Walk(ni);
+            }
+            if (root.images == null || root.bufferViews == null) {
+                foreach (var m in root.materials) { glbTexByIndex.Add(null); glbMatNames.Add(m.name); }
+                return;
+            }
             int binOff = 20 + jsonLen + 8;   // BIN chunk header
             var decoded = new Texture2D[root.images.Length];
             for (int i = 0; i < root.materials.Length; i++) {
