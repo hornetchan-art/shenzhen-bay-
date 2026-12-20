@@ -3,7 +3,10 @@ name: Smoke test (headless start-up)
 # Builds the Linux player and runs it with -batchmode -nographics -smoketest: the menu must
 # appear and both maps must load without errors. Catches start-up crashes, exceptions and
 # hangs that would show as a black screen on the phone (GPU-only problems are not covered).
-on: [workflow_dispatch]
+on:
+  push:
+    branches: [editorshot-ci]
+  workflow_dispatch:
 
 jobs:
   smoke:
