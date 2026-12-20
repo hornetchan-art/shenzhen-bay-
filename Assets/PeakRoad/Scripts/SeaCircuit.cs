@@ -39,7 +39,7 @@ public partial class PeakRoadGame {
         seaWorld = new Vector2[pts.Count];
         var local = new Vector3[pts.Count];
         for (int i = 0; i < pts.Count; i++) {
-            var w = frame.TransformPoint(new Vector3(pts[i].x - 350f, 5f, pts[i].y + 450f));
+            var w = frame.TransformPoint(new Vector3(pts[i].x + 250f, 5f, pts[i].y + 250f));
             seaWorld[i] = new Vector2(w.x, w.z); local[i] = w;
             if (i == 0) seaY = w.y;
         }
@@ -81,8 +81,12 @@ public partial class PeakRoadGame {
                 }
             }
         }
-        MakeMesh(root, "asphalt", verts, tris, null, Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f));
-        MakeMesh(root, "kerbs", kVerts, kTris, kCols, Urp.Lit(Color.white, 0f, 0.2f));
+        var asphaltMat = Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f);
+        if (asphaltMat.HasProperty("_Cull")) asphaltMat.SetFloat("_Cull", 0f);   // ribbon winding vs frame rotation
+        MakeMesh(root, "asphalt", verts, tris, null, asphaltMat);
+        var kerbMat = Urp.Lit(Color.white, 0f, 0.2f);
+        if (kerbMat.HasProperty("_Cull")) kerbMat.SetFloat("_Cull", 0f);
+        MakeMesh(root, "kerbs", kVerts, kTris, kCols, kerbMat);
         // start gantry on the main straight
         var s0 = local[8]; var s1 = local[16];
         var sd = (s1 - s0); sd.y = 0; sd.Normalize();
