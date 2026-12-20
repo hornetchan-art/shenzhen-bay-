@@ -17,6 +17,8 @@ name: Autoshot (Linux visual check)
 #   mode sign:  the road signs at 13 real places, chase + face shots and draw-call/triangle/memory A/B
 #               (1280 x 720, no HUD) -> `signshot` (main) / `signshot-<branch>`
 on:
+  push:
+    branches: [roadshot-ci]
   workflow_dispatch:
     inputs:
       mode:
@@ -115,7 +117,7 @@ jobs:
             run hud 3600 -corridor -force-vulkan -autoshot-gui -autoshot-hud -safe-insets 0.0557,0.0557,0.0538,0
             exit 0
           fi
-          if [ "${{ inputs.mode }}" = road ]; then SW=1280 SH=720; run road 6600 -corridor -force-vulkan -autoshot-road; exit 0; fi
+          if [ "${{ inputs.mode }}" = road ] || [ "${{ github.ref_name }}" = roadshot-ci ]; then SW=1280 SH=720; run road 6600 -corridor -force-vulkan -autoshot-road; exit 0; fi
           if [ "${{ inputs.mode }}" = trees ]; then SW=1280 SH=720; run trees 6300 -corridor -force-vulkan -autoshot-trees; exit 0; fi
           if [ "${{ inputs.mode }}" = sign ]; then SW=1280 SH=720; run sign 7200 -corridor -force-vulkan -autoshot-signs; exit 0; fi
           if [ "${{ inputs.mode }}" = ground ]; then SW=1280 SH=720; run ground 3600 -corridor -force-vulkan -autoshot-ground; exit 0; fi
@@ -138,7 +140,7 @@ jobs:
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
           # main publishes to `autoshot`, other branches to `autoshot-<branch>` (mode hud: `hudshot...`, road: `roadshot...`, trees: `treeshot...`, sign: `signshot...`)
-          base=autoshot; [ "${{ inputs.mode }}" = ground ] && base=groundshot; [ "${{ inputs.mode }}" = editor ] && base=editorshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot; [ "${{ inputs.mode }}" = road ] && base=roadshot; [ "${{ inputs.mode }}" = trees ] && base=treeshot; [ "${{ inputs.mode }}" = sign ] && base=signshot
+          base=autoshot; [ "${{ inputs.mode }}" = ground ] && base=groundshot; [ "${{ inputs.mode }}" = editor ] && base=editorshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot; { [ "${{ inputs.mode }}" = road ] || [ "${{ github.ref_name }}" = roadshot-ci ]; } && base=roadshot; [ "${{ inputs.mode }}" = trees ] && base=treeshot; [ "${{ inputs.mode }}" = sign ] && base=signshot
           dest=$base; [ "${{ github.ref_name }}" != main ] && dest="$base-${{ github.ref_name }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"
 
