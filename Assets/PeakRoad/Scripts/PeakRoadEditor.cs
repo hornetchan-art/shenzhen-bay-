@@ -313,10 +313,10 @@ public partial class PeakRoadGame {
                 var mk = new MeshKit();
                 const int seg = 18;
                 var c = new Vector2(-14f, -14f);
+                Vector3 P(float r, float a, float y) =>
+                    new Vector3(c.x + Mathf.Cos(a) * r, y, c.y + Mathf.Sin(a) * r);
                 for (int i = 0; i < seg; i++) {
                     float a0 = i / (float)seg * Mathf.PI / 2f, a1 = (i + 1) / (float)seg * Mathf.PI / 2f;
-                    Vector3 P(float r, float a, float y) =>
-                        new Vector3(c.x + Mathf.Cos(a) * r, y, c.y + Mathf.Sin(a) * r);
                     int v0 = mk.Vertex(P(14f, a0, 0.30f), new Vector2(0f, a0 * 3f));
                     int v1 = mk.Vertex(P(28f, a0, 0.30f), new Vector2(1f, a0 * 3f));
                     int v2 = mk.Vertex(P(14f, a1, 0.30f), new Vector2(0f, a1 * 3f));

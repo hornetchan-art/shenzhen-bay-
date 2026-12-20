@@ -1023,18 +1023,18 @@ public partial class CorridorWorld : MonoBehaviour {
                     var stRight = new Vector3[stationD.Length];
                     var stHalf = new float[stationD.Length];
                     var stY = new float[stationD.Length];
-                    float total = 0f; int seg = 0;
+                    float walked = 0f; int seg = 0;
                     for (int si = 0; si < stationD.Length; si++) {
                         float want = stationD[si];
                         while (seg + 1 < cnp - 1) {
                             int i0 = cstart ? seg : cnp - 1 - seg, i1 = cstart ? seg + 1 : cnp - 2 - seg;
                             float sl = new Vector2(cpts[i1].x - cpts[i0].x, cpts[i1].z - cpts[i0].z).magnitude;
-                            if (total + sl >= want) break;
-                            total += sl; seg++;
+                            if (walked + sl >= want) break;
+                            walked += sl; seg++;
                         }
                         int a0 = cstart ? seg : cnp - 1 - seg, a1 = cstart ? seg + 1 : cnp - 2 - seg;
                         float segLen = Mathf.Max(1e-3f, new Vector2(cpts[a1].x - cpts[a0].x, cpts[a1].z - cpts[a0].z).magnitude);
-                        float t = Mathf.Clamp01((want - total) / segLen);
+                        float t = Mathf.Clamp01((want - walked) / segLen);
                         stPos[si] = Vector3.Lerp(cpts[a0], cpts[a1], t);
                         stRight[si] = Vector3.Lerp(roadRight[cw][a0], roadRight[cw][a1], t).normalized;
                         stHalf[si] = Mathf.Lerp(cinfo.halfs[a0], cinfo.halfs[a1], t);
