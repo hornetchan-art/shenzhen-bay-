@@ -90,11 +90,11 @@ Shader "PeakRoad/CarPaintMask" {
                 half3 mainChroma = _MainColor.rgb / mainLum;
                 half dist = length(chroma - mainChroma);
                 half mainMask = (1.0h - smoothstep(0.16h, 0.34h, dist))
-                              * smoothstep(0.22h, 0.40h, lum0 / mainLum);
+                              * smoothstep(0.15h, 0.32h, lum0 / mainLum);
                 half derived = _AutoMask > 1.5h ? mainMask : autoMask;
                 half mask = lerp(maskTex, derived, saturate(_AutoMask)) * _PaintAmount;
                 half lum = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
-                half3 paint = _PaintColor.rgb * (lum / max(_PaintLum, 0.05h));
+                half3 paint = _PaintColor.rgb * clamp(lum / max(_PaintLum, 0.05h), 0.30h, 1.30h);
                 // livery accent (U9X race car): mask G = acid stripes/decals,
                 // recoloured as a pair with the body colour by CarPaint schemes;
                 // _AccentAmount stays 0 for every other car (grayscale masks)

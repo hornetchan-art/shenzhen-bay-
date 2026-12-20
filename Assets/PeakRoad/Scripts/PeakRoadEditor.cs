@@ -104,6 +104,7 @@ public partial class PeakRoadGame {
                 edPlaced.Add(new EdPlaced { item = it, go = BuildEdItem(it, false) });
                 if (edPlaced.Count >= EdLimit) break;
             }
+            FlattenEditorHeights();
             Debug.Log($"CityEditor: loaded {edPlaced.Count} items from {EdSavePath}");
         } catch (System.Exception e) { Debug.LogException(e); }
     }
@@ -129,6 +130,7 @@ public partial class PeakRoadGame {
         if (save != null && save.items != null)
             foreach (var it in save.items)
                 edPlaced.Add(new EdPlaced { item = it, go = BuildEdItem(it, false) });
+        FlattenEditorHeights();
         EdSaveNow();
     }
 
@@ -321,6 +323,25 @@ public partial class PeakRoadGame {
                     int v3 = mk.Vertex(P(28f, a1, 0.30f), new Vector2(1f, a1 * 3f));
                     mk.Quad(v0, v1, v2, v3);   // Cross(outward, tangent) = up
                 }
+                // skirts down both radii + end caps: a flattened corner over
+                // sloping ground must not show a floating slab edge
+                for (int i = 0; i < seg; i++) {
+                    float a0 = i / (float)seg * Mathf.PI / 2f, a1 = (i + 1) / (float)seg * Mathf.PI / 2f;
+                    foreach (float r in new[] { 14f, 28f }) {
+                        int v0 = mk.Vertex(P(r, a0, 0.30f), Vector2.zero);
+                        int v1 = mk.Vertex(P(r, a0, -0.90f), Vector2.zero);
+                        int v2 = mk.Vertex(P(r, a1, 0.30f), Vector2.zero);
+                        int v3 = mk.Vertex(P(r, a1, -0.90f), Vector2.zero);
+                        if (r < 20f) mk.Quad(v2, v3, v0, v1); else mk.Quad(v0, v1, v2, v3);
+                    }
+                }
+                foreach (float a in new[] { 0f, Mathf.PI / 2f }) {
+                    int v0 = mk.Vertex(P(14f, a, 0.30f), Vector2.zero);
+                    int v1 = mk.Vertex(P(28f, a, 0.30f), Vector2.zero);
+                    int v2 = mk.Vertex(P(14f, a, -0.90f), Vector2.zero);
+                    int v3 = mk.Vertex(P(28f, a, -0.90f), Vector2.zero);
+                    if (a < 1f) mk.Quad(v1, v3, v0, v2); else mk.Quad(v0, v2, v1, v3);
+                }
                 MeshKit.Object("curve", mk.Build("edcurve"), M(asphalt), root.transform);
                 var white = EdMat("linewhite", () => Urp.Lit(new Color(0.93f, 0.93f, 0.9f), 0f, 0.3f));
                 var red = EdMat("kerbred", () => Urp.Lit(new Color(0.78f, 0.16f, 0.13f), 0f, 0.3f));
@@ -385,6 +406,7 @@ public partial class PeakRoadGame {
         edGhostItem.x = Mathf.Round(p.x);
         edGhostItem.z = Mathf.Round(p.y);
         edGhostItem.y = EdGroundY(new Vector2(edGhostItem.x, edGhostItem.z));
+        SnapEdGhost();   // join a placed circuit at its height, on its grid
         if (edGhostGo != null && edGhostBuiltType == edGhostItem.t && edGhostBuiltH == edGhostItem.h) {
             // drag: just move the preview, rebuilding meshes every frame would churn
             edGhostGo.transform.localPosition = new Vector3(edGhostItem.x, edGhostItem.y, edGhostItem.z);
@@ -399,6 +421,7 @@ public partial class PeakRoadGame {
     void PlaceEdGhost() {
         if (edGhostItem == null) return;
         if (edPlaced.Count >= EdLimit) { EdSay($"已放 {EdLimit} 件，已达上限"); return; }
+        SnapEdGhost();
         EdPushUndo();
         var it = new EdItem {
             t = edGhostItem.t, x = edGhostItem.x, z = edGhostItem.z,
@@ -449,6 +472,74 @@ public partial class PeakRoadGame {
         UpdateEdRing();
     }
 
+    // ------------------------------------------------------------ height alignment
+    // Track pieces are flat 28 m slabs. Taking each piece's height from the
+    // terrain at its own centre made neighbouring pieces (above all the
+    // corner curves, whose centres sit on different ground) meet at a step
+    // and float/sink at the joints (lan, 2026-12-20). A connected circuit
+    // must share ONE height: new pieces snap to a placed neighbour's height
+    // (and to its 7 m grid, so straights and curve centres line up), and
+    // saved circuits are flattened per connected component on load.
+    static bool EdFlat(int t) => EdIsTrack(t) || t == EdGround;
+    EdPlaced EdNeighbour(EdItem it, float maxDist = 46f) {
+        EdPlaced best = null; float bestD = maxDist;
+        foreach (var placed in edPlaced) {
+            var o = placed.item;
+            if (!EdFlat(o.t)) continue;
+            float d = Vector2.Distance(new Vector2(it.x, it.z), new Vector2(o.x, o.z));
+            if (d < bestD) { bestD = d; best = placed; }
+        }
+        return best;
+    }
+    void SnapEdGhost() {
+        var it = edGhostItem;
+        if (it == null || !EdFlat(it.t)) return;
+        var near = EdNeighbour(it);
+        if (near == null) return;
+        it.y = near.item.y;   // same slab height as the circuit it joins
+        // snap the centre onto the neighbour's 7 m grid (curve centres sit
+        // 7 m off the straight grid) in the neighbour's rotated frame
+        float rad = -near.item.r * Mathf.Deg2Rad;
+        float dx = it.x - near.item.x, dz = it.z - near.item.z;
+        var local = new Vector2(dx * Mathf.Cos(rad) - dz * Mathf.Sin(rad),
+                                dx * Mathf.Sin(rad) + dz * Mathf.Cos(rad));
+        local = new Vector2(Mathf.Round(local.x / 7f) * 7f, Mathf.Round(local.y / 7f) * 7f);
+        float back = near.item.r * Mathf.Deg2Rad;
+        it.x = near.item.x + local.x * Mathf.Cos(back) - local.y * Mathf.Sin(back);
+        it.z = near.item.z + local.x * Mathf.Sin(back) + local.y * Mathf.Cos(back);
+    }
+    // one height per connected group of track/ground pieces; returns the
+    // largest height step left between neighbours (0 = flat circuit)
+    float FlattenEditorHeights() {
+        var flat = edPlaced.FindAll(p => EdFlat(p.item.t));
+        var seen = new HashSet<EdPlaced>();
+        foreach (var start in flat) {
+            if (!seen.Add(start)) continue;
+            var group = new List<EdPlaced> { start };
+            for (int i = 0; i < group.Count; i++)
+                foreach (var o in flat)
+                    if (!seen.Contains(o) &&
+                        Vector2.Distance(new Vector2(group[i].item.x, group[i].item.z),
+                                         new Vector2(o.item.x, o.item.z)) <= 46f) {
+                        seen.Add(o); group.Add(o);
+                    }
+            if (group.Count < 2) continue;
+            var ys = group.ConvertAll(p => p.item.y); ys.Sort();
+            float y = ys[ys.Count / 2];   // median: least floating/sinking overall
+            foreach (var p in group) {
+                if (Mathf.Abs(p.item.y - y) < 0.001f) continue;
+                p.item.y = y;
+                if (p.go != null) { Destroy(p.go); p.go = BuildEdItem(p.item, false); }
+            }
+        }
+        float worst = 0f;
+        foreach (var a in flat) foreach (var b in flat)
+            if (Vector2.Distance(new Vector2(a.item.x, a.item.z),
+                                 new Vector2(b.item.x, b.item.z)) <= 46f)
+                worst = Mathf.Max(worst, Mathf.Abs(a.item.y - b.item.y));
+        return worst;
+    }
+
     // ------------------------------------------------------------ driving hooks
     // local coordinates of p in an item's frame
     static Vector2 EdLocal(EdItem it, Vector2 p) {
@@ -477,10 +568,13 @@ public partial class PeakRoadGame {
                 on = Mathf.Abs(l.x) <= half.x + 0.4f && Mathf.Abs(l.y) <= half.y + 0.4f;
             }
             if (!on) continue;
-            h = it.y + 0.32f;
+            // overlapping pieces: take the surface nearest the car, not the
+            // first in the list, so a joint never steps under the wheels
+            float candH = it.y + (EdIsTrack(it.t) ? 0.32f : 0.20f);
+            if (found && Mathf.Abs(candH - ys) >= Mathf.Abs(h - ys)) continue;
+            h = candH;
             fast = EdIsTrack(it.t) || (it.t == EdGround && it.h == 2);
             found = true;
-            if (fast) break;
         }
         return found;
     }
@@ -776,11 +870,12 @@ public partial class PeakRoadGame {
         string json = EdSnapshot();
         var back = JsonUtility.FromJson<EdSave>(json);
         int roundTrip = back != null && back.items != null ? back.items.Count : -1;
+        float flatStep = FlattenEditorHeights();
         var startW = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(600f, 0f, -1155f));
         bool onTrack = EditorSurface(new Vector2(startW.x, startW.z), EdGroundY(new Vector2(startW.x, startW.z)) + 1f,
                                      out float surfH, out bool fast);
         return $"editor: {edPlaced.Count} items, save round-trip {roundTrip}, " +
-               $"surface on start straight ok={onTrack} fast={fast} h={surfH:0.0}";
+               $"surface on start straight ok={onTrack} fast={fast} h={surfH:0.0} flat={flatStep:0.00}";
     }
     public void EditorTestDrive() {
         var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(600f, 0f, -1183f));

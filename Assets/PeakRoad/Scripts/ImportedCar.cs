@@ -297,10 +297,11 @@ public static class ImportedCar {
     static readonly Dictionary<Material, Color> paintOrig = new Dictionary<Material, Color>();
     static readonly string[] NotPaint = { "glass", "window", "tyre", "tire", "rubber", "wheel",
         "rim", "brake", "light", "lamp", "carbon", "interior", "seat", "dash", "screen",
-        "chrome", "exhaust", "grille", "mirror", "plastic", "trim", "shadow", "badge", "rotor" };
+        "chrome", "exhaust", "grille", "mirror", "plastic", "trim", "shadow", "badge", "rotor",
+        "cab", "chassis", "cockpit", "engine", "suspension", "undertray", "diffuser", "strut", "caliper" };
     static bool IsPaintCandidateName(string name) {
         string n = name.ToLowerInvariant();
-        if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")) return true;
+        if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint") || n.Contains("_ext") || n.Contains("exterior")) return true;
         foreach (var w in NotPaint) if (n.Contains(w)) return false;
         return true;   // textured, not a known trim part: treat as paint
     }
@@ -337,13 +338,17 @@ public static class ImportedCar {
             var count = new Dictionary<int, int>(); var sum = new Dictionary<int, Vector3>();
             foreach (var c in px) {
                 float lum = (c.r + c.g + c.b) / 765f;
-                if (c.a < 128 || lum < 0.07f) continue;
+                if (c.a < 128 || lum < 0.025f) continue;
                 int mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
                 float sat = (mx - mn) / (float)Mathf.Max(mx, 1);
                 int key;
                 if (sat < 0.12f) {
-                    if (lum < 0.30f) continue;   // dark neutral: trim/glass/atlas background
-                    key = 12;                    // bright neutral paint (white/silver)
+                    // dark neutral gets its own bucket: a black-painted car
+                    // (Valkyrie ext_black/misc, mean texel ~34/255) has almost
+                    // no bright texels, so excluding dark neutral left the
+                    // histogram to pick a highlight colour and recolour did
+                    // nothing visible (lan, 2026-12-20)
+                    key = lum < 0.30f ? 13 : 12;   // 13 dark paint, 12 white/silver
                 } else {
                     Color.RGBToHSV(new Color(c.r / 255f, c.g / 255f, c.b / 255f), out float h, out _, out _);
                     key = Mathf.FloorToInt(h * 12f) % 12;
@@ -352,13 +357,24 @@ public static class ImportedCar {
                 sum[key] = (sum.TryGetValue(key, out var s) ? s : Vector3.zero) + new Vector3(c.r, c.g, c.b);
             }
             int bestKey = -1, bestN = 0;
-            foreach (var kv in count) if (kv.Value > bestN) { bestN = kv.Value; bestKey = kv.Key; }
+            foreach (var kv in count)
+                if (kv.Key != 13 && kv.Value > bestN) { bestN = kv.Value; bestKey = kv.Key; }
+            // dark paint wins only when it dominates the atlas and no bright
+            // or coloured paint cluster is really there (a white car on a
+            // black atlas background keeps its bright main colour)
+            int darkN = count.TryGetValue(13, out int dn) ? dn : 0;
+            if (darkN > px.Length / 2 && bestN < px.Length / 16) { bestKey = 13; bestN = darkN; }
             if (bestKey >= 0) {
                 var avg = sum[bestKey] / bestN / 255f;
                 var main = new Color(avg.x, avg.y, avg.z);
                 m.SetColor("_MainColor", main);
                 m.SetFloat("_AutoMask", 2f);
-                m.SetFloat("_PaintLum", Mathf.Max(0.05f, (main.r + main.g + main.b) / 3f));
+                float mainLum = (main.r + main.g + main.b) / 3f;
+                // dark paint: lift the reference luminance so the recoloured
+                // colour is actually visible, not paint * 0.13/0.55 near-black
+                m.SetFloat("_PaintLum", bestKey == 13
+                    ? Mathf.Clamp(mainLum * 1.7f, 0.16f, 0.30f)
+                    : Mathf.Max(0.05f, mainLum));
                 Debug.Log($"ImportedCar: main colour {main} from {bestN} texels, recolour masks to it only");
             }
         } catch (Exception ex) { Debug.LogWarning("ImportedCar main colour: " + ex.Message); }
@@ -405,11 +421,22 @@ public static class ImportedCar {
         }
     }
     public static int TexturedCount(Transform root) {
+        // unique textures, not materials: 63 slots sharing one converted
+        // placeholder material read as "贴图1" on the Valkyrie even though
+        // the GLB carries 10 images
+        var seen = new HashSet<Texture>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.sharedMaterials)
+                if (m != null && TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") is Texture t)
+                    seen.Add(t);
+        return seen.Count;
+    }
+    public static int PaintCount(Transform root) {
         var seen = new HashSet<Material>(); int n = 0;
         foreach (var r in root.GetComponentsInChildren<Renderer>(true))
             foreach (var m in r.sharedMaterials)
-                if (m != null && seen.Add(m) &&
-                    TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null) n++;
+                if (m != null && seen.Add(m) && m.HasProperty("_PaintAmount") &&
+                    m.GetFloat("_PaintAmount") > 0.5f) n++;
         return n;
     }
 
@@ -511,7 +538,31 @@ public static class ImportedCar {
         var rends = parent.GetComponentsInChildren<Renderer>(true);
         int slots = 0; foreach (var r in rends) slots += r.sharedMaterials.Length;
         if (slots != glbPrimMats.Count) {
-            Debug.LogWarning($"ImportedCar: primitive/material slots {slots} != glTF primitives {glbPrimMats.Count}, texture assignment skipped");
+            // Do not skip: glTFast can hand every slot the same placeholder
+            // material instance, and FixMaterials' cache then collapses the
+            // whole car to one converted material / one texture (Valkyrie
+            // "贴图1", cannot recolour). Clone per slot and match the
+            // texture by the node name instead (LOD_A_BODY_mm_misc -> misc,
+            // LOD_A_HOOD_mm_ext -> ext_black).
+            Debug.LogWarning($"ImportedCar: primitive/material slots {slots} != glTF primitives {glbPrimMats.Count}, assigning by node name");
+            foreach (var r in rends) {
+                var ms = r.sharedMaterials; bool changed = false;
+                for (int j = 0; j < ms.Length; j++) {
+                    var tex = LookupGlbTex(r.gameObject.name) ??
+                              (ms[j] != null ? LookupGlbTex(ms[j].name) : null);
+                    if (tex == null) continue;
+                    if (ms[j] != null && TexOf(ms[j], "_BaseMap", "_MainTex") == tex &&
+                        ms[j].name.Contains("paint")) continue;
+                    var m = ms[j] != null ? new Material(ms[j]) : Urp.Lit(Color.white, 0.1f, 0.6f);
+                    if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                    // name it after the matched glTF material so paint
+                    // candidacy (ext/misc vs cab/chassis) sees the real part
+                    foreach (var kv in glbTexByMat)
+                        if (kv.Value == tex && kv.Key.Length > 4) { m.name = kv.Key; break; }
+                    ms[j] = m; changed = true;
+                }
+                if (changed) r.sharedMaterials = ms;
+            }
             return;
         }
         int k = 0;
@@ -531,7 +582,7 @@ public static class ImportedCar {
                 var m = ms[j] != null ? new Material(ms[j])
                                       : Urp.Lit(Color.white, 0.1f, 0.6f);
                 if (glbMatNames[mi] != null) m.name = glbMatNames[mi];
-                if (tex != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") == null) {
+                if (tex != null && m.HasProperty("_BaseMap")) {
                     m.SetTexture("_BaseMap", tex); m.mainTexture = tex;
                 }
                 ms[j] = m; changed = true;
@@ -610,7 +661,7 @@ public static class ImportedCar {
                     if (src == null) continue;
                     foreach (var tok in src.ToLowerInvariant().Split(
                                  new[] { '_', '.', '-', ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                        if (tok.Length >= 4 && tok != "etc" && tok != "png" && tok != "jpg" &&
+                        if ((tok.Length >= 4 || tok == "ext") && tok != "etc" && tok != "png" && tok != "jpg" &&
                             !glbTexByMat.ContainsKey(tok)) glbTexByMat[tok] = decoded[ii];
                 }
             }

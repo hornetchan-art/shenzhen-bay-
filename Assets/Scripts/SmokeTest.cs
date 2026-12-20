@@ -58,7 +58,7 @@ public class SmokeTest : MonoBehaviour {
                     // track surface is drivable (never written to the save)
                     string ed = game.EditorTestScene();
                     Debug.Log("SMOKE binhai " + ed);
-                    ok &= ed.Contains("round-trip 20") && ed.Contains("ok=True") && ed.Contains("fast=True");
+                    ok &= ed.Contains("round-trip 20") && ed.Contains("ok=True") && ed.Contains("fast=True") && ed.Contains("flat=0.00");
                     game.EditorTestExit();
                 }
                 if (map == "corridor") {
@@ -153,8 +153,14 @@ public class SmokeTest : MonoBehaviour {
             yield return null;
         for (int i = 0; i < 300 && ImportedCar.TexturedCount(holder.transform) == 0; i++) yield return null;
         int textured = ImportedCar.TexturedCount(holder.transform);
-        bool texOk = ImportedCar.LoadedPath == texPath && textured > 0;
-        Debug.Log($"SMOKE import textured glb ok={texOk} texturedMats={textured} status={ImportedCar.Status}");
+        // recolour must reach the imported paint material (Valkyrie dark
+        // paint could not be recoloured, lan 2026-12-20)
+        int paintBefore = CarPaint.Index;
+        CarPaint.Index = 3; ImportedCar.RefreshPaint(holder.transform);
+        int paintMats = ImportedCar.PaintCount(holder.transform);
+        CarPaint.Index = paintBefore; ImportedCar.RefreshPaint(holder.transform);
+        bool texOk = ImportedCar.LoadedPath == texPath && textured > 0 && paintMats > 0;
+        Debug.Log($"SMOKE import textured glb ok={texOk} texturedMats={textured} paintMats={paintMats} status={ImportedCar.Status}");
         Destroy(holder);
         done(extractOk && loadOk && texOk);
     }
