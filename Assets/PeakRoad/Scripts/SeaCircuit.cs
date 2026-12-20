@@ -70,8 +70,8 @@ public partial class PeakRoadGame {
             float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
             seg.name = "asphalt seg"; seg.transform.SetParent(root.transform, false);
-            seg.transform.localPosition = new Vector3(mid.x, seaY + 0.02f, mid.z);
-            seg.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            seg.transform.position = new Vector3(mid.x, seaY + 0.02f, mid.z);
+            seg.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             seg.transform.localScale = new Vector3(14f, 0.6f, len + 1.5f);
             seg.GetComponent<MeshRenderer>().sharedMaterial = asphaltMat;
             Object.Destroy(seg.GetComponent<Collider>());
@@ -80,8 +80,8 @@ public partial class PeakRoadGame {
                 var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 kerb.name = "kerb"; kerb.transform.SetParent(root.transform, false);
                 var kp = mid + side * (7.6f * k);
-                kerb.transform.localPosition = new Vector3(kp.x, seaY + 0.05f, kp.z);
-                kerb.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                kerb.transform.position = new Vector3(kp.x, seaY + 0.05f, kp.z);
+                kerb.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 kerb.transform.localScale = new Vector3(1.2f, 0.65f, len + 0.5f);
                 kerb.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? kerbRed : kerbWhite;
                 Object.Destroy(kerb.GetComponent<Collider>());
