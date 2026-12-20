@@ -90,6 +90,13 @@ public partial class AutoShot : MonoBehaviour {
             Application.Quit(0);
             yield break;
         }
+        if (merged && System.Array.IndexOf(args, "-autoshot-editor") >= 0) {
+            yield return EditorSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         if (merged && System.Array.IndexOf(args, "-autoshot-ground") >= 0) {
             yield return GroundSpots(dir, game, log, clock);
             File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
@@ -391,6 +398,29 @@ public partial class AutoShot : MonoBehaviour {
             yield return Shot(dir, sp.name, game, log, clock);
         }
         game.enabled = true;
+    }
+
+    // city editor v1: pause sheet entry, editor overlay with a hand-built
+    // circuit on empty grass, then driving on that circuit
+    IEnumerator EditorSpots(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        game.hud = true;
+        game.Teleport(0.011f * game.RouteLength);
+        yield return Frames(3);
+        game.SetPausedForTest(true);
+        yield return Frames(30);   // sheet slide-in
+        yield return Shot(dir, "editor_00_pause", game, log, clock);
+        game.SetPausedForTest(false);
+        string report = game.EditorTestScene();
+        log.WriteLine(report);
+        Debug.Log("AUTOSHOT " + report);
+        yield return Frames(6);
+        yield return Shot(dir, "editor_01_build", game, log, clock);
+        game.EditorTestExit();
+        game.EditorTestDrive();
+        game.autoGas = true;
+        yield return Frames(150);   // 5 s at fixed step: down the start straight
+        game.autoGas = false;
+        yield return Shot(dir, "editor_02_driving", game, log, clock);
     }
 
     static IEnumerator Frames(int n) {

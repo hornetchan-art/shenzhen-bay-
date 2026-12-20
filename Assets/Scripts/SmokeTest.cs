@@ -54,6 +54,12 @@ public class SmokeTest : MonoBehaviour {
                     Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
                     Debug.Log("SMOKE binhai " + game.ProbeObstacles(out int blockedB));   // piers and trunks are solid
                     ok &= blockedB == 0;
+                    // city editor: sample circuit builds, save round-trips,
+                    // track surface is drivable (never written to the save)
+                    string ed = game.EditorTestScene();
+                    Debug.Log("SMOKE binhai " + ed);
+                    ok &= ed.Contains("round-trip 20") && ed.Contains("ok=True") && ed.Contains("fast=True");
+                    game.EditorTestExit();
                 }
                 if (map == "corridor") {
                     Debug.Log("SMOKE corridor " + game.ProbeRoute(400));

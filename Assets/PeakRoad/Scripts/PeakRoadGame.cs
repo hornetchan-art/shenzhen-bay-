@@ -222,6 +222,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         });
         BuildMiniMap();                    // the HUD's minimap (the first raster is made on a worker thread)
+        Stage("建造城市", LoadEditor);   // the player's own buildings / ground tiles / track pieces
         ready = true;
         if (CarChoice.UseImported && car != null)
             StartCoroutine(LoadImportedLater(car.gameObject));
@@ -832,6 +833,11 @@ public partial class PeakRoadGame : MonoBehaviour {
             v *= 1 - 0.6f * dt; // scraping
             q = track.Find(x, z, idx);
         }
+        if (!Airborne) {                                         // editor buildings are solid
+            var npE = new Vector2(x, z); var fwdE = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+            var nE = EditorCollide(ref npE, q.y + PeakTrack.RoadLift, CarHalfW + 0.2f);
+            if (nE != Vector2.zero) { x = npE.x; z = npE.y; SolidHit(nE, fwdE, Mathf.Abs(v)); q = track.Find(x, z, idx); }
+        }
         if (traffic != null) {                                   // traffic on Peak Road
             var np = new Vector2(x, z); var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
             var nt = traffic.CollidePlayer(ref np, q.y + PeakTrack.RoadLift, fwd2, v, out float impact);
@@ -868,7 +874,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         float target = (inRight ? 1 : 0) - (inLeft ? 1 : 0);
         steer += (target - steer) * Mathf.Min(1, dt * (target != 0 ? 5 : 8));
         var p = new Vector2(x, z);
-        bool onRoad = open.OnRoad(p) || Mathf.Abs(d) < map.RoadHalf + 1f;
+        bool onRoad = open.OnRoad(p) || Mathf.Abs(d) < map.RoadHalf + 1f
+                      || (EditorSurface(p, y + PeakTrack.RoadLift, out _, out bool edFast) && edFast);
         bool inWater = CarChoice.AmphibiousSelected && !onRoad && open.IsWater(p);
         float vmax = inWater ? 27.8f : onRoad || Airborne ? VMax : 17f;   // floating: 100 km/h; grass ~60
         float acc = 0;
@@ -887,6 +894,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         bool nearTrack = Mathf.Abs(d) < PeakTrack.RoadLift + map.RoadHalf + 6f;
         if ((!nearTrack && open.IsWater(np) && !CarChoice.AmphibiousSelected && !Airborne) || !open.Bounds.Contains(np)) { np = p; v *= 0.3f; shake = Mathf.Max(shake, 0.4f); }
         var n = Airborne ? Vector2.zero : open.Collide(ref np, CarHalfW + 0.2f);
+        if (!Airborne) { var nE = EditorCollide(ref np, y + PeakTrack.RoadLift, CarHalfW + 0.2f); if (nE != Vector2.zero) n = nE; }
         if (n != Vector2.zero) {
             float into = -Vector2.Dot(fwd2 * Mathf.Sign(v), n);   // > 0 when driving into the wall
             if (into > 0) {
@@ -899,6 +907,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         float h0 = open.Height(x, z);
         x = np.x; z = np.y;
         float h1 = open.Height(x, z);
+        if (EditorSurface(new Vector2(x, z), h1, out float edH, out _)) h1 = edH;
         bool floating = CarChoice.AmphibiousSelected && !open.OnRoad(new Vector2(x, z)) && open.IsWater(new Vector2(x, z));
         floatingNow = floating; waterYNow = 0f;
         if (floating) h1 = -0.36f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged + bob
@@ -949,7 +958,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         // ~0.25 s, and above that speed the engine only stops pulling: before, the car centre
         // crossing the road edge switched between full power and ~3 g of braking every few
         // centimetres, which shook the car along every road edge.
-        offF = Mathf.MoveTowards(offF, here.ok || (inGarage && garageHere) ? 0f : 1f, dt * 4f);
+        bool edFastHere = EditorSurface(p, ys, out _, out bool edFast0) && edFast0;
+        offF = Mathf.MoveTowards(offF, here.ok || edFastHere || (inGarage && garageHere) ? 0f : 1f, dt * 4f);
         bool inWater = CarChoice.AmphibiousSelected && !here.ok && world.IsWater(p);
         float vTop = inWater ? 27.8f : Airborne ? VMax : Mathf.Lerp(VMax, 17f, offF);   // floating 100 km/h
         if (inGarage) vTop = Mathf.Min(vTop, CorridorWorld.GarageSpeedCap);
@@ -991,13 +1001,14 @@ public partial class PeakRoadGame : MonoBehaviour {
             // edges are driven over) or the map edge (expressways: their guardrails are solid
             // where they stand, Rails.Collide above)
             // drawn parapets and tunnel walls are solid; where another carriageway at the same level holds them they are not drawn
-            bool walled = !Airborne && here.ok && (here.structure || barrier || world.IsPhoto(p));
+            bool edSurfNp = EditorSurface(np, ys, out _, out _);
+            bool walled = !edSurfNp && !Airborne && here.ok && (here.structure || barrier || world.IsPhoto(p));
             if (!walled) {
                 float stepLen = Vector2.Distance(p, np);
                 float s0 = here.ok ? ys : world.OffSurface(p, ys), s1 = world.OffSurface(np, ys);
                 float run = here.ok ? Mathf.Max(stepLen, EdgeRun) : stepLen;
                 bool cliff = stepLen > 0.01f && (s1 - s0) / run > 0.75f;
-                walled = !Airborne && ((world.IsWater(np) && !CarChoice.AmphibiousSelected) || world.IsPhoto(np) || cliff) || !world.InBounds(np);
+                walled = !edSurfNp && (!Airborne && ((world.IsWater(np) && !CarChoice.AmphibiousSelected) || world.IsPhoto(np) || cliff) || !world.InBounds(np));
             }
             if (walled && here.ok) {
                 np = world.ClampToSegment(here.seg, np, CarHalfW + 0.05f, out var inward);
@@ -1028,11 +1039,17 @@ public partial class PeakRoadGame : MonoBehaviour {
             var nt = traffic.CollidePlayer(ref np, ys, fwd2, v, out float impact);
             if (nt != Vector2.zero) { SolidHit(nt, fwd2, impact); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         }
+        var ne = Airborne ? Vector2.zero : EditorCollide(ref np, ys, CarHalfW + 0.2f);   // editor buildings/trees/lamps
+        if (ne != Vector2.zero) { SolidHit(ne, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         var ngs = Airborne || ys <= -17f ? Vector2.zero : world.CollideGarage(ref np, ys, CarHalfW + 0.2f);   // trench sides at plaza level
         if (ngs != Vector2.zero) { SolidHit(ngs, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         }
         x = np.x; z = np.y;
         float ty = garageStep ? garageH : hit.ok ? hit.h : world.OffSurface(np, ys);
+        // editor track pieces / ground tiles: a flat surface of their own, independent
+        // of the road network (they win over terrain, and over a road at the same level)
+        if (!garageStep && EditorSurface(np, ys, out float edSurfH, out _) &&
+            (!hit.ok || Mathf.Abs(edSurfH - hit.h) < 2.5f)) ty = edSurfH;
         floatingNow = !garageStep && CarChoice.AmphibiousSelected && !hit.ok && world.IsWater(np);
         waterYNow = floatingNow ? world.SeaLevel(np) : 0f;
         if (floatingNow)
@@ -1474,6 +1491,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     RiderFx riderFx;
     // surface height under q near the car's level (front/rear wheels, camera)
     float SurfaceAt(Vector2 q, float yref) {
+        if (EditorSurface(q, yref, out float edH, out _) && Mathf.Abs(edH - yref) < 3f) return edH;
         if (world != null) {
             if (inGarage) return world.GarageHeight(q, yref, out float gh) ? gh : yref;   // axles/camera underground
             var hq = world.Query(q, yref, onStruct, 2.5f, curRoad);
@@ -1593,7 +1611,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (Time.unscaledDeltaTime > 0) fps = Mathf.Lerp(fps, 1f / Time.unscaledDeltaTime, 0.05f);
         if (fixedStep <= 0) Urp.UpdateFrameGuard();        // lower the render scale if frames drop
         AutoShot.phase = "update";
-        ReadInput();
+        if (building) EditorInput(); else ReadInput();
         float dt = paused ? 0f : fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);   // (time scale 0 while paused)
         int sub = Mathf.CeilToInt(dt / 0.012f);
         if (sub > 0) {
@@ -1606,6 +1624,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             else if (state == State.Ready) msg = "踩油门出发";
         }
         PlaceCar(dt, false);
+        if (building) EditorCamera();
         UpdateMiniMap();
         AutoShot.phase = "update done";
     }

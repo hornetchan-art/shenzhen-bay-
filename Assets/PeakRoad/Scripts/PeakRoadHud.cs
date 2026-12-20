@@ -12,7 +12,7 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bHdr, bExit, bResume;
+    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -110,8 +110,10 @@ public partial class PeakRoadGame {
 
     // ------------------------------------------------------------ taps (toolbar, pause sheet)
     void Tap(Vector2 p) {
+        if (building) return;   // the editor reads its own touches
         if (paused) {
-            if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
+            if (Hud.Contains(bBuild, p)) EnterEditor();
+            else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (traffic != null && TrafficTap(p)) { }
@@ -133,6 +135,7 @@ public partial class PeakRoadGame {
         UiFont.Apply();
         Hud.Begin();
         if (!ready) LoadingScreen();
+        else if (building) { try { DrawEditor(); } finally { Hud.TextShadow = 0f; } }
         else if (hud) { try { DrawHud(); } finally { Hud.TextShadow = 0f; } }
     }
 
@@ -434,14 +437,17 @@ public partial class PeakRoadGame {
             Hud.Disc(sx + sd / 2f, sy + sd / 2f, sd - 3f, CarPaint.Colors[i]);
             bSwatch[i] = Hud.Px(sx - sgap / 2f, sy - 4f, sd + sgap, sd + 8f);
         }
-        // leave / resume
-        float by = sy + sd + 18f, bw = (gw - 12f) / 2f;
+        // leave / city editor / resume (one row: the sheet is already tall)
+        float by = sy + sd + 18f, bw = (gw - 24f) / 3f;
         Hud.Capsule(gx, by, bw, 44f, Hud.Alpha(Color.white, 0.1f));
-        Hud.Text(gx + bw / 2f, by + 27.5f, "返回地图选择", Hud.Cjk, 15f, Hud.Red, 0);
+        Hud.Text(gx + bw / 2f, by + 27.5f, "返回地图", Hud.Cjk, 14f, Hud.Red, 0);
         bExit = Hud.Px(gx, by, bw, 44f);
-        Hud.Capsule(gx + bw + 12f, by, bw, 44f, Hud.Blue);
-        Hud.Text(gx + bw + 12f + bw / 2f, by + 27.5f, "继续", Hud.Cjk, 15f, Hud.Label, 0);
-        bResume = Hud.Px(gx + bw + 12f, by, bw, 44f);
+        Hud.Capsule(gx + bw + 12f, by, bw, 44f, Hud.Alpha(Hud.Green, 0.85f));
+        Hud.Text(gx + bw + 12f + bw / 2f, by + 27.5f, "建造城市", Hud.Cjk, 14f, Hud.Label, 0);
+        bBuild = Hud.Px(gx + bw + 12f, by, bw, 44f);
+        Hud.Capsule(gx + 2f * (bw + 12f), by, bw, 44f, Hud.Blue);
+        Hud.Text(gx + 2f * (bw + 12f) + bw / 2f, by + 27.5f, "继续", Hud.Cjk, 15f, Hud.Label, 0);
+        bResume = Hud.Px(gx + 2f * (bw + 12f), by, bw, 44f);
     }
 
     // 车流密度: 关 / 低 / 中 / 高 (高 = 深圳晚高峰) as a segmented control
