@@ -407,7 +407,7 @@ public partial class AutoShot : MonoBehaviour {
         game.Teleport(0.011f * game.RouteLength);
         yield return Frames(3);
         game.SetPausedForTest(true);
-        yield return Frames(30);   // sheet slide-in
+        yield return Frames(12);   // sheet slide-in
         yield return Shot(dir, "editor_00_pause", game, log, clock);
         game.SetPausedForTest(false);
         string report = game.EditorTestScene();
@@ -418,7 +418,7 @@ public partial class AutoShot : MonoBehaviour {
         game.EditorTestExit();
         game.EditorTestDrive();
         game.autoGas = true;
-        yield return Frames(150);   // 5 s at fixed step: down the start straight
+        yield return Frames(90);   // 3 s at fixed step: down the start straight
         game.autoGas = false;
         yield return Shot(dir, "editor_02_driving", game, log, clock);
     }
