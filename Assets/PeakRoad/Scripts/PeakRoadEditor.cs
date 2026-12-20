@@ -269,29 +269,29 @@ public partial class PeakRoadGame {
                     () => Urp.PbrSurface("paving", Color.white, 6f, 0.25f, 0.55f));
                 else mat = EdMat("tileasphalt",
                     () => Urp.PbrSurface("asphalt", Color.white, 8f, 0.2f, 0.45f));
-                Box(new Vector3(0f, 0.03f, 0f), new Vector3(20f, 0.14f, 20f), mat);
+                Box(new Vector3(0f, -0.18f, 0f), new Vector3(20f, 0.72f, 20f), mat);
                 break;
             }
             case EdTrackStraight:
             case EdTrackStart: {
                 var asphalt = EdMat("trackasphalt",
                     () => Urp.PbrSurface("asphalt", new Color(0.92f, 0.92f, 0.95f), 8f, 0.25f, 0.5f));
-                Box(new Vector3(0f, 0.04f, 0f), new Vector3(14f, 0.16f, 28f), asphalt);
+                Box(new Vector3(0f, -0.16f, 0f), new Vector3(14f, 0.88f, 28f), asphalt);
                 var white = EdMat("linewhite", () => Urp.Lit(new Color(0.93f, 0.93f, 0.9f), 0f, 0.3f));
                 var red = EdMat("kerbred", () => Urp.Lit(new Color(0.78f, 0.16f, 0.13f), 0f, 0.3f));
                 foreach (float side in new[] { -1f, 1f }) {
-                    Box(new Vector3(side * 6.55f, 0.14f, 0f), new Vector3(0.28f, 0.05f, 28f), white);
+                    Box(new Vector3(side * 6.55f, 0.32f, 0f), new Vector3(0.28f, 0.05f, 28f), white);
                     for (int i = 0; i < 8; i++)
-                        Box(new Vector3(side * 7.25f, 0.10f, -12.25f + i * 3.5f),
+                        Box(new Vector3(side * 7.25f, 0.28f, -12.25f + i * 3.5f),
                             new Vector3(0.7f, 0.12f, 3.5f), i % 2 == 0 ? red : white);
                 }
                 for (int i = 0; i < 4; i++)   // centre dashes
-                    Box(new Vector3(0f, 0.14f, -10.5f + i * 7f), new Vector3(0.28f, 0.05f, 3.5f), white);
+                    Box(new Vector3(0f, 0.32f, -10.5f + i * 7f), new Vector3(0.28f, 0.05f, 3.5f), white);
                 if (it.t == EdTrackStart) {
                     // chequered start band + gantry
                     var black = EdMat("cheqblack", () => Urp.Lit(new Color(0.08f, 0.08f, 0.09f), 0f, 0.3f));
                     for (int ix = 0; ix < 7; ix++) for (int iz = 0; iz < 2; iz++)
-                        Box(new Vector3(-6f + ix * 2f, 0.15f, -0.9f + iz * 1.8f),
+                        Box(new Vector3(-6f + ix * 2f, 0.33f, -0.9f + iz * 1.8f),
                             new Vector3(2f, 0.05f, 1.8f), (ix + iz) % 2 == 0 ? white : black);
                     var steel = EdMat("gantry", () => Urp.Lit(new Color(0.55f, 0.58f, 0.62f), 0.7f, 0.55f));
                     foreach (float side in new[] { -1f, 1f })
@@ -315,10 +315,10 @@ public partial class PeakRoadGame {
                     float a0 = i / (float)seg * Mathf.PI / 2f, a1 = (i + 1) / (float)seg * Mathf.PI / 2f;
                     Vector3 P(float r, float a, float y) =>
                         new Vector3(c.x + Mathf.Cos(a) * r, y, c.y + Mathf.Sin(a) * r);
-                    int v0 = mk.Vertex(P(14f, a0, 0.12f), new Vector2(0f, a0 * 3f));
-                    int v1 = mk.Vertex(P(28f, a0, 0.12f), new Vector2(1f, a0 * 3f));
-                    int v2 = mk.Vertex(P(14f, a1, 0.12f), new Vector2(0f, a1 * 3f));
-                    int v3 = mk.Vertex(P(28f, a1, 0.12f), new Vector2(1f, a1 * 3f));
+                    int v0 = mk.Vertex(P(14f, a0, 0.30f), new Vector2(0f, a0 * 3f));
+                    int v1 = mk.Vertex(P(28f, a0, 0.30f), new Vector2(1f, a0 * 3f));
+                    int v2 = mk.Vertex(P(14f, a1, 0.30f), new Vector2(0f, a1 * 3f));
+                    int v3 = mk.Vertex(P(28f, a1, 0.30f), new Vector2(1f, a1 * 3f));
                     mk.Quad(v0, v1, v2, v3);   // Cross(outward, tangent) = up
                 }
                 MeshKit.Object("curve", mk.Build("edcurve"), M(asphalt), root.transform);
@@ -328,9 +328,9 @@ public partial class PeakRoadGame {
                     float a = (i + 0.5f) / 9f * Mathf.PI / 2f;
                     float yawDeg = -a * Mathf.Rad2Deg;
                     foreach (float r in new[] { 13.65f, 28.35f })
-                        Box(new Vector3(c.x + Mathf.Cos(a) * r, 0.10f, c.y + Mathf.Sin(a) * r),
+                        Box(new Vector3(c.x + Mathf.Cos(a) * r, 0.28f, c.y + Mathf.Sin(a) * r),
                             new Vector3(0.7f, 0.12f, 3.4f), i % 2 == 0 ? red : white, yawDeg);
-                    Box(new Vector3(c.x + Mathf.Cos(a) * 21f, 0.15f, c.y + Mathf.Sin(a) * 21f),
+                    Box(new Vector3(c.x + Mathf.Cos(a) * 21f, 0.33f, c.y + Mathf.Sin(a) * 21f),
                         new Vector3(0.28f, 0.05f, 2.6f), white, yawDeg);
                 }
                 break;
@@ -477,7 +477,7 @@ public partial class PeakRoadGame {
                 on = Mathf.Abs(l.x) <= half.x + 0.4f && Mathf.Abs(l.y) <= half.y + 0.4f;
             }
             if (!on) continue;
-            h = it.y + 0.14f;
+            h = it.y + 0.32f;
             fast = EdIsTrack(it.t) || (it.t == EdGround && it.h == 2);
             found = true;
             if (fast) break;
@@ -731,11 +731,12 @@ public partial class PeakRoadGame {
         if (world == null) return "editor: no world";
         if (!edLoaded) LoadEditor();
         edNoSave = true;
-        var frame = world.ShenzhenRoot;
-        float frameYaw = Mathf.Atan2(frame.TransformDirection(Vector3.forward).x,
-                                     frame.TransformDirection(Vector3.forward).z) * Mathf.Rad2Deg;
+        // ShenzhenToWorld was captured at load, before the floating origin
+        // shifted ShenzhenRoot: TransformPoint would give render coordinates
+        var fwd = world.ShenzhenToWorld.MultiplyVector(Vector3.forward);
+        float frameYaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
         void Add(int t, float sx, float sz, float rot, int h) {
-            var w = frame.TransformPoint(new Vector3(sx, 0f, sz));
+            var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(sx, 0f, sz));
             var it = new EdItem {
                 t = t, x = w.x, z = w.z, r = rot + frameYaw, h = h,
                 y = EdGroundY(new Vector2(w.x, w.z)),
@@ -758,35 +759,34 @@ public partial class PeakRoadGame {
         Add(EdTrackCurve, 607f, -1211f, 180f, 0);    // SW: arms north + east
         Add(EdGlass, 649f, -1169f, 0f, 1);
         Add(EdHome, 552f, -1169f, 0f, 1);
-        Add(EdGround, 628f, -1086f, 0f, 0);
-        Add(EdGround, 652f, -1086f, 0f, 1);
-        Add(EdGround, 676f, -1086f, 0f, 2);
+        Add(EdGround, 628f, -1252f, 0f, 0);
+        Add(EdGround, 652f, -1252f, 0f, 1);
+        Add(EdGround, 676f, -1252f, 0f, 2);
         Add(EdTree, 584f, -1100f, 0f, 1);
         Add(EdTree, 722f, -1240f, 0f, 2);
         Add(EdLamp, 586f, -1155f, 90f, 0);
-        var c = frame.TransformPoint(new Vector3(649f, 0f, -1169f));
+        var c = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(649f, 0f, -1169f));
         x = c.x; z = c.z;
         EnterEditor();
         edCentre = new Vector2(c.x, c.z);
         edDist = 260f;
         edTool = 8; edToolType = EdTrackStraight; edToolH = 0;
-        SetEdGhost(edCentre + new Vector2(0f, -70f));
+        SetEdGhost(edCentre + new Vector2(-85f, -55f));
         // save round-trip check (in memory only)
         string json = EdSnapshot();
         var back = JsonUtility.FromJson<EdSave>(json);
         int roundTrip = back != null && back.items != null ? back.items.Count : -1;
-        var startW = frame.TransformPoint(new Vector3(600f, 0f, -1155f));
+        var startW = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(600f, 0f, -1155f));
         bool onTrack = EditorSurface(new Vector2(startW.x, startW.z), EdGroundY(new Vector2(startW.x, startW.z)) + 1f,
                                      out float surfH, out bool fast);
         return $"editor: {edPlaced.Count} items, save round-trip {roundTrip}, " +
                $"surface on start straight ok={onTrack} fast={fast} h={surfH:0.0}";
     }
     public void EditorTestDrive() {
-        var frame = world.ShenzhenRoot;
-        var w = frame.TransformPoint(new Vector3(600f, 0f, -1183f));
+        var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(600f, 0f, -1183f));
         x = w.x; z = w.z;
-        yaw = Mathf.Atan2(frame.TransformDirection(Vector3.forward).x,
-                          frame.TransformDirection(Vector3.forward).z);
+        var fwd = world.ShenzhenToWorld.MultiplyVector(Vector3.forward);
+        yaw = Mathf.Atan2(fwd.x, fwd.z);
         v = 0f; state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
