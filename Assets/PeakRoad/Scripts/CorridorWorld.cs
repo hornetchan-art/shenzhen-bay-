@@ -991,7 +991,7 @@ public partial class CorridorWorld : MonoBehaviour {
                     l.Add((w, start));
                 }
             }
-            float[] stationD = { 0f, 3f, 6f, 10f, 15f, 22f };
+            float[] stationD = { -8f, -4f, 0f, 3f, 6f, 10f, 15f, 22f };
             int nApproach = 0;
             for (int w = 0; w < n; w++) {
                 var info = Roads[w]; var pts = info.pts; int np = pts.Length;
@@ -1005,7 +1005,7 @@ public partial class CorridorWorld : MonoBehaviour {
                     bdir /= blen;
                     float bslope = (pe.y - pts[ia].y) / blen;
                     // best-aligned ground continuation sharing the end point
-                    int cw = -1; bool cstart = true; float bestDot = 0.35f;
+                    int cw = -1; bool cstart = true; float bestDot = -0.2f;   // turning joints still need an apron (lan screenshot 2026-12-20)
                     if (!endsAt.TryGetValue(PointKey(pe), out var cand)) continue;
                     foreach (var (ow, ostart) in cand) {
                         if (ow == w || (Roads[ow].flags & 3) != 0) continue;
@@ -1025,7 +1025,7 @@ public partial class CorridorWorld : MonoBehaviour {
                     var stY = new float[stationD.Length];
                     float walked = 0f; int seg = 0;
                     for (int si = 0; si < stationD.Length; si++) {
-                        float want = stationD[si];
+                        float want = Mathf.Max(0f, stationD[si]);
                         while (seg + 1 < cnp - 1) {
                             int i0 = cstart ? seg : cnp - 1 - seg, i1 = cstart ? seg + 1 : cnp - 2 - seg;
                             float sl = new Vector2(cpts[i1].x - cpts[i0].x, cpts[i1].z - cpts[i0].z).magnitude;
@@ -1040,6 +1040,14 @@ public partial class CorridorWorld : MonoBehaviour {
                         stHalf[si] = Mathf.Lerp(cinfo.halfs[a0], cinfo.halfs[a1], t);
                         stY[si] = stPos[si].y + Mathf.Lerp(roadLift[cw][a0], roadLift[cw][a1], t);
                     }
+                    for (int si = 0; si < stationD.Length; si++) if (stationD[si] < 0f) {
+                        // bridge side of the joint: the apron must start on the deck, not at
+                        // the square end, or the transverse sidewalk slab stays exposed
+                        float back = -stationD[si];
+                        stPos[si] = new Vector3(pe.x - bdir.x * back, pe.y - bslope * back, pe.z - bdir.y * back);
+                        stRight[si] = stRight[2]; stHalf[si] = info.halfs[ie];
+                        stY[si] = pe.y - bslope * back + roadLift[w][ie];
+                    }
                     if (Vector2.Distance(new Vector2(stPos[stationD.Length - 1].x, stPos[stationD.Length - 1].z),
                                          new Vector2(pe.x, pe.z)) < 6f) continue;   // continuation too short
                     float bHalf = info.halfs[ie], deckY = pe.y + roadLift[w][ie];
@@ -1052,12 +1060,14 @@ public partial class CorridorWorld : MonoBehaviour {
                     var topY = new float[stationD.Length]; var halfAt = new float[stationD.Length];
                     for (int si = 0; si < stationD.Length; si++) {
                         float d = stationD[si];
-                        float blend = Smooth01(d / 15f);
+                        float blend = Smooth01(Mathf.Max(0f, d) / 15f);
                         float y = Mathf.Lerp(deckY + bslope * d, stY[si], blend);
                         y = Mathf.Clamp(y, stY[si] - 0.05f, stY[si] + 0.35f);
-                        y += Mathf.Lerp(0.06f, 0.02f, d / 22f);   // over the baked paving, fading out
-                        if (si == 0) y = deckY + 0.01f;           // flush with the deck at the joint
-                        float half = Mathf.Lerp(bHalf, stHalf[si], Smooth01(d / 18f)) + 0.15f * (1f - d / 22f);
+                        // cover the transverse baked sidewalk slab at the joint (device
+                        // screenshot: concrete strip across the carriageway), fading both ways
+                        y += 0.16f * Mathf.Clamp01(1f - Mathf.Abs(d) / 10f) + 0.02f;
+                        float half = Mathf.Max(bHalf, stHalf[si]) + cinfo.sidewalk * 0.5f
+                                     + 0.3f * Mathf.Clamp01(1f - Mathf.Abs(d) / 12f);
                         topY[si] = y; halfAt[si] = half;
                         var c = new Vector3(stPos[si].x, y, stPos[si].z);
                         edgeL[si] = c - stRight[si] * half; edgeR[si] = c + stRight[si] * half;
@@ -1078,12 +1088,12 @@ public partial class CorridorWorld : MonoBehaviour {
                             Face4(wk, e0 + Vector3.down * 0.6f, e1 + Vector3.down * 0.6f, e0, e1, out0);
                             if (d0 >= 14f) continue;
                             // parapet taper: 0.85 m at the joint -> kerb height at 14 m
-                            float h0 = Mathf.Lerp(Top, 0.10f, Smooth01(d0 / 14f));
-                            float h1 = Mathf.Lerp(Top, 0.10f, Smooth01(d1 / 14f));
+                            float h0 = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d0) / 14f));
+                            float h1 = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d1) / 14f));
                             var i0 = e0 + out0 * 0.02f; var i1 = e1 + out1 * 0.02f;
                             var o0 = e0 + out0 * (Out + 0.02f); var o1 = e1 + out1 * (Out + 0.02f);
                             var mid = (i0 + i1) * 0.5f;
-                            if (OtherCarriageway(new Vector2(mid.x, mid.z), topY[si], w)) continue;   // side road crosses
+                            if (d0 >= 6f && OtherCarriageway(new Vector2(mid.x, mid.z), topY[si], w)) continue;   // side road crosses, past the joint
                             Face4(wk, i0, i1, i0 + Vector3.up * h0, i1 + Vector3.up * h1, -out0);
                             Face4(wk, i0 + Vector3.up * h0, i1 + Vector3.up * h1, o0 + Vector3.up * h0, o1 + Vector3.up * h1, Vector3.up);
                             Face4(wk, o0 + Vector3.down * 0.6f, o1 + Vector3.down * 0.6f, o0 + Vector3.up * h0, o1 + Vector3.up * h1, out0);

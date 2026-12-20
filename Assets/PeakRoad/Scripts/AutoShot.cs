@@ -285,6 +285,7 @@ public partial class AutoShot : MonoBehaviour {
             ("road_22_whc_tubes", 44390f, 0, 0, 0, new[] { "chase" }),
             ("road_23_ting_kau_notch", 30260f, 0, 0, 0, new[] { "high" }),
             ("road_24_glenealy_robinson", 49000f, 0, 0, 0, new[] { "high" }),
+            ("road_25_keyuan_bridge_joint", 2800f, 0, 0, 0, new[] { "chase", "low", "high" }),
         };
         foreach (var sp in spots) {
             phase = "road " + sp.name;
