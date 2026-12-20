@@ -1675,6 +1675,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     public void SetSpeedForTest(float mps) { v = mps; }
     public CorridorWorld World => world;
     public int WorldApproachAprons => world != null ? world.ApproachAprons : 0;
+    public int WorldBridgeEndCaps => world != null ? world.BridgeEndCaps : 0;
+    public int WorldBridgeEnds => world != null ? world.BridgeEnds : 0;
     public Vector2 CarXZ => new Vector2(x, z);
     public float Yaw => yaw;
     public float RouteLength => track != null ? track.Length : 0f;

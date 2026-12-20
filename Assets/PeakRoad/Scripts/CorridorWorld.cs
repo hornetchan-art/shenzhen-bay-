@@ -32,6 +32,8 @@ public partial class CorridorWorld : MonoBehaviour {
     public int PeakRoadIndex { get; private set; } = -1;
     public int SegmentCount => segs.Count;
     public int ApproachAprons { get; private set; }   // bridge-to-ground approach ramps drawn (LoadRoads)
+    public int BridgeEndCaps { get; private set; }    // bridge ends with no continuation: sloped end caps
+    public int BridgeEnds { get; private set; }       // scan rule: Aprons + EndCaps must cover every bridge end
 
     // halfs: the half width per point (roads.bytes HWD1 trailer: tapered where ways join end to end;
     // width / 2 without it). width stays the way's OSM width (traffic lanes). sidewalk: the drawn
@@ -992,7 +994,7 @@ public partial class CorridorWorld : MonoBehaviour {
                 }
             }
             float[] stationD = { -8f, -4f, 0f, 3f, 6f, 10f, 15f, 22f };
-            int nApproach = 0;
+            int nApproach = 0, nEndCap = 0, nBridgeEnds = 0;
             for (int w = 0; w < n; w++) {
                 var info = Roads[w]; var pts = info.pts; int np = pts.Length;
                 if ((info.flags & (BridgeFlag | TunnelFlag | PeakRoadFlag)) != BridgeFlag || np < 2) continue;
@@ -1006,7 +1008,8 @@ public partial class CorridorWorld : MonoBehaviour {
                     float bslope = (pe.y - pts[ia].y) / blen;
                     // best-aligned ground continuation sharing the end point
                     int cw = -1; bool cstart = true; float bestDot = -0.2f;   // turning joints still need an apron (lan screenshot 2026-12-20)
-                    if (!endsAt.TryGetValue(PointKey(pe), out var cand)) continue;
+                    nBridgeEnds++;
+                    endsAt.TryGetValue(PointKey(pe), out var cand); cand ??= new List<(int, bool)>();
                     foreach (var (ow, ostart) in cand) {
                         if (ow == w || (Roads[ow].flags & 3) != 0) continue;
                         var op = Roads[ow].pts; if (op.Length < 2) continue;
@@ -1016,7 +1019,35 @@ public partial class CorridorWorld : MonoBehaviour {
                         float dot = Vector2.Dot(bdir, od.normalized);
                         if (dot > bestDot) { bestDot = dot; cw = ow; cstart = ostart; }
                     }
-                    if (cw < 0) continue;
+                    if (cw < 0) {
+                        // scan rule (lan 2026-12-20): a road end at a bridge must finish with a
+                        // taper/ramp/end cap, never a square step. No ground continuation:
+                        // sloped asphalt end cap 6 m long, width tapering to 60%, dropping
+                        // 0.5 m, parapets tapering to kerb height along it.
+                        var ak2 = Kit(kits, pe); var wk2 = Kit(walls, pe);
+                        var right2 = new Vector3(bdir.y, 0f, -bdir.x);
+                        float deckY2 = pe.y + roadLift[w][ie], half2 = info.halfs[ie];
+                        int tpl2 = Template(info.lanes, (info.flags & OneWayFlag) != 0, InShenzhen(pe));
+                        var white2 = new Color32(255, 255, 255, 255);
+                        int pL = -1, pR = -1;
+                        foreach (float d in new[] { -4f, 0f, 3f, 6f }) {
+                            float y = deckY2 + bslope * d - (d > 0f ? 0.5f * Smooth01(d / 6f) : 0f) + 0.03f;
+                            float half = half2 * (d > 0f ? Mathf.Lerp(1f, 0.6f, d / 6f) : 1f);
+                            var c = new Vector3(pe.x + bdir.x * d, y, pe.z + bdir.y * d);
+                            int l = ak2.Vertex(c - right2 * half, new Vector2((tpl2 + 0.02f) / Templates, d / 12f), white2);
+                            int r = ak2.Vertex(c + right2 * half, new Vector2((tpl2 + 0.98f) / Templates, d / 12f), white2);
+                            if (pL >= 0) ak2.Quad(pL, l, pR, r);
+                            pL = l; pR = r;
+                            foreach (var side in new[] { -1f, 1f }) {
+                                if (d >= 6f) continue;
+                                float h = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d) / 6f));
+                                var ec = c + right2 * (side * half);
+                                var e2 = new Vector3(pe.x + bdir.x * (d + 3f), y - 0.15f, pe.z + bdir.y * (d + 3f)) + right2 * (side * half * 0.85f);
+                                Face4(wk2, ec, e2, ec + Vector3.up * h, e2 + Vector3.up * h * 0.6f, -right2 * side);
+                            }
+                        }
+                        nEndCap++; continue;
+                    }
                     var cinfo = Roads[cw]; var cpts = cinfo.pts; int cnp = cpts.Length;
                     // sample the continuation at stationD (position, right, half, y)
                     var stPos = new Vector3[stationD.Length];
@@ -1102,8 +1133,8 @@ public partial class CorridorWorld : MonoBehaviour {
                     nApproach++;
                 }
             }
-            ApproachAprons = nApproach;
-            Debug.Log($"CorridorWorld: {nApproach} bridge approach aprons (smooth ramps onto ground roads)");
+            ApproachAprons = nApproach; BridgeEndCaps = nEndCap; BridgeEnds = nBridgeEnds;
+            Debug.Log($"CorridorWorld: {nApproach} bridge approach aprons + {nEndCap} end caps = {nApproach + nEndCap}/{nBridgeEnds} bridge ends finished (scan rule: no square step)");
         }
         tApron = swLoad.ElapsedTicks - t0;
         pointUse = null; candStamp = null;   // only the apron test and the barrier candidates read them
