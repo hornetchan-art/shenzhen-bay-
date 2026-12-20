@@ -532,6 +532,16 @@ public static class ImportedCar {
                 }
                 glbTexByMat[NormName(m.name)] = decoded[ii];
                 if (root.images[ii].name != null) glbTexByMat[NormName(root.images[ii].name)] = decoded[ii];
+                // glTFast may name the Unity material after the mesh
+                // (LOD_A_BODY_mm_misc) not the glTF material: index the
+                // distinctive name tokens too (misc, body, carbon...)
+                foreach (var src in new[] { m.name, root.images[ii].name }) {
+                    if (src == null) continue;
+                    foreach (var tok in src.ToLowerInvariant().Split(
+                                 new[] { '_', '.', '-', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                        if (tok.Length >= 4 && tok != "etc" && tok != "png" && tok != "jpg" &&
+                            !glbTexByMat.ContainsKey(tok)) glbTexByMat[tok] = decoded[ii];
+                }
             }
             Debug.Log($"ImportedCar: embedded GLB textures decoded {glbTexByMat.Count} material keys");
         } catch (Exception ex) { Debug.LogWarning("ImportedCar GLB textures: " + ex.Message); }
