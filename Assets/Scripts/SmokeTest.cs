@@ -158,6 +158,7 @@ public class SmokeTest : MonoBehaviour {
         int textured = ImportedCar.TexturedCount(holder.transform);
         // recolour must reach the imported paint material (Valkyrie dark
         // paint could not be recoloured, lan 2026-12-20)
+        for (int i = 0; i < 600 && ImportedCar.PaintCount(holder.transform) == 0; i++) yield return null;
         int paintBefore = CarPaint.Index;
         CarPaint.Index = 3; ImportedCar.RefreshPaint(holder.transform);
         int paintMats = ImportedCar.PaintCount(holder.transform);
