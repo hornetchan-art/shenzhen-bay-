@@ -234,7 +234,7 @@ public static class ImportedCar {
         // GetMaterial(i) is the Unity material for glTF material i: restore
         // its real name and decoded base-colour texture by index.
         for (int i = 0; i < glbTexByIndex.Count; i++) {
-            var gm = gltf.GetMaterial(i);
+            var gm = await gltf.GetMaterialAsync(i);   // sync GetMaterial can return an unused instance
             if (gm == null) continue;
             if (i < glbMatNames.Count && glbMatNames[i] != null) gm.name = glbMatNames[i];
             var gt = glbTexByIndex[i];
