@@ -40,8 +40,9 @@ public partial class PeakRoadGame {
         var local = new Vector3[pts.Count];
         for (int i = 0; i < pts.Count; i++) {
             var w = frame.TransformPoint(new Vector3(pts[i].x + 250f, 5f, pts[i].y + 250f));
-            seaWorld[i] = new Vector2(w.x, w.z); local[i] = w;
+            seaWorld[i] = new Vector2(w.x, w.z);
             if (i == 0) seaY = w.y;
+            local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
         }
         var root = new GameObject("SeaCircuit").transform;
         root.SetParent(worldRoot != null ? worldRoot : transform, false);
