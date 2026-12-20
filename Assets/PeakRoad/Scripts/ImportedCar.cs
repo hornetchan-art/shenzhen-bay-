@@ -308,11 +308,14 @@ public static class ImportedCar {
     static bool IsPaintCandidate(Material m, out bool textured) {
         string n = m.name.ToLowerInvariant();
         textured = TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null || LookupGlbTex(m.name) != null;
-        if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")) return true;
         foreach (var w in NotPaint) if (n.Contains(w)) return false;
-        if (textured) return true;
-        Color c = m.color;
-        return (c.r + c.g + c.b) / 3f > 0.25f;   // bright flat colour only; dark trim stays
+        // main body only (lan 2026-12-20: recolour the main body colour,
+        // not the whole car): every textured material used to become paint
+        // with its own main colour, so trim/livery parts dyed too. Only
+        // body-named materials are paint now (Valkyrie body = misc/ext).
+        return n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")
+            || n.Contains("_ext") || n.Contains("exterior") || n.Contains("misc")
+            || n.Contains("shell") || n.Contains("colour") || n.Contains("color");
     }
     // Recolour by the texture's main colour only (lan, 2026-12-19): the
     // dominant colour cluster of the base map (128x128 blit + histogram,
