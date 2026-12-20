@@ -92,6 +92,7 @@ public partial class PeakRoadGame {
 
     // ------------------------------------------------------------ load / save
     void LoadEditor() {
+        BuildSeaCircuit();
         edRoot = new GameObject("CityEditor").transform;
         edRoot.SetParent(worldRoot != null ? worldRoot : transform, false);
         edLoaded = true;
@@ -552,6 +553,7 @@ public partial class PeakRoadGame {
     // tiles (flat). Returns false when the car is not on one.
     bool EditorSurface(Vector2 p, float ys, out float h, out bool fast) {
         h = 0f; fast = false;
+        if (SeaCircuitSurface(p, ys, out h)) { fast = true; return true; }
         bool found = false;
         foreach (var placed in edPlaced) {
             var it = placed.item;
