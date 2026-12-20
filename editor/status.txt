@@ -1,0 +1,4 @@
+editor_00_pause: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=36 wall=233s · 553 绘制 · 1.42M 三角 · 1985 MB
+editor: 20 items, save round-trip 20, surface on start straight ok=True fast=True h=-18.3
+editor_01_build: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=107 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=42 wall=294s · 681 绘制 · 0.24M 三角 · 1997 MB
+editor_02_driving: s=596.0 v=34.9 d=0.00 y=-18.5 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=170 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/280509 broken=0 frame=132 wall=1184s · 666 绘制 · 1.35M 三角 · 2017 MB
