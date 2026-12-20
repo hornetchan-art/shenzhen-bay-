@@ -229,6 +229,20 @@ public static class ImportedCar {
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
             Status = "GLB 场景生成失败"; return false;
         }
+        // glTFast names every URP material 'UrpLit' (the placeholder), so
+        // name matching cannot find the embedded texture (Valkyrie 贴图0).
+        // GetMaterial(i) is the Unity material for glTF material i: restore
+        // its real name and decoded base-colour texture by index.
+        for (int i = 0; i < glbTexByIndex.Count; i++) {
+            var gm = gltf.GetMaterial(i);
+            if (gm == null) continue;
+            if (i < glbMatNames.Count && glbMatNames[i] != null) gm.name = glbMatNames[i];
+            var gt = glbTexByIndex[i];
+            if (gt != null && gm.HasProperty("_BaseMap") && gm.GetTexture("_BaseMap") == null) {
+                gm.SetTexture("_BaseMap", gt);
+                gm.mainTexture = gt;
+            }
+        }
         FixMaterials(parent);
         return true;
     }
@@ -489,6 +503,8 @@ public static class ImportedCar {
     [Serializable] class GlbImage { public string name; public int bufferView = -1; public string mimeType; }
     [Serializable] class GlbBufferView { public int byteOffset; public int byteLength; }
     static readonly Dictionary<string, Texture2D> glbTexByMat = new Dictionary<string, Texture2D>();
+    static readonly List<Texture2D> glbTexByIndex = new List<Texture2D>();
+    static readonly List<string> glbMatNames = new List<string>();
     static string NormName(string n) {
         var sb = new System.Text.StringBuilder();
         foreach (char c in (n ?? "").ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
@@ -503,7 +519,7 @@ public static class ImportedCar {
         return null;
     }
     static void ExtractGlbTextures(byte[] bytes) {
-        glbTexByMat.Clear();
+        glbTexByMat.Clear(); glbTexByIndex.Clear(); glbMatNames.Clear();
         try {
             if (bytes.Length < 20 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) return;  // 'glTF'
             int jsonLen = (int)BitConverter.ToUInt32(bytes, 12);
@@ -513,6 +529,7 @@ public static class ImportedCar {
             int binOff = 20 + jsonLen + 8;   // BIN chunk header
             var decoded = new Texture2D[root.images.Length];
             for (int i = 0; i < root.materials.Length; i++) {
+                glbTexByIndex.Add(null); glbMatNames.Add(root.materials[i].name);
                 var m = root.materials[i];
                 int ti = m.pbrMetallicRoughness?.baseColorTexture?.index ?? -1;
                 if (ti < 0 || root.textures == null || ti >= root.textures.Length) continue;
@@ -530,6 +547,7 @@ public static class ImportedCar {
                     tex.wrapMode = TextureWrapMode.Repeat; tex.anisoLevel = 4;
                     decoded[ii] = tex;
                 }
+                glbTexByIndex[i] = decoded[ii];
                 glbTexByMat[NormName(m.name)] = decoded[ii];
                 if (root.images[ii].name != null) glbTexByMat[NormName(root.images[ii].name)] = decoded[ii];
                 // glTFast may name the Unity material after the mesh
