@@ -65,7 +65,7 @@ public partial class PeakRoadGame {
         var kerbRed = Urp.Lit(new Color(0.75f, 0.12f, 0.10f), 0f, 0.2f);
         var kerbWhite = Urp.Lit(Color.white, 0f, 0.2f);
         for (int i = 0; i < local.Length; i++) {
-            var a = local[i]; var b = local[(i + 1) % n];
+            var a = local[i]; var b = local[(i + 1) % local.Length];
             var mid = (a + b) * 0.5f; var d = b - a; d.y = 0f;
             float len = d.magnitude; if (len < 0.1f) continue;
             float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
