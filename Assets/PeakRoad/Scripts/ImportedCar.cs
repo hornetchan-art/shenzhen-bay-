@@ -505,6 +505,7 @@ public static class ImportedCar {
     static readonly List<string> glbMatNames = new List<string>();
     static readonly List<int> glbPrimMats = new List<int>();   // material index per primitive, scene order
     static void AssignGlbTexturesByPrimitive(Transform parent) {
+        Debug.Log($"ImportedCar: assign textures prims={glbPrimMats.Count} mats={glbTexByIndex.Count} textured={glbTexByIndex.FindAll(t => t != null).Count}");
         if (glbPrimMats.Count == 0) return;
         var rends = parent.GetComponentsInChildren<Renderer>(true);
         int slots = 0; foreach (var r in rends) slots += r.sharedMaterials.Length;
