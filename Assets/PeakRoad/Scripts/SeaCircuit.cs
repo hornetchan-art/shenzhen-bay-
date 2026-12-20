@@ -39,7 +39,7 @@ public partial class PeakRoadGame {
         seaWorld = new Vector2[pts.Count];
         var local = new Vector3[pts.Count];
         for (int i = 0; i < pts.Count; i++) {
-            var w = frame.TransformPoint(new Vector3(pts[i].x + 250f, 5f, pts[i].y + 250f));
+            var w = frame.TransformPoint(new Vector3(pts[i].x + 950f, 5f, pts[i].y - 50f));
             seaWorld[i] = new Vector2(w.x, w.z);
             if (i == 0) seaY = w.y;
             local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
