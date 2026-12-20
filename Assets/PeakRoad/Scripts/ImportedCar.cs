@@ -417,6 +417,7 @@ public static class ImportedCar {
         for (int i = 0; i < 240; i++) {   // ~4 s at 60 fps
             await Task.Yield();
             if (holder == null) return;
+            AssignGlbTexturesByPrimitive(holder.transform);
             FixMaterials(holder.transform);
             SyncPendingTextures();
         }
@@ -518,10 +519,17 @@ public static class ImportedCar {
             var ms = r.sharedMaterials; bool changed = false;
             for (int j = 0; j < ms.Length; j++, k++) {
                 int mi = glbPrimMats[k];
-                if (mi < 0 || mi >= glbTexByIndex.Count || ms[j] == null) continue;
+                if (mi < 0 || mi >= glbTexByIndex.Count) continue;
                 var tex = glbTexByIndex[mi];
                 if (tex == null && glbMatNames[mi] == null) continue;
-                var m = new Material(ms[j]);
+                // already assigned (recheck loop runs this repeatedly)
+                if (ms[j] != null && ms[j].name == glbMatNames[mi] &&
+                    (tex == null || TexOf(ms[j], "_BaseMap", "_MainTex") != null)) continue;
+                // glTFast material slots can still be null right after
+                // instantiation; the real material lands later and replaces
+                // sharedMaterials, so this also runs from the recheck loop
+                var m = ms[j] != null ? new Material(ms[j])
+                                      : Urp.Lit(Color.white, 0.1f, 0.6f);
                 if (glbMatNames[mi] != null) m.name = glbMatNames[mi];
                 if (tex != null && m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") == null) {
                     m.SetTexture("_BaseMap", tex); m.mainTexture = tex;
