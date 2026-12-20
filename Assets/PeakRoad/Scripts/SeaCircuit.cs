@@ -45,7 +45,7 @@ public partial class PeakRoadGame {
             local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
         }
         var root = new GameObject("SeaCircuit").transform;
-        root.SetParent(worldRoot != null ? worldRoot : transform, false);
+        // no parent: worldRoot rotation shears world-space segment boxes
         // platform: grass slab under the whole layout + concrete rim
         float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
         foreach (var p in seaWorld) {
