@@ -145,7 +145,7 @@ public class SmokeTest : MonoBehaviour {
         t = Time.realtimeSinceStartup;
         while (ImportedCar.LoadedPath != texPath && Time.realtimeSinceStartup - t < 30f)
             yield return null;
-        for (int i = 0; i < 30; i++) yield return null;   // late texture assignment window
+        for (int i = 0; i < 300 && ImportedCar.TexturedCount(holder.transform) == 0; i++) yield return null;
         int textured = ImportedCar.TexturedCount(holder.transform);
         bool texOk = ImportedCar.LoadedPath == texPath && textured > 0;
         Debug.Log($"SMOKE import textured glb ok={texOk} texturedMats={textured} status={ImportedCar.Status}");

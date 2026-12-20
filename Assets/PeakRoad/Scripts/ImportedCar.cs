@@ -216,10 +216,16 @@ public static class ImportedCar {
     // shader graphs are pulled in by the placeholder materials in
     // Resources/gltfast_placeholders (glTFast's documented approach;
     // Always Included all-variants is too much for this build).
+    // glTFast owns the textures/materials it creates; the importer must stay
+    // alive for the cached car's lifetime or its async texture loads can be
+    // dropped with it (Valkyrie: 63 material slots, 贴图0, lan 2026-12-20)
+    static GLTFast.GltfImport keepAlive;
     static async Task<bool> LoadGlb(string path, Transform parent) {
         var gltf = new GLTFast.GltfImport();
         byte[] bytes = await Task.Run(() => File.ReadAllBytes(path));   // large GLB: keep the UI alive
+        ExtractGlbTextures(bytes);   // own decode of embedded images, by material name
         if (!await gltf.Load(bytes)) { Status = "GLB 解析失败"; return false; }
+        keepAlive = gltf;
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
             Status = "GLB 场景生成失败"; return false;
         }
@@ -253,7 +259,11 @@ public static class ImportedCar {
                 slots++;
                 if (ms[i] == null) { ms[i] = Urp.Lit(new Color(0.5f, 0.5f, 0.52f), 0.1f, 0.6f); changed = true; continue; }
                 string sh = ms[i].shader != null ? ms[i].shader.name : "";
-                if (sh.StartsWith("PeakRoad/")) continue;
+                if (sh.StartsWith("PeakRoad/")) {
+                    if (TexOf(ms[i], "_BaseMap", "_MainTex") == null && LookupGlbTex(ms[i].name) is Texture fb
+                        && ms[i].HasProperty("_BaseMap")) ms[i].SetTexture("_BaseMap", fb);
+                    continue;
+                }
                 if (sh == "Universal Render Pipeline/Lit") {
                     // already converted (FBX/KN5 path, or a previous pass):
                     // paint candidates still need the recolour treatment
@@ -289,7 +299,7 @@ public static class ImportedCar {
     }
     static bool IsPaintCandidate(Material m, out bool textured) {
         string n = m.name.ToLowerInvariant();
-        textured = TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null;
+        textured = TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null || LookupGlbTex(m.name) != null;
         if (n.Contains("paint") || n.Contains("body") || n.Contains("carpaint")) return true;
         foreach (var w in NotPaint) if (n.Contains(w)) return false;
         if (textured) return true;
@@ -349,7 +359,7 @@ public static class ImportedCar {
     }
     static Material PaintVersion(Material m) {
         if (!IsPaintCandidate(m, out bool textured)) return m;
-        if (textured) return MakePaint(TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex"), m.name + " paint");
+        if (textured) return MakePaint(TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") ?? LookupGlbTex(m.name), m.name + " paint");
         if (!paintOrig.ContainsKey(m)) paintOrig[m] = m.color;
         return m;
     }
@@ -403,6 +413,8 @@ public static class ImportedCar {
             FixMaterials(holder.transform);
             SyncPendingTextures();
         }
+        if (holder != null && LoadedPath.Length > 0)
+            Status = "已导入 " + Path.GetFileName(LoadedPath) + " · 贴图" + TexturedCount(holder.transform);
     }
 
     static Texture TexOf(Material m, params string[] names) {
@@ -434,7 +446,7 @@ public static class ImportedCar {
         if (n.Contains("glass") || n.Contains("window") || col.a < 0.6f) {
             var g = Urp.CarGlass(); g.name = src.name; return g;
         }
-        var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex");
+        var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex") ?? LookupGlbTex(src.name);
         if (tex != null && IsPaintCandidateName(src.name)) {
             var pm = MakePaint(tex, src.name + " paint");
             pendingTex.Add((src, pm));
@@ -459,6 +471,71 @@ public static class ImportedCar {
         return m;
     }
 
+
+
+    // ---- embedded GLB textures, decoded ourselves ----
+    // Root cause of 贴图0: conversion captured a null base-colour texture
+    // from the glTFast material and the late assignment never landed on the
+    // converted material. Decoding the GLB's own images and matching them
+    // to materials by name does not depend on glTFast's texture timing.
+    [Serializable] class GlbRoot {
+        public GlbMaterial[] materials; public GlbTexture[] textures;
+        public GlbImage[] images; public GlbBufferView[] bufferViews;
+    }
+    [Serializable] class GlbMaterial { public string name; public GlbPbr pbrMetallicRoughness; }
+    [Serializable] class GlbPbr { public GlbTexRef baseColorTexture; }
+    [Serializable] class GlbTexRef { public int index = -1; }
+    [Serializable] class GlbTexture { public int source = -1; }
+    [Serializable] class GlbImage { public string name; public int bufferView = -1; public string mimeType; }
+    [Serializable] class GlbBufferView { public int byteOffset; public int byteLength; }
+    static readonly Dictionary<string, Texture2D> glbTexByMat = new Dictionary<string, Texture2D>();
+    static string NormName(string n) {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in (n ?? "").ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
+        return sb.ToString().Replace("etcpng", "").Replace("png", "").Replace("jpg", "");
+    }
+    static Texture2D LookupGlbTex(string matName) {
+        string key = NormName(matName);
+        if (key.Length == 0) return null;
+        if (glbTexByMat.TryGetValue(key, out var t)) return t;
+        foreach (var kv in glbTexByMat)
+            if (kv.Key.Length > 4 && (key.Contains(kv.Key) || kv.Key.Contains(key))) return kv.Value;
+        return null;
+    }
+    static void ExtractGlbTextures(byte[] bytes) {
+        glbTexByMat.Clear();
+        try {
+            if (bytes.Length < 20 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) return;  // 'glTF'
+            int jsonLen = (int)BitConverter.ToUInt32(bytes, 12);
+            string json = System.Text.Encoding.UTF8.GetString(bytes, 20, jsonLen);
+            var root = JsonUtility.FromJson<GlbRoot>(json);
+            if (root?.materials == null || root.images == null || root.bufferViews == null) return;
+            int binOff = 20 + jsonLen + 8;   // BIN chunk header
+            var decoded = new Texture2D[root.images.Length];
+            for (int i = 0; i < root.materials.Length; i++) {
+                var m = root.materials[i];
+                int ti = m.pbrMetallicRoughness?.baseColorTexture?.index ?? -1;
+                if (ti < 0 || root.textures == null || ti >= root.textures.Length) continue;
+                int ii = root.textures[ti].source;
+                if (ii < 0 || ii >= root.images.Length) continue;
+                if (decoded[ii] == null) {
+                    int bv = root.images[ii].bufferView;
+                    if (bv < 0 || bv >= root.bufferViews.Length) continue;
+                    var view = root.bufferViews[bv];
+                    var data = new byte[view.byteLength];
+                    Array.Copy(bytes, binOff + view.byteOffset, data, 0, view.byteLength);
+                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                    if (!tex.LoadImage(data)) { UnityEngine.Object.Destroy(tex); continue; }
+                    tex.name = root.images[ii].name ?? m.name;
+                    tex.wrapMode = TextureWrapMode.Repeat; tex.anisoLevel = 4;
+                    decoded[ii] = tex;
+                }
+                glbTexByMat[NormName(m.name)] = decoded[ii];
+                if (root.images[ii].name != null) glbTexByMat[NormName(root.images[ii].name)] = decoded[ii];
+            }
+            Debug.Log($"ImportedCar: embedded GLB textures decoded {glbTexByMat.Count} material keys");
+        } catch (Exception ex) { Debug.LogWarning("ImportedCar GLB textures: " + ex.Message); }
+    }
 
     // ---------------- FBX via native ufbx ----------------
 #if UNITY_IOS && !UNITY_EDITOR
