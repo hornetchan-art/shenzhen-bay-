@@ -54,6 +54,7 @@ public partial class PeakRoadGame {
         }
         var plat = GameObject.CreatePrimitive(PrimitiveType.Cube);
         plat.name = "platform"; plat.transform.SetParent(root, false);
+        plat.transform.rotation = Quaternion.identity;
         plat.transform.position = new Vector3((minX + maxX) / 2, seaY - 3f, (minZ + maxZ) / 2);
         plat.transform.localScale = new Vector3(maxX - minX + 160f, 6f, maxZ - minZ + 160f);
         plat.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.32f, 0.45f, 0.28f), 0f, 0.1f);
@@ -63,7 +64,7 @@ public partial class PeakRoadGame {
         var asphaltMat = Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f);
         var kerbRed = Urp.Lit(new Color(0.75f, 0.12f, 0.10f), 0f, 0.2f);
         var kerbWhite = Urp.Lit(Color.white, 0f, 0.2f);
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < local.Length; i++) {
             var a = local[i]; var b = local[(i + 1) % n];
             var mid = (a + b) * 0.5f; var d = b - a; d.y = 0f;
             float len = d.magnitude; if (len < 0.1f) continue;
