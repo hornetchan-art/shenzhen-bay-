@@ -1,0 +1,134 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Sea circuit (lan 2026-12-20): Zhuhai International Circuit layout shape
+// (long main straight, tight T1, esses, back straight, final corners -
+// layout only, no ZIC name/branding) built on a platform on the sea in
+// front of Chunsun, at the marked spot south of the tower. Drivable via
+// the same surface hook as editor track pieces; not part of the OSM
+// network (no traffic/navigation).
+public partial class PeakRoadGame {
+    // centreline in Shenzhen-local metres, scaled to ~1.5 km lap
+    static readonly Vector2[] SeaPts = {
+        new Vector2(250,-1750), new Vector2(1150,-1750), new Vector2(1380,-1780),
+        new Vector2(1450,-1900), new Vector2(1330,-1980), new Vector2(1150,-1950),
+        new Vector2(1000,-2050), new Vector2(820,-2000), new Vector2(700,-2120),
+        new Vector2(480,-2150), new Vector2(300,-2080), new Vector2(180,-1950),
+        new Vector2(220,-1830),
+    };
+    Vector2[] seaWorld; float seaY; bool seaBuilt;
+    public bool SeaCircuitBuilt => seaBuilt;
+
+    void BuildSeaCircuit() {
+        if (seaBuilt || world == null || world.ShenzhenRoot == null) return;
+        seaBuilt = true;
+        var frame = world.ShenzhenRoot;
+        // smooth closed centreline (Catmull-Rom, 8 subdivisions)
+        var pts = new List<Vector2>();
+        int n = SeaPts.Length;
+        for (int i = 0; i < n; i++) {
+            var p0 = SeaPts[(i + n - 1) % n]; var p1 = SeaPts[i];
+            var p2 = SeaPts[(i + 1) % n]; var p3 = SeaPts[(i + 2) % n];
+            for (int k = 0; k < 8; k++) {
+                float t = k / 8f, t2 = t * t, t3 = t2 * t;
+                pts.Add(0.5f * ((2f * p1) + (-p0 + p2) * t +
+                        (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                        (-p0 + 3f * p1 - 3f * p2 + p3) * t3));
+            }
+        }
+        seaWorld = new Vector2[pts.Count];
+        var local = new Vector3[pts.Count];
+        for (int i = 0; i < pts.Count; i++) {
+            var w = frame.TransformPoint(new Vector3(pts[i].x, 2f, pts[i].y));
+            seaWorld[i] = new Vector2(w.x, w.z); local[i] = w;
+            if (i == 0) seaY = w.y;
+        }
+        var root = new GameObject("SeaCircuit").transform;
+        root.SetParent(worldRoot != null ? worldRoot : transform, false);
+        // platform: grass slab under the whole layout + concrete rim
+        float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+        foreach (var p in seaWorld) {
+            minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
+            minZ = Mathf.Min(minZ, p.y); maxZ = Mathf.Max(maxZ, p.y);
+        }
+        var plat = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        plat.name = "platform"; plat.transform.SetParent(root, false);
+        plat.transform.position = new Vector3((minX + maxX) / 2, seaY - 3f, (minZ + maxZ) / 2);
+        plat.transform.localScale = new Vector3(maxX - minX + 160f, 6f, maxZ - minZ + 160f);
+        plat.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.32f, 0.45f, 0.28f), 0f, 0.1f);
+        Destroy(plat.GetComponent<Collider>());
+        // asphalt ribbon + red/white kerbs + barriers, one mesh each
+        var verts = new List<Vector3>(); var tris = new List<int>();
+        var kVerts = new List<Vector3>(); var kTris = new List<int>(); var kCols = new List<Color>();
+        int m = local.Length;
+        for (int i = 0; i < m; i++) {
+            var c = local[i]; var nx = local[(i + 1) % m]; var pv = local[(i + m - 1) % m];
+            var dir = (nx - pv); dir.y = 0; dir.Normalize();
+            var right = new Vector3(dir.z, 0, -dir.x);
+            verts.Add(c - right * 7f + Vector3.up * 0.32f);
+            verts.Add(c + right * 7f + Vector3.up * 0.32f);
+            int a = i * 2, b = ((i + 1) % m) * 2;
+            tris.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+            foreach (var side in new[] { -1f, 1f }) {
+                int baseI = kVerts.Count;
+                kVerts.Add(c + right * (side * 7f) + Vector3.up * 0.34f);
+                kVerts.Add(c + right * (side * 8.2f) + Vector3.up * 0.34f);
+                var col = (i / 2) % 2 == 0 ? new Color(0.8f, 0.12f, 0.1f) : Color.white;
+                kCols.Add(col); kCols.Add(col);
+                if (i > 0) {
+                    int pa = baseI - 4 + (side > 0 ? 2 : 0);
+                    kTris.AddRange(new[] { pa, baseI, pa + 1, pa + 1, baseI, baseI + 1 });
+                }
+            }
+        }
+        MakeMesh(root, "asphalt", verts, tris, null, Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f));
+        MakeMesh(root, "kerbs", kVerts, kTris, kCols, Urp.Lit(Color.white, 0f, 0.2f));
+        // start gantry on the main straight
+        var s0 = local[8]; var s1 = local[16];
+        var sd = (s1 - s0); sd.y = 0; sd.Normalize();
+        var sr = new Vector3(sd.z, 0, -sd.x);
+        foreach (var side in new[] { -1f, 1f }) {
+            var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            post.transform.SetParent(root, false);
+            post.transform.position = s0 + sr * (side * 9f) + Vector3.up * 4f;
+            post.transform.localScale = new Vector3(0.6f, 8f, 0.6f);
+            post.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.75f, 0.78f, 0.8f), 0.4f, 0.5f);
+            Destroy(post.GetComponent<Collider>());
+        }
+        var beam = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        beam.transform.SetParent(root, false);
+        beam.transform.position = s0 + Vector3.up * 8f;
+        beam.transform.rotation = Quaternion.LookRotation(sd);
+        beam.transform.localScale = new Vector3(19f, 1.2f, 0.6f);
+        beam.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.1f, 0.55f, 0.3f), 0f, 0.4f);
+        Destroy(beam.GetComponent<Collider>());
+        Debug.Log($"SeaCircuit: platform + {m}-point Zhuhai-layout ribbon at y={seaY:0.0}, centre {seaWorld[0]}");
+    }
+
+    static void MakeMesh(Transform parent, string name, List<Vector3> v, List<int> t,
+                         List<Color> cols, Material mat) {
+        var go = new GameObject(name); go.transform.SetParent(parent, false);
+        var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        mesh.SetVertices(v); mesh.SetTriangles(t, 0);
+        if (cols != null) mesh.SetColors(cols);
+        mesh.RecalculateNormals(); mesh.RecalculateBounds();
+        go.AddComponent<MeshFilter>().mesh = mesh;
+        go.AddComponent<MeshRenderer>().material = mat;
+    }
+
+    // drivable surface: within 7.6 m of the centreline (asphalt + kerb)
+    bool SeaCircuitSurface(Vector2 p, float ys, out float h) {
+        h = seaY + 0.32f;
+        if (!seaBuilt || seaWorld == null) return false;
+        if (ys < seaY - 3f || ys > seaY + 6f) return false;
+        float best = 7.6f * 7.6f;
+        for (int i = 0; i < seaWorld.Length; i++) {
+            var a = seaWorld[i]; var b = seaWorld[(i + 1) % seaWorld.Length];
+            var ab = b - a; float len2 = ab.sqrMagnitude;
+            float t = len2 > 0 ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
+            float d2 = (p - (a + ab * t)).sqrMagnitude;
+            if (d2 < best) return true;
+        }
+        return false;
+    }
+}

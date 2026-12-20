@@ -22,9 +22,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator; road = the road-bug spots (Linux); trees = tree spots before/after (Linux); sign = the road signs at 13 real places (Linux); ground = plan-image ground zones (Linux)"
+        description: "route = shots along the route; hud = HUD screenshots (Linux); sim = HUD screenshots in the iOS Simulator; road = the road-bug spots (Linux); trees = tree spots before/after (Linux); sign = the road signs at 13 real places (Linux); ground = plan-image ground zones (Linux); editor = city editor (Linux)"
         type: choice
-        options: [route, hud, sim, road, trees, sign, ground]
+        options: [route, hud, sim, road, trees, sign, ground, editor]
         default: route
 
 permissions:
@@ -121,6 +121,7 @@ jobs:
           if [ "${{ inputs.mode }}" = trees ]; then SW=1280 SH=720; run trees 6300 -corridor -force-vulkan -autoshot-trees; exit 0; fi
           if [ "${{ inputs.mode }}" = sign ]; then SW=1280 SH=720; run sign 7200 -corridor -force-vulkan -autoshot-signs; exit 0; fi
           if [ "${{ inputs.mode }}" = ground ] || [ "${{ github.ref_name }}" = groundshot-ci ]; then SW=1280 SH=720; run ground 3600 -corridor -force-vulkan -autoshot-ground; exit 0; fi
+          if [ "${{ inputs.mode }}" = editor ]; then SW=1266 SH=585; run editor 3600 -corridor -force-vulkan -autoshot-gui -autoshot-editor -safe-insets 0.0557,0.0557,0.0538,0; exit 0; fi
           run corridor 4500 -corridor -force-vulkan
           # the fallback only when the first run drew nothing at all (the old Present stall);
           # a run stopped at the time limit keeps the shots it took
@@ -139,7 +140,7 @@ jobs:
           git add -A
           git commit -q -m "autoshot ${{ github.sha }}"
           # main publishes to `autoshot`, other branches to `autoshot-<branch>` (mode hud: `hudshot...`, road: `roadshot...`, trees: `treeshot...`, sign: `signshot...`)
-          base=autoshot; { [ "${{ inputs.mode }}" = ground ] || [ "${{ github.ref_name }}" = groundshot-ci ]; } && base=groundshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot; [ "${{ inputs.mode }}" = road ] && base=roadshot; [ "${{ inputs.mode }}" = trees ] && base=treeshot; [ "${{ inputs.mode }}" = sign ] && base=signshot
+          base=autoshot; { [ "${{ inputs.mode }}" = ground ] || [ "${{ github.ref_name }}" = groundshot-ci ]; } && base=groundshot; [ "${{ inputs.mode }}" = editor ] && base=editorshot; [ "${{ inputs.mode }}" = hud ] && base=hudshot; [ "${{ inputs.mode }}" = road ] && base=roadshot; [ "${{ inputs.mode }}" = trees ] && base=treeshot; [ "${{ inputs.mode }}" = sign ] && base=signshot
           dest=$base; [ "${{ github.ref_name }}" != main ] && dest="$base-${{ github.ref_name }}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "autoshot:$dest"
 

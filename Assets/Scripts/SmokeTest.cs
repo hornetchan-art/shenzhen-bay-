@@ -54,6 +54,12 @@ public class SmokeTest : MonoBehaviour {
                     Debug.Log("SMOKE binhai " + game.ProbeRoute(200));
                     Debug.Log("SMOKE binhai " + game.ProbeObstacles(out int blockedB));   // piers and trunks are solid
                     ok &= blockedB == 0;
+                    // city editor: sample circuit builds, save round-trips,
+                    // track surface is drivable (never written to the save)
+                    string ed = game.EditorTestScene();
+                    Debug.Log("SMOKE binhai " + ed);
+                    ok &= ed.Contains("round-trip 20") && ed.Contains("ok=True") && ed.Contains("fast=True") && ed.Contains("flat=0.00");
+                    game.EditorTestExit();
                 }
                 if (map == "corridor") {
                     Debug.Log("SMOKE corridor " + game.ProbeRoute(400));
@@ -70,6 +76,9 @@ public class SmokeTest : MonoBehaviour {
                     for (int kind = 0; kind < 3 && signsOk; kind++)
                         for (int region = 0; region < 2; region++) signsOk &= sg.Count(kind, region) > 0;
                     ok &= signsOk;
+                    Debug.Log($"SMOKE corridor approach aprons {game.WorldApproachAprons} endcaps {game.WorldBridgeEndCaps} bridgeEnds {game.WorldBridgeEnds}");
+                    ok &= game.WorldApproachAprons > 100;
+                    ok &= game.WorldApproachAprons + game.WorldBridgeEndCaps >= game.WorldBridgeEnds;   // scan rule: every bridge end finished, no square step
                     // drive a little at each checkpoint: bridge, highway, Ting Kau, Tsing Kwai, harbour tunnel exit, Peak Road
                     foreach (var f in new[] { 0.12f, 0.201f, 0.386f, 0.561f, 0.731f, 0.86f, 0.948f, 0.99f }) {
                         game.TeleportForTest(f * game.RouteLength);
@@ -108,7 +117,7 @@ public class SmokeTest : MonoBehaviour {
     // and load (glTFast) in the player - both were silently IL2CPP-stripped
     // when only referenced by reflection ("glTFast 未装入" / "7z 组件未装入").
     static System.Collections.IEnumerator ImportCheck(System.Action<bool> done) {
-        const string glb64 = "Z2xURgIAAADUAgAAjAIAAEpTT057ImFzc2V0IjogeyJ2ZXJzaW9uIjogIjIuMCJ9LCAic2NlbmUiOiAwLCAic2NlbmVzIjogW3sibm9kZXMiOiBbMF19XSwgIm5vZGVzIjogW3sibWVzaCI6IDB9XSwgIm1lc2hlcyI6IFt7InByaW1pdGl2ZXMiOiBbeyJhdHRyaWJ1dGVzIjogeyJQT1NJVElPTiI6IDB9LCAiaW5kaWNlcyI6IDEsICJtYXRlcmlhbCI6IDB9XX1dLCAibWF0ZXJpYWxzIjogW3sicGJyTWV0YWxsaWNSb3VnaG5lc3MiOiB7ImJhc2VDb2xvckZhY3RvciI6IFsxLCAwLCAwLCAxXSwgIm1ldGFsbGljRmFjdG9yIjogMC4xLCAicm91Z2huZXNzRmFjdG9yIjogMC41fX1dLCAiYWNjZXNzb3JzIjogW3siYnVmZmVyVmlldyI6IDAsICJjb21wb25lbnRUeXBlIjogNTEyNiwgImNvdW50IjogMywgInR5cGUiOiAiVkVDMyIsICJtaW4iOiBbLTEsIDAsIDBdLCAibWF4IjogWzEsIDEsIDBdfSwgeyJidWZmZXJWaWV3IjogMSwgImNvbXBvbmVudFR5cGUiOiA1MTIzLCAiY291bnQiOiAzLCAidHlwZSI6ICJTQ0FMQVIifV0sICJidWZmZXJWaWV3cyI6IFt7ImJ1ZmZlciI6IDAsICJieXRlT2Zmc2V0IjogMCwgImJ5dGVMZW5ndGgiOiA2fV0sICJidWZmZXJzIjogW3siYnl0ZUxlbmd0aCI6IDQ0fV19LAAAAEJJTgAAAIC/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAEAAgAAAA==";
+        const string glb64 = "Z2xURgIAAACQAgAASAIAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwic2NlbmUiOjAsInNjZW5lcyI6W3sibm9kZXMiOlswXX1dLCJub2RlcyI6W3sibWVzaCI6MH1dLCJtZXNoZXMiOlt7InByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjB9LCJpbmRpY2VzIjoxLCJtYXRlcmlhbCI6MH1dfV0sIm1hdGVyaWFscyI6W3sicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMSwwLDAsMV0sIm1ldGFsbGljRmFjdG9yIjowLjEsInJvdWdobmVzc0ZhY3RvciI6MC41fX1dLCJhY2Nlc3NvcnMiOlt7ImJ1ZmZlclZpZXciOjAsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozLCJ0eXBlIjoiVkVDMyIsIm1pbiI6Wy0xLDAsMF0sIm1heCI6WzEsMSwwXX0seyJidWZmZXJWaWV3IjoxLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MywidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6MzZ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjozNiwiYnl0ZUxlbmd0aCI6Nn1dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjo0NH1dfSAgICwAAABCSU4AAACAvwAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIAAAA=";
         const string z764 = "N3q8ryccAARpSLoPyAEAAAAAAAAVAAAAAAAAAC7/db7gAtMBXV0AM5sGldn4/xYCsm1YsHiup2+jrCFA99sNKMOQbt0UNQkPX37p4gMXr5vALV55HkHtAsIiDrfNJbYapdgtYMyjzohM6lSs6BjCCWlXRUlKKrBGF8KWr0PvhT8CB8760vTNZ/g3qkorhgnU7cS7FlxnxBrYoAWw7awfHdOcsJAiI+R/3j6Sos0tuZbwL7LgegIvemF/SOtSpLxcMR6GjFM/N6eQI/6Tt+6fwqyYTJTITJFhBea9HgsoT2NVFCZ31Ps3ZZ2z4GyEtG3HXotgdsU9zuz/v8efnpLOm4f9a8AX+h/BWG9C8diDPt0+wqlKVweafcrTIQn5Ow2ZLFqwxdrNRqNcmSIHWA45e6kI6GAaIYYtGa/gnQJiw31x8Ir1D+XIKnedKxpNn5IM3aGW0aAX76utEtsS3z0U4nUHirbZZxpb6z8xXNeUeQtXrVdu9rXmmvyLQ36bAIxCgSyIAADgAGAAW10AAIEzB64P1ToOxlck0c/j92TRWslv34CaU9nIR6LtdQNEVF09ITaOL8HT0qFjNW+cV9U7FiKr2Kn3gf72OSM0O/jhOvvU7+vaGJyDIZuTcs5B02XtjXV50AAAAAAXBoFlAQljAAcLAQABISEBGAxhAAA=";
         string dir = Application.persistentDataPath;
         string glbPath = System.IO.Path.Combine(dir, "smoke_testcar.glb");
@@ -134,8 +143,30 @@ public class SmokeTest : MonoBehaviour {
                     m.shader.name.StartsWith("glTF")) pink++;
         bool loadOk = ImportedCar.LoadedPath == glbPath && renderers > 0 && pink == 0;
         Debug.Log($"SMOKE import glb load ok={loadOk} renderers={renderers} pinkMats={pink} status={ImportedCar.Status}");
+        // textured GLB (embedded PNG, Valkyrie-style material name): the
+        // base-colour texture must survive conversion off the glTFast
+        // shader graph (lan's imported Valkyrie showed no texture)
+        const string texGlb64 = "Z2xURgIAAACEBQAAkAQAAEpTT057ImFzc2V0IjogeyJ2ZXJzaW9uIjogIjIuMCJ9LCAic2NlbmUiOiAwLCAic2NlbmVzIjogW3sibm9kZXMiOiBbMF19XSwgIm5vZGVzIjogW3sibWVzaCI6IDAsICJuYW1lIjogIkxPRF9BX0JPRFlfbW1fbWlzYyJ9XSwgIm1lc2hlcyI6IFt7InByaW1pdGl2ZXMiOiBbeyJhdHRyaWJ1dGVzIjogeyJQT1NJVElPTiI6IDAsICJOT1JNQUwiOiAxLCAiVEVYQ09PUkRfMCI6IDJ9LCAiaW5kaWNlcyI6IDMsICJtYXRlcmlhbCI6IDB9XX1dLCAibWF0ZXJpYWxzIjogW3sibmFtZSI6ICIyMDIwX2FzdG9ubWFydGluX3ZhbGt5cmllX21pc2MuZXRjLnBuZyIsICJwYnJNZXRhbGxpY1JvdWdobmVzcyI6IHsiYmFzZUNvbG9yVGV4dHVyZSI6IHsiaW5kZXgiOiAwfSwgIm1ldGFsbGljRmFjdG9yIjogMC41LCAicm91Z2huZXNzRmFjdG9yIjogMC41fX1dLCAidGV4dHVyZXMiOiBbeyJzb3VyY2UiOiAwfV0sICJpbWFnZXMiOiBbeyJidWZmZXJWaWV3IjogNCwgIm1pbWVUeXBlIjogImltYWdlL3BuZyIsICJuYW1lIjogIm1pc2MuZXRjIn1dLCAiYWNjZXNzb3JzIjogW3siYnVmZmVyVmlldyI6IDAsICJjb21wb25lbnRUeXBlIjogNTEyNiwgImNvdW50IjogNCwgInR5cGUiOiAiVkVDMyIsICJtaW4iOiBbLTEsIDAsIDBdLCAibWF4IjogWzEsIDEsIDBdfSwgeyJidWZmZXJWaWV3IjogMSwgImNvbXBvbmVudFR5cGUiOiA1MTI2LCAiY291bnQiOiA0LCAidHlwZSI6ICJWRUMzIn0sIHsiYnVmZmVyVmlldyI6IDIsICJjb21wb25lbnRUeXBlIjogNTEyNiwgImNvdW50IjogNCwgInR5cGUiOiAiVkVDMiJ9LCB7ImJ1ZmZlclZpZXciOiAzLCAiY29tcG9uZW50VHlwZSI6IDUxMjMsICJjb3VudCI6IDYsICJ0eXBlIjogIlNDQUxBUiJ9XSwgImJ1ZmZlclZpZXdzIjogW3siYnVmZmVyIjogMCwgImJ5dGVPZmZzZXQiOiAwLCAiYnl0ZUxlbmd0aCI6IDQ4fSwgeyJidWZmZXIiOiAwLCAiYnl0ZU9mZnNldCI6IDQ4LCAiYnl0ZUxlbmd0aCI6IDQ4fSwgeyJidWZmZXIiOiAwLCAiYnl0ZU9mZnNldCI6IDk2LCAiYnl0ZUxlbmd0aCI6IDMyfSwgeyJidWZmZXIiOiAwLCAiYnl0ZU9mZnNldCI6IDEyOCwgImJ5dGVMZW5ndGgiOiAxMn0sIHsiYnVmZmVyIjogMCwgImJ5dGVPZmZzZXQiOiAxNDAsICJieXRlTGVuZ3RoIjogNzV9XSwgImJ1ZmZlcnMiOiBbeyJieXRlTGVuZ3RoIjogMjE1fV19ICAg2AAAAEJJTgAAAIC/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AACAPwAAAAAAAIC/AACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAACAPwAAgD8AAAAAAACAPwAAAQACAAAAAgADAIlQTkcNChoKAAAADUlIRFIAAAAEAAAABAgGAAAAqfGefgAAABJJREFUeJxj+M/A8B+EkSCpAgA0SB/hA64EAAAAAABJRU5ErkJgggA=";
+        string texPath = System.IO.Path.Combine(dir, "smoke_texcar.glb");
+        System.IO.File.WriteAllBytes(texPath, System.Convert.FromBase64String(texGlb64));
+        ImportedCar.LoadedPath = "";
+        ImportedCar.LoadInto(holder, texPath);
+        t = Time.realtimeSinceStartup;
+        while (ImportedCar.LoadedPath != texPath && Time.realtimeSinceStartup - t < 30f)
+            yield return null;
+        for (int i = 0; i < 300 && ImportedCar.TexturedCount(holder.transform) == 0; i++) yield return null;
+        int textured = ImportedCar.TexturedCount(holder.transform);
+        // recolour must reach the imported paint material (Valkyrie dark
+        // paint could not be recoloured, lan 2026-12-20)
+        for (int i = 0; i < 600 && ImportedCar.PaintCount(holder.transform) == 0; i++) yield return null;
+        int paintBefore = CarPaint.Index;
+        CarPaint.Index = 3; ImportedCar.RefreshPaint(holder.transform);
+        int paintMats = ImportedCar.PaintCount(holder.transform);
+        CarPaint.Index = paintBefore; ImportedCar.RefreshPaint(holder.transform);
+        bool texOk = ImportedCar.LoadedPath == texPath && textured > 0 && paintMats > 0;
+        Debug.Log($"SMOKE import textured glb ok={texOk} texturedMats={textured} paintMats={paintMats} status={ImportedCar.Status}");
         Destroy(holder);
-        done(extractOk && loadOk);
+        done(extractOk && loadOk && texOk);
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }

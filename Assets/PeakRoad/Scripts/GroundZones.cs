@@ -40,7 +40,7 @@ public static class GroundZones {
         szOffset = new Vector4(off.x, off.z, 0f, 0f);
         Shader.SetGlobalVector("_ShenzhenOffset", szOffset);
         BuildZoneMask(city);
-        int lake = BuildChunsunLake(parent, height, open, groundLift);
+        int lake = 0;   // Chunsun lake removed (lan 2026-12-20: too many bugs)
         int trees = PlantZoneTrees(parent, city, height, open, groundLift);
         Debug.Log($"GroundZones: plan-image zones, lake {lake} tris, zone trees {trees}, offset {off.x:0},{off.z:0}");
         foreach (var m in mats) if (m != null && m.HasProperty("_ZoneRect"))
@@ -107,88 +107,7 @@ public static class GroundZones {
         foreach (var m in mats) Apply(m);
     }
 
-    // irregular lake in front of Chunsun (680,-798), as in the plan image: blob
-    // outline, sand inner rim, stone promenade outer rim, turquoise reflective
-    // water (same PeakRoad/Water shader as the sea, calmer and brighter)
-    static float LakeRadius(float a) => 1f + 0.10f * Mathf.Sin(3f * a + 1.1f) + 0.06f * Mathf.Sin(5f * a + 0.4f) + 0.03f * Mathf.Sin(8f * a);
-    static Vector3 LakePoint(float a, float f, float y) {
-        float r = LakeRadius(a) * f;
-        return new Vector3(680f + Mathf.Cos(a) * 430f * r, y, -1120f + Mathf.Sin(a) * 155f * r);
-    }
-    // Sunken lake at the marked spot (centre 680,-1120, same outline): water
-    // 1.1 m below the surrounding ground, basin floor under it, sloped bank and
-    // stone promenade at ground level. TerrainBlend discards the flat ground
-    // inside the outline so the basin shows. Water/bank triangles that fall on
-    // a road are dropped (OpenRoads.OnRoad + 3 m margin) so no road is blocked
-    // or covered; the basin floor stays whole under the asphalt.
-    static bool NearRoad(OpenRoads open, float x, float z) =>
-        open != null && (open.OnRoad(new Vector2(x, z)) || open.OnRoad(new Vector2(x + 3f, z)) ||
-                         open.OnRoad(new Vector2(x - 3f, z)) || open.OnRoad(new Vector2(x, z + 3f)) ||
-                         open.OnRoad(new Vector2(x, z - 3f)));
-    static float LakeF(float x, float z) {
-        float dx = (x - 680f) / 430f, dz = (z + 1120f) / 155f;
-        float a = Mathf.Atan2(dz, dx);
-        return Mathf.Sqrt(dx * dx + dz * dz) / LakeRadius(a);
-    }
-    static int BuildChunsunLake(Transform parent, Func<float, float, float> height, OpenRoads open, float lift) {
-        float groundY = (height != null ? height(680f, -1120f) : 0f) + lift;
-        float waterY = groundY - 1.1f;
-        int tris = 0, dropped = 0;
-        // water + basin floor on a 10 m grid, clipped to the blob outline
-        foreach (var (y, col, name, clipRoad) in new[] {
-                     (waterY, Color.clear, "ChunsunLake", true),
-                     (groundY - 1.8f, new Color(0.16f, 0.20f, 0.16f), "LakeBasin", false) }) {
-            var mk = new MeshKit();
-            const float step = 10f;
-            int nx = 104, nz = 40;
-            var idx = new int[nx + 1, nz + 1];
-            for (int j = 0; j <= nz; j++) for (int i = 0; i <= nx; i++)
-                idx[i, j] = mk.Vertex(new Vector3(680f - 520f + i * step, y, -1120f - 200f + j * step));
-            for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) {
-                float cx = 680f - 520f + (i + 0.5f) * step, cz = -1120f - 200f + (j + 0.5f) * step;
-                if (LakeF(cx, cz) > 1f) continue;
-                if (clipRoad && NearRoad(open, cx, cz)) { dropped++; continue; }
-                mk.Quad(idx[i, j], idx[i, j + 1], idx[i + 1, j], idx[i + 1, j + 1]);   // +y winding
-                if (name == "ChunsunLake") tris += 2;
-            }
-            Material mat;
-            if (name == "ChunsunLake") {
-                mat = Urp.Water(new Color(0.10f, 0.42f, 0.45f));
-                mat.SetColor("_Deep", new Color(0.008f, 0.11f, 0.17f));
-                mat.SetColor("_Shallow", new Color(0.02f, 0.38f, 0.36f));
-                mat.SetFloat("_Strength", 0.32f); mat.SetFloat("_Tile", 30f); mat.SetFloat("_Speed", 0.22f);
-                mat.SetFloat("_Smooth", 0.97f); mat.SetFloat("_FresnelMax", 0.68f);
-            } else mat = Urp.Lit(col, 0f, 0.1f);
-            var go = MeshKit.Object(name, mk.Build(name), mat, parent);
-            go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-        // sloped bank (water edge up to ground) + stone promenade, road-clipped
-        Rim(parent, open, 0.995f, 1.05f, waterY - 0.25f, groundY + 0.10f, new Color(0.72f, 0.68f, 0.54f), "LakeBank");
-        Rim(parent, open, 1.05f, 1.13f, groundY + 0.10f, groundY + 0.16f, new Color(0.74f, 0.73f, 0.69f), "LakeStonePromenade");
-        Debug.Log($"GroundZones lake sunken: ground {groundY:0.0} water {waterY:0.0}, road cells dropped {dropped}");
-        return tris;
-    }
-    static void Rim(Transform parent, OpenRoads open, float f0, float f1, float y0, float y1, Color col, string name) {
-        const int seg = 160;
-        var mk = new MeshKit();
-        var inner = new int[seg]; var outer = new int[seg];
-        for (int i = 0; i < seg; i++) {
-            float a = i * 6.283185f / seg;
-            inner[i] = mk.Vertex(LakePoint(a, f0, y0));
-            outer[i] = mk.Vertex(LakePoint(a, f1, y1));
-        }
-        for (int i = 0; i < seg; i++) {
-            int i2 = (i + 1) % seg;
-            var c = LakePoint((i + 0.5f) * 6.283185f / seg, (f0 + f1) * 0.5f, 0f);
-            if (NearRoad(open, c.x, c.z)) continue;   // never cover a road
-            mk.Quad(inner[i], inner[i2], outer[i], outer[i2]);
-        }
-        var go = MeshKit.Object(name, mk.Build(name), Urp.Lit(col, 0f, 0.18f), parent);
-        go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        go.GetComponent<MeshRenderer>().receiveShadows = true;
-    }
-
-    // trees: golf course (plan image), around the lake, along the curved coast
+    // trees: golf course (plan image) and along the curved coast
     static int PlantZoneTrees(Transform parent, CityBuilder city, Func<float, float, float> height, OpenRoads open, float lift) {
         var trees = new GameObject("ZoneTrees").AddComponent<TreeImpostors>();
         trees.transform.SetParent(parent, false);
@@ -207,11 +126,6 @@ public static class GroundZones {
                 TryAdd(new Vector2(x + (float)(rnd.NextDouble() - 0.5) * 30f,
                                    z + (float)(rnd.NextDouble() - 0.5) * 30f), 7f, 13f);
             }
-        for (int i = 0; i < 72; i++) {                                  // lake ring
-            float a = i * 6.283185f / 72f;
-            var p = LakePoint(a, 1.30f + 0.08f * (float)rnd.NextDouble(), 0f);
-            TryAdd(new Vector2(p.x, p.z), 6f, 10f);
-        }
         for (float x = 500f; x < 4400f; x += 55f)                      // coast promenade
             TryAdd(new Vector2(x + (float)(rnd.NextDouble() - 0.5) * 20f, CoastY(x) + 30f), 6f, 11f);
         trees.Build();

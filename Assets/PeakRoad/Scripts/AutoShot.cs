@@ -90,6 +90,13 @@ public partial class AutoShot : MonoBehaviour {
             Application.Quit(0);
             yield break;
         }
+        if (merged && System.Array.IndexOf(args, "-autoshot-editor") >= 0) {
+            yield return EditorSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         if (merged && System.Array.IndexOf(args, "-autoshot-ground") >= 0) {
             yield return GroundSpots(dir, game, log, clock);
             File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
@@ -278,6 +285,7 @@ public partial class AutoShot : MonoBehaviour {
             ("road_22_whc_tubes", 44390f, 0, 0, 0, new[] { "chase" }),
             ("road_23_ting_kau_notch", 30260f, 0, 0, 0, new[] { "high" }),
             ("road_24_glenealy_robinson", 49000f, 0, 0, 0, new[] { "high" }),
+            ("road_25_keyuan_bridge_joint", 2800f, 0, 0, 0, new[] { "chase", "low", "high" }),
         };
         foreach (var sp in spots) {
             phase = "road " + sp.name;
@@ -382,6 +390,8 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_03_golf_aerial", new Vector3(3500f, 750f, -650f), new Vector3(3500f, 0f, 1150f)),
             ("ground_04_lake_ground", new Vector3(120f, 14f, -1330f), new Vector3(760f, 18f, -1030f)),
             ("ground_05_stone_city", new Vector3(300f, 420f, -350f), new Vector3(300f, 0f, 650f)),
+            ("ground_06_sea_circuit_aerial", new Vector3(850f, 900f, -2750f), new Vector3(850f, 0f, -1950f)),
+            ("ground_07_sea_circuit_ground", new Vector3(300f, 16f, -1720f), new Vector3(1200f, 4f, -1780f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
@@ -391,6 +401,29 @@ public partial class AutoShot : MonoBehaviour {
             yield return Shot(dir, sp.name, game, log, clock);
         }
         game.enabled = true;
+    }
+
+    // city editor v1: pause sheet entry, editor overlay with a hand-built
+    // circuit on empty grass, then driving on that circuit
+    IEnumerator EditorSpots(string dir, PeakRoadGame game, StringWriter log, Stopwatch clock) {
+        game.hud = true;
+        game.Teleport(0.011f * game.RouteLength);
+        yield return Frames(3);
+        game.SetPausedForTest(true);
+        yield return Frames(12);   // sheet slide-in
+        yield return Shot(dir, "editor_00_pause", game, log, clock);
+        game.SetPausedForTest(false);
+        string report = game.EditorTestScene();
+        log.WriteLine(report);
+        Debug.Log("AUTOSHOT " + report);
+        yield return Frames(6);
+        yield return Shot(dir, "editor_01_build", game, log, clock);
+        game.EditorTestExit();
+        game.EditorTestDrive();
+        game.autoGas = true;
+        yield return Frames(90);   // 3 s at fixed step: down the start straight
+        game.autoGas = false;
+        yield return Shot(dir, "editor_02_driving", game, log, clock);
     }
 
     static IEnumerator Frames(int n) {

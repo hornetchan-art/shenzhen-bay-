@@ -31,6 +31,9 @@ public partial class CorridorWorld : MonoBehaviour {
     public float Geoid { get; private set; }
     public int PeakRoadIndex { get; private set; } = -1;
     public int SegmentCount => segs.Count;
+    public int ApproachAprons { get; private set; }   // bridge-to-ground approach ramps drawn (LoadRoads)
+    public int BridgeEndCaps { get; private set; }    // bridge ends with no continuation: sloped end caps
+    public int BridgeEnds { get; private set; }       // scan rule: Aprons + EndCaps must cover every bridge end
 
     // halfs: the half width per point (roads.bytes HWD1 trailer: tapered where ways join end to end;
     // width / 2 without it). width stays the way's OSM width (traffic lanes). sidewalk: the drawn
@@ -964,6 +967,174 @@ public partial class CorridorWorld : MonoBehaviour {
                     j0 = j1;
                 }
             }
+        }
+
+        // approach aprons (lan device screenshots 2026-12-20, Keyuan South Rd and
+        // another Shenzhen small bridge): where a bridge way ends on a ground road
+        // the deck ribbon stopped square - narrower than the approach, parapets
+        // ending in a concrete face, and the baked ground surface (sidewalk
+        // paving) humped across the joint, so the connection read as a step/gap
+        // even though the baked centreline heights differ by only 0.02 m. Draw a
+        // smooth asphalt ramp over the first 22 m of the ground continuation:
+        // width tapers bridge half -> ground half, the profile keeps the bridge
+        // slope then blends into the ground profile (deviation capped), skirts
+        // close the sides, and the parapet tapers down to a kerb over 14 m
+        // instead of stopping square. Visual only: Query heights are unchanged
+        // (they were already continuous), the apron sits 6 cm -> 2 cm over the
+        // baked surface so the paving hump no longer crosses the carriageway.
+        {
+            var endsAt = new Dictionary<long, List<(int road, bool start)>>();
+            for (int w = 0; w < n; w++) {
+                var rp = Roads[w].pts;
+                if ((Roads[w].flags & PeakRoadFlag) != 0 || rp.Length < 2) continue;
+                foreach (var start in new[] { true, false }) {
+                    long k = PointKey(rp[start ? 0 : rp.Length - 1]);
+                    if (!endsAt.TryGetValue(k, out var l)) endsAt[k] = l = new List<(int, bool)>();
+                    l.Add((w, start));
+                }
+            }
+            float[] stationD = { -8f, -4f, 0f, 3f, 6f, 10f, 15f, 22f };
+            int nApproach = 0, nEndCap = 0, nBridgeEnds = 0;
+            for (int w = 0; w < n; w++) {
+                var info = Roads[w]; var pts = info.pts; int np = pts.Length;
+                if ((info.flags & (BridgeFlag | TunnelFlag | PeakRoadFlag)) != BridgeFlag || np < 2) continue;
+                for (int e = 0; e < 2; e++) {
+                    bool last = e == 1; int ie = last ? np - 1 : 0, ia = last ? np - 2 : 1;
+                    var pe = pts[ie];
+                    // bridge direction of travel out of the joint, and its slope
+                    var bdir = new Vector2(pe.x - pts[ia].x, pe.z - pts[ia].z);
+                    float blen = bdir.magnitude; if (blen < 1e-3f) continue;
+                    bdir /= blen;
+                    float bslope = (pe.y - pts[ia].y) / blen;
+                    // best-aligned ground continuation sharing the end point
+                    int cw = -1; bool cstart = true; float bestDot = -0.2f;   // turning joints still need an apron (lan screenshot 2026-12-20)
+                    nBridgeEnds++;
+                    endsAt.TryGetValue(PointKey(pe), out var cand); cand ??= new List<(int, bool)>();
+                    foreach (var (ow, ostart) in cand) {
+                        if (ow == w || (Roads[ow].flags & 3) != 0) continue;
+                        var op = Roads[ow].pts; if (op.Length < 2) continue;
+                        var od = new Vector2(op[ostart ? 1 : op.Length - 2].x - pe.x,
+                                             op[ostart ? 1 : op.Length - 2].z - pe.z);
+                        if (od.magnitude < 1e-3f) continue;
+                        float dot = Vector2.Dot(bdir, od.normalized);
+                        if (dot > bestDot) { bestDot = dot; cw = ow; cstart = ostart; }
+                    }
+                    if (cw < 0) {
+                        // scan rule (lan 2026-12-20): a road end at a bridge must finish with a
+                        // taper/ramp/end cap, never a square step. No ground continuation:
+                        // sloped asphalt end cap 6 m long, width tapering to 60%, dropping
+                        // 0.5 m, parapets tapering to kerb height along it.
+                        var ak2 = Kit(kits, pe); var wk2 = Kit(walls, pe);
+                        var right2 = new Vector3(bdir.y, 0f, -bdir.x);
+                        float deckY2 = pe.y + roadLift[w][ie], half2 = info.halfs[ie];
+                        int tpl2 = Template(info.lanes, (info.flags & OneWayFlag) != 0, InShenzhen(pe));
+                        var white2 = new Color32(255, 255, 255, 255);
+                        int pL = -1, pR = -1;
+                        foreach (float d in new[] { -4f, 0f, 3f, 6f }) {
+                            float y = deckY2 + bslope * d - (d > 0f ? 0.5f * Smooth01(d / 6f) : 0f) + 0.03f;
+                            float half = half2 * (d > 0f ? Mathf.Lerp(1f, 0.6f, d / 6f) : 1f);
+                            var c = new Vector3(pe.x + bdir.x * d, y, pe.z + bdir.y * d);
+                            int l = ak2.Vertex(c - right2 * half, new Vector2((tpl2 + 0.02f) / Templates, d / 12f), white2);
+                            int r = ak2.Vertex(c + right2 * half, new Vector2((tpl2 + 0.98f) / Templates, d / 12f), white2);
+                            if (pL >= 0) ak2.Quad(pL, l, pR, r);
+                            pL = l; pR = r;
+                            foreach (var side in new[] { -1f, 1f }) {
+                                if (d >= 6f) continue;
+                                float h = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d) / 6f));
+                                var ec = c + right2 * (side * half);
+                                var e2 = new Vector3(pe.x + bdir.x * (d + 3f), y - 0.15f, pe.z + bdir.y * (d + 3f)) + right2 * (side * half * 0.85f);
+                                Face4(wk2, ec, e2, ec + Vector3.up * h, e2 + Vector3.up * h * 0.6f, -right2 * side);
+                            }
+                        }
+                        nEndCap++; continue;
+                    }
+                    var cinfo = Roads[cw]; var cpts = cinfo.pts; int cnp = cpts.Length;
+                    // sample the continuation at stationD (position, right, half, y)
+                    var stPos = new Vector3[stationD.Length];
+                    var stRight = new Vector3[stationD.Length];
+                    var stHalf = new float[stationD.Length];
+                    var stY = new float[stationD.Length];
+                    float walked = 0f; int seg = 0;
+                    for (int si = 0; si < stationD.Length; si++) {
+                        float want = Mathf.Max(0f, stationD[si]);
+                        while (seg + 1 < cnp - 1) {
+                            int i0 = cstart ? seg : cnp - 1 - seg, i1 = cstart ? seg + 1 : cnp - 2 - seg;
+                            float sl = new Vector2(cpts[i1].x - cpts[i0].x, cpts[i1].z - cpts[i0].z).magnitude;
+                            if (walked + sl >= want) break;
+                            walked += sl; seg++;
+                        }
+                        int a0 = cstart ? seg : cnp - 1 - seg, a1 = cstart ? seg + 1 : cnp - 2 - seg;
+                        float segLen = Mathf.Max(1e-3f, new Vector2(cpts[a1].x - cpts[a0].x, cpts[a1].z - cpts[a0].z).magnitude);
+                        float t = Mathf.Clamp01((want - walked) / segLen);
+                        stPos[si] = Vector3.Lerp(cpts[a0], cpts[a1], t);
+                        stRight[si] = Vector3.Lerp(roadRight[cw][a0], roadRight[cw][a1], t).normalized;
+                        stHalf[si] = Mathf.Lerp(cinfo.halfs[a0], cinfo.halfs[a1], t);
+                        stY[si] = stPos[si].y + Mathf.Lerp(roadLift[cw][a0], roadLift[cw][a1], t);
+                    }
+                    for (int si = 0; si < stationD.Length; si++) if (stationD[si] < 0f) {
+                        // bridge side of the joint: the apron must start on the deck, not at
+                        // the square end, or the transverse sidewalk slab stays exposed
+                        float back = -stationD[si];
+                        stPos[si] = new Vector3(pe.x - bdir.x * back, pe.y - bslope * back, pe.z - bdir.y * back);
+                        stRight[si] = stRight[2]; stHalf[si] = info.halfs[ie];
+                        stY[si] = pe.y - bslope * back + roadLift[w][ie];
+                    }
+                    if (Vector2.Distance(new Vector2(stPos[stationD.Length - 1].x, stPos[stationD.Length - 1].z),
+                                         new Vector2(pe.x, pe.z)) < 6f) continue;   // continuation too short
+                    float bHalf = info.halfs[ie], deckY = pe.y + roadLift[w][ie];
+                    int tpl = Template(info.lanes, (info.flags & OneWayFlag) != 0, InShenzhen(pe));
+                    float uL = (tpl + 0.02f) / Templates, uR = (tpl + 0.98f) / Templates;
+                    var ak = Kit(kits, pe); var wk = Kit(walls, pe);
+                    var white = new Color32(255, 255, 255, 255);
+                    int prevL = -1, prevR = -1;
+                    var edgeL = new Vector3[stationD.Length]; var edgeR = new Vector3[stationD.Length];
+                    var topY = new float[stationD.Length]; var halfAt = new float[stationD.Length];
+                    for (int si = 0; si < stationD.Length; si++) {
+                        float d = stationD[si];
+                        float blend = Smooth01(Mathf.Max(0f, d) / 15f);
+                        float y = Mathf.Lerp(deckY + bslope * d, stY[si], blend);
+                        y = Mathf.Clamp(y, stY[si] - 0.05f, stY[si] + 0.35f);
+                        // cover the transverse baked sidewalk slab at the joint (device
+                        // screenshot: concrete strip across the carriageway), fading both ways
+                        y += 0.16f * Mathf.Clamp01(1f - Mathf.Abs(d) / 10f) + 0.02f;
+                        float half = Mathf.Max(bHalf, stHalf[si]) + cinfo.sidewalk * 0.5f
+                                     + 0.3f * Mathf.Clamp01(1f - Mathf.Abs(d) / 12f);
+                        topY[si] = y; halfAt[si] = half;
+                        var c = new Vector3(stPos[si].x, y, stPos[si].z);
+                        edgeL[si] = c - stRight[si] * half; edgeR[si] = c + stRight[si] * half;
+                        int l = ak.Vertex(edgeL[si], new Vector2(uL, d / 12f), white);
+                        int r = ak.Vertex(edgeR[si], new Vector2(uR, d / 12f), white);
+                        if (prevL >= 0) ak.Quad(prevL, l, prevR, r);
+                        prevL = l; prevR = r;
+                    }
+                    // side skirts + parapet taper, per side where the bridge parapet is drawn
+                    foreach (var side in new[] { -1f, 1f }) {
+                        if (!EndSampleDrawn(w, last, side)) continue;
+                        for (int si = 0; si + 1 < stationD.Length; si++) {
+                            float d0 = stationD[si], d1 = stationD[si + 1];
+                            var e0 = side < 0 ? edgeL[si] : edgeR[si];
+                            var e1 = side < 0 ? edgeL[si + 1] : edgeR[si + 1];
+                            var out0 = stRight[si] * side; var out1 = stRight[si + 1] * side;
+                            // skirt: apron edge down 0.6 m, closing the wedge gap
+                            Face4(wk, e0 + Vector3.down * 0.6f, e1 + Vector3.down * 0.6f, e0, e1, out0);
+                            if (d0 >= 14f) continue;
+                            // parapet taper: 0.85 m at the joint -> kerb height at 14 m
+                            float h0 = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d0) / 14f));
+                            float h1 = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d1) / 14f));
+                            var i0 = e0 + out0 * 0.02f; var i1 = e1 + out1 * 0.02f;
+                            var o0 = e0 + out0 * (Out + 0.02f); var o1 = e1 + out1 * (Out + 0.02f);
+                            var mid = (i0 + i1) * 0.5f;
+                            if (d0 >= 6f && OtherCarriageway(new Vector2(mid.x, mid.z), topY[si], w)) continue;   // side road crosses, past the joint
+                            Face4(wk, i0, i1, i0 + Vector3.up * h0, i1 + Vector3.up * h1, -out0);
+                            Face4(wk, i0 + Vector3.up * h0, i1 + Vector3.up * h1, o0 + Vector3.up * h0, o1 + Vector3.up * h1, Vector3.up);
+                            Face4(wk, o0 + Vector3.down * 0.6f, o1 + Vector3.down * 0.6f, o0 + Vector3.up * h0, o1 + Vector3.up * h1, out0);
+                        }
+                    }
+                    nApproach++;
+                }
+            }
+            ApproachAprons = nApproach; BridgeEndCaps = nEndCap; BridgeEnds = nBridgeEnds;
+            Debug.Log($"CorridorWorld: {nApproach} bridge approach aprons + {nEndCap} end caps = {nApproach + nEndCap}/{nBridgeEnds} bridge ends finished (scan rule: no square step)");
         }
         tApron = swLoad.ElapsedTicks - t0;
         pointUse = null; candStamp = null;   // only the apron test and the barrier candidates read them
