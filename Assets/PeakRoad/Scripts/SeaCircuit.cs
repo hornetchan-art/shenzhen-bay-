@@ -39,7 +39,7 @@ public partial class PeakRoadGame {
         seaWorld = new Vector2[pts.Count];
         var local = new Vector3[pts.Count];
         for (int i = 0; i < pts.Count; i++) {
-            var w = frame.TransformPoint(new Vector3(pts[i].x, 2f, pts[i].y));
+            var w = frame.TransformPoint(new Vector3(pts[i].x - 350f, 5f, pts[i].y + 450f));
             seaWorld[i] = new Vector2(w.x, w.z); local[i] = w;
             if (i == 0) seaY = w.y;
         }

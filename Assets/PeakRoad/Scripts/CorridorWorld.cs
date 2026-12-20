@@ -1079,8 +1079,8 @@ public partial class CorridorWorld : MonoBehaviour {
                         stRight[si] = stRight[2]; stHalf[si] = info.halfs[ie];
                         stY[si] = pe.y - bslope * back + roadLift[w][ie];
                     }
-                    if (Vector2.Distance(new Vector2(stPos[stationD.Length - 1].x, stPos[stationD.Length - 1].z),
-                                         new Vector2(pe.x, pe.z)) < 6f) continue;   // continuation too short
+                    // continuation too short still gets the apron (scan rule:
+                    // every bridge end finished, 30 ends were skipped here)
                     float bHalf = info.halfs[ie], deckY = pe.y + roadLift[w][ie];
                     int tpl = Template(info.lanes, (info.flags & OneWayFlag) != 0, InShenzhen(pe));
                     float uL = (tpl + 0.02f) / Templates, uR = (tpl + 0.98f) / Templates;
