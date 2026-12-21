@@ -15,8 +15,9 @@ using UnityEngine;
 // (offline count vs game_data roads: crossing samples 64 -> 17, clusters
 // 9 -> 3), raised +5 m on a BRIDGE deck (concrete slab + piers, like the
 // game's elevated roads - no grass embankment), road-style W-beam
-// guardrails both edges (no catch fencing), infield stays grassland with
-// a lake inside that grassland (not a full lagoon), and the curved white
+// guardrails both edges (no catch fencing), NO infield landscaping at
+// all (lan: 内场没有草地 赛道就是赛道 - original ground inside the loop
+// untouched, no grass/lagoon/lake added), and the curved white
 // beach on the sea/inlet edge uses a real white-sand texture
 // (Resources/white_sand_tex). The 246 m tower immediately east of
 // Chunsun (footprint x 748..794, z -780..-734) is explicitly protected:
@@ -44,15 +45,6 @@ public static class SeaCircuitArea {
         new Vector2(1110,-1705), new Vector2(1225,-1600),
         new Vector2(1275,-1520),                           // final corners over Binhai
     };
-    // the lake inside the infield grassland (lan: 湖是那块草地里的湖):
-    // ellipse in the east infield, >=54 m clear of the centreline
-    public static readonly Vector2 LakeCentre = new Vector2(1150f, -780f);
-    public const float LakeRx = 65f, LakeRz = 120f;
-    public static bool InLake(Vector2 p, float grow = 0f) {
-        float dx = (p.x - LakeCentre.x) / (LakeRx + grow);
-        float dz = (p.y - LakeCentre.y) / (LakeRz + grow);
-        return dx * dx + dz * dz < 1f;
-    }
     static Vector2[] centreline;
     // smoothed closed centreline (Catmull-Rom, 16 subdivisions, ~12 m samples,
     // min corner radius ~20 m: no polygonal kinks)
@@ -105,11 +97,9 @@ public static class SeaCircuitArea {
         }
         return inside;
     }
-    // in the infield lake water itself
-    public static bool InLagoon(Vector2 p) => InLake(p);
     public const float BuildingMargin = 25f;
     // building footprint (flat [x,z,...]) within BuildingMargin of the
-    // centreline or inside the infield lake: suppressed so the raised
+    // centreline: suppressed so the raised
     // bridge circuit fits (lan: 把建筑去掉). The tower east of Chunsun
     // is explicitly protected (lan: 不要动我这栋楼).
     public static bool BuildingSuppressed(IList<float> p) {
@@ -126,7 +116,6 @@ public static class SeaCircuitArea {
             var c0 = centroid / cnt;
             // protected: the 246 m tower immediately east of Chunsun
             if (c0.x > 735f && c0.x < 810f && c0.y > -795f && c0.y < -720f) return false;
-            if (InLake(c0, 12f)) return true;   // standing in the infield lake
         }
         for (int i = 0; i + 1 < p.Count; i += 2) {
             var v = new Vector2(p[i], p[i + 1]);
@@ -150,7 +139,7 @@ public partial class PeakRoadGame {
     const int SeaRampMerge = 80;      // centreline sample the ramp merges at
     const int SeaSpawnSample = 37;    // main straight start gantry (1300,-1050)
     Vector2[] seaWorld; float seaY; float[] seaH; float[] seaKerb; float[] seaHalf;
-    Vector2[] rampWorld; float[] rampH; float lakeY;
+    Vector2[] rampWorld; float[] rampH; 
     public bool SeaCircuitBuilt => seaBuilt;
     bool seaBuilt;
     // welcome-page "海上春笋赛道" entry: GameMenu sets this, the game then
@@ -214,19 +203,6 @@ public partial class PeakRoadGame {
             seaKerb[i] = Mathf.Lerp(1.2f, 4.0f, corner);
             seaHalf[i] = Mathf.Lerp(6.5f, 7.0f, 1f - corner);
         }
-        // infield lake level: cover the lake-bed terrain, below deck level
-        var lakeGround = new List<float>();
-        for (float lx = 1070f; lx <= 1230f; lx += 16f)
-            for (float lz = -920f; lz <= -640f; lz += 16f) {
-                var lp = new Vector2(lx, lz);
-                if (!SeaCircuitArea.InLake(lp)) continue;
-                var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(lx, 0f, lz));
-                lakeGround.Add(world.Ground(new Vector2(w.x, w.z)));
-            }
-        lakeGround.Sort();
-        lakeY = lakeGround.Count > 0
-            ? lakeGround[Mathf.Min(lakeGround.Count - 1, (int)(lakeGround.Count * 0.85f))] + 0.2f
-            : seaY - 5f;
 
         // access ramp centreline (Catmull-Rom through the control points)
         var rampLocal = new List<Vector2>();
@@ -255,7 +231,7 @@ public partial class PeakRoadGame {
         for (int i = 0; i < rampLocal.Count; i++) {
             float t = (float)i / (rampLocal.Count - 1);
             float h = Mathf.Lerp(rampRoadY, seaH[SeaRampMerge], SeaSmooth(t));
-            // stay a bridge over the grassland, never buried
+            // stay a bridge over the original ground, never buried
             h = Mathf.Max(h, Mathf.Min(seaH[SeaRampMerge],
                                        world.Ground(rampWorld[i]) + 0.4f));
             rampH[i] = h;
@@ -289,10 +265,6 @@ public partial class PeakRoadGame {
         if (sandTex != null) { sandMat.SetTexture("_BaseMap", sandTex); sandMat.mainTexture = sandTex; }
         var wetSandMat = Flat(new Color(0.86f, 0.82f, 0.72f), 0.25f);
         if (sandTex != null) { wetSandMat.SetTexture("_BaseMap", sandTex); wetSandMat.mainTexture = sandTex; }
-        var grassTex = Resources.Load<Texture2D>("PeakRoad/textures/ground_grass");
-        if (grassTex != null) { grassTex.wrapMode = TextureWrapMode.Repeat; }
-        var grassMat = Flat(new Color(0.75f, 0.85f, 0.65f), 0.1f);
-        if (grassTex != null) { grassMat.SetTexture("_BaseMap", grassTex); grassMat.mainTexture = grassTex; }
 
         // concrete runoff apron under/around the ribbon
         Ribbon(root, "apron", centre, side,
@@ -382,68 +354,6 @@ public partial class PeakRoadGame {
             Object.Destroy(beam2.GetComponent<Collider>());
         }
 
-        // infield GRASSLAND with a LAKE inside it (lan: 赛道是赛道
-        // 湖是那块草地里的湖): grass-textured ground inside the loop,
-        // an elliptical lake in the east infield with a white-sand shore.
-        {
-            var v = new List<Vector3>(); var t = new List<int>(); var uv = new List<Vector2>();
-            const float step = 8f;
-            for (float lx = 600f; lx < 1300f; lx += step)
-                for (float lz = -1712f; lz < -392f; lz += step) {
-                    var c = new Vector2(lx + step / 2f, lz + step / 2f);
-                    if (!SeaCircuitArea.Inside(c) || SeaCircuitArea.Dist(c) < 15f) continue;
-                    if (SeaCircuitArea.InLake(c, 10f)) continue;
-                    int b = v.Count;
-                    foreach (var q in new[] {
-                            new Vector2(lx, lz), new Vector2(lx, lz + step),
-                            new Vector2(lx + step, lz), new Vector2(lx + step, lz + step) }) {
-                        var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(q.x, 0f, q.y));
-                        v.Add(new Vector3(w.x, world.Ground(new Vector2(w.x, w.z)) + 0.18f, w.z));
-                        uv.Add(new Vector2(q.x / 14f, q.y / 14f));
-                    }
-                    t.AddRange(new[] { b, b + 1, b + 2, b + 2, b + 1, b + 3 });
-                }
-            MakeMeshUV(root, "infield grassland", v, t, uv, grassMat);
-        }
-        {
-            // lake water (ellipse fan) + white-sand shore ring, textured
-            var v = new List<Vector3>(); var t = new List<int>();
-            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(
-                new Vector3(SeaCircuitArea.LakeCentre.x, 0f, SeaCircuitArea.LakeCentre.y));
-            v.Add(new Vector3(cw.x, lakeY, cw.z));
-            const int seg = 72;
-            for (int i = 0; i <= seg; i++) {
-                float a = i / (float)seg * Mathf.PI * 2f;
-                var lp = SeaCircuitArea.LakeCentre + new Vector2(
-                    Mathf.Cos(a) * SeaCircuitArea.LakeRx, Mathf.Sin(a) * SeaCircuitArea.LakeRz);
-                var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(lp.x, 0f, lp.y));
-                v.Add(new Vector3(w.x, lakeY, w.z));
-                if (i > 0) t.AddRange(new[] { 0, i, i + 1 });
-            }
-            MakeMesh(root, "infield lake", v, t, null,
-                     Urp.Water(new Color(0.17f, 0.34f, 0.4f)));
-            var sv = new List<Vector3>(); var st = new List<int>(); var suv = new List<Vector2>();
-            for (int i = 0; i < seg; i++) {
-                float a0 = i / (float)seg * Mathf.PI * 2f;
-                float a1 = (i + 1) / (float)seg * Mathf.PI * 2f;
-                int b = sv.Count;
-                foreach (var a in new[] { a0, a1 }) {
-                    foreach (var grow in new[] { -2f, 9f }) {
-                        var lp = SeaCircuitArea.LakeCentre + new Vector2(
-                            Mathf.Cos(a) * (SeaCircuitArea.LakeRx + grow),
-                            Mathf.Sin(a) * (SeaCircuitArea.LakeRz + grow));
-                        var w = world.ShenzhenToWorld.MultiplyPoint3x4(
-                            new Vector3(lp.x, 0f, lp.y));
-                        float y = grow < 0 ? lakeY - 0.25f
-                            : Mathf.Max(lakeY + 0.35f, world.Ground(new Vector2(w.x, w.z)) + 0.22f);
-                        sv.Add(new Vector3(w.x, y, w.z));
-                        suv.Add(new Vector2(lp.x / 6f, lp.y / 6f));
-                    }
-                }
-                st.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
-            }
-            MakeMeshUV(root, "lake white sand shore", sv, st, suv, sandMat);
-        }
         BuildInletBeach(root, sandMat, wetSandMat);
 
         // road-style W-BEAM GUARDRAILS both edges (lan: 护栏也是路那种
@@ -531,7 +441,7 @@ public partial class PeakRoadGame {
         int crossN = 0; foreach (var c in cross) if (c) crossN++;
         Debug.Log($"SeaCircuit bridge: lap {SeaCircuitArea.LapLength:0} m, {n} samples, " +
                   $"shift +200E/+200N, deck +5.55 m, crossing samples {crossN}, " +
-                  $"bridge piers {pillars}, lake y {lakeY:0.0}, deck y {seaY:0.0}");
+                  $"bridge piers {pillars}, deck y {seaY:0.0}");
     }
 
     // curved white beach around the bay inlet mouth east of the circuit:
@@ -727,7 +637,7 @@ public partial class PeakRoadGame {
     }
 
     // drivable surface: asphalt + large corner kerbs at full speed, plus
-    // the Chunsun access ramp. Beach/grassland/lake are not surfaces:
+    // the Chunsun access ramp. Beach/original infield ground are not surfaces:
     // the car falls to ground/water level there (no falling through world,
     // world ground + sea handling takes over below the bridge).
     bool SeaCircuitSurface(Vector2 p, float ys, out float h) {

@@ -401,7 +401,7 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_07_sea_circuit_corner", new Vector3(760f, 42f, -560f), new Vector3(960f, 6f, -810f)),
             ("ground_08_sea_circuit_bridge", new Vector3(1380f, 60f, -1950f), new Vector3(960f, 10f, -1680f)),
             ("ground_09_sea_circuit_ramp", new Vector3(520f, 160f, -420f), new Vector3(950f, 10f, -620f)),
-            ("ground_10_sea_circuit_lake", new Vector3(1450f, 220f, -780f), new Vector3(1150f, 0f, -780f)),
+            ("ground_10_sea_circuit_infield", new Vector3(1450f, 220f, -780f), new Vector3(1150f, 0f, -780f)),
             ("ground_11_sea_circuit_beach", new Vector3(1080f, 35f, -1150f), new Vector3(1230f, 2f, -1250f)),
             ("ground_12_sea_circuit_tower", new Vector3(480f, 180f, -1080f), new Vector3(770f, 60f, -756f)),
         };
