@@ -75,7 +75,7 @@ public partial class PeakRoadGame {
             float sum = 0f;
             for (int k = -4; k <= 4; k++)
                 sum += groundYs[(i + k + pts.Count) % pts.Count];
-            seaH[i] = sum / 9f + 0.45f;
+            seaH[i] = sum / 9f + 1.0f;   // drawn terrain sits above the raster at the SE corner
             local[i] = new Vector3(seaWorld[i].x, seaH[i], seaWorld[i].y);
         }
         seaY = seaH[88];   // south tip, where the access ramp joins
@@ -92,7 +92,8 @@ public partial class PeakRoadGame {
         var roadHit = world.Query(rampWorld[rampWorld.Length - 1], roadY + 3f, false, 6f);
         if (roadHit.ok) roadY = roadHit.h;
         for (int i = 0; i < rampH.Length; i++)
-            rampH[i] = Mathf.Lerp(seaY, roadY, (float)i / (rampH.Length - 1));
+            rampH[i] = Mathf.Max(Mathf.Lerp(seaY, roadY, (float)i / (rampH.Length - 1)),
+                                 world.Ground(rampWorld[i]) + 0.8f);
         var root = new GameObject("SeaCircuit").transform;
         // MUST hang under WorldRoot (children use localPosition =
         // absolute world coords; .position would double-shift): unparented, the floating-origin
@@ -121,9 +122,9 @@ public partial class PeakRoadGame {
             Object.Destroy(seg.GetComponent<Collider>());
             var apron = GameObject.CreatePrimitive(PrimitiveType.Cube);
             apron.name = "apron"; apron.transform.SetParent(root.transform, false);
-            apron.transform.localPosition = mid + Vector3.down * 0.7f;
+            apron.transform.localPosition = mid + Vector3.down * 0.9f;
             apron.transform.rotation = rot;
-            apron.transform.localScale = new Vector3(18f, 1.2f, len + 1.5f);
+            apron.transform.localScale = new Vector3(18f, 1.8f, len + 1.5f);
             apron.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
             Object.Destroy(apron.GetComponent<Collider>());
             var side = new Vector3(d.z, 0f, -d.x).normalized;
