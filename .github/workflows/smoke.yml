@@ -3,7 +3,12 @@ name: Smoke test (headless start-up)
 # Builds the Linux player and runs it with -batchmode -nographics -smoketest: the menu must
 # appear and both maps must load without errors. Catches start-up crashes, exceptions and
 # hangs that would show as a black screen on the phone (GPU-only problems are not covered).
-on: [workflow_dispatch]
+permissions:
+  contents: write
+on:
+  push:
+    branches: [smokelog-ci]
+  workflow_dispatch:
 
 jobs:
   smoke:
@@ -51,6 +56,16 @@ jobs:
             [ -e "$f" ] && sudo cp -r --parents "$f" generated/ || true
           done
           sudo chown -R "$USER" generated
+      - name: Publish smoke log to smokelog branch
+        if: always()
+        run: |
+          mkdir -p /tmp/smokelog && cp smoke.log /tmp/smokelog/ 2>/dev/null || true
+          cd /tmp/smokelog
+          git init -q -b smokelog
+          git config user.name "smoke-bot"
+          git config user.email "smoke-bot@users.noreply.github.com"
+          git add -A && git commit -q -m "smoke log ${{ github.sha }}" || true
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "smokelog:smokelog"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
