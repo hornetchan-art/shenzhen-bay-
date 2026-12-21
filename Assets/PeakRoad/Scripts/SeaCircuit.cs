@@ -36,7 +36,7 @@ public partial class PeakRoadGame {
     static readonly Vector2[] SeaRampPts = {
         new Vector2(850,-1725), new Vector2(838,-1795), new Vector2(822,-1868),
     };
-    Vector2[] seaWorld; float seaY; bool seaBuilt;
+    Vector2[] seaWorld; float seaY; float[] seaH; bool seaBuilt;
     Vector2[] rampWorld; float[] rampH;
     public bool SeaCircuitBuilt => seaBuilt;
 
@@ -67,10 +67,18 @@ public partial class PeakRoadGame {
             seaWorld[i] = new Vector2(w.x, w.z);
             groundYs.Add(world.Ground(seaWorld[i]));
         }
-        groundYs.Sort();
-        seaY = groundYs[groundYs.Count / 2] + 0.45f;   // flat, ground-hugging
-        for (int i = 0; i < pts.Count; i++)
-            local[i] = new Vector3(seaWorld[i].x, seaY, seaWorld[i].y);
+        // per-point ground-hugging height, smoothed over +-4 samples:
+        // a single flat level at the median buried the south end under
+        // ~1.7 m of higher terrain in autoshot ground_06 (fix21 first try)
+        seaH = new float[pts.Count];
+        for (int i = 0; i < pts.Count; i++) {
+            float sum = 0f;
+            for (int k = -4; k <= 4; k++)
+                sum += groundYs[(i + k + pts.Count) % pts.Count];
+            seaH[i] = sum / 9f + 0.45f;
+            local[i] = new Vector3(seaWorld[i].x, seaH[i], seaWorld[i].y);
+        }
+        seaY = seaH[88];   // south tip, where the access ramp joins
         // access ramp: world polyline + height at each end (circuit height
         // at the top, Binhai Ave surface height at the bottom)
         rampWorld = new Vector2[SeaRampPts.Length];
@@ -101,20 +109,20 @@ public partial class PeakRoadGame {
         var kerbWhite = Urp.Lit(Color.white, 0f, 0.2f);
         for (int i = 0; i < local.Length; i++) {
             var a = local[i]; var b = local[(i + 1) % local.Length];
-            var mid = (a + b) * 0.5f; var d = b - a; d.y = 0f;
+            var mid = (a + b) * 0.5f; var d = b - a;
             float len = d.magnitude; if (len < 0.1f) continue;
-            float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            var rot = Quaternion.LookRotation(d.normalized);
             var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
             seg.name = "asphalt seg"; seg.transform.SetParent(root.transform, false);
-            seg.transform.localPosition = new Vector3(mid.x, seaY + 0.02f, mid.z);
-            seg.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            seg.transform.localPosition = mid + Vector3.up * 0.02f;
+            seg.transform.rotation = rot;
             seg.transform.localScale = new Vector3(14f, 0.6f, len + 1.5f);
             seg.GetComponent<MeshRenderer>().sharedMaterial = asphaltMat;
             Object.Destroy(seg.GetComponent<Collider>());
             var apron = GameObject.CreatePrimitive(PrimitiveType.Cube);
             apron.name = "apron"; apron.transform.SetParent(root.transform, false);
-            apron.transform.localPosition = new Vector3(mid.x, seaY - 0.7f, mid.z);
-            apron.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            apron.transform.localPosition = mid + Vector3.down * 0.7f;
+            apron.transform.rotation = rot;
             apron.transform.localScale = new Vector3(18f, 1.2f, len + 1.5f);
             apron.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
             Object.Destroy(apron.GetComponent<Collider>());
@@ -123,8 +131,8 @@ public partial class PeakRoadGame {
                 var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 kerb.name = "kerb"; kerb.transform.SetParent(root.transform, false);
                 var kp = mid + side * (7.6f * k);
-                kerb.transform.localPosition = new Vector3(kp.x, seaY + 0.05f, kp.z);
-                kerb.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                kerb.transform.localPosition = kp + Vector3.up * 0.05f;
+                kerb.transform.rotation = rot;
                 kerb.transform.localScale = new Vector3(1.2f, 0.65f, len + 0.5f);
                 kerb.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? kerbRed : kerbWhite;
                 Object.Destroy(kerb.GetComponent<Collider>());
@@ -211,15 +219,19 @@ public partial class PeakRoadGame {
                 }
             }
         }
-        if (ys < seaY - 3f || ys > seaY + 6f) return false;
-        float best = 7.6f * 7.6f;
+        float best = 7.6f * 7.6f; float bestH = 0f; bool found = false;
         for (int i = 0; i < seaWorld.Length; i++) {
             var a = seaWorld[i]; var b = seaWorld[(i + 1) % seaWorld.Length];
             var ab = b - a; float len2 = ab.sqrMagnitude;
             float t = len2 > 0 ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
             float d2 = (p - (a + ab * t)).sqrMagnitude;
-            if (d2 < best) return true;
+            if (d2 < best) {
+                best = d2; found = true;
+                bestH = Mathf.Lerp(seaH[i], seaH[(i + 1) % seaWorld.Length], t) + 0.32f;
+            }
         }
-        return false;
+        if (!found || ys < bestH - 3f || ys > bestH + 6f) return false;
+        h = bestH;
+        return true;
     }
 }
