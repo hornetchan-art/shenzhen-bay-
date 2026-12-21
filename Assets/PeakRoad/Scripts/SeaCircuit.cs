@@ -8,13 +8,16 @@ using UnityEngine;
 // the same surface hook as editor track pieces; not part of the OSM
 // network (no traffic/navigation).
 public partial class PeakRoadGame {
-    // centreline in Shenzhen-local metres, scaled to ~1.5 km lap
+    // centreline in Shenzhen-local metres, ~1.5 km lap. Mirrored east-west
+    // and moved to the marked spot on the sea in front of Chunsun
+    // (lan 2026-12-21): x 120..1390, z -1800..-1400, north edge ~150 m
+    // south of the coast arc, tight T1 at the west (shore) end.
     static readonly Vector2[] SeaPts = {
-        new Vector2(250,-1750), new Vector2(1150,-1750), new Vector2(1380,-1780),
-        new Vector2(1450,-1900), new Vector2(1330,-1980), new Vector2(1150,-1950),
-        new Vector2(1000,-2050), new Vector2(820,-2000), new Vector2(700,-2120),
-        new Vector2(480,-2150), new Vector2(300,-2080), new Vector2(180,-1950),
-        new Vector2(220,-1830),
+        new Vector2(1320,-1400), new Vector2(420,-1400), new Vector2(190,-1430),
+        new Vector2(120,-1550), new Vector2(240,-1630), new Vector2(420,-1600),
+        new Vector2(570,-1700), new Vector2(750,-1650), new Vector2(870,-1770),
+        new Vector2(1090,-1800), new Vector2(1270,-1730), new Vector2(1390,-1600),
+        new Vector2(1350,-1480),
     };
     Vector2[] seaWorld; float seaY; bool seaBuilt;
     public bool SeaCircuitBuilt => seaBuilt;
@@ -22,7 +25,6 @@ public partial class PeakRoadGame {
     void BuildSeaCircuit() {
         if (seaBuilt || world == null || world.ShenzhenRoot == null) return;
         seaBuilt = true;
-        var frame = world.ShenzhenRoot;
         // smooth closed centreline (Catmull-Rom, 8 subdivisions)
         var pts = new List<Vector2>();
         int n = SeaPts.Length;
@@ -39,26 +41,22 @@ public partial class PeakRoadGame {
         seaWorld = new Vector2[pts.Count];
         var local = new Vector3[pts.Count];
         for (int i = 0; i < pts.Count; i++) {
-            var w = frame.TransformPoint(new Vector3(pts[i].x + 950f, 5f, pts[i].y - 50f));
+            // ShenzhenToWorld was captured at load (absolute world); frame.
+            // TransformPoint would give render coords after a floating-
+            // origin recentre and double-shift under WorldRoot.
+            var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(pts[i].x, 5f, pts[i].y));
             seaWorld[i] = new Vector2(w.x, w.z);
             if (i == 0) seaY = w.y;
             local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
         }
         var root = new GameObject("SeaCircuit").transform;
-        // no parent: worldRoot rotation shears world-space segment boxes
-        // platform: grass slab under the whole layout + concrete rim
-        float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
-        foreach (var p in seaWorld) {
-            minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
-            minZ = Mathf.Min(minZ, p.y); maxZ = Mathf.Max(maxZ, p.y);
-        }
-        var plat = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        plat.name = "platform"; plat.transform.SetParent(root, false);
-        plat.transform.rotation = Quaternion.identity;
-        plat.transform.position = new Vector3((minX + maxX) / 2, seaY - 3f, (minZ + maxZ) / 2);
-        plat.transform.localScale = new Vector3(maxX - minX + 160f, 6f, maxZ - minZ + 160f);
-        plat.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.32f, 0.45f, 0.28f), 0f, 0.1f);
-        Destroy(plat.GetComponent<Collider>());
+        // MUST hang under WorldRoot: unparented, the floating-origin
+        // recentre left the circuit behind (seen on the minimap, gone
+        // when approached - lan 2026-12-21). WorldRoot only translates.
+        if (worldRoot != null) root.SetParent(worldRoot, false);
+        // no outer green platform (lan 2026-12-21): only a narrow
+        // concrete apron under the ribbon itself, on pillars over the sea
+        var apronMat = Urp.Lit(new Color(0.42f, 0.43f, 0.44f), 0f, 0.2f);
         // asphalt ribbon + red/white kerbs + barriers, one mesh each
         // asphalt ribbon as segment boxes (mesh ribbon did not render in autoshot)
         var asphaltMat = Urp.Lit(new Color(0.16f, 0.16f, 0.17f), 0f, 0.15f);
@@ -76,6 +74,21 @@ public partial class PeakRoadGame {
             seg.transform.localScale = new Vector3(14f, 0.6f, len + 1.5f);
             seg.GetComponent<MeshRenderer>().sharedMaterial = asphaltMat;
             Object.Destroy(seg.GetComponent<Collider>());
+            var apron = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            apron.name = "apron"; apron.transform.SetParent(root.transform, false);
+            apron.transform.position = new Vector3(mid.x, seaY - 0.35f, mid.z);
+            apron.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            apron.transform.localScale = new Vector3(18f, 0.5f, len + 1.5f);
+            apron.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
+            Object.Destroy(apron.GetComponent<Collider>());
+            if (i % 8 == 0) {
+                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pillar.name = "pillar"; pillar.transform.SetParent(root.transform, false);
+                pillar.transform.position = new Vector3(mid.x, seaY - 4f, mid.z);
+                pillar.transform.localScale = new Vector3(2.2f, 4f, 2.2f);
+                pillar.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
+                Object.Destroy(pillar.GetComponent<Collider>());
+            }
             var side = new Vector3(d.z, 0f, -d.x).normalized;
             for (int k = -1; k <= 1; k += 2) {
                 var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -107,7 +120,7 @@ public partial class PeakRoadGame {
         beam.transform.localScale = new Vector3(19f, 1.2f, 0.6f);
         beam.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.1f, 0.55f, 0.3f), 0f, 0.4f);
         Destroy(beam.GetComponent<Collider>());
-        Debug.Log($"SeaCircuit: platform + {n}-point Zhuhai-layout ribbon at y={seaY:0.0}, centre {seaWorld[0]}");
+        Debug.Log($"SeaCircuit: apron + {n}-point Zhuhai-layout ribbon at y={seaY:0.0}, centre {seaWorld[0]}");
     }
 
     static void MakeMesh(Transform parent, string name, List<Vector3> v, List<int> t,
@@ -119,6 +132,17 @@ public partial class PeakRoadGame {
         mesh.RecalculateNormals(); mesh.RecalculateBounds();
         go.AddComponent<MeshFilter>().mesh = mesh;
         go.AddComponent<MeshRenderer>().material = mat;
+    }
+
+    // closed centreline in world coords for the minimap road list
+    Vector3[] SeaMinimapPts() {
+        if (world == null) return null;
+        var pts = new Vector3[SeaPts.Length + 1];
+        for (int i = 0; i <= SeaPts.Length; i++) {
+            var p = SeaPts[i % SeaPts.Length];
+            pts[i] = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(p.x, 5f, p.y));
+        }
+        return pts;
     }
 
     // drivable surface: within 7.6 m of the centreline (asphalt + kerb)

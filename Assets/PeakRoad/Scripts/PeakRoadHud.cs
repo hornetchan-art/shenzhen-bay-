@@ -62,11 +62,12 @@ public partial class PeakRoadGame {
             System.Func<Vector2, bool> sea = null;
             if (world != null) {
                 int n = world.Roads.Count;
-                rs = new Vector3[n][]; major = new bool[n];
+                rs = new Vector3[n + 1][]; major = new bool[n + 1];
                 for (int i = 0; i < n; i++) {
                     var ri = world.Roads[i];
                     rs[i] = ri.pts; major[i] = ri.cls <= 2 || (ri.flags & CorridorWorld.ExpresswayFlag) != 0;
                 }
+                rs[n] = SeaMinimapPts(); major[n] = true;   // sea circuit loop
                 var w = world;
                 sea = p => w.IsWater(p);
             }
