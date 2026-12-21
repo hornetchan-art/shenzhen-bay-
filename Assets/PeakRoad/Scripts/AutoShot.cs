@@ -400,6 +400,8 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_06_sea_circuit_aerial", new Vector3(760f, 1550f, -2950f), new Vector3(760f, 0f, -1240f)),
             ("ground_07_sea_circuit_corner", new Vector3(560f, 42f, -760f), new Vector3(760f, 6f, -1010f)),
             ("ground_08_sea_circuit_bridge", new Vector3(1180f, 60f, -2150f), new Vector3(760f, 10f, -1880f)),
+            ("ground_09_sea_circuit_ramp", new Vector3(420f, 120f, -520f), new Vector3(900f, 10f, -680f)),
+            ("ground_10_sea_circuit_lagoon", new Vector3(1500f, 260f, -1250f), new Vector3(760f, 0f, -1250f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;

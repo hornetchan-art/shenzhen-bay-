@@ -18,6 +18,8 @@ public class GameMenu : MonoBehaviour {
     }
 
     public void Launch(string map) {
+        PeakRoadGame.SpawnSeaCircuit = map == "seacircuit";
+        if (map == "seacircuit") map = "binhai";   // same merged world, spawn on the circuit
         ExitGarage();   // take the 3D showroom (camera/lights) down before the game builds its own
         // All maps run the same track game; Shenzhen adds lan's OSM city as scenery, the
         // corridor puts both into one world joined by the real road network.
@@ -77,17 +79,18 @@ public class GameMenu : MonoBehaviour {
         Hud.TextShadow = 0.55f;                                    // white text over a bright poster
         const float cw = 320f, ch = 60f, gap = 10f;
         float x0 = W - Hud.SafeR - cw - 8f;
-        float top = Mathf.Max(Hud.SafeT + 6f, (H - (poster ? 300f : 332f)) / 2f);   // heading + 3 map cards + garage card
+        float top = Mathf.Max(Hud.SafeT + 6f, (H - (poster ? 370f : 402f)) / 2f);   // heading + 4 map cards + garage card
         if (!poster) Hud.Text(x0 + 4f, top + 16f, "港深实景驾驶", Hud.Cjk, 28f, Hud.Label);
         Hud.Text(x0 + 4f, top + (poster ? 16f : 40f), "选择地图", Hud.Cjk, 16f, Hud.Label);
         float cy = top + (poster ? 30f : 54f);
         if (Card(x0, cy, cw, ch, "香港 · 山顶道", "照片级实景 · 3.8 km 计时赛", Hud.Blue)) Launch("peak");
         if (Card(x0, cy + ch + gap, cw, ch, "深圳湾 · 滨海大道", "开放地图 · 7.4 km 计时赛", Hud.Cyan)) Launch("binhai");
         if (Card(x0, cy + 2f * (ch + gap), cw, ch, "深港全程 · 深圳湾→山顶", "54 km · 跨海大桥 · 隧道", Hud.Green)) Launch("corridor");
+        if (Card(x0, cy + 3f * (ch + gap), cw, ch, "海上春笋赛道", "海岛赛道 · 一圈 4.3 km · 引道在春笋", new Color(0.95f, 0.55f, 0.25f))) Launch("seacircuit");
         // car + colour live inside the garage now (the welcome pills were
         // too small for seven cars and had no room for imported ones):
         // one big direct-to-garage card showing the current vehicle
-        float gy = cy + 3f * ch + 2f * gap + 14f;
+        float gy = cy + 4f * ch + 3f * gap + 14f;
         string vehicle = CarChoice.UseImported
             ? System.IO.Path.GetFileNameWithoutExtension(CarChoice.ImportedPath)
             : CarChoice.Name;
