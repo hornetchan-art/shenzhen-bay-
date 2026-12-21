@@ -1,6 +1,6 @@
 # 进度与待办
 
-更新于 2026-12-20（bayspeed-signs-rf2 fix15 75e4f3b：桥端扫描 3418/3418、海上赛道、导入只改车身主色，见 HISTORY 末尾；main 仍 00c7236）
+更新于 2026-12-21（bayspeed-signs-rf2 fix18 e50cc5e：海上赛道镜像移到春笋前标记位置、去外圈绿地、浮动原点消失修复，见 HISTORY 末尾；main 仍 00c7236）
 原更新于 2026-12-17，`rf2-signs`（`road-fix-2` 合并 `road-signs`，给 PR #6 和 PR #7 一起合并、出一个 iPhone 包试玩）做好时。`road-fix-2`（修路机器人第二轮，立交路面交汇，PR #6，从 `trees-hd` 的 48d80a8 开）和路牌（`road-signs`，PR #7，已含 `main` 00c7236）都做完、等用户说“合并”。`road-fix`（PR #5）和 `trees-hd`（PR #4）已在 2026-12-17 合并到 `main`；`apple-hud` 已在 2026-12-15 合并到 `main`（PR #3）。还在做：车库（`garage`，导入 GLB/FBX/KN5）。
 
 ## 版本和安装包
