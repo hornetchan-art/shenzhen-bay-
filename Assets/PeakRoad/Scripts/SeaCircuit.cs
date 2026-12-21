@@ -16,15 +16,19 @@ using UnityEngine;
 // 4 (fix29: 17, fix25: 64), buildings suppressed 3, the 246 m tower
 // east of Chunsun (footprint x 748..794, z -780..-734) explicitly
 // protected, ~90 m clear of the centreline.
-// Raised +5 m on a BRIDGE deck (concrete slab + piers, no grass
-// embankment), NO infield landscaping (lan: 内场没有草地 赛道就是
-// 赛道), white-sand texture beach on the sea/inlet edge. Guardrails
-// are literally the road guardrails (lan: 就是路的护栏): the circuit
-// edges are registered in the game's Rails system (WBeamSolid - same
-// instanced W-beam geometry, posts, reflectors, material and scrape
-// collision as road guardrails, solid because it is a bridge deck:
-// the car cannot fall off). Trees on the track are moved aside, not
-// deleted. Layout only, no ZIC name/branding. Not part of OSM network.
+// Raised +5 m on a BRIDGE deck built to the ROAD BRIDGE standard
+// (lan 2026-12-22, device screenshot under the circuit with a road
+// bridge behind: "两个桥一样吗 边缘会掉落 柱子也能过 跟桥一样的
+// 建造标准 当然柱子可以少一点"): concrete parapet with the road
+// bridges' exact profile (sloped foot, 0.85 m face, outer face down
+// to the -1.1 m soffit), steel railing on top (Rails.Railing), CC0
+// concrete PBR material, twin 1.6 m square piers at longer spans
+// registered in CorridorWorld's pier collision (solid, like road
+// piers). The parapet is a solid wall (SeaContain): the car cannot
+// fall off the edge. NO infield landscaping (lan: 内场没有草地
+// 赛道就是赛道), white-sand texture beach on the sea/inlet edge.
+// Trees on the track are moved aside, not deleted. Layout only, no
+// ZIC name/branding. Not part of OSM network.
 public static class SeaCircuitArea {
     // control points, Shenzhen-local metres (x east, z north): fine-tuned
     // to lan's yellow sketch (-60 W / -80 S / -3 deg from fix29)
@@ -158,7 +162,11 @@ public partial class PeakRoadGame {
     const int SeaRampMerge = 80;      // centreline sample the ramp merges at
     const int SeaSpawnSample = 37;    // main straight start gantry (1257,-834)
     Vector2[] seaWorld; float seaY; float[] seaH; float[] seaKerb; float[] seaHalf;
-    Vector2[] rampWorld; float[] rampH; 
+    Vector2[] rampWorld; float[] rampH;
+    // placed circuit/ramp piers (centre, half size, foot, top) for the probe
+    readonly List<(Vector2 c, float hs, float foot, float top)> seaPiers =
+        new List<(Vector2, float, float, float)>();
+    int seaRailSections;
     public bool SeaCircuitBuilt => seaBuilt;
     bool seaBuilt;
     // welcome-page "海上春笋赛道" entry: GameMenu sets this, the game then
@@ -275,7 +283,12 @@ public partial class PeakRoadGame {
             return m;
         }
         var asphaltMat = Flat(new Color(0.16f, 0.16f, 0.17f), 0.15f);
-        var concreteMat = Flat(new Color(0.42f, 0.43f, 0.44f), 0.2f);
+        // same concrete as the road bridges (CorridorWorld.LoadRoads):
+        // CC0 concrete PBR, textured upright on vertical faces
+        var concreteMat = Urp.PbrSurface("concrete", new Color(1.25f, 1.25f, 1.2f),
+                                         2.5f, 0.05f, 0.35f, 1f, false);
+        if (concreteMat.HasProperty("_Walls")) concreteMat.SetFloat("_Walls", 1f);
+        if (concreteMat.HasProperty("_Cull")) concreteMat.SetFloat("_Cull", 0f);
         // white beach TEXTURE (lan: 我的白色沙滩贴图呢): procedural white
         // sand, Resources/white_sand_tex, tiled by world-metre UVs
         var sandTex = Resources.Load<Texture2D>("white_sand_tex");
@@ -285,11 +298,8 @@ public partial class PeakRoadGame {
         var wetSandMat = Flat(new Color(0.86f, 0.82f, 0.72f), 0.25f);
         if (sandTex != null) { wetSandMat.SetTexture("_BaseMap", sandTex); wetSandMat.mainTexture = sandTex; }
 
-        // concrete runoff apron under/around the ribbon
-        Ribbon(root, "apron", centre, side,
-               i => -(seaHalf[i] + seaKerb[i] + 3f), i => seaHalf[i] + seaKerb[i] + 3f,
-               -0.18f, concreteMat);
-        // asphalt
+        // asphalt (carriageway = asphalt + kerbs; the parapet stands at
+        // its edge, exactly as on a road bridge)
         Ribbon(root, "asphalt", centre, side, i => -seaHalf[i], i => seaHalf[i],
                0f, asphaltMat);
         // large red/white corner kerbs, alternating every ~12 m
@@ -313,109 +323,116 @@ public partial class PeakRoadGame {
             MakeMesh(root, sgn < 0 ? "kerb L white" : "kerb R white", whiteV, whiteT, null, kerbWhite);
         }
 
-        // BRIDGE base (lan: 赛道的底座就是桥 不要那个草坪): concrete
-        // deck slab fascia + soffit the whole lap, twin piers every ~48 m
-        // shifted off any carriageway below, like the game's elevated
-        // roads. No grass embankment anywhere.
+        // BRIDGE to the road-bridge standard (lan 2026-12-22: 两个桥
+        // 一样吗 跟桥一样的建造标准): concrete parapet with the exact
+        // CorridorWorld profile - foot +0.02 m, slope to +0.17 at 0.25 m,
+        // face +0.22 at the 0.85 m top, outer +0.47, outer face down to
+        // the soffit at deck -1.1 m - steel railing on top, twin square
+        // piers. What differed before: a 3 m concrete apron with the
+        // W-beam set 2.6 m beyond the kerb (a band the car could enter
+        // and then fall from), flat grey fascia 1.07 m deep, crossbeams
+        // road bridges do not have, piers every ~48 m with no collision.
         bool RampMouth(int i) {
             int d = Mathf.Min(Mathf.Abs(i - SeaRampMerge), n - Mathf.Abs(i - SeaRampMerge));
-            return d <= 5;
+            return d <= 3;
         }
+        float Edge(int i) => seaHalf[i] + seaKerb[i];   // carriageway edge
+        // parapet profile strips (offset beyond edge, height above deck)
+        var prof = new[] {
+            (0f, 0.01f, 0.02f, 0.01f), (0.02f, 0f, 0.17f, 0.25f),
+            (0.17f, 0.25f, 0.22f, 0.85f), (0.22f, 0.85f, 0.47f, 0.85f),
+            (0.47f, -1.1f, 0.47f, 0.85f),
+        };
         foreach (var sgn in new[] { -1f, 1f }) {
             var v = new List<Vector3>(); var t = new List<int>();
             for (int i = 0; i < n; i++) {
                 int j = (i + 1) % n;
-                float oi = sgn * (seaHalf[i] + seaKerb[i] + 3f);
-                float oj = sgn * (seaHalf[j] + seaKerb[j] + 3f);
-                int b = v.Count;
-                v.Add(centre[i] + side[i] * oi - Vector3.up * 0.18f);
-                v.Add(centre[i] + side[i] * oi - Vector3.up * 1.25f);
-                v.Add(centre[j] + side[j] * oj - Vector3.up * 0.18f);
-                v.Add(centre[j] + side[j] * oj - Vector3.up * 1.25f);
-                t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
+                if (sgn < 0 && (RampMouth(i) || RampMouth(j))) continue;   // merge opening
+                foreach (var (o0, y0, o1, y1) in prof) {
+                    int b0 = v.Count;
+                    v.Add(centre[i] + side[i] * (sgn * (Edge(i) + o0)) + Vector3.up * y0);
+                    v.Add(centre[i] + side[i] * (sgn * (Edge(i) + o1)) + Vector3.up * y1);
+                    v.Add(centre[j] + side[j] * (sgn * (Edge(j) + o0)) + Vector3.up * y0);
+                    v.Add(centre[j] + side[j] * (sgn * (Edge(j) + o1)) + Vector3.up * y1);
+                    t.AddRange(new[] { b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3 });
+                }
             }
-            MakeMesh(root, sgn < 0 ? "bridge fascia L" : "bridge fascia R", v, t, null, concreteMat);
+            MakeMesh(root, sgn < 0 ? "bridge parapet L" : "bridge parapet R", v, t, null, concreteMat);
         }
         Ribbon(root, "bridge soffit", centre, side,
-               i => -(seaHalf[i] + seaKerb[i] + 3f), i => seaHalf[i] + seaKerb[i] + 3f,
-               -1.25f, concreteMat);
-        int pillars = 0;
-        for (int i = 0; i < n; i += 4) {
-            int at = i;
-            // keep piers off the carriageway below: shift along the deck
-            for (int shift = 0; shift <= 3; shift++) {
-                int cand = (i + shift) % n;
-                var hit = world.Query(seaWorld[cand], groundYs[cand] + 1f, false, 4f);
-                if (!hit.ok || hit.structure) { at = cand; break; }
-                at = -1;
-            }
-            if (at < 0) continue;
-            float deck = seaH[at] - 0.9f, g = groundYs[at] - 0.5f;
-            if (deck - g < 1.5f) continue;
-            foreach (var sgn in new[] { -1f, 1f }) {
-                var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                post.name = "bridge pier"; post.transform.SetParent(root, false);
-                var pp = centre[at] + side[at] * (sgn * (seaHalf[at] - 1.5f));
-                post.transform.localPosition = new Vector3(pp.x, (deck + g) * 0.5f, pp.z);
-                post.transform.localScale = new Vector3(1.5f, deck - g, 1.5f);
-                post.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
-                Object.Destroy(post.GetComponent<Collider>());
-                pillars++;
-            }
-            // cross beam under the slab between the twin piers
-            var beam2 = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            beam2.name = "bridge crossbeam"; beam2.transform.SetParent(root, false);
-            beam2.transform.localPosition = new Vector3(centre[at].x, deck + 0.35f, centre[at].z);
-            beam2.transform.rotation = Quaternion.LookRotation(
-                new Vector3(side[at].z, 0f, -side[at].x));
-            beam2.transform.localScale = new Vector3(seaHalf[at] * 2f + 2f, 0.7f, 1.4f);
-            beam2.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
-            Object.Destroy(beam2.GetComponent<Collider>());
-        }
-
-        BuildInletBeach(root, sandMat, wetSandMat);
-
-        // road-style W-BEAM GUARDRAILS both edges (lan: 护栏也是路那种
-        // 护栏): corrugated galvanised beam (same profile/colours as
-        // Rails.cs) on posts, continuous over the bridge, opening only
-        // at the ramp merge with flared tapered ends.
-        var railMat = Flat(new Color(0.66f, 0.67f, 0.69f), 0.6f, 0.9f);
-        // guardrails are literally the road guardrails (lan: 就是路的
-        // 护栏): registered in the game's Rails system, same instanced
-        // W-beam/posts/reflectors/material and scrape collision as the
-        // road guardrails, solid on the bridge deck so the car cannot
-        // fall off (Rails.WBeamSolid). Opening only at the ramp merge,
-        // ends flared outward (road standard).
-        int railSections = 0;
+               i => -(Edge(i) + 0.47f), i => Edge(i) + 0.47f, -1.1f, concreteMat);
+        // steel railing on the parapet top, as on road bridges
+        // (Rails.Railing at edge +0.345 m, deck +0.85 m; line with the
+        // carriageway on its right)
+        seaRailSections = 0;
         if (world.Rails != null) {
             foreach (var sgn in new[] { -1f, 1f }) {
                 var line = new List<Vector3>();
                 void FlushLine() {
                     if (line.Count >= 2) {
-                        if (sgn > 0) line.Reverse();   // Rails lines: road on the right
-                        railSections += world.Rails.AddLine(line, Rails.WBeamSolid, 0f);
+                        if (sgn > 0) line.Reverse();
+                        seaRailSections += world.Rails.AddLine(line, Rails.Railing, 0f);
                     }
                     line.Clear();
                 }
                 for (int i = 0; i <= n; i++) {
                     int k = i % n;
                     if (sgn < 0 && RampMouth(k)) { FlushLine(); continue; }
-                    float flare = 0f;
-                    if (sgn < 0) {
-                        int dM = Mathf.Min(Mathf.Abs(k - SeaRampMerge),
-                                           n - Mathf.Abs(k - SeaRampMerge));
-                        if (dM <= 9) flare = (10 - dM) * 0.4f;
-                    }
-                    var pt = centre[k] + side[k] * (sgn * (seaHalf[k] + seaKerb[k] + 2.6f + flare));
+                    var pt = centre[k] + side[k] * (sgn * (Edge(k) + 0.345f)) + Vector3.up * 0.85f;
                     line.Add(world.transform.InverseTransformPoint(pt));
                 }
                 FlushLine();
             }
         }
+        // piers: road bridges put twin 1.6 m square piers every ~40 m at
+        // +/- half*0.5 (single 1.8 m centre pier on narrow decks), top at
+        // deck -1.1 m, foot 1 m into the ground, shifted off carriageways
+        // below. Lan: 柱子可以少一点 - spans here ~64 m (every 6 samples).
+        // Every pier is registered in CorridorWorld.AddPier, the same
+        // collision as road piers: solid, cannot be driven through.
+        int pillars = 0;
+        for (int i = 0; i < n; i += 6) {
+            int at = -1;
+            for (int shift = 0; shift <= 3 && at < 0; shift++)
+                foreach (int cand0 in new[] { i + shift, i - shift }) {
+                    int cand = ((cand0 % n) + n) % n;
+                    bool clear = true;
+                    foreach (var sgn in new[] { -1f, 1f }) {
+                        var pp = centre[cand] + side[cand] * (sgn * Edge(cand) * 0.5f);
+                        var hit = world.Query(new Vector2(pp.x, pp.z),
+                                              world.Ground(new Vector2(pp.x, pp.z)) + 1f, false, 4f);
+                        if (hit.ok && !hit.structure) clear = false;
+                    }
+                    if (clear) { at = cand; break; }
+                }
+            if (at < 0) continue;
+            float top = centre[at].y - 1.1f, foot = groundYs[at] - 1f;
+            if (top - groundYs[at] + 1f < 3f) continue;   // road rule: only well above ground
+            var tang = (seaWorld[(at + 1) % n] - seaWorld[(at + n - 1) % n]).normalized;
+            float yawDeg = Mathf.Atan2(tang.x, tang.y) * Mathf.Rad2Deg;
+            foreach (var sgn in new[] { -1f, 1f }) {
+                var pp = centre[at] + side[at] * (sgn * Edge(at) * 0.5f);
+                var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                post.name = "bridge pier"; post.transform.SetParent(root, false);
+                post.transform.localPosition = new Vector3(pp.x, (top + foot) * 0.5f, pp.z);
+                post.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+                post.transform.localScale = new Vector3(1.6f, top - foot, 1.6f);
+                post.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
+                Object.Destroy(post.GetComponent<Collider>());
+                world.AddPier(new Vector2(pp.x, pp.z), 0.8f, tang, foot, top);
+                seaPiers.Add((new Vector2(pp.x, pp.z), 0.8f, foot, top));
+                pillars++;
+            }
+        }
 
-        // access ramp: bridge deck flaring into the merge, concrete
-        // fascia + piers, road guardrails both sides tapering into the
-        // circuit guardrail (road standard: no step, finished ends)
+        BuildInletBeach(root, sandMat, wetSandMat);
+
+        // access ramp: same road-bridge construction - parapet profile
+        // at the carriageway edge, railing on top at half +0.345 m,
+        // soffit at deck -1.1 m, square piers (twin 1.6 m where the
+        // deck half exceeds 6 m, else single 1.8 m centre pier, as
+        // CorridorWorld places them), solid pier collision, longer
+        // ~64 m spans (lan: 柱子可以少一点)
         {
             int m = rampWorld.Length;
             var rc = new Vector3[m]; var rs = new Vector3[m];
@@ -424,50 +441,82 @@ public partial class PeakRoadGame {
                 var d = rampWorld[Mathf.Min(m - 1, i + 1)] - rampWorld[Mathf.Max(0, i - 1)];
                 rs[i] = new Vector3(d.y, 0f, -d.x).normalized;
             }
-            float RampHalf(int i) => Mathf.Lerp(4.5f, 6.5f,
-                SeaSmooth(((float)i / (m - 1) - 0.8f) / 0.2f));
             var v = new List<Vector3>(); var t = new List<int>();
             for (int i = 0; i + 1 < m; i++) {
-                int b = v.Count;
-                v.Add(rc[i] - rs[i] * RampHalf(i)); v.Add(rc[i] + rs[i] * RampHalf(i));
-                v.Add(rc[i + 1] - rs[i + 1] * RampHalf(i + 1));
-                v.Add(rc[i + 1] + rs[i + 1] * RampHalf(i + 1));
-                t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
+                int b0 = v.Count;
+                v.Add(rc[i] - rs[i] * SeaRampHalf(i, m)); v.Add(rc[i] + rs[i] * SeaRampHalf(i, m));
+                v.Add(rc[i + 1] - rs[i + 1] * SeaRampHalf(i + 1, m));
+                v.Add(rc[i + 1] + rs[i + 1] * SeaRampHalf(i + 1, m));
+                t.AddRange(new[] { b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3 });
             }
             MakeMesh(root, "access ramp", v, t, null, asphaltMat);
+            // soffit
+            var sv = new List<Vector3>(); var st = new List<int>();
+            for (int i = 0; i + 1 < m; i++) {
+                int b0 = sv.Count;
+                sv.Add(rc[i] - rs[i] * (SeaRampHalf(i, m) + 0.47f) - Vector3.up * 1.1f);
+                sv.Add(rc[i] + rs[i] * (SeaRampHalf(i, m) + 0.47f) - Vector3.up * 1.1f);
+                sv.Add(rc[i + 1] - rs[i + 1] * (SeaRampHalf(i + 1, m) + 0.47f) - Vector3.up * 1.1f);
+                sv.Add(rc[i + 1] + rs[i + 1] * (SeaRampHalf(i + 1, m) + 0.47f) - Vector3.up * 1.1f);
+                st.AddRange(new[] { b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3 });
+            }
+            MakeMesh(root, "ramp bridge soffit", sv, st, null, concreteMat);
             foreach (var sgn in new[] { -1f, 1f }) {
                 var ev = new List<Vector3>(); var et = new List<int>();
                 for (int i = 0; i + 1 < m; i++) {
-                    int b = ev.Count;
-                    ev.Add(rc[i] + rs[i] * (sgn * (RampHalf(i) + 0.4f)) - Vector3.up * 0.1f);
-                    ev.Add(rc[i] + rs[i] * (sgn * (RampHalf(i) + 0.4f)) - Vector3.up * 1.1f);
-                    ev.Add(rc[i + 1] + rs[i + 1] * (sgn * (RampHalf(i + 1) + 0.4f)) - Vector3.up * 0.1f);
-                    ev.Add(rc[i + 1] + rs[i + 1] * (sgn * (RampHalf(i + 1) + 0.4f)) - Vector3.up * 1.1f);
-                    et.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
+                    foreach (var (o0, y0, o1, y1) in prof) {
+                        int b0 = ev.Count;
+                        ev.Add(rc[i] + rs[i] * (sgn * (SeaRampHalf(i, m) + o0)) + Vector3.up * y0);
+                        ev.Add(rc[i] + rs[i] * (sgn * (SeaRampHalf(i, m) + o1)) + Vector3.up * y1);
+                        ev.Add(rc[i + 1] + rs[i + 1] * (sgn * (SeaRampHalf(i + 1, m) + o0)) + Vector3.up * y0);
+                        ev.Add(rc[i + 1] + rs[i + 1] * (sgn * (SeaRampHalf(i + 1, m) + o1)) + Vector3.up * y1);
+                        et.AddRange(new[] { b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3 });
+                    }
                 }
-                MakeMesh(root, sgn < 0 ? "ramp bridge fascia L" : "ramp bridge fascia R",
+                MakeMesh(root, sgn < 0 ? "ramp bridge parapet L" : "ramp bridge parapet R",
                          ev, et, null, concreteMat);
                 if (world.Rails != null) {
                     var line = new List<Vector3>();
-                    for (int i = 0; i < m - 3; i++) {
-                        float flare = i < 3 ? (3 - i) * 0.5f : 0f;   // flared entry
-                        var pt = rc[i] + rs[i] * (sgn * (RampHalf(i) + 0.35f + flare));
+                    for (int i = 0; i < m; i++) {
+                        var pt = rc[i] + rs[i] * (sgn * (SeaRampHalf(i, m) + 0.345f)) + Vector3.up * 0.85f;
                         line.Add(world.transform.InverseTransformPoint(pt));
                     }
-                    if (sgn > 0) line.Reverse();   // road on the right
-                    railSections += world.Rails.AddLine(line, Rails.WBeamSolid, 0f);
+                    if (sgn > 0) line.Reverse();   // carriageway on the right
+                    seaRailSections += world.Rails.AddLine(line, Rails.Railing, 0f);
                 }
             }
-            for (int i = 4; i < m - 2; i += 4) {
-                float deck = rc[i].y - 0.9f, g = world.Ground(rampWorld[i]) - 0.5f;
-                if (deck - g < 1.5f) continue;
-                var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                post.name = "ramp pier"; post.transform.SetParent(root, false);
-                post.transform.localPosition = new Vector3(rc[i].x, (deck + g) * 0.5f, rc[i].z);
-                post.transform.localScale = new Vector3(1.5f, deck - g, 1.5f);
-                post.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
-                Object.Destroy(post.GetComponent<Collider>());
-                pillars++;
+            for (int i = 6; i < m - 4; i += 7) {
+                int at = -1;
+                for (int shift = 0; shift <= 2 && at < 0; shift++)
+                    foreach (int cand in new[] { i + shift, i - shift }) {
+                        if (cand < 2 || cand >= m - 2) continue;
+                        var hit = world.Query(rampWorld[cand],
+                                              world.Ground(rampWorld[cand]) + 1f, false, 4f);
+                        if (!hit.ok || hit.structure) { at = cand; break; }
+                    }
+                if (at < 0) continue;
+                float top = rc[at].y - 1.1f;
+                float g = world.Ground(rampWorld[at]);
+                if (top - g + 1f < 3f) continue;
+                float foot = g - 1f, hp = SeaRampHalf(at, m);
+                var tang = (rampWorld[Mathf.Min(m - 1, at + 1)] -
+                            rampWorld[Mathf.Max(0, at - 1)]).normalized;
+                float yawDeg = Mathf.Atan2(tang.x, tang.y) * Mathf.Rad2Deg;
+                var lats = hp > 6f ? new[] { -hp * 0.5f, hp * 0.5f } : new[] { 0f };
+                float size = hp > 6f ? 1.6f : 1.8f;
+                foreach (float lat in lats) {
+                    var pp = rc[at] + rs[at] * lat;
+                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    post.name = "ramp pier"; post.transform.SetParent(root, false);
+                    post.transform.localPosition = new Vector3(pp.x, (top + foot) * 0.5f, pp.z);
+                    post.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+                    post.transform.localScale = new Vector3(size, top - foot, size);
+                    post.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
+                    Object.Destroy(post.GetComponent<Collider>());
+                    world.AddPier(new Vector2(pp.x, pp.z), size * 0.5f, tang, foot, top);
+                    seaPiers.Add((new Vector2(pp.x, pp.z), size * 0.5f, foot, top));
+                    pillars++;
+                }
             }
         }
 
@@ -534,7 +583,7 @@ public partial class PeakRoadGame {
         foreach (var sgn in new[] { -1f, 1f }) {
             var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
             post.transform.SetParent(root, false);
-            post.transform.localPosition = gBase + gSide * (sgn * 9.5f) + Vector3.up * 4f;
+            post.transform.localPosition = gBase + gSide * (sgn * (seaHalf[SeaSpawnSample] + seaKerb[SeaSpawnSample] + 0.25f)) + Vector3.up * 4f;
             post.transform.localScale = new Vector3(0.6f, 8f, 0.6f);
             post.GetComponent<MeshRenderer>().sharedMaterial = railMat;
             Object.Destroy(post.GetComponent<Collider>());
@@ -547,9 +596,9 @@ public partial class PeakRoadGame {
         beam.GetComponent<MeshRenderer>().sharedMaterial = Flat(new Color(0.1f, 0.55f, 0.3f), 0.4f);
         Object.Destroy(beam.GetComponent<Collider>());
         int crossN = 0; foreach (var c in cross) if (c) crossN++;
-        Debug.Log($"SeaCircuit bridge: lap {SeaCircuitArea.LapLength:0} m, {n} samples, " +
-                  $"fine-tuned -60W/-80S/-3deg from fix29, deck +5.55 m, crossing samples {crossN}, " +
-                  $"bridge piers {pillars}, road guardrail sections {railSections}, deck y {seaY:0.0}");
+        Debug.Log($"SeaCircuit road-bridge standard: lap {SeaCircuitArea.LapLength:0} m, {n} samples, " +
+                  $"deck +5.55 m, parapet 0.85 m + railing at edge+0.345, crossing samples {crossN}, " +
+                  $"solid piers {pillars} at ~64 m spans, railing sections {seaRailSections}, deck y {seaY:0.0}");
     }
 
     // curved white beach around the bay inlet mouth east of the circuit:
@@ -609,13 +658,14 @@ public partial class PeakRoadGame {
         MakeMeshUV(root, "inlet wet sand", vw, tw, uvw, wetSandMat);
     }
 
-    // smoke probe: lap, road-guardrail sections registered, containment
-    // clamp at a simulated high-speed step on straight + corner, trees moved
+    // smoke probe: lap, parapet railing sections, containment clamp
+    // (straight, corner, ramp merge: one fast step beyond the parapet
+    // must clamp back inside), solid pier collision underneath
     public string ProbeSeaCircuit(out bool ok) {
         BuildSeaCircuit();
-        ok = seaBuilt && seaWorld != null;
+        ok = seaBuilt && seaWorld != null && seaPiers.Count > 0;
         int contained = 0, tries = 0;
-        foreach (int i in new[] { SeaSpawnSample, 100, 200, 300 }) {
+        foreach (int i in new[] { SeaSpawnSample, 100, 200, 300, SeaRampMerge - 12, SeaRampMerge + 12 }) {
             int j = (i + 1) % seaWorld.Length;
             var tang = (seaWorld[j] - seaWorld[i]).normalized;
             var side = new Vector2(tang.y, -tang.x);
@@ -623,24 +673,38 @@ public partial class PeakRoadGame {
             foreach (float sgn in new[] { -1f, 1f }) {
                 tries++;
                 var p0 = seaWorld[i];
-                var np = p0 + side * (sgn * (seaHalf[i] + seaKerb[i] + 12f));   // one fast frame beyond the rail
-                if (SeaContain(p0, ref np, ys, 1.1f, out _, out _) &&
-                    Vector2.Distance(np, seaWorld[i]) < seaHalf[i] + seaKerb[i] + 2.6f)
-                    contained++;
+                var np = p0 + side * (sgn * (seaHalf[i] + seaKerb[i] + 12f));
+                SeaContain(p0, ref np, ys, 1.14f, out _, out _);
+                if (!SeaOutside(np, ys, 1.14f, out _, out _, out _)) contained++;
             }
         }
-        bool railNear = false;
-        if (world.Rails != null) {
-            int i = SeaSpawnSample;
-            var tang = (seaWorld[(i + 1) % seaWorld.Length] - seaWorld[i]).normalized;
+        // ramp deck containment, mid-ramp both sides
+        if (rampWorld != null && rampWorld.Length > 20) {
+            int i = rampWorld.Length / 2;
+            var tang = (rampWorld[i + 1] - rampWorld[i]).normalized;
             var side = new Vector2(tang.y, -tang.x);
-            var gp = seaWorld[i] + side * (seaHalf[i] + seaKerb[i] + 2.6f);
-            var gl = world.transform.InverseTransformPoint(new Vector3(gp.x, seaH[i], gp.y));
-            railNear = world.Rails.Nearest(new Vector2(gl.x, gl.z), 3f, out _, out _);
+            foreach (float sgn in new[] { -1f, 1f }) {
+                tries++;
+                var p0 = rampWorld[i];
+                var np = p0 + side * (sgn * 16f);
+                SeaContain(p0, ref np, rampH[i] + 0.32f, 1.14f, out _, out _);
+                if (!SeaOutside(np, rampH[i] + 0.32f, 1.14f, out _, out _, out _)) contained++;
+            }
         }
-        ok &= contained == tries && railNear;
+        // solid pier: a car centre placed inside a pier footprint at
+        // ground height must be pushed out by CollidePiers
+        bool pierSolid = false;
+        if (seaPiers.Count > 0) {
+            var pr = seaPiers[seaPiers.Count / 2];
+            var c = pr.c;
+            float y = Mathf.Min(pr.top - 1f, pr.foot + 2f);
+            var n = world.CollidePiers(ref c, y, 1.05f);
+            pierSolid = n != Vector2.zero && Vector2.Distance(c, pr.c) > pr.hs;
+        }
+        ok &= contained == tries && pierSolid && seaRailSections > 0;
         return $"sea circuit lap {SeaCircuitArea.LapLength:0} m contained {contained}/{tries} " +
-               $"roadGuardrailNear={railNear} treesMovedAside={seaTreesMoved}";
+               $"parapetRailingSections={seaRailSections} solidPiers={seaPiers.Count} pierSolid={pierSolid} " +
+               $"treesMovedAside={seaTreesMoved}";
     }
 
     // spawn on the circuit main straight under the gantry, heading north
@@ -713,75 +777,125 @@ public partial class PeakRoadGame {
         return pts;
     }
 
-    // guardrail containment backstop: the road guardrails themselves
-    // (Rails.Collide, WBeamSolid) scrape the car along; this clamp is
-    // the bridge-deck guarantee behind them - a car on the deck can
-    // never cross the guardrail line and fall off, at any speed or
-    // frame step. The ramp mouth (left side at the merge) and the ramp
-    // entry stay open. Returns the inward normal when clamped.
+    static float SeaRampHalf(int i, int m) => Mathf.Lerp(4.5f, 6.5f,
+        SeaSmooth(((float)i / (m - 1) - 0.8f) / 0.2f));
+
+    // Signed distance outside the bridge decks (circuit + access ramp
+    // as one union) at car height ys: > 0 means beyond the parapet
+    // line (carriageway edge +0.1 m slope allowance - radius). The
+    // ramp mouth/entry are inside the union, so they stay open.
+    // Height-gated: under the bridge or well above the deck is not
+    // "outside", it is not on the bridge at all.
+    bool SeaOutside(Vector2 q, float ys, float radius,
+                    out float deckH, out Vector2 inward, out Vector2 dir) {
+        deckH = 0f; inward = Vector2.zero; dir = Vector2.zero;
+        if (!seaBuilt || seaWorld == null) return false;
+        float best = float.MaxValue; bool anyDeck = false;
+        // circuit deck
+        {
+            float bestD = float.MaxValue; int bi = -1; float bt = 0f;
+            for (int i = 0; i < seaWorld.Length; i++) {
+                var a = seaWorld[i]; var ab = seaWorld[(i + 1) % seaWorld.Length] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                float d = (q - (a + ab * t)).sqrMagnitude;
+                if (d < bestD) { bestD = d; bi = i; bt = t; }
+            }
+            int bj = (bi + 1) % seaWorld.Length;
+            var qa = seaWorld[bi]; var qab = seaWorld[bj] - qa;
+            var qq = qa + qab * bt;
+            float dh = Mathf.Lerp(seaH[bi], seaH[bj], bt) + 0.32f;
+            if (Mathf.Abs(ys - dh) < 3f) {
+                anyDeck = true;
+                var tang = qab.normalized;
+                var side = new Vector2(tang.y, -tang.x);
+                float lat = Vector2.Dot(q - qq, side);
+                float lim = Mathf.Lerp(seaHalf[bi] + seaKerb[bi],
+                                       seaHalf[bj] + seaKerb[bj], bt) + 0.1f - radius;
+                float outD = Mathf.Abs(lat) - lim;
+                if (outD < best) {
+                    best = outD; deckH = dh;
+                    inward = side * -Mathf.Sign(lat == 0f ? 1f : lat); dir = tang;
+                }
+            }
+        }
+        // access ramp deck (open at the road entry end)
+        if (rampWorld != null && rampWorld.Length > 8) {
+            float bestD = float.MaxValue; int bi = -1; float bt = 0f;
+            for (int i = 0; i + 1 < rampWorld.Length; i++) {
+                var a = rampWorld[i]; var ab = rampWorld[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                float d = (q - (a + ab * t)).sqrMagnitude;
+                if (d < bestD) { bestD = d; bi = i; bt = t; }
+            }
+            var qa = rampWorld[bi]; var qab = rampWorld[bi + 1] - qa;
+            var qq = qa + qab * bt;
+            float dh = Mathf.Lerp(rampH[bi], rampH[bi + 1], bt) + 0.32f;
+            if (Mathf.Abs(ys - dh) < 3f) {
+                anyDeck = true;
+                var tang = qab.normalized;
+                var side = new Vector2(tang.y, -tang.x);
+                float lat = Vector2.Dot(q - qq, side);
+                float lim = Mathf.Lerp(SeaRampHalf(bi, rampWorld.Length),
+                                       SeaRampHalf(bi + 1, rampWorld.Length), bt) + 0.1f - radius;
+                float outD = Mathf.Abs(lat) - lim;
+                // before the entry end the ramp is open to the road
+                if (bi == 0 && Vector2.Dot(q - qa, tang) < 0f) outD = Mathf.Min(outD, -1f);
+                if (outD < best) {
+                    best = outD; deckH = dh;
+                    inward = side * -Mathf.Sign(lat == 0f ? 1f : lat); dir = tang;
+                }
+            }
+        }
+        return anyDeck && best > 0f;
+    }
+
+    // at deck height on/near the bridge (for the guardrail gate)
+    public bool SeaOnDeck(Vector2 p, float ys, float margin) =>
+        seaBuilt && seaWorld != null &&
+        (SeaCircuitSurface(p, ys, out _) || SeaNearDeckHeight(p, ys, margin));
+
+    bool SeaNearDeckHeight(Vector2 p, float ys, float margin) {
+        float bestD = float.MaxValue, bestH = 0f, bestLim = 0f;
+        for (int i = 0; i < seaWorld.Length; i++) {
+            var a = seaWorld[i]; var ab = seaWorld[(i + 1) % seaWorld.Length] - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float d = (p - (a + ab * t)).magnitude;
+            if (d < bestD) {
+                bestD = d;
+                bestH = Mathf.Lerp(seaH[i], seaH[(i + 1) % seaWorld.Length], t) + 0.32f;
+                bestLim = Mathf.Lerp(seaHalf[i] + seaKerb[i],
+                    seaHalf[(i + 1) % seaWorld.Length] + seaKerb[(i + 1) % seaWorld.Length], t);
+            }
+        }
+        return bestD < bestLim + margin && Mathf.Abs(ys - bestH) < 3f;
+    }
+
+    // Bridge parapet containment (read/DEVELOPMENT.md: 桥上的护墙
+    // 不能撞开（防止掉下桥）): the parapet is a solid wall like a road
+    // bridge's, never breakable like an expressway W-beam. A car that
+    // was on the deck cannot cross the parapet line at any speed or
+    // frame step - the step is clamped back to the wall. Only the
+    // ramp merge/entry (inside the deck union) stay open.
     public bool SeaContain(Vector2 p, ref Vector2 np, float ys, float radius,
                            out Vector2 inward, out Vector2 dir) {
         inward = Vector2.zero; dir = Vector2.zero;
         if (!seaBuilt || seaWorld == null) return false;
-        // access ramp: contained between its guardrails, open at the
-        // road entry (first samples) and the merge (last samples)
-        if (rampWorld != null && rampWorld.Length > 8) {
-            float bestD = float.MaxValue; int bestI = -1; float bestT = 0f;
-            for (int i = 0; i + 1 < rampWorld.Length; i++) {
-                var a = rampWorld[i]; var ab = rampWorld[i + 1] - a;
-                float t = Mathf.Clamp01(Vector2.Dot(np - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-                float d = (np - (a + ab * t)).magnitude;
-                if (d < bestD) { bestD = d; bestI = i; bestT = t; }
-            }
-            if (bestI >= 3 && bestI < rampWorld.Length - 5) {
-                var a = rampWorld[bestI]; var ab = rampWorld[bestI + 1] - a;
-                var q = a + ab * bestT;
-                float rh = Mathf.Lerp(rampH[bestI], rampH[bestI + 1], bestT) + 0.32f;
-                if (Mathf.Abs(ys - rh) < 3f) {
-                    var tang = ab.normalized;
-                    var side = new Vector2(tang.y, -tang.x);
-                    float lat = Vector2.Dot(np - q, side);
-                    float lim = 4.5f + 0.35f - radius;
-                    if (Mathf.Abs(lat) > lim && bestD < lim + 6f) {
-                        np = q + side * (Mathf.Sign(lat) * lim) +
-                             tang * Vector2.Dot(np - q, tang);
-                        inward = side * -Mathf.Sign(lat); dir = tang;
-                        return true;
-                    }
-                    return false;
-                }
-            }
+        if (!SeaOutside(np, ys, radius, out _, out inward, out dir)) return false;
+        // only contain a car that was on the deck (not one at ground
+        // level beside/under the bridge): p inside, or just at the wall
+        if (SeaOutside(p, ys, radius, out _, out _, out _) &&
+            !SeaNearDeckHeight(p, ys, radius + 1.5f)) return false;
+        // clamp the step to the parapet line (binary search on the
+        // outside measure along p -> np)
+        float lo = 0f, hi = 1f;
+        for (int k = 0; k < 14; k++) {
+            float mid = (lo + hi) * 0.5f;
+            if (SeaOutside(Vector2.Lerp(p, np, mid), ys, radius, out _, out _, out _)) hi = mid;
+            else lo = mid;
         }
-        // circuit deck
-        float bestD2 = float.MaxValue; int bi = -1; float bt = 0f;
-        for (int i = 0; i < seaWorld.Length; i++) {
-            var a = seaWorld[i]; var b = seaWorld[(i + 1) % seaWorld.Length];
-            var ab = b - a;
-            float t = Mathf.Clamp01(Vector2.Dot(np - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
-            float d = (np - (a + ab * t)).magnitude;
-            if (d < bestD2) { bestD2 = d; bi = i; bt = t; }
-        }
-        if (bi < 0) return false;
-        int bj = (bi + 1) % seaWorld.Length;
-        var qa = seaWorld[bi]; var qab = seaWorld[bj] - qa;
-        var qq = qa + qab * bt;
-        float deckH = Mathf.Lerp(seaH[bi], seaH[bj], bt) + 0.32f;
-        if (Mathf.Abs(ys - deckH) > 3f) return false;   // under the bridge / airborne
-        var tang2 = qab.normalized;
-        var side2 = new Vector2(tang2.y, -tang2.x);      // right of travel
-        float lat2 = Vector2.Dot(np - qq, side2);
-        float lim2 = Mathf.Lerp(seaHalf[bi] + seaKerb[bi], seaHalf[bj] + seaKerb[bj], bt)
-                     + 2.6f - radius;
-        if (Mathf.Abs(lat2) <= lim2 || bestD2 > lim2 + 8f) return false;
-        // ramp mouth: the left guardrail opens at the merge
-        int dM = Mathf.Min(Mathf.Abs(bi - SeaRampMerge),
-                           seaWorld.Length - Mathf.Abs(bi - SeaRampMerge));
-        if (lat2 < 0f && dM <= 6) return false;
-        // only contain a car that was on the deck (not one approaching
-        // from outside at ground level beside the bridge)
-        if (Vector2.Distance(p, qq) > lim2 + 8f) return false;
-        np = qq + side2 * (Mathf.Sign(lat2) * lim2) + tang2 * Vector2.Dot(np - qq, tang2);
-        inward = side2 * -Mathf.Sign(lat2); dir = tang2;
+        np = Vector2.Lerp(p, np, lo);
+        SeaOutside(np + (np - p).normalized * 0.05f, ys, radius,
+                   out _, out inward, out dir);
         return true;
     }
 
