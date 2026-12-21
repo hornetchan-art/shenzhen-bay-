@@ -165,6 +165,12 @@ public class GarageShowroom : MonoBehaviour {
     public void RefreshColour() {
         if (CarChoice.UseImported && ImportedCar.LoadedPath == CarChoice.ImportedPath)
             ImportedCar.RefreshPaint(carHolder.transform);
+        else if (!CarChoice.UseImported && CarChoice.Index == CarChoice.ValkyrieIndex) {
+            // bundled Valkyrie recolours through the imported-car paint
+            // materials (misc + ext), not a single paintMat
+            ImportedCar.RefreshPaint(carHolder.transform);
+            if (paintMat != null) CarPaint.Apply(new List<Material> { paintMat });
+        }
         else if (paintMat != null) CarPaint.Apply(new List<Material> { paintMat });
     }
 

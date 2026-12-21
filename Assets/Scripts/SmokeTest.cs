@@ -166,7 +166,32 @@ public class SmokeTest : MonoBehaviour {
         bool texOk = ImportedCar.LoadedPath == texPath && textured > 0 && paintMats > 0;
         Debug.Log($"SMOKE import textured glb ok={texOk} texturedMats={textured} paintMats={paintMats} status={ImportedCar.Status}");
         Destroy(holder);
-        done(extractOk && loadOk && texOk);
+        // bundled Valkyrie (lan 2026-12-21: 头朝尾 + 贴图改色不行, imported
+        // fine): same pipeline as import, nose must face +Z (front wheels
+        // ahead of rear wheels in holder space), textures decoded, paint
+        // materials present and recolour reaches them
+        var vroot = new GameObject("SmokeValkyrie");
+        Material vpaint = null;
+        ImportedCar.LoadBundledValkyrie(vroot, m => vpaint = m);
+        t = Time.realtimeSinceStartup;
+        while (vpaint == null && Time.realtimeSinceStartup - t < 60f) yield return null;
+        for (int i = 0; i < 300 && ImportedCar.TexturedCount(vroot.transform) < 8; i++) yield return null;
+        int vtex = ImportedCar.TexturedCount(vroot.transform);
+        int vpaintMats = ImportedCar.PaintCount(vroot.transform);
+        float frontZ = float.MinValue, rearZ = float.MaxValue;
+        foreach (var r in vroot.GetComponentsInChildren<Renderer>(true)) {
+            string n = r.gameObject.name;
+            float z = vroot.transform.InverseTransformPoint(r.bounds.center).z;
+            if (n.Contains("WHEEL") && !n.Contains("REAR")) frontZ = Mathf.Max(frontZ, z);
+            if (n.Contains("WHEEL_REAR")) rearZ = Mathf.Min(rearZ, z);
+        }
+        CarPaint.Index = 3; ImportedCar.RefreshPaint(vroot.transform);
+        float paintAmt = vpaint != null && vpaint.HasProperty("_PaintAmount") ? vpaint.GetFloat("_PaintAmount") : -1f;
+        CarPaint.Index = paintBefore; ImportedCar.RefreshPaint(vroot.transform);
+        bool valkOk = vpaint != null && vtex >= 8 && vpaintMats > 0 && frontZ > rearZ && paintAmt > 0.5f;
+        Debug.Log($"SMOKE bundled valkyrie ok={valkOk} textured={vtex} paintMats={vpaintMats} frontZ={frontZ:0.00} rearZ={rearZ:0.00} paintAmt={paintAmt:0.0}");
+        ImportedCar.DetachValkyrie(); Destroy(vroot);
+        done(extractOk && loadOk && texOk && valkOk);
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }

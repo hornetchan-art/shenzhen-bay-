@@ -127,15 +127,21 @@ public static class ImportedCar {
 
     // ---- bundled Valkyrie (女武神, lan 2026-12-21: 不转 FBX) ----
     // The original GLB ships as Resources/valkyrie_car.bytes and loads through
-    // the same glTFast path as an imported car, but materials are HAND-WIRED
-    // from the known GLB material names (the generic importer guessing is what
-    // failed to recolour it on device). Main paint is the ext_black body
-    // panels (verified offline: BODY/HOOD/DOOR/BOOT/FRONTBUMPER_mm_ext);
-    // misc is aero trim. Recolour via paint mask on the ext texture only -
-    // glass/tyres/wheels/lights/carbon/interior/badges untouched.
+    // EXACTLY the imported-car pipeline (AssignGlbTexturesByPrimitive +
+    // FixMaterials + RecheckMaterials), because that is the path lan verified
+    // on device: textures present and main paint recolours. The first bundled
+    // version hand-wired its own material mapping (ext_black only, cached
+    // paint material, no FixMaterials/recheck, cache hits re-assigning from
+    // whatever GLB texture state another import left behind) and lan reported
+    // 头朝尾 + 贴图改色不行 while the imported car was fine (2026-12-21).
+    // Paint = misc + ext body panels via the auto main-colour mask, as on
+    // import; glass/tyres/wheels/lights/carbon trim/interior/badges are
+    // NotPaint by name and never recolour. Swatch 0 = original.
+    // Orientation: the imported car is correct on lan's device with the
+    // garage flip toggle ON (yaw 180 glTF + 180 flip = 0), so the bundled
+    // car hardcodes that extra 180 instead of reading the import flip pref.
     // CC BY-NC-SA by OUTPISTON (Real Racing 3 model): personal build only.
     static GameObject valkCached;
-    static Material valkPaint;
     // garage car switch: pull the cached Valkyrie out before ClearCar destroys
     // the holder's children, so switching back does not re-parse the GLB
     public static void DetachValkyrie() {
@@ -144,23 +150,36 @@ public static class ImportedCar {
         UnityEngine.Object.DontDestroyOnLoad(valkCached);
         valkCached.SetActive(false);
     }
+    static Material ValkyriePaintMat(Transform root) {
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.sharedMaterials)
+                if (m != null && m.shader != null && m.shader.name == "PeakRoad/CarPaintMask" &&
+                    m.HasProperty("_AutoMask") && m.GetFloat("_AutoMask") > 0.5f) return m;
+        return null;
+    }
     public static async void LoadBundledValkyrie(GameObject root, System.Action<Material> onPaint) {
         if (root == null) return;
+        var asset = Resources.Load<TextAsset>("valkyrie_car");
+        if (asset == null) { Debug.LogWarning("Valkyrie: valkyrie_car.bytes missing"); return; }
+        byte[] bytes = asset.bytes;
         if (valkCached != null) {
+            // shared glb* texture state may belong to another import by now:
+            // re-decode the bundled GLB's own textures before re-assigning,
+            // or the cache hit paints the car with the wrong/no textures
+            ExtractGlbTextures(bytes);
             valkCached.transform.SetParent(null, false);
             ClearRoot(root);
             valkCached.transform.SetParent(root.transform, false);
             valkCached.SetActive(true);
-            AssignValkyrieMaterials(valkCached.transform);   // re-assert hand-wired mapping
-            onPaint?.Invoke(valkPaint);
+            AssignGlbTexturesByPrimitive(valkCached.transform);
+            FixMaterials(valkCached.transform);
+            RecheckMaterials(valkCached);
+            onPaint?.Invoke(ValkyriePaintMat(valkCached.transform));
             return;
         }
         await Task.Yield();
         if (root == null) return;
         try {
-            var asset = Resources.Load<TextAsset>("valkyrie_car");
-            if (asset == null) { Debug.LogWarning("Valkyrie: valkyrie_car.bytes missing"); return; }
-            byte[] bytes = asset.bytes;
             var holder = new GameObject("ValkyrieCar");
             holder.SetActive(false);
             ExtractGlbTextures(bytes);
@@ -170,105 +189,19 @@ public static class ImportedCar {
             if (!await gltf.InstantiateMainSceneAsync(holder.transform)) {
                 Debug.LogWarning("Valkyrie: GLB scene failed"); UnityEngine.Object.Destroy(holder); return;
             }
-            Normalize(holder, CarChoice.Lengths[CarChoice.ValkyrieIndex], ".glb", false);
-            AssignValkyrieMaterials(holder.transform);
+            AssignGlbTexturesByPrimitive(holder.transform);
+            FixMaterials(holder.transform);
+            Normalize(holder, CarChoice.Lengths[CarChoice.ValkyrieIndex], ".glb", false, true);
             if (root == null) { UnityEngine.Object.Destroy(holder); return; }
             ClearRoot(root);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
             valkCached = holder;
-            RecheckValkyrie(holder);
-            onPaint?.Invoke(valkPaint);
-            Debug.Log($"Valkyrie: bundled GLB loaded, paint={(valkPaint != null ? valkPaint.name : "null")}");
+            RecheckMaterials(holder);
+            var paint = ValkyriePaintMat(holder.transform);
+            onPaint?.Invoke(paint);
+            Debug.Log($"Valkyrie: bundled GLB loaded, textured={TexturedCount(holder.transform)} paintMats={PaintCount(holder.transform)}");
         } catch (Exception ex) { Debug.LogWarning("Valkyrie load: " + ex); }
-    }
-
-    // glTFast may assign its own materials after instantiation returns;
-    // re-assert the hand-wired mapping for a few seconds (same lesson as
-    // RecheckMaterials for imports, but never the generic guessing)
-    static async void RecheckValkyrie(GameObject holder) {
-        for (int i = 0; i < 16 && holder != null; i++) {
-            await Task.Delay(250);
-            if (holder == null) return;
-            AssignValkyrieMaterials(holder.transform);
-        }
-    }
-
-    static Material ValkyrieMaterial(string glbMatName) {
-        string n = (glbMatName ?? "").ToLowerInvariant();
-        Texture2D Tex() => LookupGlbTex(glbMatName);
-        Material LitTex(float metal, float smooth) {
-            var m = Urp.Lit(Color.white, metal, smooth);
-            var t = Tex();
-            if (t != null) { m.SetTexture("_BaseMap", t); m.mainTexture = t; }
-            m.name = "valk_" + n;
-            return m;
-        }
-        if (n.Contains("ext_black") || n.EndsWith("_ext")) {
-            if (valkPaint == null) {
-                valkPaint = Urp.CarPaintMask(Tex(),
-                    Resources.Load<Texture2D>("valkyrie_paintmask"),
-                    CarChoice.PaintLum[CarChoice.ValkyrieIndex]);
-                valkPaint.name = "paintmask_ext";
-                CarPaint.Apply(new List<Material> { valkPaint });
-            }
-            return valkPaint;
-        }
-        if (n.Contains("windows")) { var g = Urp.CarGlass(); g.name = "glass"; return g; }
-        if (n.Contains("badges") || n.Contains("tyre")) {
-            var m = LitTex(0.1f, 0.5f);
-            m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.5f);
-            m.EnableKeyword("_ALPHATEST_ON");
-            return m;
-        }
-        if (n.Contains("lights")) return LitTex(0.2f, 0.85f);
-        if (n.Contains("wheel")) return LitTex(0.6f, 0.55f);
-        if (n.Contains("rotor") || n.Contains("chassis")) return LitTex(0.5f, 0.45f);
-        if (n.Contains("cab")) return LitTex(0.1f, 0.4f);
-        return LitTex(0.3f, 0.55f);   // misc aero trim/carbon
-    }
-
-    static void AssignValkyrieMaterials(Transform root) {
-        if (root == null) return;
-        var cache = new Dictionary<string, Material>();
-        Material For(string key) {
-            if (!cache.TryGetValue(key, out var m)) cache[key] = m = ValkyrieMaterial(key);
-            return m;
-        }
-        var rends = root.GetComponentsInChildren<Renderer>(true);
-        int slots = 0; foreach (var r in rends) slots += r.sharedMaterials.Length;
-        if (slots == glbPrimMats.Count && slots > 0) {
-            // exact: primitive order -> known GLB material name per slot
-            int k = 0;
-            foreach (var r in rends) {
-                var ms = r.sharedMaterials; bool changed = false;
-                for (int j = 0; j < ms.Length; j++, k++) {
-                    int mi = glbPrimMats[k];
-                    string key = mi >= 0 && mi < glbMatNames.Count ? glbMatNames[mi] : "";
-                    var m = For(key ?? "");
-                    if (ms[j] != m) { ms[j] = m; changed = true; }
-                }
-                if (changed) r.sharedMaterials = ms;
-            }
-        } else {
-            // fallback: node name token (LOD_A_BODY_mm_ext -> ext_black etc.)
-            foreach (var r in rends) {
-                string node = r.gameObject.name.ToLowerInvariant();
-                string key = node.Contains("_mm_ext") ? "ext_black"
-                    : node.Contains("_mm_misc") ? "misc"
-                    : node.Contains("_mm_cab") ? "cab"
-                    : node.Contains("_mm_badges") ? "badges"
-                    : node.Contains("_mm_lights") ? "lights"
-                    : node.Contains("_mm_wheel") ? "wheel"
-                    : node.Contains("_mm_tyre") ? "tyre"
-                    : node.Contains("_mm_rotor") ? "rotor"
-                    : node.Contains("_mm_chassis") ? "chassis"
-                    : node.Contains("_mm_windows") ? "windows" : "misc";
-                var ms = r.sharedMaterials;
-                for (int j = 0; j < ms.Length; j++) ms[j] = For(key);
-                r.sharedMaterials = ms;
-            }
-        }
     }
 
     // Load the chosen file into root, replacing its current children on success.
@@ -341,7 +274,7 @@ public static class ImportedCar {
     // GLB drove nose-reversed by default (lan, 2026-12-19): yaw it 180.
     // The garage flip toggle adds another 180 for models authored the
     // other way. Length along X is yawed onto Z first.
-    static void Normalize(GameObject go, float targetLength, string ext, bool useFlipPref = true) {
+    static void Normalize(GameObject go, float targetLength, string ext, bool useFlipPref = true, bool extraFlip180 = false) {
         Bounds Measure() {
             var r = go.GetComponentsInChildren<Renderer>();
             var b = r.Length > 0 ? r[0].bounds : new Bounds();
@@ -353,6 +286,7 @@ public static class ImportedCar {
         if (b1.size.x > b1.size.z) yaw -= 90f;               // length X -> Z, nose +X -> +Z
         if (ext == ".glb") yaw += 180f;                      // glTF nose +Z arrives as -Z
         if (useFlipPref && PlayerPrefs.GetInt("car.importedFlip", 0) == 1) yaw += 180f;
+        if (extraFlip180) yaw += 180f;   // bundled Valkyrie: matches lan's flipped import
         go.transform.localRotation = Quaternion.Euler(0, yaw, 0);
         b1 = Measure();
         float len = Mathf.Max(b1.size.x, b1.size.z);
