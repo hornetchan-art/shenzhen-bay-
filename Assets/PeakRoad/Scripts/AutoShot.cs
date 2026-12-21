@@ -397,11 +397,13 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_03_golf_aerial", new Vector3(3500f, 750f, -650f), new Vector3(3500f, 0f, 1150f)),
             ("ground_04_lake_ground", new Vector3(120f, 14f, -1330f), new Vector3(760f, 18f, -1030f)),
             ("ground_05_stone_city", new Vector3(300f, 420f, -350f), new Vector3(300f, 0f, 650f)),
-            ("ground_06_sea_circuit_aerial", new Vector3(760f, 1550f, -2950f), new Vector3(760f, 0f, -1240f)),
-            ("ground_07_sea_circuit_corner", new Vector3(560f, 42f, -760f), new Vector3(760f, 6f, -1010f)),
-            ("ground_08_sea_circuit_bridge", new Vector3(1180f, 60f, -2150f), new Vector3(760f, 10f, -1880f)),
-            ("ground_09_sea_circuit_ramp", new Vector3(420f, 120f, -520f), new Vector3(900f, 10f, -680f)),
-            ("ground_10_sea_circuit_lagoon", new Vector3(1500f, 260f, -1250f), new Vector3(760f, 0f, -1250f)),
+            ("ground_06_sea_circuit_aerial", new Vector3(960f, 1550f, -2750f), new Vector3(960f, 0f, -1040f)),
+            ("ground_07_sea_circuit_corner", new Vector3(760f, 42f, -560f), new Vector3(960f, 6f, -810f)),
+            ("ground_08_sea_circuit_bridge", new Vector3(1380f, 60f, -1950f), new Vector3(960f, 10f, -1680f)),
+            ("ground_09_sea_circuit_ramp", new Vector3(520f, 160f, -420f), new Vector3(950f, 10f, -620f)),
+            ("ground_10_sea_circuit_lake", new Vector3(1450f, 220f, -780f), new Vector3(1150f, 0f, -780f)),
+            ("ground_11_sea_circuit_beach", new Vector3(1080f, 35f, -1150f), new Vector3(1230f, 2f, -1250f)),
+            ("ground_12_sea_circuit_tower", new Vector3(480f, 180f, -1080f), new Vector3(770f, 60f, -756f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
