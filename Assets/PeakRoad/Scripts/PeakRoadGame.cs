@@ -1281,7 +1281,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     bool LampBlocked(Vector2 p) {
         if (szCity == null) return false;
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
-        return world.InGarageArea(p, 1f) || szCity.InBuilding(new Vector2(l3.x, l3.z), 0.3f);
+        return world.InGarageArea(p, 1f) || szCity.InBuilding(new Vector2(l3.x, l3.z), 0.3f)
+            || SeaCircuitArea.Dist(new Vector2(l3.x, l3.z)) < 18f;
     }
 
     // lan's Shenzhen buildings (game_data footprints, heights and satellite roof colours) with
@@ -1290,9 +1291,10 @@ public partial class PeakRoadGame : MonoBehaviour {
     // on the ground floor of many blocks. One mesh per 1 km chunk, in lan's frame.
     int BuildShenzhenBuildings(Transform frame) {
         var kits = new Dictionary<Vector2Int, MeshKit>();
-        int n = 0; var counts = new Dictionary<string, int>();
+        int n = 0, suppressed = 0; var counts = new Dictionary<string, int>();
         foreach (var b in city.data.buildings) {
             if (b.p == null || b.p.Count < 6) continue;
+            if (SeaCircuitArea.BuildingSuppressed(b.p)) { suppressed++; continue; }   // 1:1 circuit (lan)
             var pts = new List<Vector2>();
             for (int i = 0; i + 1 < b.p.Count; i += 2) {
                 var q = new Vector2(b.p[i], b.p[i + 1]);
@@ -1332,7 +1334,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             mesh.UploadMeshData(true);
         }
         var sb = new System.Text.StringBuilder(); foreach (var kv in counts) sb.Append($" {kv.Key} {kv.Value}");
-        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits.Count} chunks, facades:{sb}");
+        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits.Count} chunks ({suppressed} suppressed for the 1:1 circuit), facades:{sb}");
         return n;
     }
 
@@ -1410,6 +1412,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                             var l3 = world.ShenzhenRoot.InverseTransformPoint(new Vector3(tp.x, 0, tp.y));
                             var lp = new Vector2(l3.x, l3.z);
                             if (szCity.Collide(ref lp, 2.5f) != Vector2.zero) continue;
+                            if (SeaCircuitArea.Dist(lp) < 18f) continue;   // not on the circuit
                         }
                         float h = 6f + (float)rnd.NextDouble() * 6f;
                         int seed = rnd.Next();

@@ -66,6 +66,7 @@ public static class GroundZones {
         const float dilate = 12f;
         foreach (var bd in d.buildings) {
             if (bd.p == null || bd.p.Count < 6) continue;
+            if (SeaCircuitArea.BuildingSuppressed(bd.p)) continue;   // 1:1 circuit (lan)
             int n = bd.p.Count / 2;
             float mnx = float.MaxValue, mnz = float.MaxValue, mxx = -mnx, mxz = -mnz;
             for (int k = 0; k < n; k++) {
