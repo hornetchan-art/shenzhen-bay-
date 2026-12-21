@@ -397,8 +397,8 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_03_golf_aerial", new Vector3(3500f, 750f, -650f), new Vector3(3500f, 0f, 1150f)),
             ("ground_04_lake_ground", new Vector3(120f, 14f, -1330f), new Vector3(760f, 18f, -1030f)),
             ("ground_05_stone_city", new Vector3(300f, 420f, -350f), new Vector3(300f, 0f, 650f)),
-            ("ground_06_sea_circuit_aerial", new Vector3(1450f, 850f, -2650f), new Vector3(1450f, 0f, -1700f)),
-            ("ground_07_sea_circuit_ground", new Vector3(1950f, 24f, -1480f), new Vector3(1000f, 10f, -1520f)),
+            ("ground_06_sea_circuit_aerial", new Vector3(850f, 800f, -2400f), new Vector3(850f, 0f, -1350f)),
+            ("ground_07_sea_circuit_ground", new Vector3(815f, 26f, -1980f), new Vector3(870f, 8f, -1450f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
