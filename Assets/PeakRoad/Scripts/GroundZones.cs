@@ -113,7 +113,9 @@ public static class GroundZones {
         var trees = new GameObject("ZoneTrees").AddComponent<TreeImpostors>();
         trees.transform.SetParent(parent, false);
         var rnd = new System.Random(19);
+        int movedAside = 0;
         void TryAdd(Vector2 p, float hMin, float hMax) {
+            if (SeaCircuitArea.MovedAside(p, 17f, out var aside)) { p = aside; movedAside++; }
             if (open.OnRoad(p) || open.InBuilding(p, 3f) || IsSea(p)) return;
             float h = hMin + (float)rnd.NextDouble() * (hMax - hMin);
             float y = height != null ? height(p.x, p.y) : city.HeightAt(p.x, p.y);
@@ -130,6 +132,7 @@ public static class GroundZones {
         for (float x = 500f; x < 4400f; x += 55f)                      // coast promenade
             TryAdd(new Vector2(x + (float)(rnd.NextDouble() - 0.5) * 20f, CoastY(x) + 30f), 6f, 11f);
         trees.Build();
+        if (movedAside > 0) Debug.Log($"SeaCircuit: {movedAside} zone trees moved aside off the track");
         return trees.Count;
     }
 }

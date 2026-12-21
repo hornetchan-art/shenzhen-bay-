@@ -15,6 +15,7 @@ using UnityEngine;
 // CorridorWorld frame, so section coordinates are world coordinates.
 public class Rails : MonoBehaviour {
     public const byte WBeam = 0, Railing = 1, WBeamFixed = 2;   // fixed: drawn, not hit (Peak Road: its edges are walls)
+    public const byte WBeamSolid = 3;   // same W-beam, solid: bridge-deck edges (sea circuit) - scrapes, never breaks through
     public const float BreakSpeed = 6f;        // m/s across the rail (~22 km/h): slower scrapes along
     // ~285,000 sections (395 km of W-beams, both sides of every bridge): kept small, their
     // matrices made when drawn
@@ -79,7 +80,7 @@ public class Rails : MonoBehaviour {
         var ck = new Vector2Int(Mathf.FloorToInt((a.x + b.x) * 0.5f / DrawCell), Mathf.FloorToInt((a.z + b.z) * 0.5f / DrawCell));
         if (!cells.TryGetValue(ck, out var cl)) cells[ck] = cl = new List<int>();
         cl.Add(id);
-        if (type != WBeam) return;
+        if (type != WBeam && type != WBeamSolid) return;
         WBeams++;
         Vector2 mn = Vector2.Min(new Vector2(a.x, a.z), new Vector2(b.x, b.z)) - Vector2.one * 2f, mx = Vector2.Max(new Vector2(a.x, a.z), new Vector2(b.x, b.z)) + Vector2.one * 2f;
         for (int gx = Mathf.FloorToInt(mn.x / Cell); gx <= Mathf.FloorToInt(mx.x / Cell); gx++)
@@ -169,6 +170,7 @@ public class Rails : MonoBehaviour {
         var toRender = transform.localToWorldMatrix;
         float scale = Urp.DetailScale;
         Draw(c, toRender, WBeam, WBeamFixed, beam, 350f * scale);
+        Draw(c, toRender, WBeamSolid, WBeamSolid, beam, 350f * scale);
         Draw(c, toRender, Railing, Railing, railing, 500f * scale);
     }
 
@@ -228,7 +230,7 @@ public class Rails : MonoBehaviour {
             var nrm = new Vector2(-ab.y, ab.x).normalized * Mathf.Sign(sidePrev == 0 ? 1 : sidePrev);   // towards the side it came from
             float across = -Vector2.Dot(vel, nrm);                              // > 0: moving into the rail
             if (across <= 0.05f) continue;
-            if (across > BreakSpeed) {
+            if (across > BreakSpeed && s.type == WBeam) {   // solid deck rails never break: the car stays on the bridge
                 Break(i, q, vel, nrm, across);
                 broke = true; speedAcross = Mathf.Max(speedAcross, across);
                 continue;
