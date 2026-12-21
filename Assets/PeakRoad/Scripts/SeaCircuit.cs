@@ -471,6 +471,62 @@ public partial class PeakRoadGame {
             }
         }
 
+        // circuit surface markings (lan: 标线路面是赛道): white edge
+        // lines, checkered start/finish line and starting grid slots -
+        // racetrack markings, no ordinary road lane markings. Structure,
+        // bridge and guardrails are the road system; surface is circuit.
+        var lineMat = Flat(new Color(0.92f, 0.92f, 0.92f), 0.3f);
+        foreach (var sgn in new[] { -1f, 1f })
+            Ribbon(root, sgn < 0 ? "edge line L" : "edge line R", centre, side,
+                   i => sgn * (seaHalf[i] - 0.45f), i => sgn * (seaHalf[i] - 0.15f),
+                   0.02f, lineMat);
+        {
+            int i0 = SeaSpawnSample;
+            var tang = (centre[(i0 + 1) % n] - centre[(i0 + n - 1) % n]).normalized;
+            // checkered start/finish band across the asphalt
+            var bv = new List<Vector3>(); var bt = new List<int>();
+            var wv = new List<Vector3>(); var wt = new List<int>();
+            int cols = 14, rows = 2;
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++) {
+                    var v = (r + c) % 2 == 0 ? wv : bv;
+                    var t = (r + c) % 2 == 0 ? wt : bt;
+                    float lat0 = -seaHalf[i0] + 2f * seaHalf[i0] * c / cols;
+                    float lat1 = -seaHalf[i0] + 2f * seaHalf[i0] * (c + 1) / cols;
+                    int b = v.Count;
+                    v.Add(centre[i0] + side[i0] * lat0 + tang * (r * 0.9f) + Vector3.up * 0.03f);
+                    v.Add(centre[i0] + side[i0] * lat1 + tang * (r * 0.9f) + Vector3.up * 0.03f);
+                    v.Add(centre[i0] + side[i0] * lat0 + tang * ((r + 1) * 0.9f) + Vector3.up * 0.03f);
+                    v.Add(centre[i0] + side[i0] * lat1 + tang * ((r + 1) * 0.9f) + Vector3.up * 0.03f);
+                    t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
+                }
+            MakeMesh(root, "start finish white", wv, wt, null, lineMat);
+            MakeMesh(root, "start finish black", bv, bt, null,
+                     Flat(new Color(0.05f, 0.05f, 0.05f), 0.3f));
+            // starting grid slots behind the line, staggered two columns
+            var gv = new List<Vector3>(); var gt = new List<int>();
+            void GridBar(Vector3 c, Vector3 along, Vector3 across, float len, float wid) {
+                int b = gv.Count;
+                gv.Add(c - along * len * 0.5f - across * wid * 0.5f);
+                gv.Add(c - along * len * 0.5f + across * wid * 0.5f);
+                gv.Add(c + along * len * 0.5f - across * wid * 0.5f);
+                gv.Add(c + along * len * 0.5f + across * wid * 0.5f);
+                gt.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
+            }
+            for (int slot = 0; slot < 10; slot++) {
+                int row = slot / 2;
+                float lat = (slot % 2 == 0 ? -1f : 1f) * 3.2f;
+                float back = 12f + row * 11f + (slot % 2) * 5.5f;
+                int si = ((i0 - Mathf.RoundToInt(back / 10.7f)) % n + n) % n;
+                var c = centre[si] + side[si] * lat + Vector3.up * 0.03f;
+                var tg = (centre[(si + 1) % n] - centre[(si + n - 1) % n]).normalized;
+                GridBar(c + tg * 2.6f, side[si], tg, 3.4f, 0.35f);          // front bar
+                GridBar(c - side[si] * 1.7f, tg, side[si], 5.6f, 0.3f);     // side bars
+                GridBar(c + side[si] * 1.7f, tg, side[si], 5.6f, 0.3f);
+            }
+            MakeMesh(root, "starting grid", gv, gt, null, lineMat);
+        }
+
         // start gantry on the main straight (local 1257,-834)
         var gw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(1257f, 0f, -834f));
         var gBase = new Vector3(gw.x, seaH[SeaSpawnSample] + 0.32f, gw.z);
