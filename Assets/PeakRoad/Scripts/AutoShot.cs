@@ -97,6 +97,13 @@ public partial class AutoShot : MonoBehaviour {
             Application.Quit(0);
             yield break;
         }
+        if (merged && System.Array.IndexOf(args, "-autoshot-cars") >= 0) {
+            yield return CarSpots(dir, game, log, clock);
+            File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());
+            Debug.Log("AUTOSHOT DONE\n" + log);
+            Application.Quit(0);
+            yield break;
+        }
         if (merged && System.Array.IndexOf(args, "-autoshot-ground") >= 0) {
             yield return GroundSpots(dir, game, log, clock);
             File.WriteAllText(Path.Combine(dir, "status.txt"), log.ToString());

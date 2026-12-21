@@ -23,7 +23,7 @@ public static class CarPaint {
     }
     public static string Name => Names[Index];
     // swatch 0 keeps each car's baked paint, so its label is that car's factory colour
-    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白", "原厂紫灰", "珍珠白", "珍珠白" };
+    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白", "原厂紫灰", "珍珠白", "珍珠白", "原厂黄", "原厂蓝", "原厂蓝", "原厂黑" };
     public static string DisplayName => Index == 0
         ? (CarChoice.UseImported ? "原厂色" : Factory[CarChoice.Index]) : Name;
     public static Color Color => Colors[Index];
@@ -42,6 +42,13 @@ public static class CarPaint {
         new Color(0.68f, 0.04f, 0.05f),   // titanium silver + red
     };
     public static Color Accent => Accents[Index];
+    // factory paint (linear) for the solid-paint brand cars, by CarChoice index:
+    // Carrera 4S yellow-orange (glTF baseColorFactor), GT3 RS blue (FBX bodycolor)
+    static readonly Color[] FactoryColors = {
+        Color.black, Color.black, Color.black, Color.black, Color.black, Color.black,
+        Color.black, Color.black,
+        new Color(1.0f, 0.669f, 0.007f), Color.black,
+        new Color(0.0072f, 0.1483f, 0.5094f), Color.black };
     public static void Next() => Index = Index + 1;
 
     // the paint materials of a car: instances, so recolouring one car leaves the model asset alone
@@ -68,7 +75,12 @@ public static class CarPaint {
         if (mats == null) return;
         foreach (var m in mats) {
             if (m == null) continue;
-            if (m.name == "paintbody") {
+            if (m.name.StartsWith("brandpaint")) {
+                // solid-paint brand cars (Carrera 4S / GT3 RS): swatch 0 is the
+                // model's own paint colour, named by car index (brandpaint8/10)
+                int ci = int.TryParse(m.name.Substring(10), out var v) ? v : -1;
+                m.color = Index == 0 && ci >= 0 && ci < FactoryColors.Length ? FactoryColors[ci] : Color;
+            } else if (m.name == "paintbody") {
                 // swatch 0 = factory white/acid, others pair body+accent
                 m.color = Index == 0 ? new Color(0.93f, 0.94f, 0.95f) : Color;
                 if (accentMat != null) accentMat.color = Accent;

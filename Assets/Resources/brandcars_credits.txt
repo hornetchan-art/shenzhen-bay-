@@ -1,0 +1,28 @@
+BaySpeed brand cars - attribution (personal build; brand names are not used in
+store-facing copy, and trademark/design rights remain with the carmakers)
+
+1. 2019 Porsche 911 Carrera 4S (992) by 007 (@tangwang920)
+   Licence: CC BY 4.0 (model author)
+   Source: https://sketchfab.com/3d-models/2019-porsche-911-carrera-4s-992-2d223e0538374e4fae83738b5baece42
+   Changes: converted glTF -> FBX merged by material, solid paint material
+   recoloured in game.
+
+2. 2023 Lamborghini Huracán STO by Galaxy Car Showroom (@adrianaflak09)
+   Licence: CC BY 4.0 (model author)
+   Source: https://sketchfab.com/3d-models/2023-lamborghini-huracan-sto-19c4d3f7679e4765ac1f9c3be12c0899
+   Changes: converted glTF -> FBX merged by material, paint mask generated
+   from the blue paint areas of the exterior texture, rear-deck panel split
+   into glass material.
+
+3. Porsche 911 GT3 RS by Racing Carz U3D (@racingcarz)
+   Licence: CC BY 4.0 (model author)
+   Source: https://sketchfab.com/3d-models/porsche-911-gt3-rs-408cfa1873614dd4a6c55f987fd35cf3
+   Changes: ASCII FBX rebuilt to binary FBX merged by material; driver kept;
+   shadow quad and collider boxes removed; solid paint material recoloured.
+
+4. Aston Martin Valkyrie (女武神) by OUTPISTON
+   Licence: CC BY-NC-SA (model author; described as a Real Racing 3 model)
+   Source: https://sketchfab.com/3d-models/2020-aston-martin-valkyrie-e9b0e16ec2174ea9b1a7fdcc9e0d200a
+   PERSONAL, NON-COMMERCIAL USE ONLY - must be removed before any store
+   release (same as the U9X). Bundled as the original GLB, unconverted;
+   paint mask generated from the exterior texture.

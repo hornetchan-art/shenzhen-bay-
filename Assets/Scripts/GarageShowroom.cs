@@ -120,6 +120,17 @@ public class GarageShowroom : MonoBehaviour {
     public void SetCar(int ci) {
         if (carHolder == null) return;
         ClearCar();
+        if (ci == CarChoice.ValkyrieIndex) {
+            // bundled original GLB, async (lan: 不转 FBX); hand-wired materials
+            radius = Mathf.Clamp(CarChoice.Lengths[ci] * 0.88f, 3.9f, 4.7f);
+            PlaceCamera();
+            ImportedCar.LoadBundledValkyrie(carHolder, mat => {
+                paintMat = mat;
+                if (carHolder != null)
+                    foreach (var t in carHolder.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Urp.CarLayer;
+            });
+            return;
+        }
         var prefab = Resources.Load<GameObject>(CarChoice.Models[ci]);
         if (prefab == null) return;
         var inst = Instantiate(prefab);
@@ -145,6 +156,7 @@ public class GarageShowroom : MonoBehaviour {
 
     void ClearCar() {
         paintMat = null;
+        ImportedCar.DetachValkyrie();
         for (int i = carHolder.transform.childCount - 1; i >= 0; i--)
             Destroy(carHolder.transform.GetChild(i).gameObject);
     }
