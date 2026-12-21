@@ -136,7 +136,13 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
             Stage("香港楼宇", world.LoadBuildings); yield return null;
             Stage("行道树", PlantCorridorTrees); yield return null;
-            Stage("山林", () => forestTrees = world.LoadForest(p => InSign(p, 1))); yield return null;
+            Stage("山林", () => forestTrees = world.LoadForest(p => InSign(p, 1), p => {
+                var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
+                if (!SeaCircuitArea.MovedAside(new Vector2(l3.x, l3.z), 17f, out var aside)) return p;
+                seaTreesMoved++;
+                var w3 = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(aside.x, 0, aside.y));
+                return new Vector2(w3.x, w3.z);
+            })); yield return null;
             Stage("路灯", () => world.BuildLamps(p => LampBlocked(p) || InSign(p, 2))); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
             Stage("路牌", BuildSigns); yield return null;
@@ -984,12 +990,19 @@ public partial class PeakRoadGame : MonoBehaviour {
         yaw += YawRate(v, SteerInput()) * dt;
         var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
         var np = p + fwd2 * v * dt;
-        // W-beam guardrails: scrape along them, or crash through at speed (they break off)
-        if (world.Rails != null && !onStruct && !inGarage && !Airborne) {
+        // W-beam guardrails: scrape along them, or crash through at speed (they break off).
+        // On the sea-circuit bridge deck the same road guardrails are solid
+        // (WBeamSolid) and SeaContain behind them guarantees the car
+        // cannot fall off (lan: 护栏和路一样让你不要掉下去的).
+        bool onSeaDeck = seaBuilt && SeaCircuitSurface(p, ys, out _);
+        if (world.Rails != null && (!onStruct || onSeaDeck) && !inGarage && !Airborne) {
             var rn = world.Rails.Collide(p, ref np, ys, fwd2, v, CarHalfW + 0.12f, out bool broke, out float across);
             if (broke) v *= 1f - Mathf.Clamp(0.1f + 0.012f * across, 0.1f, 0.4f);
             else if (rn != Vector2.zero) { SolidHit(rn, fwd2, Mathf.Abs(v)); if (across > 3f && engine != null) engine.Impact(Mathf.Clamp01(across / 12f) * 0.6f, true); }
         }
+        if (onSeaDeck && !Airborne &&
+            SeaContain(p, ref np, ys, CarHalfW + 0.12f, out var seaIn, out var seaDir))
+            WallHit(seaIn, seaDir, dt);
 
         var hit = default(CorridorWorld.RoadHit);
         float garageH = 0f;
@@ -1380,6 +1393,7 @@ public partial class PeakRoadGame : MonoBehaviour {
 
     // impostor trees along streets of two lanes or more (primary to tertiary; in lan's city also the
     // smaller streets), off roads, water and buildings
+    int seaTreesMoved;
     void PlantCorridorTrees() {
         var trees = new GameObject("StreetTrees").AddComponent<TreeImpostors>();
         if (worldRoot != null) trees.transform.SetParent(worldRoot, false);
@@ -1408,12 +1422,21 @@ public partial class PeakRoadGame : MonoBehaviour {
                     next += inCity ? 18f : 26f;
                     foreach (var side in new[] { -1f, 1f }) {
                         var tp = c + nrm * side * (r.width / 2f + 3.5f + (float)rnd.NextDouble());
+                        // a tree on the sea circuit moves aside, not deleted
+                        // (lan: 赛道有树就移到旁边)
+                        {
+                            var l3 = world.ShenzhenRoot.InverseTransformPoint(new Vector3(tp.x, 0, tp.y));
+                            var lp = new Vector2(l3.x, l3.z);
+                            if (SeaCircuitArea.MovedAside(lp, 17f, out var aside)) {
+                                var w3 = world.ShenzhenRoot.TransformPoint(new Vector3(aside.x, 0, aside.y));
+                                tp = new Vector2(w3.x, w3.z); seaTreesMoved++;
+                            }
+                        }
                         if (world.NearAnyRoad(tp, 1.5f) || world.IsWater(tp) || world.IsPhoto(tp) || !world.InBounds(tp) || world.NearBuilding(tp, 2.5f) || world.InGarageArea(tp, 1f)) continue;
                         if (inCity && szCity != null) {
                             var l3 = world.ShenzhenRoot.InverseTransformPoint(new Vector3(tp.x, 0, tp.y));
                             var lp = new Vector2(l3.x, l3.z);
                             if (szCity.Collide(ref lp, 2.5f) != Vector2.zero) continue;
-                            if (SeaCircuitArea.Dist(lp) < 18f) continue;   // not on the circuit
                         }
                         float h = 6f + (float)rnd.NextDouble() * 6f;
                         int seed = rnd.Next();
@@ -1429,6 +1452,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         // trees on the golf course beside Shahe West Road (grass + trees, lan 2026-12-19)
         trees.Build();
+        if (seaTreesMoved > 0) Debug.Log($"SeaCircuit: {seaTreesMoved} street trees moved aside off the track");
         streetTrees = trees;
     }
 

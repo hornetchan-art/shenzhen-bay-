@@ -76,6 +76,8 @@ public class SmokeTest : MonoBehaviour {
                     for (int kind = 0; kind < 3 && signsOk; kind++)
                         for (int region = 0; region < 2; region++) signsOk &= sg.Count(kind, region) > 0;
                     ok &= signsOk;
+                    Debug.Log("SMOKE corridor " + game.ProbeSeaCircuit(out bool seaOk));
+                    ok &= seaOk;
                     Debug.Log($"SMOKE corridor approach aprons {game.WorldApproachAprons} endcaps {game.WorldBridgeEndCaps} bridgeEnds {game.WorldBridgeEnds}");
                     ok &= game.WorldApproachAprons > 100;
                     ok &= game.WorldApproachAprons + game.WorldBridgeEndCaps >= game.WorldBridgeEnds;   // scan rule: every bridge end finished, no square step

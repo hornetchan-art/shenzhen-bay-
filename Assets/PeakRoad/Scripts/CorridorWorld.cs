@@ -1726,7 +1726,7 @@ public partial class CorridorWorld : MonoBehaviour {
     // ------------------------------------------------------------ forest
     // Trees where ESA WorldCover maps tree cover (country parks, hillsides, parks) near the roads,
     // positions from corridor_build.py: "TRE1" | n | (x, z float, height cm uint16, seed, rotation byte)
-    public TreeImpostors LoadForest(Func<Vector2, bool> blocked = null) {
+    public TreeImpostors LoadForest(Func<Vector2, bool> blocked = null, Func<Vector2, Vector2> relocate = null) {
         var asset = Resources.Load<TextAsset>("Corridor/trees");
         if (asset == null) return null;
         var b = Gunzip(asset.bytes); Resources.UnloadAsset(asset);
@@ -1736,6 +1736,7 @@ public partial class CorridorWorld : MonoBehaviour {
         trees.DrawRadius = 2000f;
         for (int i = 0; i < n; i++, o += 12) {
             float x = BitConverter.ToSingle(b, o), z = BitConverter.ToSingle(b, o + 4);
+            if (relocate != null) { var rp = relocate(new Vector2(x, z)); x = rp.x; z = rp.y; }
             if (NearBuilding(new Vector2(x, z), 1.5f) || (blocked != null && blocked(new Vector2(x, z)))) continue;
             float h = BitConverter.ToUInt16(b, o + 8) / 100f;
             int seed = b[o + 10], rot = b[o + 11];
