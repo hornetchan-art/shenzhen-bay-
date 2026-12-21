@@ -33,6 +33,7 @@ public class OpenRoads {
         }
         foreach (var b in d.buildings) {
             if (b.p == null || b.p.Count < 6) continue;
+            if (SeaCircuitArea.BuildingSuppressed(b.p)) continue;   // 1:1 circuit (lan)
             var pts = new Vector2[b.p.Count / 2];
             Vector2 mn = new Vector2(float.MaxValue, float.MaxValue), mx = -mn;
             for (int i = 0; i < pts.Length; i++) { pts[i] = new Vector2(b.p[2 * i], b.p[2 * i + 1]); mn = Vector2.Min(mn, pts[i]); mx = Vector2.Max(mx, pts[i]); }

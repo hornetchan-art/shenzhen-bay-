@@ -105,6 +105,7 @@ public class CityBuilder : MonoBehaviour {
         var chunks = new Dictionary<Vector3Int, Chunk>();
         foreach (var b in data.buildings) {
             if (b.p == null || b.p.Count < 6) continue;
+            if (SeaCircuitArea.BuildingSuppressed(b.p)) continue;   // 1:1 circuit (lan)
             float cx = 0, cy = 0; int np = b.p.Count / 2;
             for (int i = 0; i < np; i++) { cx += b.p[2 * i]; cy += b.p[2 * i + 1]; }
             cx /= np; cy /= np;
