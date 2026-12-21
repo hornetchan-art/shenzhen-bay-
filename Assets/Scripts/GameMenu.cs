@@ -105,7 +105,8 @@ public class GameMenu : MonoBehaviour {
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
     static readonly string[] carInfo = {
-        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m", "赛车 · 4.97m" };
+        "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m", "赛车 · 4.97m",
+        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m" };
     GarageShowroom showroom;
 
     int seenPickVersion;

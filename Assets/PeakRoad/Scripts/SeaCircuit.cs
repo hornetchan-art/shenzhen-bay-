@@ -3,32 +3,41 @@ using UnityEngine;
 
 // Sea circuit (lan 2026-12-20): Zhuhai International Circuit layout shape
 // (long main straight, tight T1, esses, back straight, final corners -
-// layout only, no ZIC name/branding) built on a platform on the sea in
-// front of Chunsun, at the marked spot south of the tower. Drivable via
-// the same surface hook as editor track pieces; not part of the OSM
-// network (no traffic/navigation).
+// layout only, no ZIC name/branding). Drivable via the same surface hook
+// as editor track pieces; not part of the OSM network (no traffic /
+// navigation), with one access ramp joining Binhai Ave.
 public partial class PeakRoadGame {
-    // centreline in Shenzhen-local metres, ~1.5 km lap. Mirrored east-west
-    // and moved to the marked spot on the sea in front of Chunsun
-    // (lan 2026-12-21): x 810..2080, z -1900..-1500, north-west corner at the
-    // marked shore spot south of Chunsun/stadium, tight T1 west end.
-    // Elevated (local y=14) on pillars so shore terrain cannot bury it.
+    // centreline in Shenzhen-local metres. Rotated 90 degrees clockwise
+    // (map view) and scaled 0.6 onto the marked green land south of
+    // Chunsun (lan 2026-12-21): x 730..970, z -1731..-969, ~0.9 km lap.
+    // Checked against game_data: >=122 m clear of every road centreline
+    // (minus half width) and >=20 m clear of buildings - the ribbon
+    // itself touches no road; only the access ramp joins Binhai Ave.
+    // Ground-hugging (median terrain height + 0.45 m), no pillars:
+    // lan asked how a circuit built in the sky is reached.
     static readonly Vector2[] SeaPts = {
-        new Vector2(2010,-1500),
-        new Vector2(1110,-1500),
-        new Vector2(880,-1530),
-        new Vector2(810,-1650),
-        new Vector2(930,-1730),
-        new Vector2(1110,-1700),
-        new Vector2(1260,-1800),
-        new Vector2(1440,-1750),
-        new Vector2(1560,-1870),
-        new Vector2(1780,-1900),
-        new Vector2(1960,-1830),
-        new Vector2(2080,-1700),
-        new Vector2(2040,-1580),
+        new Vector2(970,-1689),
+        new Vector2(970,-1149),
+        new Vector2(952,-1011),
+        new Vector2(880,-969),
+        new Vector2(832,-1041),
+        new Vector2(850,-1149),
+        new Vector2(790,-1239),
+        new Vector2(820,-1347),
+        new Vector2(748,-1419),
+        new Vector2(730,-1551),
+        new Vector2(772,-1659),
+        new Vector2(850,-1731),
+        new Vector2(922,-1707),
+    };
+    // access ramp centreline (Shenzhen-local): south tip of the circuit
+    // bending west around the small building at (845..855, -1757..-1747)
+    // down to Binhai Ave at z ~ -1865.
+    static readonly Vector2[] SeaRampPts = {
+        new Vector2(850,-1725), new Vector2(838,-1795), new Vector2(822,-1868),
     };
     Vector2[] seaWorld; float seaY; bool seaBuilt;
+    Vector2[] rampWorld; float[] rampH;
     public bool SeaCircuitBuilt => seaBuilt;
 
     void BuildSeaCircuit() {
@@ -49,15 +58,33 @@ public partial class PeakRoadGame {
         }
         seaWorld = new Vector2[pts.Count];
         var local = new Vector3[pts.Count];
+        var groundYs = new List<float>();
         for (int i = 0; i < pts.Count; i++) {
             // ShenzhenToWorld was captured at load (absolute world); frame.
             // TransformPoint would give render coords after a floating-
             // origin recentre and double-shift under WorldRoot.
-            var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(pts[i].x, 14f, pts[i].y));
+            var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(pts[i].x, 0f, pts[i].y));
             seaWorld[i] = new Vector2(w.x, w.z);
-            if (i == 0) seaY = w.y;
-            local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
+            groundYs.Add(world.Ground(seaWorld[i]));
         }
+        groundYs.Sort();
+        seaY = groundYs[groundYs.Count / 2] + 0.45f;   // flat, ground-hugging
+        for (int i = 0; i < pts.Count; i++)
+            local[i] = new Vector3(seaWorld[i].x, seaY, seaWorld[i].y);
+        // access ramp: world polyline + height at each end (circuit height
+        // at the top, Binhai Ave surface height at the bottom)
+        rampWorld = new Vector2[SeaRampPts.Length];
+        rampH = new float[SeaRampPts.Length];
+        for (int i = 0; i < SeaRampPts.Length; i++) {
+            var w = world.ShenzhenToWorld.MultiplyPoint3x4(
+                new Vector3(SeaRampPts[i].x, 0f, SeaRampPts[i].y));
+            rampWorld[i] = new Vector2(w.x, w.z);
+        }
+        float roadY = world.Ground(rampWorld[rampWorld.Length - 1]);
+        var roadHit = world.Query(rampWorld[rampWorld.Length - 1], roadY + 3f, false, 6f);
+        if (roadHit.ok) roadY = roadHit.h;
+        for (int i = 0; i < rampH.Length; i++)
+            rampH[i] = Mathf.Lerp(seaY, roadY, (float)i / (rampH.Length - 1));
         var root = new GameObject("SeaCircuit").transform;
         // MUST hang under WorldRoot (children use localPosition =
         // absolute world coords; .position would double-shift): unparented, the floating-origin
@@ -86,19 +113,11 @@ public partial class PeakRoadGame {
             Object.Destroy(seg.GetComponent<Collider>());
             var apron = GameObject.CreatePrimitive(PrimitiveType.Cube);
             apron.name = "apron"; apron.transform.SetParent(root.transform, false);
-            apron.transform.localPosition = new Vector3(mid.x, seaY - 0.35f, mid.z);
+            apron.transform.localPosition = new Vector3(mid.x, seaY - 0.7f, mid.z);
             apron.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            apron.transform.localScale = new Vector3(18f, 0.5f, len + 1.5f);
+            apron.transform.localScale = new Vector3(18f, 1.2f, len + 1.5f);
             apron.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
             Object.Destroy(apron.GetComponent<Collider>());
-            if (i % 8 == 0) {
-                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                pillar.name = "pillar"; pillar.transform.SetParent(root.transform, false);
-                pillar.transform.localPosition = new Vector3(mid.x, seaY - 4f, mid.z);
-                pillar.transform.localScale = new Vector3(2.2f, 4f, 2.2f);
-                pillar.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
-                Object.Destroy(pillar.GetComponent<Collider>());
-            }
             var side = new Vector3(d.z, 0f, -d.x).normalized;
             for (int k = -1; k <= 1; k += 2) {
                 var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -110,6 +129,27 @@ public partial class PeakRoadGame {
                 kerb.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? kerbRed : kerbWhite;
                 Object.Destroy(kerb.GetComponent<Collider>());
             }
+        }
+        // access ramp down to Binhai Ave: pitched asphalt boxes, 9 m wide
+        for (int i = 0; i + 1 < rampWorld.Length; i++) {
+            var a = new Vector3(rampWorld[i].x, rampH[i], rampWorld[i].y);
+            var b = new Vector3(rampWorld[i + 1].x, rampH[i + 1], rampWorld[i + 1].y);
+            var mid = (a + b) * 0.5f; var d = b - a;
+            float len = d.magnitude;
+            var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            seg.name = "access ramp"; seg.transform.SetParent(root, false);
+            seg.transform.localPosition = mid + Vector3.down * 0.28f;
+            seg.transform.rotation = Quaternion.LookRotation(d.normalized);
+            seg.transform.localScale = new Vector3(9f, 0.6f, len + 1.5f);
+            seg.GetComponent<MeshRenderer>().sharedMaterial = asphaltMat;
+            Object.Destroy(seg.GetComponent<Collider>());
+            var skirt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            skirt.name = "ramp apron"; skirt.transform.SetParent(root, false);
+            skirt.transform.localPosition = mid + Vector3.down * 0.9f;
+            skirt.transform.rotation = Quaternion.LookRotation(d.normalized);
+            skirt.transform.localScale = new Vector3(12f, 1.2f, len + 1.5f);
+            skirt.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
+            Object.Destroy(skirt.GetComponent<Collider>());
         }
         // start gantry on the main straight
         var s0 = local[8]; var s1 = local[16];
@@ -150,7 +190,7 @@ public partial class PeakRoadGame {
         var pts = new Vector3[SeaPts.Length + 1];
         for (int i = 0; i <= SeaPts.Length; i++) {
             var p = SeaPts[i % SeaPts.Length];
-            pts[i] = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(p.x, 14f, p.y));
+            pts[i] = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(p.x, 0f, p.y));
         }
         return pts;
     }
@@ -159,6 +199,18 @@ public partial class PeakRoadGame {
     bool SeaCircuitSurface(Vector2 p, float ys, out float h) {
         h = seaY + 0.32f;
         if (!seaBuilt || seaWorld == null) return false;
+        // access ramp: within 4.8 m of its centreline, height interpolated
+        if (rampWorld != null) {
+            for (int i = 0; i + 1 < rampWorld.Length; i++) {
+                var a = rampWorld[i]; var ab = rampWorld[i + 1] - a;
+                float len2 = ab.sqrMagnitude;
+                float t = len2 > 0 ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
+                if ((p - (a + ab * t)).sqrMagnitude < 4.8f * 4.8f) {
+                    float rh = Mathf.Lerp(rampH[i], rampH[i + 1], t) + 0.32f;
+                    if (ys > rh - 3f && ys < rh + 6f) { h = rh; return true; }
+                }
+            }
+        }
         if (ys < seaY - 3f || ys > seaY + 6f) return false;
         float best = 7.6f * 7.6f;
         for (int i = 0; i < seaWorld.Length; i++) {

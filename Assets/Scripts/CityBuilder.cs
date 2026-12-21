@@ -434,8 +434,10 @@ public class CityBuilder : MonoBehaviour {
         // The BaySpeed car picked in the menu first (acid hypercar / blue GT, fused
         // wheels), the other own car next, U9X as fallback.
         int ci = CarChoice.Index;
-        var bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
-        for (int k = 1; bsCar == null && k < CarChoice.Models.Length; k++) {
+        bool valk = ci == CarChoice.ValkyrieIndex && !CarChoice.UseImported;
+        if (valk) ImportedCar.LoadBundledValkyrie(car, null);   // bundled GLB, async
+        var bsCar = valk ? null : Resources.Load<GameObject>(CarChoice.Models[ci]);
+        for (int k = 1; !valk && bsCar == null && k < CarChoice.Models.Length; k++) {
             ci = (CarChoice.Index + k) % CarChoice.Models.Length;
             bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
         }
@@ -452,7 +454,7 @@ public class CityBuilder : MonoBehaviour {
             NormalizeCarModel(inst, 4.97f); // real U9X length, metres
             inst.transform.SetParent(car.transform, false);
         }
-        if (bsCar == null && u9x == null) { // fallback box car only when no model
+        if (!valk && bsCar == null && u9x == null) { // fallback box car only when no model
         var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
         body.transform.SetParent(car.transform, false);
         body.transform.localScale = new Vector3(1.9f, 0.55f, 4.6f);

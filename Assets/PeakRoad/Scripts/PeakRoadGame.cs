@@ -603,6 +603,14 @@ public partial class PeakRoadGame : MonoBehaviour {
         // the body, so no wheel spin/steer animation). Falls back to the other own car,
         // then the U9X below, then the procedural car.
         int ci = CarChoice.Index;
+        if (ci == CarChoice.ValkyrieIndex && !CarChoice.UseImported) {
+            // 女武神: bundled original GLB loaded async (lan: 不转 FBX), blob
+            // shadow shows until it lands; paint material arrives by callback
+            AddBlobShadow(root);
+            ImportedCar.LoadBundledValkyrie(root, mat => paintMats = new List<Material> { mat });
+            Debug.Log($"PeakRoad: using Valkyrie bundled GLB, colour {CarPaint.Name}");
+            return root;
+        }
         var bsCar = Resources.Load<GameObject>(CarChoice.Models[ci]);
         for (int k = 1; bsCar == null && k < CarChoice.Models.Length; k++) {
             ci = (CarChoice.Index + k) % CarChoice.Models.Length;

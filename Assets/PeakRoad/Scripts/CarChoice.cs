@@ -7,15 +7,15 @@ using UnityEngine;
 // through a per-car paint mask (PeakRoad/CarPaintMask): swatch 0 keeps the baked paint,
 // the other swatches paint any colour inside the mask only.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车" };
-    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car", "u9xrace_car" };
-    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex", "" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "" };
+    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神" };
+    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "" };   // 女武神: bundled GLB, no FBX (lan: 不转)
+    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex", "", "", "huracan_ext_tex", "", "" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "", "", "huracan_paintmask", "", "valkyrie_paintmask" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f };
-    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f, 4.97f };   // metres
+    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f };
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
@@ -26,12 +26,16 @@ public static class CarChoice {
         new Color(0.22f, 0.20f, 0.25f),   // U9X purple-grey (Ddiaz Design, CC BY-NC-SA)
         new Color(0.93f, 0.94f, 0.95f),   // pearl white RR motorcycle (100k-face)
         new Color(0.93f, 0.94f, 0.95f),   // white U9X race car (2M Hunyuan rebuilt to 100k, glass separated)
+        new Color(1.0f, 0.84f, 0.09f),    // Carrera 4S yellow (007, CC BY)
+        new Color(0.35f, 0.75f, 0.95f),   // Huracán STO light blue (Galaxy Car Showroom, CC BY)
+        new Color(0.09f, 0.42f, 0.74f),   // 911 GT3 RS blue (Racing Carz U3D, CC BY; driver kept)
+        new Color(0.16f, 0.16f, 0.17f),   // 女武神 dark grey (OUTPISTON, CC BY-NC-SA, personal only)
     };
     // the SUV floats: in water it drives at up to 100 km/h instead of stopping at the shore
-    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false };
+    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false };
     public static bool AmphibiousSelected => !UseImported && Amphibious[Index];   // imported cars never float
     // the Roadster flies: past 100 km/h it gradually lifts, up to 100 m (PeakRoadGame)
-    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false };
+    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false };
     public static bool FlyingSelected => !UseImported && Flying[Index];   // only the Roadster flies, imported cars never do
 
     // Assign materials by the FBX material names: the body ("Material_0") gets the
@@ -56,9 +60,14 @@ public static class CarChoice {
         (Index == 0 || Index == 1 || Index == 2);
 
     public const int U9RaceIndex = 7;
+    public const int CarreraIndex = 8;
+    public const int HuracanIndex = 9;
+    public const int Gt3Index = 10;
+    public const int ValkyrieIndex = 11;   // bundled original GLB (ImportedCar.LoadBundledValkyrie)
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
         if (ci == U9RaceIndex) return ApplyWhiteMaterials(inst);
+        if (ci >= CarreraIndex && ci <= Gt3Index) return ApplyBrandMaterials(inst, ci);
         var tex = Resources.Load<Texture2D>(Textures[ci]);
         var mask = Resources.Load<Texture2D>(PaintMasks[ci]);
         var mat = Urp.CarPaintMask(tex, mask, PaintLum[ci]);
@@ -173,6 +182,86 @@ public static class CarChoice {
                 changed = true;
             }
             if (changed) r.materials = ms;
+        }
+        if (paintMat != null) CarPaint.Apply(new System.Collections.Generic.List<Material> { paintMat });
+        return paintMat;
+    }
+
+
+    // Brand cars (Sketchfab CC BY, converted offline to FBX merged by material;
+    // see Resources/brandcars_credits.txt): each model keeps its own multi-
+    // material look. Only the main paint recolours (lan: 主漆改色, never the
+    // whole car) - Carrera/GT3 paint is a solid material (brandpaint8/10,
+    // swatch 0 = factory colour in CarPaint), Huracán paint is baked blue in
+    // the ext texture so it recolours through a hue-segmented paint mask
+    // (orange accents/black/carbon/decals untouched; the rear-deck panel was
+    // split into the glass material offline - lan: sto的背板是玻璃材质的).
+    // Glass/tyres/wheels/carbon/lights/interior/badges/driver never recolour.
+    static Material ApplyBrandMaterials(GameObject inst, int ci) {
+        Material paintMat = null;
+        var cache = new System.Collections.Generic.Dictionary<string, Material>();
+        Material Tex(string res, float metal, float smooth, Color tint) {
+            var m = Urp.Lit(tint, metal, smooth);
+            var t = Resources.Load<Texture2D>(res);
+            if (t != null) { m.SetTexture("_BaseMap", t); m.mainTexture = t; }
+            return m;
+        }
+        Material AlphaTex(string res) {
+            var m = Tex(res, 0.1f, 0.5f, Color.white);
+            m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.5f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            return m;
+        }
+        Material For(string name) {
+            if (cache.TryGetValue(name, out var m)) return m;
+            string n = name.ToLowerInvariant();
+            if (n.StartsWith("brandpaint")) m = paintMat = Urp.CarPaint(CarPaint.Color, name);
+            else if (n == "paintmask_ext") {
+                m = paintMat = Urp.CarPaintMask(Resources.Load<Texture2D>(Textures[ci]),
+                    Resources.Load<Texture2D>(PaintMasks[ci]), PaintLum[ci]);
+                m.name = "paintmask_ext";
+            }
+            else if (n == "glass") m = Urp.CarGlass();
+            else if (n == "solid_black" || n == "solid_glossblack") m = Urp.Lit(new Color(0.015f, 0.015f, 0.017f), 0.2f, 0.6f);
+            else if (n == "solid_caliper") m = Urp.Lit(new Color(0.41f, 0.35f, 0.0f), 0.3f, 0.5f);
+            else if (n == "solid_chrome") m = Urp.Lit(new Color(0.9f, 0.92f, 0.95f), 1f, 0.95f);
+            else if (n == "solid_trims") m = Urp.Lit(new Color(0.127f, 0.127f, 0.127f), 0.2f, 0.5f);
+            else if (n == "solid_mirror") m = Urp.Lit(new Color(0.85f, 0.88f, 0.92f), 1f, 0.95f);
+            else if (n == "solid_cage") m = Urp.Lit(new Color(0.0072f, 0.1483f, 0.5094f), 0.3f, 0.6f);
+            else if (n.StartsWith("alpha_")) m = AlphaTex(n.Substring(6) + "_tex");
+            else if (n == "tex_carrera_lights") {
+                m = Tex("carrera_lights_tex", 0.47f, 0.34f, Color.white);
+                var e = Resources.Load<Texture2D>("carrera_lights_emissive");
+                if (e != null) {
+                    m.SetTexture("_EmissionMap", e);
+                    m.SetColor("_EmissionColor", Color.white);
+                    m.EnableKeyword("_EMISSION");
+                }
+            }
+            else if (n.StartsWith("tex_")) {
+                // tex_carrera_detail -> carrera_detail_tex (tint = glTF baseColorFactor)
+                string res = n.Substring(4) + "_tex";
+                float metal = 0.25f, smooth = 0.55f; var tint = Color.white;
+                if (n.Contains("detail")) { metal = 0.63f; smooth = 0.36f; tint = new Color(0.846f, 0.846f, 0.846f); }
+                else if (n.Contains("interior") || n.Contains("cab")) { metal = 0.1f; smooth = 0.4f; }
+                else if (n.Contains("engine") || n.Contains("chassis")) { metal = 0.4f; smooth = 0.45f; }
+                else if (n.Contains("wheel") || n.Contains("rims")) { metal = 0.6f; smooth = 0.55f; }
+                else if (n.Contains("lights")) { metal = 0.2f; smooth = 0.85f; }
+                else if (n.Contains("carbon")) { metal = 0.3f; smooth = 0.6f; tint = new Color(0.882f, 0.882f, 0.882f); }
+                else if (n.Contains("reflective") || n.Contains("brakelights")) { metal = 0.5f; smooth = 0.8f; tint = new Color(0.882f, 0.882f, 0.882f); }
+                else if (n.Contains("driver")) { metal = 0f; smooth = 0.35f; }
+                m = Tex(res, metal, smooth, tint);
+            }
+            else m = Urp.Lit(new Color(0.03f, 0.03f, 0.035f), 0.2f, 0.5f);
+            if (m.name.Length == 0) m.name = name;
+            cache[name] = m;
+            return m;
+        }
+        foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++)
+                ms[i] = For(ms[i] != null ? ms[i].name : "");
+            r.sharedMaterials = ms;
         }
         if (paintMat != null) CarPaint.Apply(new System.Collections.Generic.List<Material> { paintMat });
         return paintMat;
