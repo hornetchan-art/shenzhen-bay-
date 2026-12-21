@@ -10,14 +10,23 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // centreline in Shenzhen-local metres, ~1.5 km lap. Mirrored east-west
     // and moved to the marked spot on the sea in front of Chunsun
-    // (lan 2026-12-21): x 120..1390, z -1800..-1400, north edge ~150 m
-    // south of the coast arc, tight T1 at the west (shore) end.
+    // (lan 2026-12-21): x 810..2080, z -1900..-1500, north-west corner at the
+    // marked shore spot south of Chunsun/stadium, tight T1 west end.
+    // Elevated (local y=14) on pillars so shore terrain cannot bury it.
     static readonly Vector2[] SeaPts = {
-        new Vector2(1320,-1400), new Vector2(420,-1400), new Vector2(190,-1430),
-        new Vector2(120,-1550), new Vector2(240,-1630), new Vector2(420,-1600),
-        new Vector2(570,-1700), new Vector2(750,-1650), new Vector2(870,-1770),
-        new Vector2(1090,-1800), new Vector2(1270,-1730), new Vector2(1390,-1600),
-        new Vector2(1350,-1480),
+        new Vector2(2010,-1500),
+        new Vector2(1110,-1500),
+        new Vector2(880,-1530),
+        new Vector2(810,-1650),
+        new Vector2(930,-1730),
+        new Vector2(1110,-1700),
+        new Vector2(1260,-1800),
+        new Vector2(1440,-1750),
+        new Vector2(1560,-1870),
+        new Vector2(1780,-1900),
+        new Vector2(1960,-1830),
+        new Vector2(2080,-1700),
+        new Vector2(2040,-1580),
     };
     Vector2[] seaWorld; float seaY; bool seaBuilt;
     public bool SeaCircuitBuilt => seaBuilt;
@@ -44,7 +53,7 @@ public partial class PeakRoadGame {
             // ShenzhenToWorld was captured at load (absolute world); frame.
             // TransformPoint would give render coords after a floating-
             // origin recentre and double-shift under WorldRoot.
-            var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(pts[i].x, 5f, pts[i].y));
+            var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(pts[i].x, 14f, pts[i].y));
             seaWorld[i] = new Vector2(w.x, w.z);
             if (i == 0) seaY = w.y;
             local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
@@ -140,7 +149,7 @@ public partial class PeakRoadGame {
         var pts = new Vector3[SeaPts.Length + 1];
         for (int i = 0; i <= SeaPts.Length; i++) {
             var p = SeaPts[i % SeaPts.Length];
-            pts[i] = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(p.x, 5f, p.y));
+            pts[i] = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(p.x, 14f, p.y));
         }
         return pts;
     }
