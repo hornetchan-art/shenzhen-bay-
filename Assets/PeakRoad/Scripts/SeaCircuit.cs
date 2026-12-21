@@ -59,7 +59,8 @@ public partial class PeakRoadGame {
             local[i] = new Vector3(w.x, seaY, w.z);   // flat platform: frame tilt buried the ribbon
         }
         var root = new GameObject("SeaCircuit").transform;
-        // MUST hang under WorldRoot: unparented, the floating-origin
+        // MUST hang under WorldRoot (children use localPosition =
+        // absolute world coords; .position would double-shift): unparented, the floating-origin
         // recentre left the circuit behind (seen on the minimap, gone
         // when approached - lan 2026-12-21). WorldRoot only translates.
         if (worldRoot != null) root.SetParent(worldRoot, false);
@@ -78,14 +79,14 @@ public partial class PeakRoadGame {
             float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
             seg.name = "asphalt seg"; seg.transform.SetParent(root.transform, false);
-            seg.transform.position = new Vector3(mid.x, seaY + 0.02f, mid.z);
+            seg.transform.localPosition = new Vector3(mid.x, seaY + 0.02f, mid.z);
             seg.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             seg.transform.localScale = new Vector3(14f, 0.6f, len + 1.5f);
             seg.GetComponent<MeshRenderer>().sharedMaterial = asphaltMat;
             Object.Destroy(seg.GetComponent<Collider>());
             var apron = GameObject.CreatePrimitive(PrimitiveType.Cube);
             apron.name = "apron"; apron.transform.SetParent(root.transform, false);
-            apron.transform.position = new Vector3(mid.x, seaY - 0.35f, mid.z);
+            apron.transform.localPosition = new Vector3(mid.x, seaY - 0.35f, mid.z);
             apron.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             apron.transform.localScale = new Vector3(18f, 0.5f, len + 1.5f);
             apron.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
@@ -93,7 +94,7 @@ public partial class PeakRoadGame {
             if (i % 8 == 0) {
                 var pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 pillar.name = "pillar"; pillar.transform.SetParent(root.transform, false);
-                pillar.transform.position = new Vector3(mid.x, seaY - 4f, mid.z);
+                pillar.transform.localPosition = new Vector3(mid.x, seaY - 4f, mid.z);
                 pillar.transform.localScale = new Vector3(2.2f, 4f, 2.2f);
                 pillar.GetComponent<MeshRenderer>().sharedMaterial = apronMat;
                 Object.Destroy(pillar.GetComponent<Collider>());
@@ -103,7 +104,7 @@ public partial class PeakRoadGame {
                 var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 kerb.name = "kerb"; kerb.transform.SetParent(root.transform, false);
                 var kp = mid + side * (7.6f * k);
-                kerb.transform.position = new Vector3(kp.x, seaY + 0.05f, kp.z);
+                kerb.transform.localPosition = new Vector3(kp.x, seaY + 0.05f, kp.z);
                 kerb.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 kerb.transform.localScale = new Vector3(1.2f, 0.65f, len + 0.5f);
                 kerb.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? kerbRed : kerbWhite;
@@ -117,14 +118,14 @@ public partial class PeakRoadGame {
         foreach (var side in new[] { -1f, 1f }) {
             var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
             post.transform.SetParent(root, false);
-            post.transform.position = s0 + sr * (side * 9f) + Vector3.up * 4f;
+            post.transform.localPosition = s0 + sr * (side * 9f) + Vector3.up * 4f;
             post.transform.localScale = new Vector3(0.6f, 8f, 0.6f);
             post.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.75f, 0.78f, 0.8f), 0.4f, 0.5f);
             Destroy(post.GetComponent<Collider>());
         }
         var beam = GameObject.CreatePrimitive(PrimitiveType.Cube);
         beam.transform.SetParent(root, false);
-        beam.transform.position = s0 + Vector3.up * 8f;
+        beam.transform.localPosition = s0 + Vector3.up * 8f;
         beam.transform.rotation = Quaternion.LookRotation(sd);
         beam.transform.localScale = new Vector3(19f, 1.2f, 0.6f);
         beam.GetComponent<MeshRenderer>().material = Urp.Lit(new Color(0.1f, 0.55f, 0.3f), 0f, 0.4f);
