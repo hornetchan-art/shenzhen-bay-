@@ -1283,7 +1283,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (szCity == null) return false;
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
         return world.InGarageArea(p, 1f) || szCity.InBuilding(new Vector2(l3.x, l3.z), 0.3f)
-            || SeaCircuitArea.Dist(new Vector2(l3.x, l3.z)) < 18f || SeaCircuitArea.InLake(new Vector2(l3.x, l3.z), 8f);
+            || SeaCircuitArea.Dist(new Vector2(l3.x, l3.z)) < 18f;
     }
 
     // lan's Shenzhen buildings (game_data footprints, heights and satellite roof colours) with
@@ -1413,7 +1413,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                             var l3 = world.ShenzhenRoot.InverseTransformPoint(new Vector3(tp.x, 0, tp.y));
                             var lp = new Vector2(l3.x, l3.z);
                             if (szCity.Collide(ref lp, 2.5f) != Vector2.zero) continue;
-                            if (SeaCircuitArea.Dist(lp) < 18f || SeaCircuitArea.InLake(lp, 8f)) continue;   // not on the circuit / in the lake
+                            if (SeaCircuitArea.Dist(lp) < 18f) continue;   // not on the circuit
                         }
                         float h = 6f + (float)rnd.NextDouble() * 6f;
                         int seed = rnd.Next();
