@@ -76,6 +76,10 @@ public partial class PeakRoadGame {
             for (int k = -4; k <= 4; k++)
                 sum += groundYs[(i + k + pts.Count) % pts.Count];
             seaH[i] = sum / 9f + 1.0f;   // drawn terrain sits above the raster at the SE corner
+            // SE corner segment (samples ~92..104) still buried in autoshot
+            // ground_06 fix23: local lift, tapered over +-8 samples
+            int dSe = Mathf.Min(Mathf.Abs(i - 100), pts.Count - Mathf.Abs(i - 100));
+            if (dSe < 8) seaH[i] += 1.4f * (1f - dSe / 8f);
             local[i] = new Vector3(seaWorld[i].x, seaH[i], seaWorld[i].y);
         }
         seaY = seaH[88];   // south tip, where the access ramp joins
