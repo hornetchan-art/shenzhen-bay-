@@ -404,6 +404,10 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_10_sea_circuit_infield", new Vector3(1400f, 220f, -900f), new Vector3(1000f, 0f, -1100f)),
             ("ground_11_sea_circuit_beach", new Vector3(1080f, 35f, -1150f), new Vector3(1230f, 2f, -1250f)),
             ("ground_12_sea_circuit_tower", new Vector3(480f, 180f, -1080f), new Vector3(770f, 60f, -756f)),
+            // under the circuit bridge looking south, road bridge behind
+            // (lan 2026-12-22 device screenshot angle: 两个桥一样吗)
+            ("ground_13_sea_circuit_underbridge", new Vector3(1020f, 2.5f, -1660f), new Vector3(1040f, 5f, -1900f)),
+            ("ground_14_sea_circuit_parapet", new Vector3(1195f, 12f, -905f), new Vector3(1257f, 6f, -834f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;

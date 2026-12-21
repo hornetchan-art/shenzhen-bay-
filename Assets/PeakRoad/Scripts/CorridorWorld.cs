@@ -1891,7 +1891,9 @@ public partial class CorridorWorld : MonoBehaviour {
     readonly List<Vector4> pierBox = new List<Vector4>();
     readonly Dictionary<long, List<int>> pierGrid = new Dictionary<long, List<int>>();
     public int PierCount => piers.Count;
-    void AddPier(Vector2 c, float hs, Vector2 along, float foot, float top) {
+    // public so the sea-circuit bridge registers its piers in the same
+    // collision system as road bridge piers (same construction standard)
+    public void AddPier(Vector2 c, float hs, Vector2 along, float foot, float top) {
         int id = piers.Count; piers.Add(new Vector3(c.x, c.y, hs));
         along = along.sqrMagnitude > 1e-8f ? along.normalized : Vector2.up;
         pierBox.Add(new Vector4(along.x, along.y, foot, top));

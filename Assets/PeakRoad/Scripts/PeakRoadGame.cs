@@ -991,16 +991,18 @@ public partial class PeakRoadGame : MonoBehaviour {
         var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
         var np = p + fwd2 * v * dt;
         // W-beam guardrails: scrape along them, or crash through at speed (they break off).
-        // On the sea-circuit bridge deck the same road guardrails are solid
-        // (WBeamSolid) and SeaContain behind them guarantees the car
-        // cannot fall off (lan: 护栏和路一样让你不要掉下去的).
-        bool onSeaDeck = seaBuilt && SeaCircuitSurface(p, ys, out _);
+        // The sea-circuit bridge edge is a road-bridge parapet (solid wall,
+        // lan 2026-12-22: 边缘会掉落 跟桥一样的建造标准): SeaContain is
+        // that wall. It must run whenever the car is at deck height near
+        // the deck - gating it on the drivable surface switched it off
+        // exactly in the band between kerb and parapet, and the car fell.
+        bool onSeaDeck = seaBuilt && SeaOnDeck(p, ys, 2f);
         if (world.Rails != null && (!onStruct || onSeaDeck) && !inGarage && !Airborne) {
             var rn = world.Rails.Collide(p, ref np, ys, fwd2, v, CarHalfW + 0.12f, out bool broke, out float across);
             if (broke) v *= 1f - Mathf.Clamp(0.1f + 0.012f * across, 0.1f, 0.4f);
             else if (rn != Vector2.zero) { SolidHit(rn, fwd2, Mathf.Abs(v)); if (across > 3f && engine != null) engine.Impact(Mathf.Clamp01(across / 12f) * 0.6f, true); }
         }
-        if (onSeaDeck && !Airborne &&
+        if (seaBuilt &&
             SeaContain(p, ref np, ys, CarHalfW + 0.12f, out var seaIn, out var seaDir))
             WallHit(seaIn, seaDir, dt);
 
