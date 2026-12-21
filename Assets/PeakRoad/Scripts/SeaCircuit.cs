@@ -269,7 +269,7 @@ public partial class PeakRoadGame {
         }
         var asphaltMat = Flat(new Color(0.16f, 0.16f, 0.17f), 0.15f);
         var concreteMat = Flat(new Color(0.42f, 0.43f, 0.44f), 0.2f);
-        var grassMat = Flat(new Color(0.30f, 0.48f, 0.24f), 0.1f);
+        var grassMat = Flat(new Color(0.36f, 0.50f, 0.30f), 0.1f);
         var sandMat = Flat(new Color(0.94f, 0.91f, 0.83f), 0.12f);       // white beach
         var wetSandMat = Flat(new Color(0.82f, 0.78f, 0.68f), 0.25f);
         var fenceMat = Flat(new Color(0.62f, 0.65f, 0.68f), 0.4f, 0.6f);
@@ -369,7 +369,7 @@ public partial class PeakRoadGame {
                 if (RampMouth(i) || RampMouth(j)) continue;
                 // shoreline profile (inside, sgn -1): dry sand at the toe,
                 // wet sand at the waterline, under water at the inner edge
-                float[] off = { 20f, 26f, 33f };
+                float[] off = { 14f, 24f, 36f };
                 float[] ys = { lagoonY + 0.55f, lagoonY + 0.12f, lagoonY - 0.35f };
                 for (int s = 0; s + 1 < off.Length; s++) {
                     var vv = s == 0 ? v : vw; var tt = s == 0 ? t : tw;
@@ -554,8 +554,9 @@ public partial class PeakRoadGame {
                         new Vector3(shore[k].x, 0f, shore[k].y));
                     float sea = world.SeaLevel(new Vector2(w0.x, w0.z)) + 0.3f;
                     float[] ys = { sea + 1.1f, sea + 0.45f, sea + 0.05f, sea - 0.5f };
+                    float taper = SeaSmooth(Mathf.Min(k, shore.Count - 1 - k) / 8f);
                     foreach (var e in new[] { s, s + 1 }) {
-                        var lp = shore[k] + sd * off[e];
+                        var lp = shore[k] + sd * (off[e] * Mathf.Lerp(0.25f, 1f, taper));
                         var w = world.ShenzhenToWorld.MultiplyPoint3x4(
                             new Vector3(lp.x, 0f, lp.y));
                         vv.Add(new Vector3(w.x, ys[e], w.z));
@@ -584,8 +585,8 @@ public partial class PeakRoadGame {
                 int j = (i + 1) % n;
                 if (gap(i) || gap(j)) continue;
                 int b = v.Count;
-                v.Add(At(i, ry - 0.03f)); v.Add(At(i, ry + 0.03f));
-                v.Add(At(j, ry - 0.03f)); v.Add(At(j, ry + 0.03f));
+                v.Add(At(i, ry - 0.05f)); v.Add(At(i, ry + 0.05f));
+                v.Add(At(j, ry - 0.05f)); v.Add(At(j, ry + 0.05f));
                 t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
             }
         }
@@ -599,7 +600,7 @@ public partial class PeakRoadGame {
             for (int k = 0; k < 3; k++) {
                 float f = k / 3f;
                 var baseP = Vector3.Lerp(At(i, 0f), At(j, 0f), f);
-                float wdt = (i % 4 == 0 && k == 0) ? 0.09f : 0.025f;   // post / wire
+                float wdt = (i % 4 == 0 && k == 0) ? 0.12f : 0.035f;   // post / wire
                 int b = v.Count;
                 v.Add(baseP - tan * wdt + Vector3.up * 0.05f);
                 v.Add(baseP + tan * wdt + Vector3.up * 0.05f);
