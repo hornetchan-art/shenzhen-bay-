@@ -1,6 +1,6 @@
 # 进度与待办
 
-更新于 2026-12-21（bayspeed-signs-rf2 fix31：海上春笋赛道按 lan 黄线微调——相对 fix29 西移60m/南移80m/转3°，顶部贴体育场南侧、东直道在海岸路内侧、底部环向西，圈长4.285km主直道900m，运行时道路交叉采样8、建筑抑制3栋、春笋旁246m塔楼保护约90m净空；护栏就是路的护栏：注册进 Rails 系统 WBeamSolid 同几何/材质/刮擦碰撞+SeaContain兜底不掉桥；赛道上的树移到旁边不删（行道树36+区域树1）；路面标线是赛道式：白边线+格子起终点线+发车格，无普通车道线；main 仍 00c7236）
+更新于 2026-12-22（bayspeed-signs-rf2 fix32：海上春笋赛道桥按道路桥建造标准重做——lan 真机「两个桥一样吗 边缘会掉落 柱子也能过 跟桥一样的建造标准 当然柱子可以少一点」。删 3m 混凝土停机坪/W-beam/横梁，桥面边缘改道路桥同款混凝土护墙截面（0.85m 高、底板 deck-1.1m、CC0 concrete PBR）+ 护墙顶钢栏杆（edge+0.345m，同 SYSTEM.md 桥栏杆规则），护墙不可撞开（DEVELOPMENT.md:75）；掉边根因是钳制只在沥青+路肩面内生效、车心越过路肩进入停机坪带后钳制关闭，现 SeaContain 覆盖赛道+引道全桥面并集、高度门控不误伤桥下/飞行；桥墩改道路桥同款双柱 1.6m 方柱（引道窄处单柱 1.8m）、约 64m 跨（原约 48m）、204→134 根，全部注册 AddPier/CollidePiers 实心碰撞（DEVELOPMENT.md:20 桥墩跟墙一样），挡下方车行道时移位或省略。圈长 4.285km/位置/塔楼/移树/沙滩/引道/欢迎页不变。smoke 探针 contained 14/14、pierSolid=True（smoke 总 ok=False 系既有 bundled valkyrie 探针，与本轮无关）；CI autoshot ground_13 桥下视角+ground_14 护墙视角。IPA fix32 476,486,914 字节 SHA-256 02e2f60bb3d2a6dfc953358f20064815ac7173a2a0ae8722f9dc60e3ae298777；main 仍 00c7236）
 原更新于 2026-12-17，`rf2-signs`（`road-fix-2` 合并 `road-signs`，给 PR #6 和 PR #7 一起合并、出一个 iPhone 包试玩）做好时。`road-fix-2`（修路机器人第二轮，立交路面交汇，PR #6，从 `trees-hd` 的 48d80a8 开）和路牌（`road-signs`，PR #7，已含 `main` 00c7236）都做完、等用户说“合并”。`road-fix`（PR #5）和 `trees-hd`（PR #4）已在 2026-12-17 合并到 `main`；`apple-hud` 已在 2026-12-15 合并到 `main`（PR #3）。还在做：车库（`garage`，导入 GLB/FBX/KN5）。
 
 ## 版本和安装包
