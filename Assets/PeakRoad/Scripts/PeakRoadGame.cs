@@ -762,6 +762,7 @@ public partial class PeakRoadGame : MonoBehaviour {
 
     // ------------------------------------------------------------ physics (arcade, as hk-race)
     public void ResetRace(float atS) {
+        if (SpawnSeaCircuit && atS <= 8.01f && world != null) { SpawnOnSeaCircuit(); return; }
         int i = track.IndexAt(atS);
         x = track.P[i].x; z = track.P[i].z; idx = i; v = 0; steer = 0;
         yaw = Mathf.Atan2(track.Tan[i].x, track.Tan[i].z);
@@ -1282,7 +1283,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (szCity == null) return false;
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
         return world.InGarageArea(p, 1f) || szCity.InBuilding(new Vector2(l3.x, l3.z), 0.3f)
-            || SeaCircuitArea.Dist(new Vector2(l3.x, l3.z)) < 18f;
+            || SeaCircuitArea.Dist(new Vector2(l3.x, l3.z)) < 18f || SeaCircuitArea.Inside(new Vector2(l3.x, l3.z));
     }
 
     // lan's Shenzhen buildings (game_data footprints, heights and satellite roof colours) with
@@ -1412,7 +1413,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                             var l3 = world.ShenzhenRoot.InverseTransformPoint(new Vector3(tp.x, 0, tp.y));
                             var lp = new Vector2(l3.x, l3.z);
                             if (szCity.Collide(ref lp, 2.5f) != Vector2.zero) continue;
-                            if (SeaCircuitArea.Dist(lp) < 18f) continue;   // not on the circuit
+                            if (SeaCircuitArea.Dist(lp) < 18f || SeaCircuitArea.Inside(lp)) continue;   // not on the circuit / in the lagoon
                         }
                         float h = 6f + (float)rnd.NextDouble() * 6f;
                         int seed = rnd.Next();
