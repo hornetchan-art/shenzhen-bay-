@@ -283,6 +283,7 @@ public partial class PeakRoadGame {
             return m;
         }
         var asphaltMat = Flat(new Color(0.16f, 0.16f, 0.17f), 0.15f);
+        var railMat = Flat(new Color(0.66f, 0.67f, 0.69f), 0.6f, 0.9f);   // gantry steel
         // same concrete as the road bridges (CorridorWorld.LoadRoads):
         // CC0 concrete PBR, textured upright on vertical faces
         var concreteMat = Urp.PbrSurface("concrete", new Color(1.25f, 1.25f, 1.2f),
