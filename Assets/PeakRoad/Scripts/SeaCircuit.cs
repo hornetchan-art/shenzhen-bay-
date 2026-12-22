@@ -1640,7 +1640,7 @@ public partial class PeakRoadGame {
         Consider(seaWorld, seaH, i => seaEdge[i], true, false, false);
         Consider(pitWorld, pitH, i => 4.5f, false, true, true);
         Consider(westWorld, westH, i => westHalf[i], false, true, true, true);
-        Consider(connEntry, connEntryH, i => 5.5f, false, true, true);
+        Consider(connEntry, connEntryH, i => 6.5f, false, true, true);
         Consider(connExit, connExitH, i => 5.5f, false, true, true);
         // parking apron at ground level: inside = not outside
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(q.x, 0f, q.y));
@@ -1670,7 +1670,7 @@ public partial class PeakRoadGame {
         return Near(seaWorld, seaH, i => seaEdge[i], true, false, false) ||
                Near(pitWorld, pitH, i => 4.5f, false, true, true) ||
                Near(westWorld, westH, i => westHalf[i], false, true, true) ||
-               Near(connEntry, connEntryH, i => 5.5f, false, true, true) ||
+               Near(connEntry, connEntryH, i => 6.5f, false, true, true) ||
                Near(connExit, connExitH, i => 5.5f, false, true, true);
     }
 
@@ -1698,7 +1698,7 @@ public partial class PeakRoadGame {
                 var mid = Vector2.Lerp(p, np, t);
                 if (!SeaOutside(mid, ys, radius, out _, out _, out _)) continue;
                 bool nearConn =
-                    DeckMeasure(connEntry, connEntryH, i => 5.5f, false, true, true,
+                    DeckMeasure(connEntry, connEntryH, i => 6.5f, false, true, true,
                                 mid, out _, out _, out _, out _, out _, out _, out float d1) && d1 < 9f ||
                     DeckMeasure(connExit, connExitH, i => 5.5f, false, true, true,
                                 mid, out _, out _, out _, out _, out _, out _, out float d2) && d2 < 9f;
@@ -1757,7 +1757,7 @@ public partial class PeakRoadGame {
         Consider(seaWorld, seaH, i => seaEdge[i], true, false, false);
         Consider(pitWorld, pitH, i => 4.5f, false, true, true);
         Consider(westWorld, westH, i => westHalf[i], false, true, true);
-        Consider(connEntry, connEntryH, i => 5.5f, false, true, true);
+        Consider(connEntry, connEntryH, i => 6.5f, false, true, true);
         Consider(connExit, connExitH, i => 5.5f, false, true, true);
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0f, p.y));
         if (SeaCircuitArea.InParking(new Vector2(l3.x, l3.z))) {
