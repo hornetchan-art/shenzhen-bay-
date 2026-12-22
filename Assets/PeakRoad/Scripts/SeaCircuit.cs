@@ -1426,8 +1426,11 @@ public partial class PeakRoadGame {
     float parkRoadH = float.NaN;
     float ParkHeight(Vector2 local, Vector2 worldPos) {
         if (float.IsNaN(parkRoadH)) {
-            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(752f, 0f, -835f));
-            parkRoadH = SmoothGround(new Vector2(cw.x, cw.z)) + 0.35f;
+            // west-road surface at the entry mouth (806,-822)
+            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(806f, 0f, -822f));
+            var cp = new Vector2(cw.x, cw.z);
+            var hit = world.Query(cp, world.Ground(cp) + 1f, false, 4f);
+            parkRoadH = hit.ok ? hit.h : SmoothGround(cp) + 0.35f;
         }
         float h = SmoothGround(worldPos) + 0.35f;
         if (local.x > SeaCircuitArea.ParkEntryMin.x)
@@ -1584,12 +1587,17 @@ public partial class PeakRoadGame {
         latAbs = Mathf.Abs(lat);
         halfAt = Mathf.Lerp(half(bi), half((bi + 1) % pts.Length), bt);
         outD = latAbs - (halfAt + 0.1f);
-        // beyond an open end the next deck / apron takes over
+        // beyond an open end the next deck / apron takes over, but
+        // only in line with this deck: the pit entry connector end
+        // (sample 168) otherwise exempted the whole pit outer
+        // parapet 172..180, within 40 m beyond it (smoke probe)
         if (openStart && bi == 0 && Vector2.Dot(q - qa, tang) < 0f &&
-            Vector2.Distance(q, qa) < 40f) outD = Mathf.Min(outD, -1f);
+            Vector2.Distance(q, qa) < 40f && latAbs < halfAt + 2f)
+            outD = Mathf.Min(outD, -1f);
         if (openEnd && bi == segs - 1 &&
             Vector2.Dot(q - pts[pts.Length - 1], tang) > 0f &&
-            Vector2.Distance(q, pts[pts.Length - 1]) < 40f)
+            Vector2.Distance(q, pts[pts.Length - 1]) < 40f &&
+            latAbs < halfAt + 2f)
             outD = Mathf.Min(outD, -1f);
         inward = side * -Mathf.Sign(lat == 0f ? 1f : lat);
         dir = tang;
