@@ -1341,16 +1341,25 @@ public partial class PeakRoadGame {
                 pathTries++;
                 // deck union surface, or the road surface at an
                 // at-grade junction foot (west road, fix34)
-                if (!SeaCircuitSurface(pt, ys, out float h)) {
+                bool onDeck = SeaCircuitSurface(pt, ys, out float h);
+                if (!onDeck) {
                     var hit = world.Query(pt, ys, false, 4f);
-                    if (!hit.ok) { prevH = float.NaN; continue; }
+                    if (!hit.ok) {
+                        Debug.Log($"SeaCircuit probe path {name} no surface at {pt}");
+                        prevH = float.NaN; continue;
+                    }
                     h = hit.h;
                 }
                 bool stepOk = float.IsNaN(prevH) || Mathf.Abs(h - prevH) < 0.35f;
                 if (!float.IsNaN(prevH))
                     maxStep = Mathf.Max(maxStep, Mathf.Abs(h - prevH));
                 prevH = h;   // successive points, no cascade after a fail
-                if (stepOk && !SeaOutside(pt, h, 1.14f, out _, out _, out _)) pathOk++;
+                // containment only applies on a deck: a car on the
+                // west road beside the rising ramp foot is outside
+                // the deck union but on a road, not falling or walled
+                // (fix37 east-leg parking path, 14 such points)
+                if (stepOk && (!onDeck ||
+                    !SeaOutside(pt, h, 1.14f, out _, out _, out _))) pathOk++;
                 else if (pathTries - tries0 <= 200)
                     Debug.Log($"SeaCircuit probe path {name} fail at {pt} h={h:0.00} stepOk={stepOk}");
             }
