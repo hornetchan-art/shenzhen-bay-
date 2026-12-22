@@ -540,6 +540,56 @@ public partial class PeakRoadGame : MonoBehaviour {
         // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
+        // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
+        // Hunyuan 500k textured model + transparent glass shell (lan: 直接加一层透明玻璃).
+        BuildLandmarkTower("henderson_tower", "TheHenderson", 230.0f, 1390.0f, 190f, 15f);
+        DressHenderson();
+    }
+
+    void DressHenderson() {
+        var holder = (world != null ? world.PeakRoot : transform).Find("TheHenderson");
+        if (holder == null) return;
+        var tex = Resources.Load<Texture2D>("henderson_tex");
+        foreach (var r in holder.GetComponentsInChildren<Renderer>()) {
+            var m = Urp.Lit(new Color(0.80f, 0.90f, 1.02f), 0f, 0.45f);
+            if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+            r.sharedMaterials = new[] { m };
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        var shellAsset = Resources.Load<GameObject>("henderson_glass_shell");
+        if (shellAsset == null) return;
+        var shell = Instantiate(shellAsset);
+        shell.name = "HendersonGlassShell";
+        shell.transform.SetParent(holder, false);
+        // shell FBX is already 190 m, base-centre origin, XY x1.018 proud of tower;
+        // align its footprint centre/base with the tower instance inside holder
+        var tower = holder.GetChild(0);
+        shell.transform.localPosition = tower.localPosition;
+        shell.transform.localRotation = tower.localRotation;
+        shell.transform.localScale = tower.localScale;
+        var glass = Urp.Lit(new Color(0.85f, 0.92f, 1.0f, 0.06f), 0.9f, 0.96f);
+        glass.SetFloat("_Surface", 1f); glass.SetFloat("_Blend", 0f);
+        glass.SetFloat("_ZWrite", 0f); glass.SetFloat("_Cull", 2f);
+        glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        glass.renderQueue = 3010;
+        foreach (var r in shell.GetComponentsInChildren<Renderer>()) {
+            r.sharedMaterials = new[] { glass };
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+        foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
+        var lod = holder.gameObject.AddComponent<HendersonLod>();
+        lod.Shell = shell;
+        // reflection probe so the shell has sky/city to reflect
+        var probeGo = new GameObject("HendersonProbe");
+        probeGo.transform.SetParent(holder, false);
+        probeGo.transform.localPosition = new Vector3(0f, 95f, 0f);
+        var probe = probeGo.AddComponent<ReflectionProbe>();
+        probe.size = new Vector3(400f, 260f, 400f);
+        probe.resolution = 128;
+        probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+        probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
+        Debug.Log("TheHenderson: textured tower + transparent glass shell (alpha 0.06) + LOD");
     }
 
     // sink: bury the model's base this far below ground (the BOC model's white stone
@@ -1718,4 +1768,21 @@ public partial class PeakRoadGame : MonoBehaviour {
     public Vector2 CarXZ => new Vector2(x, z);
     public float Yaw => yaw;
     public float RouteLength => track != null ? track.Length : 0f;
+}
+
+// Henderson distance LOD: hide glass shell far away, hide whole 500k tower very far.
+public class HendersonLod : MonoBehaviour {
+    public GameObject Shell;
+    float next;
+    void Update() {
+        if (Time.time < next) return;
+        next = Time.time + 0.5f;
+        var cam = Camera.main;
+        if (cam == null) return;
+        float d = Vector3.Distance(cam.transform.position, transform.position);
+        if (Shell != null) Shell.SetActive(d < 1800f);
+        foreach (var r in GetComponentsInChildren<Renderer>(true))
+            if (Shell == null || !r.transform.IsChildOf(Shell.transform))
+                r.enabled = d < 6000f;
+    }
 }
