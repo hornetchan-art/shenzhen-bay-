@@ -1586,7 +1586,11 @@ public partial class PeakRoadGame {
         float lat = Vector2.Dot(q - qq, side);
         latAbs = Mathf.Abs(lat);
         halfAt = Mathf.Lerp(half(bi), half((bi + 1) % pts.Length), bt);
-        outD = latAbs - (halfAt + 0.1f);
+        // Euclidean distance to the segment, not just lateral: beyond
+        // a segment end latAbs stays small along the line extension
+        // (pit entry connector end exempted pit outer parapet samples
+        // 172..180 in the union, smoke probe contained 23/26)
+        outD = dist - (halfAt + 0.1f);
         // beyond an open end the next deck / apron takes over, but
         // only in line with this deck: the pit entry connector end
         // (sample 168) otherwise exempted the whole pit outer
