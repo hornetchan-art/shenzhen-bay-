@@ -35,10 +35,10 @@ public static class CarChoice {
         new Color(0.72f, 0.85f, 0.95f),   // skyblue hypercar Hunyuan seamless textured
     };
     // the SUV floats: in water it drives at up to 100 km/h instead of stopping at the shore
-    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false, false, false };
+    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false, false, false, false };
     public static bool AmphibiousSelected => !UseImported && Amphibious[Index];   // imported cars never float
     // the Roadster flies: past 100 km/h it gradually lifts, up to 100 m (PeakRoadGame)
-    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false, false, false };
+    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false, false, false, false };
     public static bool FlyingSelected => !UseImported && Flying[Index];   // only the Roadster flies, imported cars never do
 
     // Assign materials by the FBX material names: the body ("Material_0") gets the
