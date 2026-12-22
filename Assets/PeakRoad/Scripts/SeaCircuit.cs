@@ -59,6 +59,28 @@ using UnityEngine;
 // lane, pit building and parking stay reachable exactly as fix33,
 // and the west ramp is the direct road->circuit entry. Protected
 // 246 m tower is ~31 m from the west ramp centreline, untouched.
+// fix35 (lan 2026-12-22 16:21, white-painted west infield between
+// the west road and the S-bend: 从这边接入路网 全部都在这边): ALL
+// access/parking/pit moves WEST, superseding the fix33 east parking
+// (x1010..1180 z-800..-710), T1 pit lane/building (samples 58..108)
+// and east ramp, which are REMOVED (east ground restored, T1
+// parapet/edge lines continuous both sides, no stubs). Pit lane now
+// OUTSIDE (+side, north) the west section, samples 156..192: entry
+// taper 156-168 (just after the west-ramp merge 146-157, so access
+// traffic can enter the pit), parallel 168-180, exit taper 180-192,
+// centre offset Edge+0.5 -> Edge+6.0, half 4.5 m, same deck height.
+// The circuit outside parapet is the pit wall, openings ONLY at the
+// west merge (142..156) and pit entry/exit crossings (162..168,
+// 182..188), tapered returns. Pit building samples 168..180 at
+// Edge+17 (+side), garage doors facing the pit lane, solid; >90 m
+// from the protected tower. Parking apron ground level x655..752
+// z-872..-798 (game_data: the suggested x665..785 box is cut by the
+// diagonal west-road legs at its east/south edges, so the apron sits
+// west of them) with entry strip x752..802 z-830..-814 east to the
+// west road at grade. Route: parking <-> west road <-> west ramp
+// <-> circuit <-> pit (no direct pit-parking deck: the circuit
+// itself lies between pit lane and parking, a connector would cross
+// it; the west-road route is the natural one).
 public static class SeaCircuitArea {
     // control points, Shenzhen-local metres (x east, z north): fine-tuned
     // to lan's yellow sketch (-60 W / -80 S / -3 deg from fix29)
@@ -141,8 +163,9 @@ public static class SeaCircuitArea {
                                                  : new Vector2(0f, -1f)) * 14f;
             return true;
         }
-        // pit/parking/ramp footprint: trees move aside, never deleted
-        if (p.x > 900f && p.x < 1300f && p.y > -850f && p.y < -420f) {
+        // west pit/parking footprint (fix35): trees move aside,
+        // never deleted
+        if (p.x > 600f && p.x < 1030f && p.y > -950f && p.y < -660f) {
             if (InParking(p)) { moved = new Vector2(p.x, ParkMin.y - 12f); return true; }
             if (DistToLine(p, PitBuildingLocal(), out var qb) < 15f) {
                 var away = p - qb;
@@ -150,14 +173,10 @@ public static class SeaCircuitArea {
                                                      : new Vector2(0f, -1f)) * 18f;
                 return true;
             }
-            if (DistToLine(p, RampLineLocal(), out var qr) < 11f) {
-                var away = p - qr;
-                moved = qr + (away.sqrMagnitude > 1f ? away.normalized
-                                                     : new Vector2(1f, 0f)) * 14f;
-                return true;
-            }
             if (DistToLine(p, PitLineLocal(), out var qp) < 9f) {
-                moved = qp + new Vector2(0f, -13f);   // south of the pit lane
+                var away = p - qp;
+                moved = qp + (away.sqrMagnitude > 1f ? away.normalized
+                                                     : new Vector2(0f, 1f)) * 13f;
                 return true;
             }
         }
@@ -167,48 +186,36 @@ public static class SeaCircuitArea {
         moved = q + side * (sgn * (clearance + 3f));
         return true;
     }
-    // pit lane / pit building / parking / access ramp footprints
-    // (Shenzhen-local), for building suppression and tree moves.
-    // Parking apron south of the east-west road (road band z -662..-698
-    // in game_data; lan's white-marked infield), entry strip to the road.
-    public static readonly Vector2 ParkMin = new Vector2(1010f, -800f);
-    public static readonly Vector2 ParkMax = new Vector2(1180f, -710f);
-    public static readonly Vector2 ParkEntryMin = new Vector2(1128f, -712f);
-    public static readonly Vector2 ParkEntryMax = new Vector2(1152f, -694f);
-    public const int PitFirst = 58, PitLast = 108;   // centreline samples
-    // access ramp centreline (local): parking -> across the east-west
-    // road at grade -> up to the pit lane east end, heading west
-    public static readonly Vector2[] RampCtrl = {
-        new Vector2(1140,-735), new Vector2(1145,-688), new Vector2(1180,-625),
-        new Vector2(1198,-562), new Vector2(1218,-522),
-    };
+    // west pit lane / pit building / parking footprints (fix35,
+    // Shenzhen-local), for building suppression and tree moves.
+    // Parking apron west of the diagonal west-road legs, entry strip
+    // east to the west road (at grade).
+    public static readonly Vector2 ParkMin = new Vector2(655f, -872f);
+    public static readonly Vector2 ParkMax = new Vector2(752f, -798f);
+    public static readonly Vector2 ParkEntryMin = new Vector2(752f, -830f);
+    public static readonly Vector2 ParkEntryMax = new Vector2(802f, -814f);
+    public const int PitFirst = 156, PitLast = 192;   // centreline samples
     static Vector2 SideAt(int i) {
         var c = Centreline; int n = c.Length;
         var d = c[(i + 1) % n] - c[(i + n - 1) % n];
         return new Vector2(d.y, -d.x).normalized;   // +side = outside
     }
-    // pit lane centreline (local, approx Edge+6 inside; Edge ~9.5 at T1)
+    // pit lane centreline (local, approx Edge+6 outside; Edge ~9.5)
     public static Vector2[] PitLineLocal() {
         var c = Centreline; var pts = new Vector2[PitLast - PitFirst + 1];
         for (int i = PitFirst; i <= PitLast; i++) {
             float off = 15.5f;
-            if (i < 70) off = Mathf.Lerp(10f, 15.5f, (i - PitFirst) / 12f);
-            if (i > 96) off = Mathf.Lerp(15.5f, 10f, (i - 96) / 12f);
-            pts[i - PitFirst] = c[i] - SideAt(i) * off;
+            if (i < 168) off = Mathf.Lerp(10f, 15.5f, (i - PitFirst) / 12f);
+            if (i > 180) off = Mathf.Lerp(15.5f, 10f, (i - 180) / 12f);
+            pts[i - PitFirst] = c[i] + SideAt(i) * off;
         }
         return pts;
     }
-    // pit building centreline (local, samples 70..96, ~Edge+17 inside)
+    // pit building centreline (local, samples 168..180, ~Edge+17 outside)
     public static Vector2[] PitBuildingLocal() {
-        var c = Centreline; var pts = new Vector2[27];
-        for (int i = 70; i <= 96; i++) pts[i - 70] = c[i] - SideAt(i) * 26.5f;
+        var c = Centreline; var pts = new Vector2[13];
+        for (int i = 168; i <= 180; i++) pts[i - 168] = c[i] + SideAt(i) * 26.5f;
         return pts;
-    }
-    public static Vector2[] RampLineLocal() {
-        var pit = PitLineLocal();
-        return new[] { RampCtrl[0], RampCtrl[1], RampCtrl[2], RampCtrl[3],
-                       RampCtrl[4], pit[68 - PitFirst], pit[72 - PitFirst],
-                       pit[76 - PitFirst] };
     }
     // west access ramp (fix34, lan: 从这里上赛道): west road south
     // end -> lan's marked point (848,-740) -> outside the S-section
@@ -277,12 +284,11 @@ public static class SeaCircuitArea {
             var v = new Vector2(p[i], p[i + 1]);
             var w = new Vector2(p[(i + 2) % p.Count], p[(i + 3) % p.Count]);
             if (Dist(v) < BuildingMargin || Dist((v + w) * 0.5f) < BuildingMargin) return true;
-            // pit lane / pit building / parking / access ramp footprint
-            // (protected tower already returned above, never suppressed)
+            // west pit lane / pit building / parking footprint (fix35;
+            // protected tower already returned above, never suppressed)
             if (InParking(v)) return true;
-            if (v.x > 900f && v.x < 1300f && v.y > -850f && v.y < -420f &&
+            if (v.x > 600f && v.x < 1030f && v.y > -950f && v.y < -660f &&
                 (DistToLine(v, PitBuildingLocal(), out _) < 13f ||
-                 DistToLine(v, RampLineLocal(), out _) < 11f ||
                  DistToLine(v, PitLineLocal(), out _) < 9f)) return true;
             // west access ramp footprint (fix34; protected tower
             // already returned above, ~31 m clear of the centreline)
@@ -294,14 +300,10 @@ public static class SeaCircuitArea {
 }
 
 public partial class PeakRoadGame {
-    // access ramp (fix33): parking apron (1140,-735) -> across the
-    // east-west road at grade -> rising north-east of the pit building
-    // -> tangential westbound merge into the pit lane at sample 68,
-    // tail overlapping the pit lane to sample 76 (same height merge).
-    const int SeaRampMerge = 68;      // centreline sample the ramp merges at
+    // fix35: east access ramp / T1 pit / east parking removed; all
+    // access is west (west ramp + west pit lane + west parking).
     const int SeaSpawnSample = 37;    // main straight start gantry (1257,-834)
     Vector2[] seaWorld; float seaY; float[] seaH; float[] seaKerb; float[] seaHalf;
-    Vector2[] rampWorld; float[] rampH; float[] rampHalf; Vector2[] rampLocal;
     // west access ramp (fix34): west road -> circuit samples 146..162
     Vector2[] westWorld; float[] westH; float[] westHalf; Vector2[] westLocal;
     float[] westGround; float westLen; float westMaxGrade;
@@ -380,10 +382,10 @@ public partial class PeakRoadGame {
         for (int i = 0; i < n; i++) seaEdge[i] = seaHalf[i] + seaKerb[i];
         float EdgeAt(int i) => seaEdge[((i % n) + n) % n];
 
-        // pit lane inside T1 (fix33): follows samples 58..108 offset
-        // inside (-side; +side is outside/north at T1), centre offset
-        // tapering Edge+0.5 -> Edge+6.0 on entry (58-70), parallel
-        // Edge+6.0 (70-96), exit taper back to Edge+0.5 (96-108).
+        // pit lane outside the west section (fix35): follows samples
+        // 156..192 offset +side (north), centre offset tapering
+        // Edge+0.5 -> Edge+6.0 on entry (156-168), parallel Edge+6.0
+        // (168-180), exit taper back to Edge+0.5 (180-192).
         // Half width 4.5 m, deck height = the sample's seaH (same
         // height in the overlap, natural merge, no step).
         int pitN = SeaCircuitArea.PitLast - SeaCircuitArea.PitFirst + 1;
@@ -394,101 +396,25 @@ public partial class PeakRoadGame {
             float off = EdgeAt(i) + PitOffsetExtra(i);
             var d = seaWorld[(i + 1) % n] - seaWorld[(i + n - 1) % n];
             var sd = new Vector2(d.y, -d.x).normalized;
-            pitWorld[k] = seaWorld[i] - sd * off;
+            pitWorld[k] = seaWorld[i] + sd * off;
             pitH[k] = seaH[i];
             var dl = pts[(i + 1) % n] - pts[(i + n - 1) % n];
             var sdl = new Vector2(dl.y, -dl.x).normalized;
-            pitLocal[k] = pts[i] - sdl * off;
+            pitLocal[k] = pts[i] + sdl * off;
         }
 
         // pit entry/exit connector decks: the union bridge across the
         // gap between track edge and pit lane inner edge during the
         // tapers, so the crossing path is inside the union (no
         // invisible wall / fall at the junction)
-        connEntry = new[] { seaWorld[62],
-            Vector2.Lerp(seaWorld[66], pitWorld[66 - SeaCircuitArea.PitFirst], 0.5f),
-            pitWorld[70 - SeaCircuitArea.PitFirst] };
-        connEntryH = new[] { seaH[62], seaH[66], seaH[70] };
-        connExit = new[] { pitWorld[96 - SeaCircuitArea.PitFirst],
-            Vector2.Lerp(seaWorld[100], pitWorld[100 - SeaCircuitArea.PitFirst], 0.5f),
-            seaWorld[104] };
-        connExitH = new[] { seaH[96], seaH[100], seaH[104] };
-
-        // access ramp centreline: parking -> across the east-west road
-        // at grade -> up east of the pit building -> tangential
-        // westbound merge into the pit lane (samples 68/72/76 tail).
-        var rampCtrl = new List<Vector2>(SeaCircuitArea.RampCtrl) {
-            pitLocal[68 - SeaCircuitArea.PitFirst],
-            pitLocal[72 - SeaCircuitArea.PitFirst],
-            pitLocal[76 - SeaCircuitArea.PitFirst],
-        };
-        var rampPts = new List<Vector2>();
-        for (int i = 0; i + 1 < rampCtrl.Count; i++) {
-            var p0 = rampCtrl[Mathf.Max(0, i - 1)]; var p1 = rampCtrl[i];
-            var p2 = rampCtrl[i + 1];
-            var p3 = rampCtrl[Mathf.Min(rampCtrl.Count - 1, i + 2)];
-            for (int k = 0; k < 12; k++) {
-                float t = k / 12f, t2 = t * t, t3 = t2 * t;
-                rampPts.Add(0.5f * ((2f * p1) + (-p0 + p2) * t +
-                        (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
-                        (-p0 + 3f * p1 - 3f * p2 + p3) * t3));
-            }
-        }
-        rampPts.Add(rampCtrl[rampCtrl.Count - 1]);
-        rampLocal = rampPts.ToArray();
-        rampWorld = new Vector2[rampLocal.Length];
-        rampH = new float[rampLocal.Length];
-        rampHalf = new float[rampLocal.Length];
-        for (int i = 0; i < rampLocal.Length; i++) {
-            var w = world.ShenzhenToWorld.MultiplyPoint3x4(
-                new Vector3(rampLocal[i].x, 0f, rampLocal[i].y));
-            rampWorld[i] = new Vector2(w.x, w.z);
-            float t = (float)i / (rampLocal.Length - 1);
-            // half 4.5 m, flare at the parking foot and the pit junction
-            rampHalf[i] = 4.5f + 2f * SeaSmooth((0.12f - t) / 0.12f)
-                               + 1.5f * SeaSmooth((t - 0.9f) / 0.1f);
-        }
-        // height: ground level across the parking apron and the
-        // east-west road (at-grade junction, parapet open there), then
-        // smoothstep up to pit deck height by the merge point
-        // (transition well over 40 m, grade < 12%: read/DEVELOPMENT.md).
-        var arc = new float[rampLocal.Length];
-        for (int i = 1; i < rampLocal.Length; i++)
-            arc[i] = arc[i - 1] + Vector2.Distance(rampLocal[i], rampLocal[i - 1]);
-        float sRoad = 0f, sMerge = arc[arc.Length - 1];
-        for (int i = 0; i < rampLocal.Length; i++)
-            if (rampLocal[i].y > -650f) { sRoad = arc[i]; break; }
-        float bestMergeD = float.MaxValue;
-        for (int i = 0; i < rampLocal.Length; i++) {
-            float dd = Vector2.Distance(rampLocal[i],
-                                        pitLocal[SeaRampMerge - SeaCircuitArea.PitFirst]);
-            if (dd < bestMergeD) { bestMergeD = dd; sMerge = arc[i]; }
-        }
-        // base ground profile smoothed end to end: the baked ground
-        // raster contains road/bridge surface heights, so following
-        // world.Ground point by point spikes the deck by a full deck
-        // height where the ramp passes a structure (smoke probe:
-        // rampMaxGrade 143%). The infield here is flat; interpolate.
-        float groundFoot = world.Ground(rampWorld[0]);
-        float groundMerge = groundYs[SeaRampMerge];
-        for (int i = 0; i < rampLocal.Length; i++) {
-            float g = Mathf.Lerp(groundFoot, groundMerge,
-                                 arc[i] / Mathf.Max(1f, arc[arc.Length - 1])) + 0.03f;
-            float t = SeaSmooth((arc[i] - sRoad) / Mathf.Max(1f, sMerge - sRoad));
-            float h = Mathf.Lerp(g, seaH[SeaRampMerge], t);
-            // tail overlapping the pit lane: follow its deck height
-            // (seaH varies along T1; a constant then a final jump to
-            // seaH[76] was a 2.15 m step at the junction)
-            if (arc[i] > sMerge)
-                h = Mathf.Lerp(seaH[SeaRampMerge], seaH[76],
-                               SeaSmooth((arc[i] - sMerge) /
-                                         Mathf.Max(1f, arc[arc.Length - 1] - sMerge)));
-            // once rising, stay a bridge over the original ground
-            if (rampLocal[i].y > -650f)
-                h = Mathf.Max(h, Mathf.Min(seaH[SeaRampMerge], g + 0.1f));
-            rampH[i] = h;
-        }
-        rampH[rampH.Length - 1] = seaH[76];
+        connEntry = new[] { seaWorld[162],
+            Vector2.Lerp(seaWorld[165], pitWorld[165 - SeaCircuitArea.PitFirst], 0.5f),
+            pitWorld[168 - SeaCircuitArea.PitFirst] };
+        connEntryH = new[] { seaH[162], seaH[165], seaH[168] };
+        connExit = new[] { pitWorld[180 - SeaCircuitArea.PitFirst],
+            Vector2.Lerp(seaWorld[185], pitWorld[185 - SeaCircuitArea.PitFirst], 0.5f),
+            seaWorld[188] };
+        connExitH = new[] { seaH[180], seaH[185], seaH[188] };
 
         // west access ramp centreline (fix34): west road (820,-728)
         // through lan's marked point (848,-740), outside the
@@ -654,15 +580,13 @@ public partial class PeakRoadGame {
         // W-beam set 2.6 m beyond the kerb (a band the car could enter
         // and then fall from), flat grey fascia 1.07 m deep, crossbeams
         // road bridges do not have, piers every ~48 m with no collision.
-        // inside parapet = pit wall between track and pit lane
-        // (samples 70..96). Openings only where the pit lane actually
-        // crosses it: entry samples 66..70, exit 96..100, with tapered
-        // end returns (height scale -> 0 at the opening, no square
-        // ends, no floating railing). The old ~64 m ramp mouth is gone.
-        float PitWallScale(int i) => PitGapScale(i);
-        // outside parapet opening where the west ramp merges (fix34):
-        // samples 142..156, tapered returns, nowhere else
-        float WestWallScale(int i) => WestGapScale(i);
+        // inside parapet continuous everywhere (fix35: T1 east side
+        // restored, no pit openings). Outside parapet = pit wall
+        // between track and west pit lane; openings only where decks
+        // actually join: west ramp merge 142..156, pit entry crossing
+        // 162..168, pit exit crossing 182..188, tapered end returns.
+        float PitWallScale(int i) => 1f;
+        float WestWallScale(int i) => Mathf.Min(WestGapScale(i), PitGapScale(i));
         float Edge(int i) => seaHalf[i] + seaKerb[i];   // carriageway edge
         // parapet profile strips (offset beyond edge, height above deck)
         var prof = new[] {
@@ -676,7 +600,7 @@ public partial class PeakRoadGame {
                 int j = (i + 1) % n;
                 float scI = sgn < 0 ? PitWallScale(i) : WestWallScale(i);
                 float scJ = sgn < 0 ? PitWallScale(j) : WestWallScale(j);
-                if (scI <= 0.01f && scJ <= 0.01f) continue;   // pit / west-ramp opening
+                if (scI <= 0.01f && scJ <= 0.01f) continue;   // west merge / pit opening
                 foreach (var (o0, y0, o1, y1) in prof) {
                     int b0 = v.Count;
                     v.Add(centre[i] + side[i] * (sgn * (Edge(i) + o0)) + Vector3.up * (y0 > 0f ? y0 * scI : y0));
@@ -757,7 +681,7 @@ public partial class PeakRoadGame {
 
         BuildInletBeach(root, sandMat, wetSandMat);
 
-        // pit lane + pit building + parking apron + access ramp (fix33)
+        // west pit lane + pit building + parking apron + west ramp (fix35)
         pillars += BuildPitAndParking(root, centre, side, groundYs,
                                       asphaltMat, concreteMat, railMat, prof);
 
@@ -770,8 +694,7 @@ public partial class PeakRoadGame {
             var ev = new List<Vector3>(); var et = new List<int>();
             for (int i = 0; i < n; i++) {
                 int j = (i + 1) % n;
-                if (sgn < 0 && i >= 64 && i <= 102) continue;   // pit wall stretch
-                if (sgn > 0 && i >= 140 && i <= 158) continue;   // west ramp merge gore
+                if (sgn > 0 && i >= 140 && i <= 194) continue;   // west merge gore + pit wall
                 int b = ev.Count;
                 ev.Add(centre[i] + side[i] * (sgn * (seaHalf[i] - 0.45f)) + Vector3.up * 0.02f);
                 ev.Add(centre[i] + side[i] * (sgn * (seaHalf[i] - 0.15f)) + Vector3.up * 0.02f);
@@ -851,18 +774,18 @@ public partial class PeakRoadGame {
         Debug.Log($"SeaCircuit road-bridge standard: lap {SeaCircuitArea.LapLength:0} m, {n} samples, " +
                   $"deck +5.55 m, parapet 0.85 m + railing at edge+0.345, crossing samples {crossN}, " +
                   $"solid piers {pillars} at ~64 m spans, railing sections {seaRailSections}, deck y {seaY:0.0}, " +
-                  $"pit lane samples {SeaCircuitArea.PitFirst}..{SeaCircuitArea.PitLast}, parking x1010..1180 z-800..-710, " +
+                  $"west pit lane samples {SeaCircuitArea.PitFirst}..{SeaCircuitArea.PitLast}, parking x655..752 z-872..-798 entry to west road, east facilities removed, " +
                   $"west ramp (820,-728)->(848,-740)->merge sample {SeaCircuitArea.WestMergeSample} len {westLen:0} m grade {westMaxGrade * 100f:0.0}%");
     }
 
 
-    // Pit lane, pit building, parking apron and access ramp (fix33,
-    // lan: 引道从这里进入停车区 pit房？过渡修自然一点). All decks use
+    // West pit lane, pit building, parking apron and west ramp
+    // (fix35, lan: 从这边接入路网 全部都在这边). All decks use
     // the road-bridge construction: concrete parapet profile at the
     // carriageway edge, steel railing on top at edge +0.345 m seated
     // at deck +0.85 m, soffit at deck -1.1 m, solid square piers.
     // Parapet openings only where decks join (pit entry/exit, ramp
-    // junction, at-grade road crossing), tapered end returns, no
+    // junction, at-grade west-road junction), tapered returns, no
     // square ends. Returns the number of piers added.
     int BuildPitAndParking(Transform root, Vector3[] centre, Vector3[] side,
                            List<float> groundYs, Material asphaltMat,
@@ -912,13 +835,13 @@ public partial class PeakRoadGame {
                 v.Add(c + along * len * 0.5f + across * wid * 0.5f);
                 t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
             }
-            for (int sample = 70; sample < 96; sample += 2) {
+            for (int sample = 168; sample < 180; sample += 2) {
                 int k = sample - SeaCircuitArea.PitFirst;
                 var tang = (pc[Mathf.Min(pitN - 1, k + 1)] - pc[Mathf.Max(0, k - 1)]).normalized;
-                var c = pc[k] - ps[k] * 2.4f + Vector3.up * 0.03f;
+                var c = pc[k] + ps[k] * 2.4f + Vector3.up * 0.03f;   // building side
                 Bar(c - tang * 6f, ps[k], tang, 3.4f, 0.18f);
                 Bar(c + tang * 6f, ps[k], tang, 3.4f, 0.18f);
-                Bar(c - ps[k] * 1.7f, tang, ps[k], 12f, 0.18f);
+                Bar(c + ps[k] * 1.7f, tang, ps[k], 12f, 0.18f);
             }
             MakeMesh(root, "pit boxes", v, t, null, lineMat);
         }
@@ -956,22 +879,19 @@ public partial class PeakRoadGame {
             }
             Flush();
         }
-        // pit lane south parapet: samples 62..104, opening at the ramp
-        // junction (66..80) with tapered returns, ends tapered into the
-        // entry/exit merges. North side is the pit wall (circuit inside
-        // parapet, openings at entry/exit only).
-        float PitSouthScale(int k) {
+        // pit lane outer parapet (+side, building side): samples
+        // 164..186, tapered returns into the entry/exit merges, no
+        // openings. Track side is the pit wall (circuit outside
+        // parapet, openings at merge/entry/exit only).
+        float PitOuterScale(int k) {
             int sample = SeaCircuitArea.PitFirst + k;
-            if (sample < 62 || sample > 104) return 0f;
-            float sc = SeaSmooth(Mathf.Min(sample - 62, 104 - sample) / 3f);
-            if (sample >= 66 && sample <= 80) return 0f;
-            float d = Mathf.Min(Mathf.Abs(sample - 66), Mathf.Abs(sample - 80));
-            return sc * SeaSmooth(d / 2.5f);
+            if (sample < 162 || sample > 188) return 0f;
+            return SeaSmooth(Mathf.Min(sample - 161, 189 - sample) / 3f);
         }
-        Parapet("pit lane parapet S", pc, ps, -1f, i => 4.5f, PitSouthScale);
+        Parapet("pit lane parapet out", pc, ps, 1f, i => 4.5f, PitOuterScale);
         // pit lane piers: single 1.8 m centre piers ~64 m spans, solid,
         // shifted/omitted if blocking a carriageway below
-        for (int sample = 64; sample <= 104; sample += 6) {
+        for (int sample = 162; sample <= 186; sample += 6) {
             int k = sample - SeaCircuitArea.PitFirst;
             var hit = world.Query(pitWorld[k], world.Ground(pitWorld[k]) + 1f, false, 4f);
             if (hit.ok && !hit.structure) continue;
@@ -992,9 +912,9 @@ public partial class PeakRoadGame {
             pillars++;
         }
 
-        // pit building south of the pit lane, samples 70..96, centre
-        // offset Edge+17 (front face Edge+11, just behind the south
-        // parapet), segmented garage bays facing the pit lane: podium
+        // pit building outside (+side) of the pit lane, samples
+        // 168..180, centre offset Edge+17 (front face Edge+11, just
+        // behind the outer parapet), garage bays facing the lane:
         // to deck level, roller doors, canopy slab, window band, roof.
         // Solid: AddPier squares along the footprint (like walls).
         {
@@ -1011,10 +931,10 @@ public partial class PeakRoadGame {
                 go.GetComponent<MeshRenderer>().sharedMaterial = mat;
                 Object.Destroy(go.GetComponent<Collider>());
             }
-            for (int sample = 70; sample < 96; sample += 2) {
+            for (int sample = 168; sample < 180; sample += 2) {
                 int i0 = sample, i1 = sample + 2, im = sample + 1;
                 float edge = seaEdge[im];
-                var cMid = centre[im] - side[im] * (edge + 17f);
+                var cMid = centre[im] + side[im] * (edge + 17f);
                 var tang2 = (seaWorld[i1] - seaWorld[i0]).normalized;
                 float yawDeg = Mathf.Atan2(tang2.x, tang2.y) * Mathf.Rad2Deg;
                 float bayLen = Vector2.Distance(seaWorld[i0], seaWorld[i1]) + 0.3f;
@@ -1023,7 +943,7 @@ public partial class PeakRoadGame {
                 // main block (podium + garage level + upper band)
                 Box("pit building", new Vector3(cMid.x, (g - 1f + roofY) * 0.5f, cMid.z),
                     yawDeg, new Vector3(12f, roofY - g + 1f, bayLen), wallMat);
-                var front = centre[im] - side[im] * (edge + 10.9f);
+                var front = centre[im] + side[im] * (edge + 10.9f);
                 // roller door facing the pit lane
                 Box("pit garage door", new Vector3(front.x, deckY + 1.35f, front.z),
                     yawDeg, new Vector3(0.25f, 2.7f, bayLen * 0.62f), doorMat);
@@ -1031,19 +951,19 @@ public partial class PeakRoadGame {
                 Box("pit window band", new Vector3(front.x, deckY + 3.05f, front.z),
                     yawDeg, new Vector3(0.25f, 0.8f, bayLen * 0.92f), glassMat);
                 // canopy slab over the pit boxes + accent stripe + roof
-                var canopy = centre[im] - side[im] * (edge + 9.2f);
+                var canopy = centre[im] + side[im] * (edge + 9.2f);
                 Box("pit canopy", new Vector3(canopy.x, deckY + 2.85f, canopy.z),
                     yawDeg, new Vector3(3.6f, 0.22f, bayLen), accentMat);
                 Box("pit roof", new Vector3(cMid.x, roofY + 0.15f, cMid.z),
                     yawDeg, new Vector3(13f, 0.3f, bayLen + 0.4f), doorMat);
-                if (sample == 84) {
+                if (sample == 174) {
                     pitBuildingCentre = new Vector2(cMid.x, cMid.z);
                     pitBuildingFoot = g - 1f; pitBuildingTop = roofY;
                 }
             }
             // solid collision squares along the footprint
-            for (int sample = 70; sample <= 96; sample++) {
-                var cMid = centre[sample] - side[sample] * (seaEdge[sample] + 17f);
+            for (int sample = 168; sample <= 180; sample++) {
+                var cMid = centre[sample] + side[sample] * (seaEdge[sample] + 17f);
                 var tang2 = (seaWorld[sample + 1] - seaWorld[sample - 1]).normalized;
                 world.AddPier(new Vector2(cMid.x, cMid.z), 6f, tang2,
                               groundYs[sample] - 1f, seaH[sample] + 3.9f);
@@ -1051,7 +971,7 @@ public partial class PeakRoadGame {
         }
 
         // parking apron (ground, drivable): asphalt grid at ground
-        // +0.35 m, marked bays, entry strip to the east-west road.
+        // +0.35 m, marked bays, entry strip east to the west road.
         // No parapet containment on the ground apron.
         {
             var parkMat = Flat(new Color(0.20f, 0.20f, 0.21f), 0.15f);
@@ -1087,83 +1007,14 @@ public partial class PeakRoadGame {
                 v.Add(a - sd); v.Add(a + sd); v.Add(b - sd); v.Add(b + sd);
                 t.AddRange(new[] { bb, bb + 2, bb + 1, bb + 1, bb + 2, bb + 3 });
             }
-            foreach (float rowZ in new[] { -712f, -730f, -748f, -766f, -784f }) {
+            foreach (float rowZ in new[] { -806f, -824f, -842f, -860f }) {
                 float depth = -5.5f;
-                Line(1014f, rowZ, 1176f, rowZ);
-                Line(1014f, rowZ + depth, 1176f, rowZ + depth);
-                for (float x = 1014f; x <= 1176f; x += 2.7f)
+                Line(660f, rowZ, 748f, rowZ);
+                Line(660f, rowZ + depth, 748f, rowZ + depth);
+                for (float x = 660f; x <= 748f; x += 2.7f)
                     Line(x, rowZ, x, rowZ + depth);
             }
             MakeMesh(root, "parking bays", v, t, null, lineMat);
-        }
-
-        // access ramp deck: parking -> road crossing at grade -> pit
-        // lane. Parapet open across the road/parking entry (local z
-        // -708..-645) and tapered at the pit junction tail, railing
-        // seated on full-height parapet only.
-        {
-            int m = rampWorld.Length;
-            var rc = new Vector3[m]; var rs = new Vector3[m];
-            for (int i = 0; i < m; i++) {
-                rc[i] = new Vector3(rampWorld[i].x, rampH[i] + 0.32f, rampWorld[i].y);
-                var d = rampWorld[Mathf.Min(m - 1, i + 1)] - rampWorld[Mathf.Max(0, i - 1)];
-                rs[i] = new Vector3(d.y, 0f, -d.x).normalized;
-            }
-            OpenRibbon("access ramp", rc, rs, i => -rampHalf[i], i => rampHalf[i], 0f, asphaltMat);
-            OpenRibbon("ramp bridge soffit", rc, rs,
-                       i => -(rampHalf[i] + 0.47f), i => rampHalf[i] + 0.47f, -1.1f, concreteMat);
-            OpenRibbon("ramp edge line L", rc, rs,
-                       i => -(rampHalf[i] - 0.45f), i => -(rampHalf[i] - 0.15f), 0.02f, lineMat);
-            OpenRibbon("ramp edge line R", rc, rs,
-                       i => rampHalf[i] - 0.45f, i => rampHalf[i] - 0.15f, 0.02f, lineMat);
-            float RampScale(int i) {
-                float z = rampLocal[i].y;
-                float sc = 1f;
-                if (z > -708f && z < -645f) return 0f;   // road crossing / parking entry
-                float d = z <= -708f ? -708f - z : z + 645f;
-                sc *= SeaSmooth(d / 12f);
-                float t = (float)i / (m - 1);
-                sc *= SeaSmooth((1f - t) / 0.07f);       // pit junction taper
-                sc *= SeaSmooth(t / 0.05f);              // parking foot taper
-                return sc;
-            }
-            Parapet("ramp parapet L", rc, rs, -1f, i => rampHalf[i], RampScale);
-            Parapet("ramp parapet R", rc, rs, 1f, i => rampHalf[i], RampScale);
-            // piers on the elevated stretch, solid, off carriageways
-            for (int i = 6; i < m - 4; i += 7) {
-                if (rampLocal[i].y < -640f) continue;   // at-grade crossing
-                int at = -1;
-                for (int shift = 0; shift <= 2 && at < 0; shift++)
-                    foreach (int cand in new[] { i + shift, i - shift }) {
-                        if (cand < 2 || cand >= m - 2) continue;
-                        var hit = world.Query(rampWorld[cand],
-                                              world.Ground(rampWorld[cand]) + 1f, false, 4f);
-                        if (!hit.ok || hit.structure) { at = cand; break; }
-                    }
-                if (at < 0) continue;
-                float top = rc[at].y - 1.1f;
-                float g = world.Ground(rampWorld[at]);
-                if (top - g + 1f < 3f) continue;
-                float foot = g - 1f, hp = rampHalf[at];
-                var tang = (rampWorld[Mathf.Min(m - 1, at + 1)] -
-                            rampWorld[Mathf.Max(0, at - 1)]).normalized;
-                float yawDeg = Mathf.Atan2(tang.x, tang.y) * Mathf.Rad2Deg;
-                var lats = hp > 6f ? new[] { -hp * 0.5f, hp * 0.5f } : new[] { 0f };
-                float size = hp > 6f ? 1.6f : 1.8f;
-                foreach (float lat in lats) {
-                    var pp = rc[at] + rs[at] * lat;
-                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    post.name = "ramp pier"; post.transform.SetParent(root, false);
-                    post.transform.localPosition = new Vector3(pp.x, (top + foot) * 0.5f, pp.z);
-                    post.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
-                    post.transform.localScale = new Vector3(size, top - foot, size);
-                    post.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
-                    Object.Destroy(post.GetComponent<Collider>());
-                    world.AddPier(new Vector2(pp.x, pp.z), size * 0.5f, tang, foot, top);
-                    seaPiers.Add((new Vector2(pp.x, pp.z), size * 0.5f, foot, top));
-                    pillars++;
-                }
-            }
         }
 
         // west access ramp deck (fix34): west road -> circuit merge
@@ -1302,11 +1153,11 @@ public partial class PeakRoadGame {
     }
 
     // smoke probe: lap, parapet railing sections, containment clamp
-    // (straight, corner, T1 pit wall both sides), solid pier/building
-    // collision, and driven paths track->pit->track, pit->ramp->
-    // parking and back: surface exists at every step, height step
-    // < 0.35 m, containment never triggered mid-path (fix33 junction
-    // fall regression).
+    // (straight, corner, T1 east restored both sides, west pit wall
+    // both sides, west merge), solid pier/building collision, and
+    // driven paths west road->parking, parking->west ramp->circuit
+    // ->pit and back, track->pit->track: surface at every 2 m step,
+    // height step < 0.35 m (fix33 junction fall regression).
     public string ProbeSeaCircuit(out bool ok) {
         BuildSeaCircuit();
         ok = seaBuilt && seaWorld != null && seaPiers.Count > 0;
@@ -1324,36 +1175,38 @@ public partial class PeakRoadGame {
                 if (!SeaOutside(np, ys, 1.14f, out _, out _, out _)) contained++;
             }
         }
-        // T1 pit wall: from the track centre stepping south across the
-        // pit wall, and from the pit lane centre stepping north/south,
-        // must clamp inside the union (wall solid, no fall, no pass)
-        foreach (int sample in new[] { 80, 84, 92 }) {
+        // T1 east restored (fix35): both parapets solid at sample 84
+        // (east pit lane/building/ramp/parking gone, no opening)
+        {
+            int sample = 84;
+            var tang = (seaWorld[sample + 1] - seaWorld[sample - 1]).normalized;
+            var side = new Vector2(tang.y, -tang.x);
+            float ys = seaH[sample] + 0.32f;
+            foreach (float sgn in new[] { -1f, 1f }) {
+                tries++;
+                var p0 = seaWorld[sample];
+                var np = p0 + side * (sgn * (seaEdge[sample] + 12f));
+                SeaContain(p0, ref np, ys, 1.14f, out _, out _);
+                if (!SeaOutside(np, ys, 1.14f, out _, out _, out _)) contained++;
+            }
+        }
+        // west pit wall: from the track centre stepping +side across
+        // the pit wall, and from the pit lane centre stepping -side
+        // (pit wall) / +side (outer parapet), must clamp in the union
+        foreach (int sample in new[] { 172, 176, 180 }) {
             int k = sample - SeaCircuitArea.PitFirst;
             var tang = (seaWorld[sample + 1] - seaWorld[sample - 1]).normalized;
             var side = new Vector2(tang.y, -tang.x);   // +side outside/north
             float ys = seaH[sample] + 0.32f;
             foreach (var (p0, step) in new[] {
-                         (seaWorld[sample] - side * (seaEdge[sample] - 1.2f), -side * 2.5f),
-                         (seaWorld[sample] - side * (seaEdge[sample] - 1.2f), -side * 14f),
-                         (pitWorld[k] + side * 3.2f, side * 2.5f),
-                         (pitWorld[k] - side * 3.2f, -side * 2.5f) }) {
+                         (seaWorld[sample] + side * (seaEdge[sample] - 1.2f), side * 2.5f),
+                         (seaWorld[sample] + side * (seaEdge[sample] - 1.2f), side * 14f),
+                         (pitWorld[k] - side * 3.2f, -side * 2.5f),
+                         (pitWorld[k] + side * 3.2f, side * 2.5f) }) {
                 tries++;
                 var np = p0 + step;
                 bool hit = SeaContain(p0, ref np, ys, 1.14f, out _, out _);
                 if (hit && !SeaOutside(np, ys, 1.14f, out _, out _, out _)) contained++;
-            }
-        }
-        // ramp deck containment, mid-ramp both sides (elevated stretch)
-        if (rampWorld != null && rampWorld.Length > 20) {
-            int i = rampWorld.Length * 3 / 4;
-            var tang = (rampWorld[i + 1] - rampWorld[i]).normalized;
-            var side = new Vector2(tang.y, -tang.x);
-            foreach (float sgn in new[] { -1f, 1f }) {
-                tries++;
-                var p0 = rampWorld[i];
-                var np = p0 + side * (sgn * 16f);
-                SeaContain(p0, ref np, rampH[i] + 0.32f, 1.14f, out _, out _);
-                if (!SeaOutside(np, rampH[i] + 0.32f, 1.14f, out _, out _, out _)) contained++;
             }
         }
         // west ramp containment (fix34): mid-ramp both sides clamp;
@@ -1373,7 +1226,7 @@ public partial class PeakRoadGame {
                 SeaContain(p0, ref np, westH[i] + 0.32f, 1.14f, out _, out _);
                 if (!SeaOutside(np, westH[i] + 0.32f, 1.14f, out _, out _, out _)) contained++;
             }
-            foreach (int sample in new[] { 128, 168 }) {
+            foreach (int sample in new[] { 128, 210 }) {
                 tries++;
                 var tg = (seaWorld[sample + 1] - seaWorld[sample - 1]).normalized;
                 var sd = new Vector2(tg.y, -tg.x);   // +side outside
@@ -1431,12 +1284,12 @@ public partial class PeakRoadGame {
             }
             Debug.Log($"SeaCircuit probe path {name}: {pathOk - ok0}/{pathTries - tries0}");
         }
-        // track -> pit entry -> pit lane -> pit exit -> track
+        // track -> pit entry -> pit lane -> pit exit -> track (west)
         {
             var path = new List<(Vector2, float)>();
-            for (int i = 54; i <= 112; i += 1) {
-                float f = i < 70 ? SeaSmooth((i - 58) / 12f)
-                        : i > 96 ? 1f - SeaSmooth((i - 96) / 12f) : 1f;
+            for (int i = 148; i <= 200; i += 1) {
+                float f = i < 168 ? SeaSmooth((i - 156) / 12f)
+                        : i > 180 ? 1f - SeaSmooth((i - 180) / 12f) : 1f;
                 f = Mathf.Clamp01(f);
                 Vector2 pt = seaWorld[i];
                 if (i >= SeaCircuitArea.PitFirst && i <= SeaCircuitArea.PitLast)
@@ -1446,25 +1299,32 @@ public partial class PeakRoadGame {
             }
             CheckPath("track-pit-track", path);
         }
-        // pit lane -> ramp -> parking, and parking -> ramp -> pit lane
-        {
+        // west road -> parking entry -> parking, and back (fix35):
+        // south down the west road leg, east entry strip at grade
+        List<(Vector2, float)> ParkingPath() {
             var path = new List<(Vector2, float)>();
-            for (int sample = 84; sample >= 68; sample -= 1)
-                path.Add((pitWorld[sample - SeaCircuitArea.PitFirst],
-                          seaH[sample] + 0.32f));
-            for (int i = rampWorld.Length - 1; i >= 0; i -= 1)
-                path.Add((rampWorld[i], rampH[i] + 0.32f));
-            foreach (var lp in new[] { new Vector2(1140f, -748f),
-                                       new Vector2(1115f, -752f),
-                                       new Vector2(1095f, -755f) }) {
+            foreach (var lp in new[] { new Vector2(824f, -706f),
+                                       new Vector2(820f, -728f),
+                                       new Vector2(813f, -755f),
+                                       new Vector2(806f, -777f),
+                                       new Vector2(796f, -819f),
+                                       new Vector2(777f, -822f),
+                                       new Vector2(752f, -822f),
+                                       new Vector2(720f, -835f),
+                                       new Vector2(700f, -840f) }) {
                 var pw = world.ShenzhenToWorld.MultiplyPoint3x4(
                     new Vector3(lp.x, 0f, lp.y));
-                var parkC = new Vector2(pw.x, pw.z);
-                path.Add((parkC, world.Ground(parkC) + 0.35f));
+                var pt = new Vector2(pw.x, pw.z);
+                var hit = world.Query(pt, world.Ground(pt) + 1f, false, 4f);
+                path.Add((pt, hit.ok ? hit.h : world.Ground(pt) + 0.35f));
             }
-            CheckPath("pit-ramp-parking", path);
+            return path;
+        }
+        {
+            var path = ParkingPath();
+            CheckPath("westroad-parking", path);
             path.Reverse();
-            CheckPath("parking-ramp-pit", path);
+            CheckPath("parking-westroad", path);
         }
         // west road -> west ramp -> circuit, and back (fix34)
         {
@@ -1483,19 +1343,26 @@ public partial class PeakRoadGame {
             CheckPath("westroad-ramp-circuit", path);
             path.Reverse();
             CheckPath("circuit-ramp-westroad", path);
-        }
-        // ramp grade (read rule: <= 12%)
-        // grade over a >= 5 m window (Catmull points cluster on the
-        // short merge segment; point-to-point there is not deck grade)
-        float maxGrade = 0f;
-        for (int i = 0; i < rampWorld.Length; i++)
-            for (int j = i + 1; j < rampWorld.Length; j++) {
-                float run = Vector2.Distance(rampWorld[j], rampWorld[i]);
-                if (run < 5f) continue;
-                maxGrade = Mathf.Max(maxGrade,
-                    Mathf.Abs(rampH[j] - rampH[i]) / run);
-                break;
+            // parking -> west road -> west ramp -> circuit -> pit,
+            // and back pit -> circuit -> west ramp -> parking (the
+            // chosen all-west route; no direct pit-parking deck)
+            var full = ParkingPath();
+            full.Reverse();   // parking -> west road junction
+            for (int i = 0; i < westWorld.Length; i++)
+                full.Add((westWorld[i], westH[i] + 0.32f));
+            for (int sample = 163; sample <= 180; sample++) {
+                float f = SeaSmooth((sample - 156) / 12f);
+                full.Add((Vector2.Lerp(seaWorld[sample],
+                                       pitWorld[sample - SeaCircuitArea.PitFirst],
+                                       Mathf.Clamp01(f)),
+                          seaH[sample] + 0.32f));
             }
+            CheckPath("parking-ramp-circuit-pit", full);
+            full.Reverse();
+            CheckPath("pit-circuit-ramp-parking", full);
+        }
+        // west ramp grade already measured (read rule: <= 12%)
+        float maxGrade = westMaxGrade;
         // solid pier: a car centre placed inside a pier footprint at
         // ground height must be pushed out by CollidePiers
         bool pierSolid = false;
@@ -1521,7 +1388,7 @@ public partial class PeakRoadGame {
         return $"sea circuit lap {SeaCircuitArea.LapLength:0} m contained {contained}/{tries} " +
                $"parapetRailingSections={seaRailSections} solidPiers={seaPiers.Count} pierSolid={pierSolid} " +
                $"pitBuildingSolid={buildingSolid} paths {pathOk}/{pathTries} maxHeightStep={maxStep:0.00} " +
-               $"rampMaxGrade={maxGrade * 100f:0.0}% westRampLen={westLen:0}m " +
+               $"westRampLen={westLen:0}m " +
                $"westRampMaxGrade={westMaxGrade * 100f:0.0}% westMergeOpen={westMergeOpen} " +
                $"treesMovedAside={seaTreesMoved}";
     }
@@ -1546,15 +1413,15 @@ public partial class PeakRoadGame {
 
     // pit lane centre offset beyond the carriageway edge, by sample
     static float PitOffsetExtra(int i) {
-        if (i < 70) return Mathf.Lerp(0.5f, 6f, SeaSmooth((i - 58) / 12f));
-        if (i > 96) return Mathf.Lerp(6f, 0.5f, SeaSmooth((i - 96) / 12f));
+        if (i < 168) return Mathf.Lerp(0.5f, 6f, SeaSmooth((i - 156) / 12f));
+        if (i > 180) return Mathf.Lerp(6f, 0.5f, SeaSmooth((i - 180) / 12f));
         return 6f;
     }
-    // inside-parapet height scale: 0 in the pit entry (66..70) and
-    // exit (96..100) openings, tapering back over ~2.5 samples
+    // pit-wall (outside parapet) height scale: 0 in the pit entry
+    // (162..168) and exit (182..188) crossings, tapering ~2.5 samples
     static float PitGapScale(int i) {
         float d = float.MaxValue;
-        foreach (var (a, b) in new[] { (66, 70), (96, 100) }) {
+        foreach (var (a, b) in new[] { (162, 168), (182, 188) }) {
             if (i >= a && i <= b) return 0f;
             d = Mathf.Min(d, Mathf.Min(Mathf.Abs(i - a), Mathf.Abs(i - b)));
         }
@@ -1619,7 +1486,7 @@ public partial class PeakRoadGame {
         }
         return pts;
     }
-    // pit lane + access ramp + parking outline for the minimap (fix33)
+    // west pit lane + west ramp + parking outline, minimap (fix35)
     Vector3[][] SeaPitMinimapPts() {
         if (world == null || pitWorld == null) return null;
         Vector3 W(Vector2 p) => world.ShenzhenToWorld.MultiplyPoint3x4(
@@ -1627,11 +1494,6 @@ public partial class PeakRoadGame {
         var pit = new Vector3[pitWorld.Length];
         for (int i = 0; i < pit.Length; i++)
             pit[i] = new Vector3(pitWorld[i].x, 0f, pitWorld[i].y);
-        var ramp = new Vector3[(rampWorld.Length + 2) / 3];
-        for (int i = 0; i < ramp.Length; i++) {
-            var p = rampWorld[Mathf.Min(rampWorld.Length - 1, i * 3)];
-            ramp[i] = new Vector3(p.x, 0f, p.y);
-        }
         var west = new Vector3[(westWorld.Length + 2) / 3];
         for (int i = 0; i < west.Length; i++) {
             var p = westWorld[Mathf.Min(westWorld.Length - 1, i * 3)];
@@ -1644,7 +1506,7 @@ public partial class PeakRoadGame {
             W(new Vector2(SeaCircuitArea.ParkMin.x, SeaCircuitArea.ParkMax.y)),
             W(SeaCircuitArea.ParkMin),
         };
-        return new[] { pit, ramp, park, west };
+        return new[] { pit, park, west };
     }
 
     // One deck of the union: nearest segment, signed distance outside
@@ -1690,8 +1552,8 @@ public partial class PeakRoadGame {
         return true;
     }
 
-    // Signed distance outside the deck union (circuit + pit lane +
-    // access ramp + parking apron) at car height ys: > 0 means beyond
+    // Signed distance outside the deck union (circuit + west pit
+    // lane + west ramp + parking apron) at car height ys: > 0 beyond
     // a parapet line. Junctions are inside the union, so they stay
     // open; the pit wall is the gap between track and pit lane decks,
     // so it stays solid. Height-gated: under a bridge or well above
@@ -1713,7 +1575,7 @@ public partial class PeakRoadGame {
             if (Mathf.Abs(ys - dh) >= 3f) return;
             // a ramp deck still at grade is a road junction, not a
             // wall: parapet is open there and road traffic crosses it
-            // (west-road junction fix34, east-west road crossing fix33)
+            // (west-road junction fix34/35)
             if (gradeExempt && dh - world.Ground(q) < 0.8f) return;
             anyDeck = true;
             float o = outD + radius;
@@ -1721,7 +1583,6 @@ public partial class PeakRoadGame {
         }
         Consider(seaWorld, seaH, i => seaEdge[i], true, false, false);
         Consider(pitWorld, pitH, i => 4.5f, false, true, true);
-        Consider(rampWorld, rampH, i => rampHalf[i], false, true, true, true);
         Consider(westWorld, westH, i => westHalf[i], false, true, true, true);
         Consider(connEntry, connEntryH, i => 6f, false, true, true);
         Consider(connExit, connExitH, i => 6f, false, true, true);
@@ -1752,7 +1613,6 @@ public partial class PeakRoadGame {
             dist < halfAt + margin && Mathf.Abs(ys - dh) < 3f;
         return Near(seaWorld, seaH, i => seaEdge[i], true, false, false) ||
                Near(pitWorld, pitH, i => 4.5f, false, true, true) ||
-               Near(rampWorld, rampH, i => rampHalf[i], false, true, true) ||
                Near(westWorld, westH, i => westHalf[i], false, true, true) ||
                Near(connEntry, connEntryH, i => 6f, false, true, true) ||
                Near(connExit, connExitH, i => 6f, false, true, true);
@@ -1814,12 +1674,11 @@ public partial class PeakRoadGame {
         return true;
     }
 
-    // Drivable surface over the deck union (fix33): circuit asphalt +
-    // kerbs, pit lane, access ramp at its real half width (the old
-    // fixed 5.2 m ramp radius dropped the car at the junction), and
-    // the parking apron at ground +0.35 m. Where decks overlap the
-    // heights blend (merge same height, transition within the overlap),
-    // so there is no step at pit entry/exit or the ramp junction.
+    // Drivable surface over the deck union: circuit asphalt + kerbs,
+    // west pit lane, west ramp at its real half width (the old fixed
+    // 5.2 m ramp radius dropped the car at the junction), and the
+    // parking apron at ground +0.35 m. Where decks overlap heights
+    // blend, so no step at pit entry/exit or the west merge.
     bool SeaCircuitSurface(Vector2 p, float ys, out float h) {
         h = seaY + 0.32f;
         if (!seaBuilt || seaWorld == null) return false;
@@ -1837,7 +1696,6 @@ public partial class PeakRoadGame {
         }
         Consider(seaWorld, seaH, i => seaEdge[i], true, false, false);
         Consider(pitWorld, pitH, i => 4.5f, false, true, true);
-        Consider(rampWorld, rampH, i => rampHalf[i], false, true, true);
         Consider(westWorld, westH, i => westHalf[i], false, true, true);
         Consider(connEntry, connEntryH, i => 6f, false, true, true);
         Consider(connExit, connExitH, i => 6f, false, true, true);
