@@ -535,7 +535,13 @@ public partial class PeakRoadGame {
             // profile interpolated end to end (baked raster spikes at
             // structures, as fix33 found). Rise ~150 m for ~5.55 m:
             // max grade ~6%, read rule <= 12%.
-            float gFoot = world.Ground(westWorld[0]);
+            // foot height = the west road surface itself (at-grade
+            // junction, no step; the ground raster sits ~0.4 m off
+            // the road surface here, smoke probe maxHeightStep)
+            var footHit = world.Query(westWorld[0],
+                                      world.Ground(westWorld[0]) + 1f, false, 4f);
+            float gFoot = footHit.ok ? footHit.h - 0.32f
+                                     : world.Ground(westWorld[0]);
             float gMerge = groundYs[SeaCircuitArea.WestMergeSample];
             for (int i = 0; i < m; i++) {
                 float g = Mathf.Lerp(gFoot, gMerge,
@@ -1468,7 +1474,8 @@ public partial class PeakRoadGame {
             var roadPt = world.ShenzhenToWorld.MultiplyPoint3x4(
                 new Vector3(824f, 0f, -706f));
             var rp = new Vector2(roadPt.x, roadPt.z);
-            path.Add((rp, world.Ground(rp) + 0.35f));
+            var roadHit = world.Query(rp, world.Ground(rp) + 1f, false, 4f);
+            path.Add((rp, roadHit.ok ? roadHit.h : world.Ground(rp) + 0.35f));
             for (int i = 0; i < westWorld.Length; i++)
                 path.Add((westWorld[i], westH[i] + 0.32f));
             for (int sample = 163; sample <= 180; sample++)
