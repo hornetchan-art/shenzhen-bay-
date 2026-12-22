@@ -1140,19 +1140,18 @@ public partial class PeakRoadGame {
             float prevH = float.NaN;
             foreach (var (pt, ys) in path) {
                 pathTries++;
-                if (!SeaCircuitSurface(pt, ys, out float h)) continue;
-                if (SeaOutside(pt, h, 1.14f, out _, out _, out _)) continue;
-                if (!float.IsNaN(prevH)) {
+                if (!SeaCircuitSurface(pt, ys, out float h)) { prevH = float.NaN; continue; }
+                bool stepOk = float.IsNaN(prevH) || Mathf.Abs(h - prevH) < 0.35f;
+                if (!float.IsNaN(prevH))
                     maxStep = Mathf.Max(maxStep, Mathf.Abs(h - prevH));
-                    if (Mathf.Abs(h - prevH) >= 0.35f) continue;
-                }
-                prevH = h; pathOk++;
+                prevH = h;   // successive points, no cascade after a fail
+                if (stepOk && !SeaOutside(pt, h, 1.14f, out _, out _, out _)) pathOk++;
             }
         }
         // track -> pit entry -> pit lane -> pit exit -> track
         {
             var path = new List<(Vector2, float)>();
-            for (int i = 54; i <= 112; i += 2) {
+            for (int i = 54; i <= 112; i += 1) {
                 float f = i < 70 ? SeaSmooth((i - 58) / 12f)
                         : i > 96 ? 1f - SeaSmooth((i - 96) / 12f) : 1f;
                 f = Mathf.Clamp01(f);
@@ -1167,7 +1166,7 @@ public partial class PeakRoadGame {
         // pit lane -> ramp -> parking, and parking -> ramp -> pit lane
         {
             var path = new List<(Vector2, float)>();
-            for (int sample = 84; sample >= 68; sample -= 4)
+            for (int sample = 84; sample >= 68; sample -= 1)
                 path.Add((pitWorld[sample - SeaCircuitArea.PitFirst],
                           seaH[sample] + 0.32f));
             for (int i = rampWorld.Length - 1; i >= 0; i -= 1)
@@ -1185,13 +1184,17 @@ public partial class PeakRoadGame {
             CheckPath(path);
         }
         // ramp grade (read rule: <= 12%)
+        // grade over a >= 5 m window (Catmull points cluster on the
+        // short merge segment; point-to-point there is not deck grade)
         float maxGrade = 0f;
-        for (int i = 1; i < rampWorld.Length; i++) {
-            float run = Vector2.Distance(rampWorld[i], rampWorld[i - 1]);
-            if (run > 0.1f)
+        for (int i = 0; i < rampWorld.Length; i++)
+            for (int j = i + 1; j < rampWorld.Length; j++) {
+                float run = Vector2.Distance(rampWorld[j], rampWorld[i]);
+                if (run < 5f) continue;
                 maxGrade = Mathf.Max(maxGrade,
-                    Mathf.Abs(rampH[i] - rampH[i - 1]) / run);
-        }
+                    Mathf.Abs(rampH[j] - rampH[i]) / run);
+                break;
+            }
         // solid pier: a car centre placed inside a pier footprint at
         // ground height must be pushed out by CollidePiers
         bool pierSolid = false;
