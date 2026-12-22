@@ -370,6 +370,7 @@ public static class ImportedCar {
             }
             if (changed) r.sharedMaterials = ms;
         }
+        EnsureFallbackPaint(root);
         RefreshPaint(root);
         return slots;
     }
@@ -488,6 +489,153 @@ public static class ImportedCar {
                 } else if (paintOrig.TryGetValue(m, out var orig))
                     m.color = CarPaint.Index == 0 ? orig : CarPaint.Color;
             }
+    }
+
+    // Fallback paint for untextured white models with generic material
+    // names (Hunyuan/Meshy export: "Material.001", "UrpLit", no name
+    // contains paint/body/...; lan imported white hypercar could not
+    // recolour, 2026-12-22). Only runs when NO body-named paint material
+    // was found, so Valkyrie/brand cars keep their exact behaviour.
+    // Main paint = the largest-face-count light untextured material that
+    // is not glass/tyre/wheel/light/carbon/interior/chrome by material
+    // or node name; only that material recolours (lan: main paint only,
+    // never the whole car), glass/tyres/lights keep their colour.
+    // Single-material whole car: split triangles by vertex-colour
+    // darkness when vertex colours exist (dark = glass/tyre, kept dark;
+    // light = paint). With neither separate materials nor vertex
+    // colours there is nothing to separate paint from glass/tyres, so
+    // the car is left unrecoloured rather than dyed whole (limitation;
+    // smoke probe covers the separable cases).
+    static readonly HashSet<string> fallbackWarned = new HashSet<string>();
+    static bool HasPaintMaterial(Transform root) {
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.sharedMaterials) {
+                if (m == null) continue;
+                if (paintOrig.ContainsKey(m)) return true;
+                if (m.shader != null && m.shader.name == "PeakRoad/CarPaintMask" &&
+                    m.HasProperty("_AutoMask") && m.GetFloat("_AutoMask") > 0.5f) return true;
+            }
+        return false;
+    }
+    static Mesh MeshOf(Renderer r) {
+        if (r is SkinnedMeshRenderer smr) return smr.sharedMesh;
+        var mf = r.GetComponent<MeshFilter>();
+        return mf != null ? mf.sharedMesh : null;
+    }
+    static bool IsTrimName(string name) {
+        string n = name.ToLowerInvariant();
+        foreach (var w in NotPaint) if (n.Contains(w)) return true;
+        return false;
+    }
+    static void EnsureFallbackPaint(Transform root) {
+        if (root == null || HasPaintMaterial(root)) return;
+        var faces = new Dictionary<Material, long>();
+        var trimSlots = new Dictionary<Material, int>();
+        var totalSlots = new Dictionary<Material, int>();
+        var unique = new HashSet<Material>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+            var mesh = MeshOf(r);
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) {
+                var m = ms[i];
+                if (m == null) continue;
+                unique.Add(m);
+                totalSlots[m] = totalSlots.TryGetValue(m, out int t) ? t + 1 : 1;
+                if (IsTrimName(r.gameObject.name))
+                    trimSlots[m] = trimSlots.TryGetValue(m, out int ts) ? ts + 1 : 1;
+                long f = 0;
+                if (mesh != null && i < mesh.subMeshCount)
+                    f = (long)mesh.GetIndexCount(i) / 3;
+                faces[m] = faces.TryGetValue(m, out long old) ? old + f : f;
+            }
+        }
+        Material best = null; long bestFaces = -1; bool bestTextured = false;
+        foreach (var kv in faces) {
+            var m = kv.Key;
+            if (IsTrimName(m.name)) continue;
+            if (m.shader != null && m.shader.name.Contains("Glass")) continue;
+            // material used only on trim-named nodes (wheel/glass/...)
+            if (trimSlots.TryGetValue(m, out int ts) && ts >= totalSlots[m]) continue;
+            bool textured = TexOf(m, "baseColorTexture", "_BaseMap", "_MainTex") != null
+                            || LookupGlbTex(m.name) != null;
+            Color c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
+            float lum = (c.r + c.g + c.b) / 3f;
+            if (c.a < 0.6f) continue;                 // transparent = glass
+            if (!textured && lum < 0.35f) continue;   // dark = glass/tyre/trim
+            long score = textured ? kv.Value / 2 : kv.Value;
+            if (score > bestFaces) { bestFaces = score; best = m; bestTextured = textured; }
+        }
+        if (best == null) {
+            string key = root.GetInstanceID() + ":none";
+            if (fallbackWarned.Add(key))
+                Debug.LogWarning("ImportedCar: no paint material found (generic dark/trim materials only), recolour unavailable");
+            return;
+        }
+        if (unique.Count == 1 && !bestTextured) {
+            // whole car is one material: only vertex colours can separate
+            // paint from glass/tyres; never dye the whole car
+            if (SplitSingleMaterialByVertexColour(root, best)) return;
+            string key = root.GetInstanceID() + ":" + best.GetInstanceID();
+            if (fallbackWarned.Add(key))
+                Debug.LogWarning("ImportedCar: single-material model without vertex colours, paint cannot be separated from glass/tyres, recolour unavailable");
+            return;
+        }
+        if (bestTextured) {
+            var pm = MakePaint(TexOf(best, "baseColorTexture", "_BaseMap", "_MainTex")
+                               ?? LookupGlbTex(best.name), best.name + " paint");
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+                var ms = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < ms.Length; i++)
+                    if (ms[i] == best) { ms[i] = pm; changed = true; }
+                if (changed) r.sharedMaterials = ms;
+            }
+            Debug.Log($"ImportedCar: fallback paint = textured '{best.name}' ({bestFaces} faces)");
+            return;
+        }
+        if (!paintOrig.ContainsKey(best)) paintOrig[best] = best.color;
+        Debug.Log($"ImportedCar: fallback paint = '{best.name}' ({bestFaces} faces, generic white-model material)");
+    }
+    // Split a single-material mesh into dark (glass/tyre, kept) and light
+    // (paint, recolours) submeshes by vertex-colour luminance.
+    static bool SplitSingleMaterialByVertexColour(Transform root, Material mat) {
+        bool any = false;
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+            if (r is SkinnedMeshRenderer) continue;
+            var mf = r.GetComponent<MeshFilter>();
+            var mesh = mf != null ? mf.sharedMesh : null;
+            if (mesh == null || mesh.subMeshCount != 1) continue;
+            var cols = mesh.colors32;
+            if (cols == null || cols.Length != mesh.vertexCount) continue;
+            var tris = mesh.triangles;
+            var dark = new List<int>(); var light = new List<int>();
+            for (int i = 0; i + 2 < tris.Length; i += 3) {
+                float lum = 0f;
+                for (int k = 0; k < 3; k++) {
+                    var c = cols[tris[i + k]];
+                    lum += (c.r + c.g + c.b) / 765f;
+                }
+                (lum / 3f < 0.35f ? dark : light).AddRange(new[] { tris[i], tris[i + 1], tris[i + 2] });
+            }
+            int total = tris.Length / 3;
+            if (total == 0 || dark.Count < total * 3 * 0.02f || light.Count < total * 3 * 0.02f)
+                continue;   // no real dark/light separation in the vertex colours
+            var split = UnityEngine.Object.Instantiate(mesh);
+            split.name = mesh.name + " paintsplit";
+            split.subMeshCount = 2;
+            split.SetTriangles(dark, 0);
+            split.SetTriangles(light, 1);
+            mf.sharedMesh = split;
+            var darkMat = new Material(mat) { name = mat.name + " dark" };
+            darkMat.color = new Color(0.08f, 0.08f, 0.09f);
+            if (darkMat.HasProperty("_BaseColor"))
+                darkMat.SetColor("_BaseColor", darkMat.color);
+            var paintMat = new Material(mat) { name = mat.name + " paint" };
+            if (!paintOrig.ContainsKey(paintMat)) paintOrig[paintMat] = paintMat.color;
+            r.sharedMaterials = new[] { darkMat, paintMat };
+            any = true;
+            Debug.Log($"ImportedCar: single-material split by vertex colour, dark {dark.Count / 3} / light {light.Count / 3} faces");
+        }
+        return any;
     }
 
     // glTFast can assign a material's base-colour texture AFTER

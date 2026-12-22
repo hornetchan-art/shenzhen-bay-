@@ -193,7 +193,58 @@ public class SmokeTest : MonoBehaviour {
         bool valkOk = vpaint != null && vtex >= 8 && vpaintMats > 0 && frontZ > rearZ && paintAmt > 0.5f;
         Debug.Log($"SMOKE bundled valkyrie ok={valkOk} textured={vtex} paintMats={vpaintMats} frontZ={frontZ:0.00} rearZ={rearZ:0.00} paintAmt={paintAmt:0.0}");
         ImportedCar.DetachValkyrie(); Destroy(vroot);
-        done(extractOk && loadOk && texOk && valkOk);
+        // untextured white model, generic material names (lan 2026-12-22:
+        // imported white hypercar could not recolour): fallback must pick
+        // the largest light material as main paint, glass/tyre unchanged,
+        // swatch 0 restores the original colour
+        var white = new GameObject("SmokeWhiteModel");
+        Material BodyMat(string n, Color c) { var m = Urp.Lit(c, 0.1f, 0.6f); m.name = n; return m; }
+        var bodyM = BodyMat("Material.001", Color.white);
+        var glassM = BodyMat("Material.002", new Color(0.05f, 0.05f, 0.06f));
+        var tyreM = BodyMat("Material.003", new Color(0.03f, 0.03f, 0.03f));
+        void Part(string n, Material m, Vector3 pos) {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = n; go.transform.SetParent(white.transform, false);
+            go.transform.localPosition = pos;
+            go.GetComponent<Renderer>().sharedMaterial = m;
+        }
+        Part("Mesh", bodyM, Vector3.zero); Part("Mesh.001", bodyM, Vector3.right);
+        Part("Mesh.002", bodyM, Vector3.right * 2); Part("Mesh.003", bodyM, Vector3.right * 3);
+        Part("Mesh.004", glassM, Vector3.up); Part("Mesh.005", tyreM, Vector3.down);
+        ImportedCar.FixMaterials(white.transform);
+        CarPaint.Index = 3; ImportedCar.RefreshPaint(white.transform);
+        bool whiteOk = bodyM.color == CarPaint.Color
+                       && glassM.color.r < 0.1f && tyreM.color.r < 0.1f;
+        CarPaint.Index = 0; ImportedCar.RefreshPaint(white.transform);
+        whiteOk &= bodyM.color == Color.white;
+        Debug.Log($"SMOKE import white-model fallback ok={whiteOk} body={bodyM.color} glass={glassM.color} tyre={tyreM.color}");
+        Destroy(white);
+        // single-material whole car with vertex colours: dark triangles
+        // (glass/tyre) stay dark, light triangles recolour
+        var single = new GameObject("SmokeSingleMat");
+        var smesh = new Mesh {
+            vertices = new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.right + Vector3.up,
+                               Vector3.right * 2, Vector3.right * 3, Vector3.right * 2 + Vector3.up, Vector3.right * 3 + Vector3.up },
+            triangles = new[] { 0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6 },
+            colors32 = new[] { new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255),
+                               new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255),
+                               new Color32(10, 10, 10, 255), new Color32(10, 10, 10, 255),
+                               new Color32(10, 10, 10, 255), new Color32(10, 10, 10, 255) },
+        };
+        smesh.RecalculateNormals();
+        var sgo = new GameObject("Mesh");
+        sgo.transform.SetParent(single.transform, false);
+        sgo.AddComponent<MeshFilter>().sharedMesh = smesh;
+        var sren = sgo.AddComponent<MeshRenderer>();
+        sren.sharedMaterial = BodyMat("Material.001", Color.white);
+        ImportedCar.FixMaterials(single.transform);
+        CarPaint.Index = 3; ImportedCar.RefreshPaint(single.transform);
+        var sms = sren.sharedMaterials;
+        bool singleOk = sms.Length == 2 && sms[0].color.r < 0.2f && sms[1].color == CarPaint.Color;
+        CarPaint.Index = paintBefore;
+        Debug.Log($"SMOKE import single-material vertex-colour split ok={singleOk} mats={sms.Length}");
+        Destroy(single);
+        done(extractOk && loadOk && texOk && valkOk && whiteOk && singleOk);
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
