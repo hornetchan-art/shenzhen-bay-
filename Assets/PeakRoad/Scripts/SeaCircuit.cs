@@ -979,7 +979,7 @@ public partial class PeakRoadGame {
                 var w = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(x, 0f, z));
                 float g = world.Ground(new Vector2(w.x, w.z));
                 float y = lift > 0.3f && lift < 0.45f
-                    ? ParkHeight(new Vector2(w.x, w.z)) + (lift - 0.35f)
+                    ? ParkHeight(new Vector2(x, z), new Vector2(w.x, w.z)) + (lift - 0.35f)
                     : g + lift;
                 return new Vector3(w.x, y, w.z);
             }
@@ -1213,7 +1213,15 @@ public partial class PeakRoadGame {
                 var np = p0 + step;
                 bool hit = SeaContain(p0, ref np, ys, 1.14f, out _, out _);
                 if (hit && !SeaOutside(np, ys, 1.14f, out _, out _, out _)) contained++;
-                else Debug.Log($"SeaCircuit probe contain fail pitwall sample {sample} step {step} hit {hit} outNp {SeaOutside(np, ys, 1.14f, out _, out _, out _)} outP0 {SeaOutside(p0, ys, 1.14f, out _, out _, out _)} np {np}");
+                else {
+                    DeckMeasure(pitWorld, pitH, i => 4.5f, false, true, true, np,
+                                out float o1, out float dh1, out _, out _, out float la1, out float ha1, out float di1);
+                    DeckMeasure(seaWorld, seaH, i => seaEdge[i], true, false, false, np,
+                                out float o2, out float dh2, out _, out _, out float la2, out float ha2, out float di2);
+                    DeckMeasure(westWorld, westH, i => westHalf[i], false, true, true, np,
+                                out float o3, out float dh3, out _, out _, out float la3, out float ha3, out float di3);
+                    Debug.Log($"SeaCircuit probe contain fail pitwall sample {sample} step {step} hit {hit} ys {ys:0.00} pit o{o1:0.00} dh{dh1:0.00} lat{la1:0.00} half{ha1:0.00} dist{di1:0.00} sea o{o2:0.00} dh{dh2:0.00} lat{la2:0.00} half{ha2:0.00} dist{di2:0.00} west o{o3:0.00} dh{dh3:0.00} lat{la3:0.00} dist{di3:0.00}");
+                }
             }
         }
         // west ramp containment (fix34): mid-ramp both sides clamp;
@@ -1402,22 +1410,31 @@ public partial class PeakRoadGame {
                $"treesMovedAside={seaTreesMoved}";
     }
 
-    // parking surface height: one flat apron height (smoothed
-    // ground at the apron centre +0.35 m). The baked ground raster
-    // rises ~1 m eastward to the west-road embankment while the
-    // road surface stays at apron height; following the raster
-    // left a ~1 m step at the entry junction (smoke probe).
-    float parkHCache = float.NaN;
-    float ParkHeight(Vector2 worldPos) {
-        if (!float.IsNaN(parkHCache)) return parkHCache;
-        var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(703f, 0f, -835f));
-        var c = new Vector2(cw.x, cw.z);
+    // parking surface height: smoothed ground +0.35 m on the apron,
+    // blending over the entry strip to the west-road surface height
+    // (apron east-edge height). The baked raster rises ~1 m eastward
+    // to the road embankment while the road surface stays at apron
+    // height; following the raster left a ~1 m step at the entry
+    // junction (smoke probe), a flat apron sat 1.35 m under it.
+    float SmoothGround(Vector2 worldPos) {
         float sum = 0f;
         for (int dx = -12; dx <= 12; dx += 12)
             for (int dz = -12; dz <= 12; dz += 12)
-                sum += world.Ground(c + new Vector2(dx, dz));
-        parkHCache = sum / 9f + 0.35f;
-        return parkHCache;
+                sum += world.Ground(worldPos + new Vector2(dx, dz));
+        return sum / 9f;
+    }
+    float parkRoadH = float.NaN;
+    float ParkHeight(Vector2 local, Vector2 worldPos) {
+        if (float.IsNaN(parkRoadH)) {
+            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(752f, 0f, -835f));
+            parkRoadH = SmoothGround(new Vector2(cw.x, cw.z)) + 0.35f;
+        }
+        float h = SmoothGround(worldPos) + 0.35f;
+        if (local.x > SeaCircuitArea.ParkEntryMin.x)
+            h = Mathf.Lerp(h, parkRoadH, SeaSmooth(
+                (local.x - SeaCircuitArea.ParkEntryMin.x) /
+                (SeaCircuitArea.ParkEntryMax.x - SeaCircuitArea.ParkEntryMin.x)));
+        return h;
     }
 
     // spawn on the circuit main straight under the gantry, heading north
@@ -1616,7 +1633,7 @@ public partial class PeakRoadGame {
         // parking apron at ground level: inside = not outside
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(q.x, 0f, q.y));
         if (SeaCircuitArea.InParking(new Vector2(l3.x, l3.z))) {
-            float ph = ParkHeight(q);
+            float ph = ParkHeight(new Vector2(l3.x, l3.z), q);
             if (Mathf.Abs(ys - ph) < 3f) {
                 anyDeck = true;
                 if (-1f < best) { best = -1f; bestH = ph; }
@@ -1732,7 +1749,7 @@ public partial class PeakRoadGame {
         Consider(connExit, connExitH, i => 6f, false, true, true);
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0f, p.y));
         if (SeaCircuitArea.InParking(new Vector2(l3.x, l3.z))) {
-            float ph = ParkHeight(p);
+            float ph = ParkHeight(new Vector2(l3.x, l3.z), p);
             if (ys > ph - 3f && ys < ph + 6f && 0.5f > bestW) {
                 secondW = bestW; secondH = bestH; bestW = 0.5f; bestH = ph;
             }
