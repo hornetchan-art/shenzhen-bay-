@@ -420,6 +420,10 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_19_sea_circuit_westramp_ground", new Vector3(832f, 8f, -722f), new Vector3(968f, 7f, -806f)),
             ("ground_20_sea_circuit_westpit_ground", new Vector3(700f, 10f, -800f), new Vector3(910f, 8f, -855f)),
             ("ground_21_sea_circuit_t1east_clean", new Vector3(1218f, 15f, -508f), new Vector3(1060f, 12f, -492f)),
+            // fix37: parking east of the west road - entrance
+            // T-junction ground view from the road looking east
+            // into the apron (ground_17/18 keep the fix35 angle)
+            ("ground_22_sea_circuit_westparking_entry", new Vector3(772f, 9f, -814f), new Vector3(880f, 2f, -814f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
