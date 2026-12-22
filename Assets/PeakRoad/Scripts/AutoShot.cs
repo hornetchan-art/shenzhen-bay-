@@ -400,7 +400,7 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_06_sea_circuit_aerial", new Vector3(890f, 1550f, -2750f), new Vector3(890f, 0f, -1040f)),
             ("ground_07_sea_circuit_corner", new Vector3(1150f, 25f, -950f), new Vector3(1257f, 6f, -834f)),
             ("ground_08_sea_circuit_bridge", new Vector3(1380f, 60f, -1950f), new Vector3(960f, 10f, -1680f)),
-            ("ground_09_sea_circuit_ramp", new Vector3(700f, 140f, -350f), new Vector3(1000f, 8f, -560f)),
+            ("ground_09_sea_circuit_ramp", new Vector3(980f, 120f, -850f), new Vector3(1150f, 5f, -610f)),
             ("ground_10_sea_circuit_infield", new Vector3(1400f, 220f, -900f), new Vector3(1000f, 0f, -1100f)),
             ("ground_11_sea_circuit_beach", new Vector3(1080f, 35f, -1150f), new Vector3(1230f, 2f, -1250f)),
             ("ground_12_sea_circuit_tower", new Vector3(480f, 180f, -1080f), new Vector3(770f, 60f, -756f)),
@@ -408,6 +408,11 @@ public partial class AutoShot : MonoBehaviour {
             // (lan 2026-12-22 device screenshot angle: 两个桥一样吗)
             ("ground_13_sea_circuit_underbridge", new Vector3(1020f, 2.5f, -1660f), new Vector3(1040f, 5f, -1900f)),
             ("ground_14_sea_circuit_parapet", new Vector3(1195f, 12f, -905f), new Vector3(1257f, 6f, -834f)),
+            // fix33: T1 pit wall / kerb from the pit lane (lan photo2
+            // angle), pit lane + building, parking/ramp aerial
+            ("ground_15_sea_circuit_t1wall", new Vector3(1215f, 10f, -525f), new Vector3(1080f, 6f, -488f)),
+            ("ground_16_sea_circuit_pitlane", new Vector3(1190f, 16f, -560f), new Vector3(1020f, 6f, -500f)),
+            ("ground_17_sea_circuit_parking", new Vector3(1095f, 300f, -1010f), new Vector3(1095f, 0f, -690f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
