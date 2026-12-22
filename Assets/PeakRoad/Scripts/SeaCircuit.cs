@@ -1143,8 +1143,23 @@ public partial class PeakRoadGame {
         }
         // driven paths over the deck union
         int pathOk = 0, pathTries = 0; float maxStep = 0f;
-        void CheckPath(string name, List<(Vector2 p, float ys)> path) {
+        void CheckPath(string name, List<(Vector2 p, float ys)> path0) {
             int ok0 = pathOk, tries0 = pathTries;
+            // densify to ~2 m steps: the T1 deck itself climbs ~6%
+            // following the stadium mound, so sample-spaced points
+            // (~10.7 m) step >0.35 m on grade alone; the junction
+            // discontinuity this probe guards is per car-step
+            var path = new List<(Vector2, float)>();
+            for (int i = 0; i < path0.Count; i++) {
+                if (i > 0) {
+                    float d = Vector2.Distance(path0[i].p, path0[i - 1].p);
+                    int sub = Mathf.Max(1, Mathf.CeilToInt(d / 2f));
+                    for (int k = 1; k < sub; k++)
+                        path.Add((Vector2.Lerp(path0[i - 1].p, path0[i].p, (float)k / sub),
+                                  Mathf.Lerp(path0[i - 1].ys, path0[i].ys, (float)k / sub)));
+                }
+                path.Add(path0[i]);
+            }
             float prevH = float.NaN;
             foreach (var (pt, ys) in path) {
                 pathTries++;
