@@ -25,6 +25,7 @@ public class SmokeTest : MonoBehaviour {
         var menu = FindAnyObjectByType<GameMenu>();
         Debug.Log($"SMOKE menu {(menu != null ? "ok" : "MISSING")} after {Time.realtimeSinceStartup - t0:0.0}s errors={errors}");
         bool ok = menu != null;
+        ok &= GarageCheck();
         bool importOk = false;
         yield return ImportCheck(r => importOk = r);
         ok &= importOk;
@@ -120,6 +121,38 @@ public class SmokeTest : MonoBehaviour {
         Application.Quit(ok ? 0 : 1);
     }
 
+
+    // Garage regression (lan device fix37: IndexOutOfRange in GameMenu.Garage,
+    // white angular unselectable): every per-car array must cover all cars,
+    // and the two 500k cars (12 GT material, 13 white textured) must load
+    // and recolour paint only.
+    static bool GarageCheck() {
+        int n = CarChoice.Names.Length;
+        bool arrays = GameMenu.carInfo.Length == n && CarChoice.Models.Length == n
+            && CarChoice.Textures.Length == n && CarChoice.PaintMasks.Length == n
+            && CarChoice.PaintLum.Length == n && CarChoice.Lengths.Length == n
+            && CarChoice.Swatches.Length == n && CarChoice.Amphibious.Length == n
+            && CarChoice.Flying.Length == n;
+        bool cars = true; string detail = "";
+        int keepPaint = CarPaint.Index;
+        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex }) {
+            var prefab = Resources.Load<GameObject>(CarChoice.Models[ci]);
+            if (prefab == null) { cars = false; detail += $" {ci}:no-model"; continue; }
+            var inst = Object.Instantiate(prefab);
+            var paint = CarChoice.ApplyMaterials(inst, ci);
+            CarPaint.Index = 3;   // race red
+            if (paint != null) CarPaint.Apply(new System.Collections.Generic.List<Material> { paint });
+            bool recoloured = paint != null && (paint.HasProperty("_PaintAmount")
+                ? paint.GetFloat("_PaintAmount") > 0.5f
+                : paint.color.r > 0.3f && paint.color.g < 0.2f);
+            detail += $" {ci}:{CarChoice.Names[ci]} paint={(paint != null ? paint.name : "null")} recoloured={recoloured}";
+            cars &= paint != null && recoloured;
+            Object.Destroy(inst);
+        }
+        CarPaint.Index = keepPaint;
+        Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
+        return arrays && cars;
+    }
 
     // Import pipeline regression check: a synthetic one-triangle GLB and a
     // .7z containing it (base64, generated offline) must extract (SharpCompress)
