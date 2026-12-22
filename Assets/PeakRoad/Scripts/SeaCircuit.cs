@@ -1416,15 +1416,19 @@ public partial class PeakRoadGame {
             CheckPath("track-pit-track", path);
         }
         // west road -> parking entry -> parking, and back (fix37):
-        // south down the west road east leg, east through the
-        // flared T-junction mouth and entry band into the apron
-        // aisle, then a bay-row loop inside the apron
+        // south down the west road west leg (game_data centreline
+        // (818,-732)->(806,-777)->(796,-819); a straight x820 line
+        // runs down the median between the legs, no road surface -
+        // smoke 110/124), east through the flared T-junction mouth
+        // across both legs and the entry band into the apron aisle,
+        // then a bay-row loop inside the apron
         List<(Vector2, float)> ParkingPath() {
             var path = new List<(Vector2, float)>();
             foreach (var lp in new[] { new Vector2(824f, -706f),
                                        new Vector2(820f, -728f),
-                                       new Vector2(820f, -760f),
-                                       new Vector2(820f, -790f),
+                                       new Vector2(813f, -755f),
+                                       new Vector2(806f, -777f),
+                                       new Vector2(796f, -819f),
                                        new Vector2(820f, -814f),
                                        new Vector2(842f, -814f),
                                        new Vector2(867f, -814f),
@@ -1524,20 +1528,29 @@ public partial class PeakRoadGame {
                 sum += world.Ground(worldPos + new Vector2(dx, dz));
         return sum / 9f;
     }
-    float parkRoadH = float.NaN;
+    float parkRoadHW = float.NaN, parkRoadHE = float.NaN;
     float ParkHeight(Vector2 local, Vector2 worldPos) {
-        if (float.IsNaN(parkRoadH)) {
-            // west-road surface at the entry junction (820,-814),
-            // east leg centreline in game_data
-            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(820f, 0f, -814f));
-            var cp = new Vector2(cw.x, cw.z);
-            var hit = world.Query(cp, world.Ground(cp) + 1f, false, 4f);
-            parkRoadH = hit.ok ? hit.h : SmoothGround(cp) + 0.35f;
+        if (float.IsNaN(parkRoadHW)) {
+            // west-road surface heights at the entry junction: the
+            // two legs differ by ~1.35 m (smoke probe maxHeightStep
+            // 1.35 at the mouth), so blend leg to leg across the
+            // entry band, then to the apron height east of the road
+            float RoadH(float x, float z) {
+                var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(x, 0f, z));
+                var cp = new Vector2(cw.x, cw.z);
+                var hit = world.Query(cp, world.Ground(cp) + 1f, false, 4f);
+                return hit.ok ? hit.h : SmoothGround(cp) + 0.35f;
+            }
+            parkRoadHW = RoadH(796f, -819f);   // west leg centreline
+            parkRoadHE = RoadH(820f, -814f);   // east leg centreline
         }
         float h = SmoothGround(worldPos) + 0.35f;
-        if (local.x < SeaCircuitArea.ParkMin.x)
-            h = Mathf.Lerp(h, parkRoadH,
-                           SeaSmooth(1f - Mathf.Abs(local.x - 805f) / 37f));
+        if (local.x < SeaCircuitArea.ParkMin.x) {
+            float roadH = Mathf.Lerp(parkRoadHW, parkRoadHE,
+                                     SeaSmooth((local.x - 790f) / 30f));
+            h = local.x <= 820f ? roadH
+                : Mathf.Lerp(roadH, h, SeaSmooth((local.x - 820f) / 22f));
+        }
         return h;
     }
 
