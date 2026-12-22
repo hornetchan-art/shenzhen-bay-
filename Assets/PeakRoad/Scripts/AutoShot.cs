@@ -410,8 +410,8 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_14_sea_circuit_parapet", new Vector3(1195f, 12f, -905f), new Vector3(1257f, 6f, -834f)),
             // fix33: T1 pit wall / kerb from the pit lane (lan photo2
             // angle), pit lane + building, parking/ramp aerial
-            ("ground_15_sea_circuit_t1wall", new Vector3(1215f, 10f, -525f), new Vector3(1080f, 6f, -488f)),
-            ("ground_16_sea_circuit_pitlane", new Vector3(1190f, 16f, -560f), new Vector3(1020f, 6f, -500f)),
+            ("ground_15_sea_circuit_t1wall", new Vector3(1218f, 9f, -508f), new Vector3(1060f, 6.5f, -492f)),
+            ("ground_16_sea_circuit_pitlane", new Vector3(1255f, 32f, -590f), new Vector3(1070f, 6f, -500f)),
             ("ground_17_sea_circuit_parking", new Vector3(1095f, 300f, -1010f), new Vector3(1095f, 0f, -690f)),
         };
         foreach (var sp in spots) {
