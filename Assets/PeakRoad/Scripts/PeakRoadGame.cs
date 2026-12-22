@@ -184,7 +184,10 @@ public partial class PeakRoadGame : MonoBehaviour {
                 tiles.ClipAxisV = new Vector2(0.274f, 0.962f);
                 tiles.ClipHalf = 29f;
             }
-            tiles.follow = !map.Photomesh || LaunchArgs.Has("-nophoto") ? null : car; // -nophoto: diagnostics
+            // Hong Kong aerial/photomesh ground removed (lan 2026-12-23, like
+            // Shenzhen): procedural surface/terrain + roads + buildings stay,
+            // the photo ground tiles do not stream
+            tiles.follow = null; tiles.enabled = false;
         });
         if (world != null) Stage("实景楼宇", () => {     // Hong Kong buildings from the LandsD photomesh
             photoBld = new GameObject("PhotomeshBuildings").AddComponent<PhotoTiles>();
@@ -193,7 +196,13 @@ public partial class PeakRoadGame : MonoBehaviour {
             photoBld.LoadRadius = 1100f; photoBld.UnloadRadius = 1350f;
             photoBld.FollowDetail = true;       // nearer when the frame-rate guard lowers the detail
             photoBld.transform.SetParent(world.PeakRoot, false);
-            photoBld.follow = tiles.follow;
+            photoBld.follow = LaunchArgs.Has("-nophoto") ? null : car;
+            // cut the photomesh original out where our Henderson stands
+            photoBld.ClipTemplate = Resources.Load<Material>("PeakRoad/materials/PhotoClip");
+            photoBld.ClipCentre = new Vector2(230f, 1390f);
+            photoBld.ClipAxisU = new Vector2(1f, 0f);
+            photoBld.ClipAxisV = new Vector2(0f, 1f);
+            photoBld.ClipHalf = 42f;
         });
         ResetRace(8f);
         Recentre(true);
@@ -550,9 +559,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         var holder = (world != null ? world.PeakRoot : transform).Find("TheHenderson");
         if (holder == null) return;
         var tex = Resources.Load<Texture2D>("henderson_tex");
+        // Unlit textured (lan device fix37: whole tower black with flickering
+        // speckles): the Hunyuan FBX normals/winding light black under Lit,
+        // while the texture itself is blue-grey glass with its own shading.
         foreach (var r in holder.GetComponentsInChildren<Renderer>()) {
-            var m = Urp.Lit(new Color(0.80f, 0.90f, 1.02f), 0f, 0.45f);
-            if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+            var m = Urp.Unlit(new Color(0.82f, 0.94f, 1.10f), tex);
             r.sharedMaterials = new[] { m };
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -566,8 +577,9 @@ public partial class PeakRoadGame : MonoBehaviour {
         var tower = holder.GetChild(0);
         shell.transform.localPosition = tower.localPosition;
         shell.transform.localRotation = tower.localRotation;
-        shell.transform.localScale = tower.localScale;
-        var glass = Urp.Lit(new Color(0.85f, 0.92f, 1.0f, 0.06f), 0.9f, 0.96f);
+        shell.transform.localScale = tower.localScale * 1.02f;   // proud of the tower: no z-fight flicker
+        // non-metallic: metallic 0.9 reflected the black realtime probe as speckles
+        var glass = Urp.Lit(new Color(0.85f, 0.92f, 1.0f, 0.10f), 0f, 0.92f);
         glass.SetFloat("_Surface", 1f); glass.SetFloat("_Blend", 0f);
         glass.SetFloat("_ZWrite", 0f); glass.SetFloat("_Cull", 2f);
         glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
@@ -580,15 +592,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
         var lod = holder.gameObject.AddComponent<HendersonLod>();
         lod.Shell = shell;
-        // reflection probe so the shell has sky/city to reflect
-        var probeGo = new GameObject("HendersonProbe");
-        probeGo.transform.SetParent(holder, false);
-        probeGo.transform.localPosition = new Vector3(0f, 95f, 0f);
-        var probe = probeGo.AddComponent<ReflectionProbe>();
-        probe.size = new Vector3(400f, 260f, 400f);
-        probe.resolution = 128;
-        probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
-        probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
+        // no realtime reflection probe: it captured black and speckled the shell
         Debug.Log("TheHenderson: textured tower + transparent glass shell (alpha 0.06) + LOD");
     }
 

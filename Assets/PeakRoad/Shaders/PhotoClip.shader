@@ -33,6 +33,10 @@ Shader "PeakRoad/PhotoClip" {
             float u = dot(d, float2(0.962, -0.274));
             float v = dot(d, float2(0.274, 0.962));
             if (p.y >= 11.5 && abs(u) <= 29.0 && abs(v) <= 29.0) clip(-1);
+            // The Henderson (Peak frame E230/N1390, half 42 m): our 500k
+            // landmark stands here, photomesh original cut out above ground
+            float2 hd = p.xz - float2(230.0, 1390.0);
+            if (p.y >= 8.0 && abs(hd.x) <= 42.0 && abs(hd.y) <= 42.0) clip(-1);
         }
         ENDHLSL
 

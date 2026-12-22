@@ -1542,6 +1542,13 @@ public partial class CorridorWorld : MonoBehaviour {
                 AddCollider(pts, baseY, top);
                 continue;
             }
+            // The Henderson: our 500k landmark stands here (Peak frame
+            // E230/N1390 = corridor ~12598,-13277), so the OSM original is
+            // not drawn; its footprint stays solid
+            if (h >= 25f && (centre - new Vector2(12598f, -13277f)).sqrMagnitude < 45f * 45f) {
+                AddCollider(pts, baseY, top);
+                continue;
+            }
             // a footprint over a tunnel/bridge carriageway (the portal/ventilation
             // building at a tunnel mouth, drawn from a base at road level) would
             // wall the entrance shut, visually and as a collider: skip it whole
