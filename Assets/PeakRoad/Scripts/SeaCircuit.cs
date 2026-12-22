@@ -1047,6 +1047,41 @@ public partial class PeakRoadGame {
                     }
                 MakeMesh(root, "parking entry flare", fv, ft, null, parkMat);
             }
+            // sloped shoulders around apron + entry band: the apron
+            // sits ~1 m over the median grass at the junction, so a
+            // bare edge read as a floating causeway in the ground
+            // view (fix37 autoshot ground_22); skirt slopes 3 m out
+            // to ground level, tapered transition, no floating edge
+            {
+                var sv = new List<Vector3>(); var st = new List<int>();
+                void Skirt(float x0, float z0, float x1, float z1,
+                           float ox, float oz) {
+                    int seg = Mathf.Max(1, Mathf.RoundToInt(
+                        Vector2.Distance(new Vector2(x0, z0),
+                                         new Vector2(x1, z1)) / 8f));
+                    for (int i = 0; i < seg; i++) {
+                        float f0 = (float)i / seg, f1 = (float)(i + 1) / seg;
+                        float ax = Mathf.Lerp(x0, x1, f0), az = Mathf.Lerp(z0, z1, f0);
+                        float bx = Mathf.Lerp(x0, x1, f1), bz = Mathf.Lerp(z0, z1, f1);
+                        int bb = sv.Count;
+                        sv.Add(LocalPt(ax, az, 0.35f));
+                        sv.Add(LocalPt(ax + ox, az + oz, -0.05f));
+                        sv.Add(LocalPt(bx, bz, 0.35f));
+                        sv.Add(LocalPt(bx + ox, bz + oz, -0.05f));
+                        st.AddRange(new[] { bb, bb + 2, bb + 1, bb + 1, bb + 2, bb + 3 });
+                    }
+                }
+                // apron perimeter (west side split around the entry)
+                Skirt(842f, -786f, 892f, -786f, 0f, 3f);
+                Skirt(892f, -786f, 892f, -834f, 3f, 0f);
+                Skirt(892f, -834f, 842f, -834f, 0f, -3f);
+                Skirt(842f, -834f, 842f, -820f, -3f, 0f);
+                Skirt(842f, -808f, 842f, -786f, -3f, 0f);
+                // entry band sides across the road median
+                Skirt(782f, -820f, 842f, -820f, 0f, -3f);
+                Skirt(842f, -808f, 782f, -808f, 0f, 3f);
+                MakeMesh(root, "parking shoulders", sv, st, null, parkMat);
+            }
             // parking bay markings: north perimeter row, centre
             // back-to-back double row, south row; the east-west
             // aisle z-809.5..-821 aligns with the entry band
@@ -1341,16 +1376,25 @@ public partial class PeakRoadGame {
                 pathTries++;
                 // deck union surface, or the road surface at an
                 // at-grade junction foot (west road, fix34)
-                if (!SeaCircuitSurface(pt, ys, out float h)) {
+                bool onDeck = SeaCircuitSurface(pt, ys, out float h);
+                if (!onDeck) {
                     var hit = world.Query(pt, ys, false, 4f);
-                    if (!hit.ok) { prevH = float.NaN; continue; }
+                    if (!hit.ok) {
+                        Debug.Log($"SeaCircuit probe path {name} no surface at {pt}");
+                        prevH = float.NaN; continue;
+                    }
                     h = hit.h;
                 }
                 bool stepOk = float.IsNaN(prevH) || Mathf.Abs(h - prevH) < 0.35f;
                 if (!float.IsNaN(prevH))
                     maxStep = Mathf.Max(maxStep, Mathf.Abs(h - prevH));
                 prevH = h;   // successive points, no cascade after a fail
-                if (stepOk && !SeaOutside(pt, h, 1.14f, out _, out _, out _)) pathOk++;
+                // containment only applies on a deck: a car on the
+                // west road beside the rising ramp foot is outside
+                // the deck union but on a road, not falling or walled
+                // (fix37 east-leg parking path, 14 such points)
+                if (stepOk && (!onDeck ||
+                    !SeaOutside(pt, h, 1.14f, out _, out _, out _))) pathOk++;
                 else if (pathTries - tries0 <= 200)
                     Debug.Log($"SeaCircuit probe path {name} fail at {pt} h={h:0.00} stepOk={stepOk}");
             }
