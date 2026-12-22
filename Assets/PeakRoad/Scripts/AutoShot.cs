@@ -417,7 +417,7 @@ public partial class AutoShot : MonoBehaviour {
             // the ground_17 angle shifted west, and ground view up
             // the ramp from the west road onto the circuit
             ("ground_18_sea_circuit_westramp_aerial", new Vector3(905f, 300f, -1010f), new Vector3(905f, 0f, -690f)),
-            ("ground_19_sea_circuit_westramp_ground", new Vector3(808f, 4f, -706f), new Vector3(962f, 7f, -800f)),
+            ("ground_19_sea_circuit_westramp_ground", new Vector3(832f, 8f, -722f), new Vector3(968f, 7f, -806f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
