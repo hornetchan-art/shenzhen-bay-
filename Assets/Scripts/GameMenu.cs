@@ -232,9 +232,9 @@ public class GameMenu : MonoBehaviour {
         int own = CarChoice.Names.Length;
         int total = own + extra.Count;
         const int perRow = 7;
-        int rows = (total + perRow - 1) / perRow;
+        int cardRows = (total + perRow - 1) / perRow;
         float cardH = 50f, rowGap = 8f;
-        float stripH = rows * cardH + (rows - 1) * rowGap;
+        float stripH = cardRows * cardH + (cardRows - 1) * rowGap;
         float cardY = H - Hud.SafeB - stripH - 12f;   // text-only cards: the 3D model above is the picture
 
         // body colour swatches, bottom-right above the cards (same choice as the menu)
