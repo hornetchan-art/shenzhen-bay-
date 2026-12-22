@@ -78,6 +78,13 @@ public class SmokeTest : MonoBehaviour {
                     ok &= signsOk;
                     Debug.Log("SMOKE corridor " + game.ProbeSeaCircuit(out bool seaOk));
                     ok &= seaOk;
+                    // no traffic car inside the circuit zone (phantom cars on
+                    // the deck, lan 2026-12-22)
+                    var traffic = FindAnyObjectByType<Traffic>();
+                    if (traffic != null) {
+                        Debug.Log("SMOKE corridor " + traffic.ProbeSpawnExclusion(out bool exclOk));
+                        ok &= exclOk;
+                    }
                     Debug.Log($"SMOKE corridor approach aprons {game.WorldApproachAprons} endcaps {game.WorldBridgeEndCaps} bridgeEnds {game.WorldBridgeEnds}");
                     ok &= game.WorldApproachAprons > 100;
                     ok &= game.WorldApproachAprons + game.WorldBridgeEndCaps >= game.WorldBridgeEnds;   // scan rule: every bridge end finished, no square step
@@ -244,7 +251,33 @@ public class SmokeTest : MonoBehaviour {
         CarPaint.Index = paintBefore;
         Debug.Log($"SMOKE import single-material vertex-colour split ok={singleOk} mats={sms.Length}");
         Destroy(single);
-        done(extractOk && loadOk && texOk && valkOk && whiteOk && singleOk);
+        // import guards (lan 2026-12-22: imported cars freezing/crashing,
+        // phantom cars): oversized file refused before parsing, decoded
+        // textures capped, concurrent loads single-flight (latest wins,
+        // exactly one car in the holder)
+        string bigPath = System.IO.Path.Combine(dir, "smoke_bigcar.glb");
+        using (var fs = System.IO.File.Create(bigPath)) fs.SetLength(ImportedCar.MaxImportBytes + 1);
+        bool sizeOk = !ImportedCar.CheckImportSize(bigPath, out string sizeMsg)
+                      && sizeMsg.Length > 0
+                      && ImportedCar.CheckImportSize(glbPath, out _);
+        System.IO.File.Delete(bigPath);
+        var bigTex = new Texture2D(4096, 64, TextureFormat.RGBA32, false);
+        var capped = ImportedCar.CapTexture(bigTex);
+        bool capOk = capped != null && capped.width <= ImportedCar.MaxImportTextureDim;
+        if (capped != null) Destroy(capped);
+        var race = new GameObject("SmokeImportRace");
+        ImportedCar.LoadedPath = "";
+        ImportedCar.LoadInto(race, texPath);
+        ImportedCar.LoadInto(race, glbPath);   // supersedes the first at once
+        t = Time.realtimeSinceStartup;
+        while (ImportedCar.LoadedPath != glbPath && Time.realtimeSinceStartup - t < 30f)
+            yield return null;
+        yield return Frames(30);   // let the stale load finish (it must not parent)
+        int raceCars = race.transform.childCount;
+        bool raceOk = ImportedCar.LoadedPath == glbPath && raceCars == 1;
+        Debug.Log($"SMOKE import guards ok={sizeOk && capOk && raceOk} sizeRefused={sizeOk} texCapped={capOk} singleFlight={raceOk} holderCars={raceCars} status={ImportedCar.Status}");
+        Destroy(race);
+        done(extractOk && loadOk && texOk && valkOk && whiteOk && singleOk && sizeOk && capOk && raceOk);
     }
 
     static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }

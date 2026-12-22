@@ -17,6 +17,7 @@ public class Traffic : MonoBehaviour {
         public Func<int, int, float> Lift;          // drawn road surface above the polyline point
         public Func<int, int, Vector3> Right;       // horizontal right vector at the point
         public Func<Vector3, int> Region;           // 0 Shenzhen (keep right), 1 HK urban, 2 New Territories
+        public Func<Vector3, Vector2> ToShenzhen;   // corridor world -> Shenzhen-local (circuit exclusion), null off-world
     }
 
     enum Kind { Sedan, Suv, Taxi, Van, Minibus, DoubleDecker, Bus, Truck }
@@ -84,6 +85,10 @@ public class Traffic : MonoBehaviour {
         var net = new Net {
             Roads = world.Roads, Lift = world.LiftAt, Right = world.RightAt,
             Region = p => CorridorWorld.InShenzhen(p) ? 0 : (p.z < -8500f ? 1 : 2),
+            ToShenzhen = p => {
+                var l = world.WorldToShenzhen.MultiplyPoint3x4(p);
+                return new Vector2(l.x, l.z);
+            },
         };
         var t = new GameObject("Traffic").AddComponent<Traffic>();
         t.Init(net, player, count);
@@ -151,11 +156,40 @@ public class Traffic : MonoBehaviour {
         var f = PlayerFwd;
         foreach (var c in cars) { c.live = false; c.go.SetActive(false); }
         Live = 0;
-        for (int i = 0; i < Cap; i++) if (Spawn(cars[i], p2, f, 60f, 1500f)) Live++;
+        for (int i = 0; i < Cap; i++) if (Spawn(cars[i], p2, f, 150f, 1500f)) Live++;   // 120 m exclusion: no pop-in in view
         SetVisible(On);
     }
 
     public void SetVisible(bool on) { foreach (var c in cars) c.go.SetActive(on && c.live); }
+
+    // No traffic on/around the sea circuit deck (lan 2026-12-22: other cars
+    // kept appearing while driving the circuit). Traffic follows OSM roads,
+    // and roads pass under/beside the raised deck, pit lane and parking;
+    // spawning there (Populate only excluded 48 m around the player and
+    // biased spawns ahead) put cars in view on the deck edge, and cars
+    // driving under the deck read as phantom cars on the track. Spawn
+    // margin covers deck + pit lane + pit building; the live-recycle
+    // margin is the deck itself so a car that turns in under it leaves.
+    bool InCircuitZone(Vector3 worldPos, float margin) {
+        if (net == null || net.ToShenzhen == null) return false;
+        var l = net.ToShenzhen(worldPos);
+        if (l.x < 380f || l.x > 1400f || l.y < -1950f || l.y > -330f) return false;
+        return SeaCircuitArea.Dist(l) < margin || SeaCircuitArea.InParking(l);
+    }
+
+    // smoke probe: no live car inside the player exclusion or the circuit zone
+    public string ProbeSpawnExclusion(out bool ok) {
+        int nearPlayer = 0, inCircuit = 0;
+        var p2 = new Vector2(PlayerPos.x, PlayerPos.z);
+        foreach (var c in cars) {
+            if (!c.live) continue;
+            if (Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2) < 80f &&
+                Mathf.Abs(c.pos.y - PlayerPos.y) < 3f) nearPlayer++;
+            if (InCircuitZone(c.pos, 18f)) inCircuit++;
+        }
+        ok = inCircuit == 0;
+        return $"traffic exclusion live={Live} nearPlayer80m={nearPlayer} inCircuitZone={inCircuit} ok={ok}";
+    }
 
     // ------------------------------------------------------------ vehicles
     Template BuildTemplate(Kind k) {
@@ -346,7 +380,8 @@ public class Traffic : MonoBehaviour {
             var r = net.Roads[road];
             if (r.cls >= 5 && rnd.NextDouble() < 0.6) continue;              // fewer cars in small streets
             var at = r.pts[idx];
-            if (Vector2.Distance(new Vector2(at.x, at.z), around) < rMin * 0.8f) continue;
+            if (Vector2.Distance(new Vector2(at.x, at.z), around) < Mathf.Max(rMin * 0.8f, 80f)) continue;
+            if (InCircuitZone(at, 30f)) continue;   // never spawn on/under the circuit deck, pit or parking
             bool clash = false;
             float clashD = Density == 2 ? 169f : 900f;   // rush hour: cars queue ~13 m apart, not 30 m
             foreach (var o in cars) if (o.live && o != c && (o.pos - at).sqrMagnitude < clashD) { clash = true; break; }
@@ -491,6 +526,7 @@ public class Traffic : MonoBehaviour {
             if (!c.live) { if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++; continue; }
             bool ok = Advance(c, c.v * dt);
             if (ok) Place(c, dt, false);
+            if (ok && InCircuitZone(c.pos, 18f)) ok = false;   // turned in under the deck: recycle elsewhere
             float away = Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2);
             bool detail = c.detailed ? away < 95f : away < 80f;      // the detailed model near the player
             if (detail != c.detailed) { c.detailed = detail; c.nearR.enabled = detail; c.farR.enabled = !detail; }

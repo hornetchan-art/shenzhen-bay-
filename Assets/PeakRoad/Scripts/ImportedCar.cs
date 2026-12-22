@@ -29,6 +29,139 @@ public static class ImportedCar {
     // CarChoice.MotorcycleSelected keys off this, not just the selection
     public static string LoadedPath = "";
 
+    // Import limits (lan 2026-12-22: imported cars kept freezing/crashing,
+    // HUD showed 1592 MB / 5.26M tris on the circuit): there was NO size cap
+    // on a direct GLB/FBX/KN5 (archive entries allowed 300 MB), embedded
+    // textures were decoded at full size twice (once here, once by glTFast -
+    // a 4K map is ~89 MB as RGBA32+mips), every re-import leaked the previous
+    // car's meshes/materials/textures, and concurrent LoadInto calls raced
+    // with no guard. Caps below keep one import inside the 1.9 GB budget;
+    // oversized files are refused with a message instead of jetsam-killing
+    // the app mid-parse.
+    public const long MaxImportBytes = 160L * 1024 * 1024;
+    public const long MaxImportTris = 3500000;
+    public const int MaxImportTextureDim = 2048;
+    const long MaxImportTexturePixels = 48L * 1024 * 1024;   // decoded, after capping
+    const long ShadowOffTris = 700000;   // above this the shadow pass doubles a huge mesh
+
+    public static bool CheckImportSize(string path, out string message) {
+        message = "";
+        try {
+            long len = new FileInfo(path).Length;
+            if (len > MaxImportBytes) {
+                message = $"文件太大了（{len / 1048576} MB，上限 {MaxImportBytes / 1048576} MB），请减面/压缩贴图后再导入";
+                return false;
+            }
+        } catch (Exception ex) { message = "读不到文件: " + ex.Message; return false; }
+        return true;
+    }
+
+    // single-flight: every car request (import or bundled Valkyrie - they
+    // share the garage holder and the glb texture state) bumps the
+    // generation; an async load that finishes after a newer request is
+    // stale and its holder is disposed instead of parented, so two cars
+    // can never stack in the holder and a slow parse cannot overwrite a
+    // newer selection
+    static int loadGen;
+    static bool Stale(int gen) => gen != loadGen;
+
+    // Destroy a holder AND the runtime assets only it uses. Destroying the
+    // GameObject alone leaked its meshes/materials/textures on every
+    // re-import (Unity does not destroy assets with the object), so memory
+    // grew until iOS killed the app. Assets shared with a keeper holder
+    // (the other cached car) are left alone.
+    static void DisposeHolder(GameObject holder, params GameObject[] keepers) {
+        if (holder == null) return;
+        var keep = new HashSet<UnityEngine.Object>();
+        foreach (var k in keepers) CollectAssets(k, keep);
+        var mine = new HashSet<UnityEngine.Object>();
+        CollectAssets(holder, mine);
+        holder.transform.SetParent(null, false);
+        UnityEngine.Object.Destroy(holder);
+        foreach (var a in mine)
+            if (a != null && !keep.Contains(a)) UnityEngine.Object.Destroy(a);
+        if (cached == holder) { cached = null; cachedKey = ""; }
+        if (valkCached == holder) valkCached = null;
+    }
+    static void CollectAssets(GameObject root, HashSet<UnityEngine.Object> into) {
+        if (root == null) return;
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+            var mesh = MeshOf(r);
+            if (mesh != null) into.Add(mesh);
+            foreach (var m in r.sharedMaterials) {
+                if (m == null) continue;
+                into.Add(m);
+                foreach (var n in m.GetTexturePropertyNames()) {
+                    var t = m.GetTexture(n);
+                    if (t != null) into.Add(t);
+                }
+            }
+        }
+    }
+    static long CountTris(Transform root) {
+        long tris = 0;
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+            var mesh = MeshOf(r);
+            if (mesh == null) continue;
+            for (int i = 0; i < mesh.subMeshCount; i++)
+                tris += (long)mesh.GetIndexCount(i) / 3;
+        }
+        return tris;
+    }
+    // huge imports: no shadow casting (the shadow pass re-renders every
+    // triangle); the blob shadow still grounds the car
+    static void ApplyTriBudget(GameObject holder, long tris) {
+        if (tris <= ShadowOffTris) return;
+        foreach (var r in holder.GetComponentsInChildren<Renderer>(true))
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Debug.Log($"ImportedCar: {tris} tris, shadow casting off for this car");
+    }
+
+    // Cap a decoded texture at MaxImportTextureDim and free its CPU copy.
+    // GPU blit on device; CPU resample when there is no GPU (CI smoke).
+    public static Texture2D CapTexture(Texture2D tex) {
+        if (tex == null) return null;
+        int w = tex.width, h = tex.height;
+        if (Mathf.Max(w, h) <= MaxImportTextureDim) {
+            try { tex.Apply(true, true); } catch { }
+            return tex;
+        }
+        float scale = MaxImportTextureDim / (float)Mathf.Max(w, h);
+        int w2 = Mathf.Max(1, Mathf.RoundToInt(w * scale));
+        int h2 = Mathf.Max(1, Mathf.RoundToInt(h * scale));
+        Texture2D small = null;
+        try {
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) {
+                var rt = RenderTexture.GetTemporary(w2, h2, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(tex, rt);
+                var prev = RenderTexture.active; RenderTexture.active = rt;
+                small = new Texture2D(w2, h2, TextureFormat.RGBA32, true);
+                small.ReadPixels(new Rect(0, 0, w2, h2), 0, 0);
+                RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            } else {
+                var src = tex.GetPixels32();
+                var dst = new Color32[w2 * h2];
+                for (int y = 0; y < h2; y++) {
+                    int sy = Mathf.Min(h - 1, y * h / h2);
+                    for (int x = 0; x < w2; x++)
+                        dst[y * w2 + x] = src[sy * w + Mathf.Min(w - 1, x * w / w2)];
+                }
+                small = new Texture2D(w2, h2, TextureFormat.RGBA32, true);
+                small.SetPixels32(dst);
+            }
+            small.name = tex.name;
+            small.wrapMode = tex.wrapMode; small.anisoLevel = tex.anisoLevel;
+            small.Apply(true, true);
+            Debug.Log($"ImportedCar: texture {tex.name} capped {w}x{h} -> {w2}x{h2}");
+            UnityEngine.Object.Destroy(tex);
+            return small;
+        } catch (Exception ex) {
+            Debug.LogWarning("ImportedCar texture cap: " + ex.Message);
+            if (small != null) UnityEngine.Object.Destroy(small);
+            return tex;
+        }
+    }
+
     public static List<string> Scan() {
         var list = new List<string>();
         try {
@@ -159,72 +292,96 @@ public static class ImportedCar {
     }
     public static async void LoadBundledValkyrie(GameObject root, System.Action<Material> onPaint) {
         if (root == null) return;
+        int gen = ++loadGen;
         var asset = Resources.Load<TextAsset>("valkyrie_car");
         if (asset == null) { Debug.LogWarning("Valkyrie: valkyrie_car.bytes missing"); return; }
         byte[] bytes = asset.bytes;
         if (valkCached != null) {
             // shared glb* texture state may belong to another import by now:
             // re-decode the bundled GLB's own textures before re-assigning,
-            // or the cache hit paints the car with the wrong/no textures
-            ExtractGlbTextures(bytes);
+            // or the cache hit paints the car with the wrong/no textures.
+            // Only when the state really is another car's: re-decoding on
+            // every garage entry froze the menu and leaked the previous
+            // decoded set each time.
+            if (glbStateOwner != "valkyrie") ExtractGlbTextures(bytes, "valkyrie");
             valkCached.transform.SetParent(null, false);
             ClearRoot(root);
             valkCached.transform.SetParent(root.transform, false);
             valkCached.SetActive(true);
             AssignGlbTexturesByPrimitive(valkCached.transform);
             FixMaterials(valkCached.transform);
-            RecheckMaterials(valkCached);
+            RecheckMaterials(valkCached, gen);
             onPaint?.Invoke(ValkyriePaintMat(valkCached.transform));
             return;
         }
         await Task.Yield();
-        if (root == null) return;
+        if (root == null || Stale(gen)) return;
+        GameObject holder = null;
         try {
-            var holder = new GameObject("ValkyrieCar");
+            holder = new GameObject("ValkyrieCar");
             holder.SetActive(false);
-            ExtractGlbTextures(bytes);
+            ExtractGlbTextures(bytes, "valkyrie");
             var gltf = new GLTFast.GltfImport();
-            if (!await gltf.Load(bytes)) { Debug.LogWarning("Valkyrie: GLB parse failed"); UnityEngine.Object.Destroy(holder); return; }
-            keepAlive = gltf;
+            if (!await gltf.Load(bytes)) { Debug.LogWarning("Valkyrie: GLB parse failed"); DisposeHolder(holder, cached, valkCached); return; }
+            keepAliveValk = gltf;
             if (!await gltf.InstantiateMainSceneAsync(holder.transform)) {
-                Debug.LogWarning("Valkyrie: GLB scene failed"); UnityEngine.Object.Destroy(holder); return;
+                Debug.LogWarning("Valkyrie: GLB scene failed"); DisposeHolder(holder, cached, valkCached); return;
             }
+            if (root == null || Stale(gen)) { DisposeHolder(holder, cached, valkCached); return; }
             AssignGlbTexturesByPrimitive(holder.transform);
             FixMaterials(holder.transform);
             Normalize(holder, CarChoice.Lengths[CarChoice.ValkyrieIndex], ".glb", false, true);
-            if (root == null) { UnityEngine.Object.Destroy(holder); return; }
+            ApplyTriBudget(holder, CountTris(holder.transform));
+            if (valkCached != null && valkCached != holder)
+                DisposeHolder(valkCached, cached, holder);
             ClearRoot(root);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
             valkCached = holder;
-            RecheckMaterials(holder);
+            RecheckMaterials(holder, gen);
             var paint = ValkyriePaintMat(holder.transform);
             onPaint?.Invoke(paint);
             Debug.Log($"Valkyrie: bundled GLB loaded, textured={TexturedCount(holder.transform)} paintMats={PaintCount(holder.transform)}");
-        } catch (Exception ex) { Debug.LogWarning("Valkyrie load: " + ex); }
+        } catch (Exception ex) {
+            Debug.LogWarning("Valkyrie load: " + ex);
+            if (holder != null && holder != valkCached) DisposeHolder(holder, cached, valkCached);
+        }
     }
 
     // Load the chosen file into root, replacing its current children on success.
     // The fallback own-car stays visible until the import is ready.
     public static async void LoadInto(GameObject root, string path) {
         string origPath = path;
+        int gen = ++loadGen;
+        if (!IsArchive(path) && !CheckImportSize(path, out string sizeMsg)) {
+            Status = sizeMsg;
+            Debug.LogWarning("ImportedCar: refused " + path + " - " + sizeMsg);
+            return;
+        }
         // cache hit: instant, no re-parse (garage -> game, re-selecting)
         if (cached != null && cachedKey == CacheKey(path) && root != null) {
             cached.transform.SetParent(null, false);
             ClearRoot(root);
             cached.transform.SetParent(root.transform, false);
             cached.SetActive(true);
+            // glb texture state may belong to another car by now: do not let
+            // the name lookup paint this car with that car's textures
+            suppressGlbLookup = glbStateOwner != origPath;
             FixMaterials(cached.transform);   // idempotent: never show a glTF/error shader
+            suppressGlbLookup = false;
+            SyncPendingTextures();
             LoadedPath = origPath;
             Status = "已导入 " + Path.GetFileName(path);
             return;
         }
+        Status = "导入中 " + Path.GetFileName(path) + " …";
         // let the caller's frame render first (loading screen / garage UI):
         // the parse below is largely synchronous on the main thread
         await Task.Yield();
-        if (root == null) return;
+        if (root == null || Stale(gen)) return;
+        GameObject holder = null;
         try {
-            var holder = new GameObject("ImportedCar");
+            holder = new GameObject("ImportedCar");
             holder.SetActive(false);
             string ext = Path.GetExtension(path).ToLowerInvariant();
             if (IsArchive(path)) {
@@ -233,29 +390,48 @@ public static class ImportedCar {
                 Status = "解压中 " + Path.GetFileName(path) + " …";
                 string dir = Dir, archivePath = path;
                 string inner = await Task.Run(() => ExtractArchive(archivePath, dir));
-                if (root == null) { UnityEngine.Object.Destroy(holder); return; }
-                if (inner == null) { UnityEngine.Object.Destroy(holder); return; }
+                if (root == null || Stale(gen)) { DisposeHolder(holder, cached, valkCached); return; }
+                if (inner == null) { DisposeHolder(holder, cached, valkCached); return; }
                 path = inner;
                 ext = Path.GetExtension(path).ToLowerInvariant();
+                if (!CheckImportSize(path, out sizeMsg)) {
+                    Status = sizeMsg;
+                    DisposeHolder(holder, cached, valkCached);
+                    return;
+                }
             }
             bool ok = ext == ".kn5" ? LoadKn5(path, holder.transform)
                     : ext == ".glb" ? await LoadGlb(path, holder.transform)
                     : ext == ".fbx" ? LoadFbx(path, holder.transform)
                     : false;
-            if (!ok || root == null) { UnityEngine.Object.Destroy(holder); return; }
+            if (!ok || root == null || Stale(gen)) { DisposeHolder(holder, cached, valkCached); return; }
+            long tris = CountTris(holder.transform);
+            if (tris > MaxImportTris) {
+                Status = $"模型面数太多了（{tris / 10000} 万面，上限 {MaxImportTris / 10000} 万面），请减面后再导入";
+                Debug.LogWarning("ImportedCar: refused " + path + " - " + tris + " tris");
+                DisposeHolder(holder, cached, valkCached);
+                return;
+            }
             Normalize(holder, 4.8f, ext);
+            ApplyTriBudget(holder, tris);
+            // the previous import's assets go now, not whenever GC feels
+            // like it: repeated imports used to stack whole cars in memory
+            if (cached != null && cached != holder)
+                DisposeHolder(cached, valkCached, holder);
             ClearRoot(root);
             holder.transform.SetParent(root.transform, false);
             holder.SetActive(true);
             int mats = FixMaterials(holder.transform);
-            RecheckMaterials(holder);   // glTFast may finish assigning materials after instantiation returns
+            RecheckMaterials(holder, gen);   // glTFast may finish assigning materials after instantiation returns
             cached = holder; cachedKey = CacheKey(origPath);
             LoadedPath = origPath;
-            Status = "已导入 " + Path.GetFileName(path) + " · 材质" + mats + " · 贴图" + TexturedCount(holder.transform);
+            Status = "已导入 " + Path.GetFileName(path) + " · 材质" + mats + " · 贴图" + TexturedCount(holder.transform)
+                   + " · " + (tris / 10000) + "万面";
             Debug.Log("ImportedCar: " + Status);
         } catch (Exception ex) {
             Status = "导入失败: " + ex.Message;
             Debug.LogWarning("ImportedCar: " + ex);
+            if (holder != null && holder != cached) DisposeHolder(holder, cached, valkCached);
         }
     }
 
@@ -263,7 +439,17 @@ public static class ImportedCar {
     static void ClearRoot(GameObject root) {
         for (int i = root.transform.childCount - 1; i >= 0; i--) {
             var child = root.transform.GetChild(i).gameObject;
-            if (child.name != "blobShadow") UnityEngine.Object.Destroy(child);
+            if (child.name == "blobShadow") continue;
+            if (child == cached || child == valkCached) {
+                // keep the cached car alive (inactive) for instant reuse;
+                // destroying it here forced a re-parse on switch-back and
+                // leaked its meshes/textures
+                child.transform.SetParent(null, false);
+                UnityEngine.Object.DontDestroyOnLoad(child);
+                child.SetActive(false);
+                continue;
+            }
+            UnityEngine.Object.Destroy(child);
         }
     }
 
@@ -306,11 +492,12 @@ public static class ImportedCar {
     // glTFast owns the textures/materials it creates; the importer must stay
     // alive for the cached car's lifetime or its async texture loads can be
     // dropped with it (Valkyrie: 63 material slots, 贴图0, lan 2026-12-20)
-    static GLTFast.GltfImport keepAlive;
+    static GLTFast.GltfImport keepAlive;       // imported car
+    static GLTFast.GltfImport keepAliveValk;   // bundled Valkyrie (one slot each: loading one must not drop the other's importer)
     static async Task<bool> LoadGlb(string path, Transform parent) {
         var gltf = new GLTFast.GltfImport();
         byte[] bytes = await Task.Run(() => File.ReadAllBytes(path));   // large GLB: keep the UI alive
-        ExtractGlbTextures(bytes);   // own decode of embedded images, by material name
+        ExtractGlbTextures(bytes, path);   // own decode of embedded images, by material name
         if (!await gltf.Load(bytes)) { Status = "GLB 解析失败"; return false; }
         keepAlive = gltf;
         if (!await gltf.InstantiateMainSceneAsync(parent)) {
@@ -410,8 +597,18 @@ public static class ImportedCar {
     // dark trim/glass/tyre texels excluded) becomes _MainColor, and the
     // shader masks by chromaticity distance to it - livery stripes, decals
     // and lights are not dyed. Falls back to the texel rule if unreadable.
+    static readonly Dictionary<int, (Texture tex, Color main, float lum, float auto)> mainColourCache =
+        new Dictionary<int, (Texture, Color, float, float)>();
     static Material MakePaint(Texture tex, string name) {
         var m = Urp.CarPaintAuto(tex, name);
+        if (tex != null && mainColourCache.TryGetValue(tex.GetInstanceID(), out var hit) && hit.tex == tex) {
+            if (hit.auto > 0.5f) {
+                m.SetColor("_MainColor", hit.main);
+                m.SetFloat("_AutoMask", hit.auto);
+                m.SetFloat("_PaintLum", hit.lum);
+            }
+            return m;
+        }
         try {
             var rt = RenderTexture.GetTemporary(128, 128, 0, RenderTextureFormat.ARGB32);
             Graphics.Blit(tex, rt);
@@ -463,9 +660,14 @@ public static class ImportedCar {
                 float mainLum = (main.r + main.g + main.b) / 3f;
                 // dark paint: lift the reference luminance so the recoloured
                 // colour is actually visible, not paint * 0.13/0.55 near-black
-                m.SetFloat("_PaintLum", bestKey == 13
+                float paintLum = bestKey == 13
                     ? Mathf.Clamp(mainLum * 1.7f, 0.16f, 0.30f)
-                    : Mathf.Max(0.05f, mainLum));
+                    : Mathf.Max(0.05f, mainLum);
+                m.SetFloat("_PaintLum", paintLum);
+                if (tex != null) {
+                    if (mainColourCache.Count > 64) mainColourCache.Clear();
+                    mainColourCache[tex.GetInstanceID()] = (tex, main, paintLum, 2f);
+                }
                 Debug.Log($"ImportedCar: main colour {main} from {bestN} texels, recolour masks to it only");
             }
         } catch (Exception ex) { Debug.LogWarning("ImportedCar main colour: " + ex.Message); }
@@ -652,6 +854,8 @@ public static class ImportedCar {
             if (src == null || dst == null) { pendingTex.RemoveAt(i); continue; }
             var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex");
             if (tex == null) continue;
+            if (tex is Texture2D t2 && Mathf.Max(t2.width, t2.height) > MaxImportTextureDim)
+                tex = CapTexture(t2);   // glTFast decoded it full-size; do not adopt a 4K map raw
             if (dst.HasProperty("_BaseMap") && dst.GetTexture("_BaseMap") == null)
                 dst.SetTexture("_BaseMap", tex);
             if (dst.mainTexture == null) dst.mainTexture = tex;
@@ -679,10 +883,11 @@ public static class ImportedCar {
         return n;
     }
 
-    static async void RecheckMaterials(GameObject holder) {
+    static async void RecheckMaterials(GameObject holder, int gen) {
         for (int i = 0; i < 240; i++) {   // ~4 s at 60 fps
             await Task.Yield();
-            if (holder == null) return;
+            if (holder == null || Stale(gen)) return;
+            if (i % 12 != 0 && i > 2) continue;   // late assignments land within a few frames; 240 full passes churned GC
             AssignGlbTexturesByPrimitive(holder.transform);
             FixMaterials(holder.transform);
             SyncPendingTextures();
@@ -790,14 +995,16 @@ public static class ImportedCar {
                     var tex = LookupGlbTex(r.gameObject.name) ??
                               (ms[j] != null ? LookupGlbTex(ms[j].name) : null);
                     if (tex == null) continue;
-                    if (ms[j] != null && TexOf(ms[j], "_BaseMap", "_MainTex") == tex &&
-                        ms[j].name.Contains("paint")) continue;
-                    var m = ms[j] != null ? new Material(ms[j]) : Urp.Lit(Color.white, 0.1f, 0.6f);
-                    if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
                     // name it after the matched glTF material so paint
                     // candidacy (ext/misc vs cab/chassis) sees the real part
+                    string matched = null;
                     foreach (var kv in glbTexByMat)
-                        if (kv.Value == tex && kv.Key.Length > 4) { m.name = kv.Key; break; }
+                        if (kv.Value == tex && kv.Key.Length > 4) { matched = kv.Key; break; }
+                    if (ms[j] != null && TexOf(ms[j], "_BaseMap", "_MainTex") == tex &&
+                        (ms[j].name == matched || ms[j].name.Contains("paint"))) continue;
+                    var m = ms[j] != null ? new Material(ms[j]) : Urp.Lit(Color.white, 0.1f, 0.6f);
+                    if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                    if (matched != null) m.name = matched;
                     ms[j] = m; changed = true;
                 }
                 if (changed) r.sharedMaterials = ms;
@@ -834,7 +1041,10 @@ public static class ImportedCar {
         foreach (char c in (n ?? "").ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
         return sb.ToString().Replace("etcpng", "").Replace("png", "").Replace("jpg", "");
     }
+    static string glbStateOwner = "";   // which car glbTexByMat/glbPrimMats describe
+    static bool suppressGlbLookup;      // cache-hit fixup while state is another car's
     static Texture2D LookupGlbTex(string matName) {
+        if (suppressGlbLookup) return null;
         string key = NormName(matName);
         if (key.Length == 0) return null;
         if (glbTexByMat.TryGetValue(key, out var t)) return t;
@@ -842,7 +1052,8 @@ public static class ImportedCar {
             if (kv.Key.Length > 4 && (key.Contains(kv.Key) || kv.Key.Contains(key))) return kv.Value;
         return null;
     }
-    static void ExtractGlbTextures(byte[] bytes) {
+    static void ExtractGlbTextures(byte[] bytes, string owner) {
+        glbStateOwner = owner;
         glbTexByMat.Clear(); glbTexByIndex.Clear(); glbMatNames.Clear(); glbPrimMats.Clear();
         try {
             if (bytes.Length < 20 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) return;  // 'glTF'
@@ -871,6 +1082,7 @@ public static class ImportedCar {
             }
             int binOff = 20 + jsonLen + 8;   // BIN chunk header
             var decoded = new Texture2D[root.images.Length];
+            long decodedPixels = 0;
             for (int i = 0; i < root.materials.Length; i++) {
                 glbTexByIndex.Add(null); glbMatNames.Add(root.materials[i].name);
                 var m = root.materials[i];
@@ -882,12 +1094,21 @@ public static class ImportedCar {
                     int bv = root.images[ii].bufferView;
                     if (bv < 0 || bv >= root.bufferViews.Length) continue;
                     var view = root.bufferViews[bv];
+                    if (view.byteLength <= 0 || view.byteLength > 48 * 1024 * 1024 ||
+                        view.byteOffset < 0 || binOff + view.byteOffset + view.byteLength > bytes.Length)
+                        continue;   // malformed / absurd embedded image
+                    if (decodedPixels > MaxImportTexturePixels) {
+                        Debug.LogWarning("ImportedCar: embedded texture budget reached, skipping more images");
+                        continue;
+                    }
                     var data = new byte[view.byteLength];
                     Array.Copy(bytes, binOff + view.byteOffset, data, 0, view.byteLength);
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
                     if (!tex.LoadImage(data)) { UnityEngine.Object.Destroy(tex); continue; }
                     tex.name = root.images[ii].name ?? m.name;
                     tex.wrapMode = TextureWrapMode.Repeat; tex.anisoLevel = 4;
+                    tex = CapTexture(tex);
+                    decodedPixels += (long)tex.width * tex.height;
                     decoded[ii] = tex;
                 }
                 glbTexByIndex[i] = decoded[ii];
@@ -927,6 +1148,10 @@ public static class ImportedCar {
 #if UNITY_IOS && !UNITY_EDITOR
         if (PR_FbxLoad(path, out int tris, out int matCount) == 0) {
             Status = "FBX 解析失败"; PR_FbxFree(); return false;
+        }
+        if (tris <= 0 || tris > MaxImportTris) {
+            Status = $"模型面数太多了（{tris / 10000} 万面，上限 {MaxImportTris / 10000} 万面），请减面后再导入";
+            PR_FbxFree(); return false;
         }
         try {
             var pos = new float[tris * 9]; var nrm = new float[tris * 9];
@@ -985,6 +1210,7 @@ public static class ImportedCar {
                     System.Runtime.InteropServices.Marshal.Copy(texData, bytes, 0, texLen);
                     tex = new Texture2D(2, 2);
                     if (!tex.LoadImage(bytes)) { UnityEngine.Object.Destroy(tex); tex = null; }
+                    else tex = CapTexture(tex);
                 }
             }
         }
@@ -997,7 +1223,7 @@ public static class ImportedCar {
                          Path.Combine(dir, Path.GetFileNameWithoutExtension(fbxPath) + ".fbm", file) }) {
                 if (!File.Exists(cand)) continue;
                 tex = new Texture2D(2, 2);
-                if (tex.LoadImage(File.ReadAllBytes(cand))) break;
+                if (tex.LoadImage(File.ReadAllBytes(cand))) { tex = CapTexture(tex); break; }
                 UnityEngine.Object.Destroy(tex); tex = null;
             }
         }
@@ -1039,10 +1265,10 @@ public static class ImportedCar {
                     bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
                                    ext == ".dds" || ext == ".tga" || ext == ".bmp";
                     if (!model && !texture) continue;
-                    if (size > 300L * 1024 * 1024) continue;
-                    if (texture && size > 64L * 1024 * 1024) continue;
+                    if (size > MaxImportBytes) continue;
+                    if (texture && size > 32L * 1024 * 1024) continue;
                     total += size;
-                    if (total > 800L * 1024 * 1024) { Status = "压缩包太大了"; return null; }
+                    if (total > 500L * 1024 * 1024) { Status = "压缩包太大了"; return null; }
                     Status = "解压中 " + Path.GetFileName(entry.Key);
                     string dst = Path.Combine(outDir, Path.GetFileName(entry.Key));
                     using (var src = entry.OpenEntryStream())
@@ -1075,10 +1301,10 @@ public static class ImportedCar {
                 bool model = ext == ".glb" || ext == ".fbx" || ext == ".kn5";
                 bool texture = ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
                                ext == ".dds" || ext == ".tga" || ext == ".bmp";
-                if ((!model && !texture) || entry.Length > 300L * 1024 * 1024) continue;
-                if (texture && entry.Length > 64L * 1024 * 1024) continue;
+                if ((!model && !texture) || entry.Length > MaxImportBytes) continue;
+                if (texture && entry.Length > 32L * 1024 * 1024) continue;
                 total += entry.Length;
-                if (total > 800L * 1024 * 1024) { Status = "压缩包太大了"; return null; }
+                if (total > 500L * 1024 * 1024) { Status = "压缩包太大了"; return null; }
                 Status = "解压中 " + Path.GetFileName(entry.FullName);
                 string dst = Path.Combine(outDir, Path.GetFileName(entry.FullName));
                 using (var src = entry.Open())
@@ -1104,12 +1330,16 @@ public static class ImportedCar {
             int version = br.ReadInt32();
             if (version > 5) br.ReadInt32();               // extra header int in v6
             int texCount = br.ReadInt32();
+            if (texCount < 0 || texCount > 4096) { Status = "KN5 格式不对"; return false; }
             for (int i = 0; i < texCount; i++) {           // skip embedded DDS textures
                 br.ReadInt32(); ReadStr(br);
-                int size = br.ReadInt32(); br.ReadBytes(size);
+                int size = br.ReadInt32();
+                if (size < 0 || size > 64 * 1024 * 1024) { Status = "KN5 格式不对"; return false; }
+                br.ReadBytes(size);
             }
             var matNames = new List<string>();
             int matCount = br.ReadInt32();
+            if (matCount < 0 || matCount > 4096) { Status = "KN5 格式不对"; return false; }
             for (int i = 0; i < matCount; i++) {
                 matNames.Add(ReadStr(br)); ReadStr(br);    // name, shader
                 br.ReadInt32();                            // blend mode
@@ -1123,14 +1353,15 @@ public static class ImportedCar {
                 int texs = br.ReadInt32();
                 for (int t = 0; t < texs; t++) { ReadStr(br); br.ReadInt32(); ReadStr(br); }
             }
-            int meshes = 0;
-            ReadNode(br, parent, matNames, ref meshes);
+            int meshes = 0; long verts = 0;
+            ReadNode(br, parent, matNames, ref meshes, ref verts, 0);
             Status = meshes > 0 ? $"KN5 {meshes} 个部件(无贴图)" : "KN5 无网格";
             return meshes > 0;
         }
     }
 
-    static void ReadNode(BinaryReader br, Transform parent, List<string> matNames, ref int meshes) {
+    static void ReadNode(BinaryReader br, Transform parent, List<string> matNames, ref int meshes, ref long verts, int depth) {
+        if (depth > 64) throw new Exception("kn5 nesting too deep");
         string name = ReadStr(br);
         int children = br.ReadInt32();
         br.ReadBoolean();                                  // active
@@ -1149,14 +1380,17 @@ public static class ImportedCar {
         } else if (type == 2 || type == 3) {
             br.ReadBoolean(); br.ReadBoolean(); br.ReadBoolean();   // castShadow, visible, transparent
             int vc = br.ReadInt32();
-            var verts = new Vector3[vc]; var norms = new Vector3[vc]; var uvs = new Vector2[vc];
+            verts += vc;
+            if (vc < 0 || vc > 4000000 || verts > 6000000) throw new Exception("kn5 vertex count too large");
+            var vertsArr = new Vector3[vc]; var norms = new Vector3[vc]; var uvs = new Vector2[vc];
             for (int i = 0; i < vc; i++) {
-                verts[i] = new Vector3(-br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                vertsArr[i] = new Vector3(-br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
                 norms[i] = new Vector3(-br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
                 uvs[i] = new Vector2(br.ReadSingle(), br.ReadSingle());
                 br.ReadBytes(12);                          // tangent
             }
             int ic = br.ReadInt32();
+            if (ic < 0 || ic > 12000000) throw new Exception("kn5 index count too large");
             var idx = new int[ic];
             for (int i = 0; i < ic; i += 3) {              // flip winding for mirrored X
                 idx[i] = br.ReadUInt16(); idx[i + 2] = br.ReadUInt16(); idx[i + 1] = br.ReadUInt16();
@@ -1173,7 +1407,7 @@ public static class ImportedCar {
             }
             var mesh = new Mesh { name = name };
             if (vc > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            mesh.vertices = verts; mesh.normals = norms; mesh.uv = uvs; mesh.triangles = idx;
+            mesh.vertices = vertsArr; mesh.normals = norms; mesh.uv = uvs; mesh.triangles = idx;
             mesh.RecalculateBounds();
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             string mn = matId >= 0 && matId < matNames.Count ? matNames[matId].ToLowerInvariant() : "";
@@ -1185,7 +1419,8 @@ public static class ImportedCar {
             go.AddComponent<MeshRenderer>().sharedMaterial = km;
             meshes++;
         }
-        for (int i = 0; i < children; i++) ReadNode(br, go.transform, matNames, ref meshes);
+        if (children < 0 || children > 8192) throw new Exception("kn5 child count");
+        for (int i = 0; i < children; i++) ReadNode(br, go.transform, matNames, ref meshes, ref verts, depth + 1);
     }
 }
 
