@@ -418,8 +418,16 @@ public partial class PeakRoadGame {
                                         pitLocal[SeaRampMerge - SeaCircuitArea.PitFirst]);
             if (dd < bestMergeD) { bestMergeD = dd; sMerge = arc[i]; }
         }
+        // base ground profile smoothed end to end: the baked ground
+        // raster contains road/bridge surface heights, so following
+        // world.Ground point by point spikes the deck by a full deck
+        // height where the ramp passes a structure (smoke probe:
+        // rampMaxGrade 143%). The infield here is flat; interpolate.
+        float groundFoot = world.Ground(rampWorld[0]);
+        float groundMerge = groundYs[SeaRampMerge];
         for (int i = 0; i < rampLocal.Length; i++) {
-            float g = world.Ground(rampWorld[i]) + 0.03f;
+            float g = Mathf.Lerp(groundFoot, groundMerge,
+                                 arc[i] / Mathf.Max(1f, arc[arc.Length - 1])) + 0.03f;
             float t = SeaSmooth((arc[i] - sRoad) / Mathf.Max(1f, sMerge - sRoad));
             float h = Mathf.Lerp(g, seaH[SeaRampMerge], t);
             // once rising, stay a bridge over the original ground
