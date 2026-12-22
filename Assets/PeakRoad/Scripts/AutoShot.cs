@@ -400,7 +400,7 @@ public partial class AutoShot : MonoBehaviour {
             ("ground_06_sea_circuit_aerial", new Vector3(890f, 1550f, -2750f), new Vector3(890f, 0f, -1040f)),
             ("ground_07_sea_circuit_corner", new Vector3(1150f, 25f, -950f), new Vector3(1257f, 6f, -834f)),
             ("ground_08_sea_circuit_bridge", new Vector3(1380f, 60f, -1950f), new Vector3(960f, 10f, -1680f)),
-            ("ground_09_sea_circuit_ramp", new Vector3(980f, 120f, -850f), new Vector3(1150f, 5f, -610f)),
+            ("ground_09_sea_circuit_westramp", new Vector3(760f, 120f, -950f), new Vector3(920f, 5f, -790f)),
             ("ground_10_sea_circuit_infield", new Vector3(1400f, 220f, -900f), new Vector3(1000f, 0f, -1100f)),
             ("ground_11_sea_circuit_beach", new Vector3(1080f, 35f, -1150f), new Vector3(1230f, 2f, -1250f)),
             ("ground_12_sea_circuit_tower", new Vector3(480f, 180f, -1080f), new Vector3(770f, 60f, -756f)),
@@ -408,16 +408,18 @@ public partial class AutoShot : MonoBehaviour {
             // (lan 2026-12-22 device screenshot angle: 两个桥一样吗)
             ("ground_13_sea_circuit_underbridge", new Vector3(1020f, 2.5f, -1660f), new Vector3(1040f, 5f, -1900f)),
             ("ground_14_sea_circuit_parapet", new Vector3(1195f, 12f, -905f), new Vector3(1257f, 6f, -834f)),
-            // fix33: T1 pit wall / kerb from the pit lane (lan photo2
-            // angle), pit lane + building, parking/ramp aerial
-            ("ground_15_sea_circuit_t1wall", new Vector3(1218f, 15f, -508f), new Vector3(1060f, 12f, -492f)),
-            ("ground_16_sea_circuit_pitlane", new Vector3(1260f, 36f, -425f), new Vector3(1070f, 10f, -505f)),
-            ("ground_17_sea_circuit_parking", new Vector3(1095f, 300f, -1010f), new Vector3(1095f, 0f, -690f)),
-            // fix34: west access ramp (lan 从这里上赛道) - aerial at
-            // the ground_17 angle shifted west, and ground view up
-            // the ramp from the west road onto the circuit
-            ("ground_18_sea_circuit_westramp_aerial", new Vector3(905f, 300f, -1010f), new Vector3(905f, 0f, -690f)),
+            // fix35: all-west access/parking/pit (lan 从这边接入路网
+            // 全部都在这边) - west pit wall, pit lane + building,
+            // parking aerial at the ground_17 angle shifted west
+            ("ground_15_sea_circuit_westpitwall", new Vector3(1010f, 22f, -900f), new Vector3(900f, 8f, -855f)),
+            ("ground_16_sea_circuit_westpitlane", new Vector3(790f, 40f, -760f), new Vector3(920f, 8f, -855f)),
+            ("ground_17_sea_circuit_westparking", new Vector3(820f, 300f, -1140f), new Vector3(820f, 0f, -820f)),
+            // west access ramp aerial + ground view up the ramp,
+            // ground pit/parking view, T1 east facilities gone
+            ("ground_18_sea_circuit_westall_aerial", new Vector3(860f, 340f, -1160f), new Vector3(860f, 0f, -800f)),
             ("ground_19_sea_circuit_westramp_ground", new Vector3(832f, 8f, -722f), new Vector3(968f, 7f, -806f)),
+            ("ground_20_sea_circuit_westpit_ground", new Vector3(700f, 10f, -800f), new Vector3(910f, 8f, -855f)),
+            ("ground_21_sea_circuit_t1east_clean", new Vector3(1218f, 15f, -508f), new Vector3(1060f, 12f, -492f)),
         };
         foreach (var sp in spots) {
             phase = sp.name;
