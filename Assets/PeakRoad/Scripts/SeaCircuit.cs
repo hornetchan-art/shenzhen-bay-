@@ -81,6 +81,22 @@ using UnityEngine;
 // <-> circuit <-> pit (no direct pit-parking deck: the circuit
 // itself lies between pit lane and parking, a connector would cross
 // it; the west-road route is the natural one).
+// fix37 (lan 2026-12-22 replying to the fix35 west aerial: 接入道路
+// 那么难吗 停车场是怎么回事): the fix35 apron sat WEST of the west
+// road under Chunsun (680,-798 at its NW corner), so it read as the
+// tower's podium lot and its entry strip cut diagonally across the
+// road legs - not as circuit parking in lan's white-painted west
+// infield. Parking moves EAST of the west road into that infield:
+// apron x842..892 z-834..-786, clear open ground south of the west
+// ramp (NE corner ~10 m from its centreline), north of the pit
+// building (SE corner ~6 m clear), no building/road overlap, the
+// protected 246 m tower (x748..794 z-780..-734, west of the road)
+// untouched. Entrance is a straight T-junction off the west road:
+// entry band x782..842 z-820..-808 crossing both road legs at grade
+// with a flared mouth (x782..812 widening to z-824..-804), aligned
+// with the internal east-west aisle. Chain reads in aerial: west
+// road -> parking entrance (east), west road -> ramp (north-east)
+// -> circuit -> pit. Old west-of-road apron removed, ground restored.
 public static class SeaCircuitArea {
     // control points, Shenzhen-local metres (x east, z north): fine-tuned
     // to lan's yellow sketch (-60 W / -80 S / -3 deg from fix29)
@@ -166,7 +182,7 @@ public static class SeaCircuitArea {
         // west pit/parking footprint (fix35): trees move aside,
         // never deleted
         if (p.x > 600f && p.x < 1030f && p.y > -950f && p.y < -660f) {
-            if (InParking(p)) { moved = new Vector2(p.x, ParkMin.y - 12f); return true; }
+            if (InParking(p)) { moved = new Vector2(ParkMax.x + 12f, p.y); return true; }   // east, clear of pit lane south
             if (DistToLine(p, PitBuildingLocal(), out var qb) < 15f) {
                 var away = p - qb;
                 moved = qb + (away.sqrMagnitude > 1f ? away.normalized
@@ -186,14 +202,15 @@ public static class SeaCircuitArea {
         moved = q + side * (sgn * (clearance + 3f));
         return true;
     }
-    // west pit lane / pit building / parking footprints (fix35,
+    // west pit lane / pit building / parking footprints (fix35/37,
     // Shenzhen-local), for building suppression and tree moves.
-    // Parking apron west of the diagonal west-road legs, entry strip
-    // east to the west road (at grade).
-    public static readonly Vector2 ParkMin = new Vector2(655f, -872f);
-    public static readonly Vector2 ParkMax = new Vector2(752f, -798f);
-    public static readonly Vector2 ParkEntryMin = new Vector2(752f, -830f);
-    public static readonly Vector2 ParkEntryMax = new Vector2(802f, -814f);
+    // Parking apron EAST of the west road in lan's white-painted
+    // infield (fix37), entry band west across both road legs at
+    // grade, flared mouth at the road (see InParking).
+    public static readonly Vector2 ParkMin = new Vector2(842f, -834f);
+    public static readonly Vector2 ParkMax = new Vector2(892f, -786f);
+    public static readonly Vector2 ParkEntryMin = new Vector2(782f, -820f);
+    public static readonly Vector2 ParkEntryMax = new Vector2(842f, -808f);
     public const int PitFirst = 156, PitLast = 192;   // centreline samples
     static Vector2 SideAt(int i) {
         var c = Centreline; int n = c.Length;
@@ -244,10 +261,20 @@ public static class SeaCircuitArea {
         }
         return Mathf.Sqrt(best);
     }
-    public static bool InParking(Vector2 p) =>
-        p.x >= ParkMin.x && p.x <= ParkMax.x && p.y >= ParkMin.y && p.y <= ParkMax.y ||
-        p.x >= ParkEntryMin.x && p.x <= ParkEntryMax.x &&
-        p.y >= ParkEntryMin.y && p.y <= ParkEntryMax.y;
+    public static bool InParking(Vector2 p) {
+        if (p.x >= ParkMin.x && p.x <= ParkMax.x &&
+            p.y >= ParkMin.y && p.y <= ParkMax.y) return true;
+        if (p.x >= ParkEntryMin.x && p.x <= ParkEntryMax.x &&
+            p.y >= ParkEntryMin.y && p.y <= ParkEntryMax.y) return true;
+        // flared entrance mouth at the west road: x782..812 widening
+        // from the 12 m entry band to 20 m at the road (tapered
+        // transition, no square corners at the junction)
+        if (p.x >= 782f && p.x <= 812f) {
+            float half = Mathf.Lerp(10f, 6f, (p.x - 782f) / 30f);
+            if (Mathf.Abs(p.y + 814f) <= half) return true;
+        }
+        return false;
+    }
 
     // inside the circuit loop
     public static bool Inside(Vector2 p) {
@@ -774,7 +801,7 @@ public partial class PeakRoadGame {
         Debug.Log($"SeaCircuit road-bridge standard: lap {SeaCircuitArea.LapLength:0} m, {n} samples, " +
                   $"deck +5.55 m, parapet 0.85 m + railing at edge+0.345, crossing samples {crossN}, " +
                   $"solid piers {pillars} at ~64 m spans, railing sections {seaRailSections}, deck y {seaY:0.0}, " +
-                  $"west pit lane samples {SeaCircuitArea.PitFirst}..{SeaCircuitArea.PitLast}, parking x655..752 z-872..-798 entry to west road, east facilities removed, " +
+                  $"west pit lane samples {SeaCircuitArea.PitFirst}..{SeaCircuitArea.PitLast}, parking x842..892 z-834..-786 east of west road, T-junction entry x782..842 z-820..-808 flared mouth, east facilities removed, " +
                   $"west ramp (820,-728)->(848,-740)->merge sample {SeaCircuitArea.WestMergeSample} len {westLen:0} m grade {westMaxGrade * 100f:0.0}%");
     }
 
@@ -970,8 +997,9 @@ public partial class PeakRoadGame {
             }
         }
 
-        // parking apron (ground, drivable): asphalt grid at ground
-        // +0.35 m, marked bays, entry strip east to the west road.
+        // parking apron (ground, drivable, fix37): asphalt grid at
+        // ground +0.35 m east of the west road, marked bay rows,
+        // entry band west to a flared T-junction mouth on the road.
         // No parapet containment on the ground apron.
         {
             var parkMat = Flat(new Color(0.20f, 0.20f, 0.21f), 0.15f);
@@ -1002,7 +1030,26 @@ public partial class PeakRoadGame {
                   SeaCircuitArea.ParkMax.x, SeaCircuitArea.ParkMax.y);
             Apron(SeaCircuitArea.ParkEntryMin.x, SeaCircuitArea.ParkEntryMin.y,
                   SeaCircuitArea.ParkEntryMax.x, SeaCircuitArea.ParkEntryMax.y);
-            // parking bay markings: stall rows north/south/centre
+            // flared entrance mouth: trapezoid x782..812, 20 m wide
+            // at the west road tapering to the 12 m entry band
+            {
+                var fv = new List<Vector3>(); var ft = new List<int>();
+                for (int j = 0; j <= 4; j++)
+                    for (int i = 0; i <= 3; i++) {
+                        float x = Mathf.Lerp(782f, 812f, i / 3f);
+                        float half = Mathf.Lerp(10f, 6f, i / 3f);
+                        fv.Add(LocalPt(x, -814f + Mathf.Lerp(-half, half, j / 4f), 0.35f));
+                    }
+                for (int j = 0; j < 4; j++)
+                    for (int i = 0; i < 3; i++) {
+                        int b = j * 4 + i;
+                        ft.AddRange(new[] { b, b + 4, b + 1, b + 1, b + 4, b + 5 });
+                    }
+                MakeMesh(root, "parking entry flare", fv, ft, null, parkMat);
+            }
+            // parking bay markings: north perimeter row, centre
+            // back-to-back double row, south row; the east-west
+            // aisle z-809.5..-821 aligns with the entry band
             var v = new List<Vector3>(); var t = new List<int>();
             void Line(float x0, float z0, float x1, float z1) {
                 var a = LocalPt(x0, z0, 0.38f); var b = LocalPt(x1, z1, 0.38f);
@@ -1011,13 +1058,21 @@ public partial class PeakRoadGame {
                 v.Add(a - sd); v.Add(a + sd); v.Add(b - sd); v.Add(b + sd);
                 t.AddRange(new[] { bb, bb + 2, bb + 1, bb + 1, bb + 2, bb + 3 });
             }
-            foreach (float rowZ in new[] { -806f, -824f, -842f, -860f }) {
-                float depth = -5.5f;
-                Line(660f, rowZ, 748f, rowZ);
-                Line(660f, rowZ + depth, 748f, rowZ + depth);
-                for (float x = 660f; x <= 748f; x += 2.7f)
+            foreach (float rowZ in new[] { -786f, -798.5f, -809.5f, -821f }) {
+                // centre south row faces the entry aisle, others south
+                float depth = rowZ == -809.5f ? 5.5f : -5.5f;
+                Line(845f, rowZ, 889f, rowZ);
+                Line(845f, rowZ + depth, 889f, rowZ + depth);
+                for (float x = 845f; x <= 889f; x += 2.7f)
                     Line(x, rowZ, x, rowZ + depth);
             }
+            // apron edge border + dashed centre line down the entry
+            // aisle to the road, so the access chain reads in aerial
+            Line(842f, -786f, 892f, -786f); Line(892f, -786f, 892f, -834f);
+            Line(892f, -834f, 842f, -834f);
+            Line(842f, -834f, 842f, -820f); Line(842f, -808f, 842f, -786f);
+            for (float x = 788f; x < 884f; x += 6f)
+                Line(x, -814f, x + 3f, -814f);
             MakeMesh(root, "parking bays", v, t, null, lineMat);
         }
 
@@ -1316,19 +1371,23 @@ public partial class PeakRoadGame {
             }
             CheckPath("track-pit-track", path);
         }
-        // west road -> parking entry -> parking, and back (fix35):
-        // south down the west road leg, east entry strip at grade
+        // west road -> parking entry -> parking, and back (fix37):
+        // south down the west road east leg, east through the
+        // flared T-junction mouth and entry band into the apron
+        // aisle, then a bay-row loop inside the apron
         List<(Vector2, float)> ParkingPath() {
             var path = new List<(Vector2, float)>();
             foreach (var lp in new[] { new Vector2(824f, -706f),
                                        new Vector2(820f, -728f),
-                                       new Vector2(813f, -755f),
-                                       new Vector2(806f, -777f),
-                                       new Vector2(796f, -819f),
-                                       new Vector2(777f, -822f),
-                                       new Vector2(752f, -822f),
-                                       new Vector2(720f, -835f),
-                                       new Vector2(700f, -840f) }) {
+                                       new Vector2(820f, -760f),
+                                       new Vector2(820f, -790f),
+                                       new Vector2(820f, -814f),
+                                       new Vector2(842f, -814f),
+                                       new Vector2(867f, -814f),
+                                       new Vector2(886f, -814f),
+                                       new Vector2(886f, -795f),
+                                       new Vector2(867f, -795f),
+                                       new Vector2(867f, -814f) }) {
                 var pw = world.ShenzhenToWorld.MultiplyPoint3x4(
                     new Vector3(lp.x, 0f, lp.y));
                 var pt = new Vector2(pw.x, pw.z);
@@ -1411,11 +1470,9 @@ public partial class PeakRoadGame {
     }
 
     // parking surface height: smoothed ground +0.35 m on the apron,
-    // blending over the entry strip to the west-road surface height
-    // (apron east-edge height). The baked raster rises ~1 m eastward
-    // to the road embankment while the road surface stays at apron
-    // height; following the raster left a ~1 m step at the entry
-    // junction (smoke probe), a flat apron sat 1.35 m under it.
+    // blending to the west-road surface height across the entry
+    // band (fix37: road legs at x~790 and x~820, junction centre
+    // x~805) so the T-junction is at grade with no step either way.
     float SmoothGround(Vector2 worldPos) {
         float sum = 0f;
         for (int dx = -12; dx <= 12; dx += 12)
@@ -1426,17 +1483,17 @@ public partial class PeakRoadGame {
     float parkRoadH = float.NaN;
     float ParkHeight(Vector2 local, Vector2 worldPos) {
         if (float.IsNaN(parkRoadH)) {
-            // west-road surface at the entry mouth (797,-822)
-            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(797f, 0f, -822f));
+            // west-road surface at the entry junction (820,-814),
+            // east leg centreline in game_data
+            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(820f, 0f, -814f));
             var cp = new Vector2(cw.x, cw.z);
             var hit = world.Query(cp, world.Ground(cp) + 1f, false, 4f);
             parkRoadH = hit.ok ? hit.h : SmoothGround(cp) + 0.35f;
         }
         float h = SmoothGround(worldPos) + 0.35f;
-        if (local.x > SeaCircuitArea.ParkEntryMin.x)
-            h = Mathf.Lerp(h, parkRoadH, SeaSmooth(
-                (local.x - SeaCircuitArea.ParkEntryMin.x) /
-                (SeaCircuitArea.ParkEntryMax.x - SeaCircuitArea.ParkEntryMin.x)));
+        if (local.x < SeaCircuitArea.ParkMin.x)
+            h = Mathf.Lerp(h, parkRoadH,
+                           SeaSmooth(1f - Mathf.Abs(local.x - 805f) / 37f));
         return h;
     }
 
@@ -1547,11 +1604,15 @@ public partial class PeakRoadGame {
             west[i] = new Vector3(p.x, 0f, p.y);
         }
         var park = new[] {
+            W(SeaCircuitArea.ParkEntryMin),
+            W(new Vector2(SeaCircuitArea.ParkMin.x, SeaCircuitArea.ParkEntryMin.y)),
             W(SeaCircuitArea.ParkMin),
             W(new Vector2(SeaCircuitArea.ParkMax.x, SeaCircuitArea.ParkMin.y)),
             W(SeaCircuitArea.ParkMax),
             W(new Vector2(SeaCircuitArea.ParkMin.x, SeaCircuitArea.ParkMax.y)),
-            W(SeaCircuitArea.ParkMin),
+            W(new Vector2(SeaCircuitArea.ParkMin.x, SeaCircuitArea.ParkEntryMax.y)),
+            W(new Vector2(SeaCircuitArea.ParkEntryMin.x, SeaCircuitArea.ParkEntryMax.y)),
+            W(SeaCircuitArea.ParkEntryMin),
         };
         return new[] { pit, park, west };
     }
@@ -1640,8 +1701,8 @@ public partial class PeakRoadGame {
         Consider(seaWorld, seaH, i => seaEdge[i], true, false, false);
         Consider(pitWorld, pitH, i => 4.5f, false, true, true);
         Consider(westWorld, westH, i => westHalf[i], false, true, true, true);
-        Consider(connEntry, connEntryH, i => 4.5f, false, true, true);
-        Consider(connExit, connExitH, i => 4.5f, false, true, true);
+        Consider(connEntry, connEntryH, i => 6.5f, false, true, true);
+        Consider(connExit, connExitH, i => 5.5f, false, true, true);
         // parking apron at ground level: inside = not outside
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(q.x, 0f, q.y));
         if (SeaCircuitArea.InParking(new Vector2(l3.x, l3.z))) {
@@ -1670,8 +1731,8 @@ public partial class PeakRoadGame {
         return Near(seaWorld, seaH, i => seaEdge[i], true, false, false) ||
                Near(pitWorld, pitH, i => 4.5f, false, true, true) ||
                Near(westWorld, westH, i => westHalf[i], false, true, true) ||
-               Near(connEntry, connEntryH, i => 4.5f, false, true, true) ||
-               Near(connExit, connExitH, i => 4.5f, false, true, true);
+               Near(connEntry, connEntryH, i => 6.5f, false, true, true) ||
+               Near(connExit, connExitH, i => 5.5f, false, true, true);
     }
 
     // Bridge parapet containment (read/DEVELOPMENT.md: 桥上的护墙
@@ -1698,9 +1759,9 @@ public partial class PeakRoadGame {
                 var mid = Vector2.Lerp(p, np, t);
                 if (!SeaOutside(mid, ys, radius, out _, out _, out _)) continue;
                 bool nearConn =
-                    DeckMeasure(connEntry, connEntryH, i => 4.5f, false, true, true,
+                    DeckMeasure(connEntry, connEntryH, i => 6.5f, false, true, true,
                                 mid, out _, out _, out _, out _, out _, out _, out float d1) && d1 < 9f ||
-                    DeckMeasure(connExit, connExitH, i => 4.5f, false, true, true,
+                    DeckMeasure(connExit, connExitH, i => 5.5f, false, true, true,
                                 mid, out _, out _, out _, out _, out _, out _, out float d2) && d2 < 9f;
                 if (nearConn) continue;
                 float lo2 = 0f, hi2 = t;
@@ -1757,8 +1818,8 @@ public partial class PeakRoadGame {
         Consider(seaWorld, seaH, i => seaEdge[i], true, false, false);
         Consider(pitWorld, pitH, i => 4.5f, false, true, true);
         Consider(westWorld, westH, i => westHalf[i], false, true, true);
-        Consider(connEntry, connEntryH, i => 4.5f, false, true, true);
-        Consider(connExit, connExitH, i => 4.5f, false, true, true);
+        Consider(connEntry, connEntryH, i => 6.5f, false, true, true);
+        Consider(connExit, connExitH, i => 5.5f, false, true, true);
         var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0f, p.y));
         if (SeaCircuitArea.InParking(new Vector2(l3.x, l3.z))) {
             float ph = ParkHeight(new Vector2(l3.x, l3.z), p);

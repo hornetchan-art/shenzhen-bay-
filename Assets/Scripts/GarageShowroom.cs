@@ -156,7 +156,10 @@ public class GarageShowroom : MonoBehaviour {
 
     void ClearCar() {
         paintMat = null;
-        ImportedCar.DetachValkyrie();
+        // detach BOTH cached cars (imported + Valkyrie) before destroying
+        // the holder's children: destroying the cached import here forced
+        // a full re-parse (freeze) and leaked its assets on switch-back
+        ImportedCar.DetachCache();
         for (int i = carHolder.transform.childCount - 1; i >= 0; i--)
             Destroy(carHolder.transform.GetChild(i).gameObject);
     }
