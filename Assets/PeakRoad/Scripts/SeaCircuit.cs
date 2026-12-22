@@ -430,6 +430,13 @@ public partial class PeakRoadGame {
                                  arc[i] / Mathf.Max(1f, arc[arc.Length - 1])) + 0.03f;
             float t = SeaSmooth((arc[i] - sRoad) / Mathf.Max(1f, sMerge - sRoad));
             float h = Mathf.Lerp(g, seaH[SeaRampMerge], t);
+            // tail overlapping the pit lane: follow its deck height
+            // (seaH varies along T1; a constant then a final jump to
+            // seaH[76] was a 2.15 m step at the junction)
+            if (arc[i] > sMerge)
+                h = Mathf.Lerp(seaH[SeaRampMerge], seaH[76],
+                               SeaSmooth((arc[i] - sMerge) /
+                                         Mathf.Max(1f, arc[arc.Length - 1] - sMerge)));
             // once rising, stay a bridge over the original ground
             if (rampLocal[i].y > -650f)
                 h = Mathf.Max(h, Mathf.Min(seaH[SeaRampMerge], g + 0.1f));
@@ -1136,7 +1143,8 @@ public partial class PeakRoadGame {
         }
         // driven paths over the deck union
         int pathOk = 0, pathTries = 0; float maxStep = 0f;
-        void CheckPath(List<(Vector2 p, float ys)> path) {
+        void CheckPath(string name, List<(Vector2 p, float ys)> path) {
+            int ok0 = pathOk, tries0 = pathTries;
             float prevH = float.NaN;
             foreach (var (pt, ys) in path) {
                 pathTries++;
@@ -1146,7 +1154,10 @@ public partial class PeakRoadGame {
                     maxStep = Mathf.Max(maxStep, Mathf.Abs(h - prevH));
                 prevH = h;   // successive points, no cascade after a fail
                 if (stepOk && !SeaOutside(pt, h, 1.14f, out _, out _, out _)) pathOk++;
+                else if (pathTries - tries0 <= 200)
+                    Debug.Log($"SeaCircuit probe path {name} fail at {pt} h={h:0.00} stepOk={stepOk}");
             }
+            Debug.Log($"SeaCircuit probe path {name}: {pathOk - ok0}/{pathTries - tries0}");
         }
         // track -> pit entry -> pit lane -> pit exit -> track
         {
@@ -1161,7 +1172,7 @@ public partial class PeakRoadGame {
                                       pitWorld[i - SeaCircuitArea.PitFirst], f);
                 path.Add((pt, seaH[i] + 0.32f));
             }
-            CheckPath(path);
+            CheckPath("track-pit-track", path);
         }
         // pit lane -> ramp -> parking, and parking -> ramp -> pit lane
         {
@@ -1179,9 +1190,9 @@ public partial class PeakRoadGame {
                 var parkC = new Vector2(pw.x, pw.z);
                 path.Add((parkC, world.Ground(parkC) + 0.35f));
             }
-            CheckPath(path);
+            CheckPath("pit-ramp-parking", path);
             path.Reverse();
-            CheckPath(path);
+            CheckPath("parking-ramp-pit", path);
         }
         // ramp grade (read rule: <= 12%)
         // grade over a >= 5 m window (Catmull points cluster on the
