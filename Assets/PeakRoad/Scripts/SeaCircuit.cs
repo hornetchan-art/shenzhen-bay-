@@ -1213,7 +1213,7 @@ public partial class PeakRoadGame {
                 var np = p0 + step;
                 bool hit = SeaContain(p0, ref np, ys, 1.14f, out _, out _);
                 if (hit && !SeaOutside(np, ys, 1.14f, out _, out _, out _)) contained++;
-                else Debug.Log($"SeaCircuit probe contain fail pitwall sample {sample} step {step} hit {hit}");
+                else Debug.Log($"SeaCircuit probe contain fail pitwall sample {sample} step {step} hit {hit} outNp {SeaOutside(np, ys, 1.14f, out _, out _, out _)} outP0 {SeaOutside(p0, ys, 1.14f, out _, out _, out _)} np {np}");
             }
         }
         // west ramp containment (fix34): mid-ramp both sides clamp;
@@ -1402,17 +1402,22 @@ public partial class PeakRoadGame {
                $"treesMovedAside={seaTreesMoved}";
     }
 
-    // parking surface height: apron/entry at smoothed ground
-    // +0.35 m. The baked ground raster steps ~1 m at the west-road
-    // embankment by the entry; following it point by point left a
-    // 1.0 m step at the junction (smoke probe), so average the
-    // raster over a 25 m grid (flat infield, no structures here).
+    // parking surface height: one flat apron height (smoothed
+    // ground at the apron centre +0.35 m). The baked ground raster
+    // rises ~1 m eastward to the west-road embankment while the
+    // road surface stays at apron height; following the raster
+    // left a ~1 m step at the entry junction (smoke probe).
+    float parkHCache = float.NaN;
     float ParkHeight(Vector2 worldPos) {
+        if (!float.IsNaN(parkHCache)) return parkHCache;
+        var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(703f, 0f, -835f));
+        var c = new Vector2(cw.x, cw.z);
         float sum = 0f;
         for (int dx = -12; dx <= 12; dx += 12)
             for (int dz = -12; dz <= 12; dz += 12)
-                sum += world.Ground(worldPos + new Vector2(dx, dz));
-        return sum / 9f + 0.35f;
+                sum += world.Ground(c + new Vector2(dx, dz));
+        parkHCache = sum / 9f + 0.35f;
+        return parkHCache;
     }
 
     // spawn on the circuit main straight under the gantry, heading north
