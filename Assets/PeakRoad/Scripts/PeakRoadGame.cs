@@ -196,7 +196,9 @@ public partial class PeakRoadGame : MonoBehaviour {
             photoBld.LoadRadius = 1100f; photoBld.UnloadRadius = 1350f;
             photoBld.FollowDetail = true;       // nearer when the frame-rate guard lowers the detail
             photoBld.transform.SetParent(world.PeakRoot, false);
-            photoBld.follow = LaunchArgs.Has("-nophoto") ? null : car;
+            // photomesh buildings also removed (lan confirmed 2026-12-23):
+            // OSM procedural buildings/roads + Henderson + procedural ground stay
+            photoBld.follow = null; photoBld.enabled = false;
             // cut the photomesh original out where our Henderson stands
             photoBld.ClipTemplate = Resources.Load<Material>("PeakRoad/materials/PhotoClip");
             photoBld.ClipCentre = new Vector2(230f, 1390f);
