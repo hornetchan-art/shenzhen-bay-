@@ -1528,20 +1528,29 @@ public partial class PeakRoadGame {
                 sum += world.Ground(worldPos + new Vector2(dx, dz));
         return sum / 9f;
     }
-    float parkRoadH = float.NaN;
+    float parkRoadHW = float.NaN, parkRoadHE = float.NaN;
     float ParkHeight(Vector2 local, Vector2 worldPos) {
-        if (float.IsNaN(parkRoadH)) {
-            // west-road surface at the entry junction (820,-814),
-            // east leg centreline in game_data
-            var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(820f, 0f, -814f));
-            var cp = new Vector2(cw.x, cw.z);
-            var hit = world.Query(cp, world.Ground(cp) + 1f, false, 4f);
-            parkRoadH = hit.ok ? hit.h : SmoothGround(cp) + 0.35f;
+        if (float.IsNaN(parkRoadHW)) {
+            // west-road surface heights at the entry junction: the
+            // two legs differ by ~1.35 m (smoke probe maxHeightStep
+            // 1.35 at the mouth), so blend leg to leg across the
+            // entry band, then to the apron height east of the road
+            float RoadH(float x, float z) {
+                var cw = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(x, 0f, z));
+                var cp = new Vector2(cw.x, cw.z);
+                var hit = world.Query(cp, world.Ground(cp) + 1f, false, 4f);
+                return hit.ok ? hit.h : SmoothGround(cp) + 0.35f;
+            }
+            parkRoadHW = RoadH(796f, -819f);   // west leg centreline
+            parkRoadHE = RoadH(820f, -814f);   // east leg centreline
         }
         float h = SmoothGround(worldPos) + 0.35f;
-        if (local.x < SeaCircuitArea.ParkMin.x)
-            h = Mathf.Lerp(h, parkRoadH,
-                           SeaSmooth(1f - Mathf.Abs(local.x - 805f) / 37f));
+        if (local.x < SeaCircuitArea.ParkMin.x) {
+            float roadH = Mathf.Lerp(parkRoadHW, parkRoadHE,
+                                     SeaSmooth((local.x - 790f) / 30f));
+            h = local.x <= 820f ? roadH
+                : Mathf.Lerp(roadH, h, SeaSmooth((local.x - 820f) / 22f));
+        }
         return h;
     }
 
