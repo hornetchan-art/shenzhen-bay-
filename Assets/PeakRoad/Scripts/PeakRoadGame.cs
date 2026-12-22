@@ -184,7 +184,10 @@ public partial class PeakRoadGame : MonoBehaviour {
                 tiles.ClipAxisV = new Vector2(0.274f, 0.962f);
                 tiles.ClipHalf = 29f;
             }
-            tiles.follow = !map.Photomesh || LaunchArgs.Has("-nophoto") ? null : car; // -nophoto: diagnostics
+            // Hong Kong aerial/photomesh ground removed (lan 2026-12-23, like
+            // Shenzhen): procedural surface/terrain + roads + buildings stay,
+            // the photo ground tiles do not stream
+            tiles.follow = null; tiles.enabled = false;
         });
         if (world != null) Stage("实景楼宇", () => {     // Hong Kong buildings from the LandsD photomesh
             photoBld = new GameObject("PhotomeshBuildings").AddComponent<PhotoTiles>();
@@ -193,7 +196,13 @@ public partial class PeakRoadGame : MonoBehaviour {
             photoBld.LoadRadius = 1100f; photoBld.UnloadRadius = 1350f;
             photoBld.FollowDetail = true;       // nearer when the frame-rate guard lowers the detail
             photoBld.transform.SetParent(world.PeakRoot, false);
-            photoBld.follow = tiles.follow;
+            photoBld.follow = LaunchArgs.Has("-nophoto") ? null : car;
+            // cut the photomesh original out where our Henderson stands
+            photoBld.ClipTemplate = Resources.Load<Material>("PeakRoad/materials/PhotoClip");
+            photoBld.ClipCentre = new Vector2(230f, 1390f);
+            photoBld.ClipAxisU = new Vector2(1f, 0f);
+            photoBld.ClipAxisV = new Vector2(0f, 1f);
+            photoBld.ClipHalf = 42f;
         });
         ResetRace(8f);
         Recentre(true);
@@ -540,6 +549,51 @@ public partial class PeakRoadGame : MonoBehaviour {
         // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
+        // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
+        // Hunyuan 500k textured model + transparent glass shell (lan: 直接加一层透明玻璃).
+        BuildLandmarkTower("henderson_tower", "TheHenderson", 230.0f, 1390.0f, 190f, 15f);
+        DressHenderson();
+    }
+
+    void DressHenderson() {
+        var holder = (world != null ? world.PeakRoot : transform).Find("TheHenderson");
+        if (holder == null) return;
+        var tex = Resources.Load<Texture2D>("henderson_tex");
+        // Unlit textured (lan device fix37: whole tower black with flickering
+        // speckles): the Hunyuan FBX normals/winding light black under Lit,
+        // while the texture itself is blue-grey glass with its own shading.
+        foreach (var r in holder.GetComponentsInChildren<Renderer>()) {
+            var m = Urp.Unlit(new Color(0.82f, 0.94f, 1.10f), tex);
+            r.sharedMaterials = new[] { m };
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        var shellAsset = Resources.Load<GameObject>("henderson_glass_shell");
+        if (shellAsset == null) return;
+        var shell = Instantiate(shellAsset);
+        shell.name = "HendersonGlassShell";
+        shell.transform.SetParent(holder, false);
+        // shell FBX is already 190 m, base-centre origin, XY x1.018 proud of tower;
+        // align its footprint centre/base with the tower instance inside holder
+        var tower = holder.GetChild(0);
+        shell.transform.localPosition = tower.localPosition;
+        shell.transform.localRotation = tower.localRotation;
+        shell.transform.localScale = tower.localScale * 1.02f;   // proud of the tower: no z-fight flicker
+        // non-metallic: metallic 0.9 reflected the black realtime probe as speckles
+        var glass = Urp.Lit(new Color(0.85f, 0.92f, 1.0f, 0.10f), 0f, 0.92f);
+        glass.SetFloat("_Surface", 1f); glass.SetFloat("_Blend", 0f);
+        glass.SetFloat("_ZWrite", 0f); glass.SetFloat("_Cull", 2f);
+        glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        glass.renderQueue = 3010;
+        foreach (var r in shell.GetComponentsInChildren<Renderer>()) {
+            r.sharedMaterials = new[] { glass };
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+        foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
+        var lod = holder.gameObject.AddComponent<HendersonLod>();
+        lod.Shell = shell;
+        // no realtime reflection probe: it captured black and speckled the shell
+        Debug.Log("TheHenderson: textured tower + transparent glass shell (alpha 0.06) + LOD");
     }
 
     // sink: bury the model's base this far below ground (the BOC model's white stone
@@ -1718,4 +1772,21 @@ public partial class PeakRoadGame : MonoBehaviour {
     public Vector2 CarXZ => new Vector2(x, z);
     public float Yaw => yaw;
     public float RouteLength => track != null ? track.Length : 0f;
+}
+
+// Henderson distance LOD: hide glass shell far away, hide whole 500k tower very far.
+public class HendersonLod : MonoBehaviour {
+    public GameObject Shell;
+    float next;
+    void Update() {
+        if (Time.time < next) return;
+        next = Time.time + 0.5f;
+        var cam = Camera.main;
+        if (cam == null) return;
+        float d = Vector3.Distance(cam.transform.position, transform.position);
+        if (Shell != null) Shell.SetActive(d < 1800f);
+        foreach (var r in GetComponentsInChildren<Renderer>(true))
+            if (Shell == null || !r.transform.IsChildOf(Shell.transform))
+                r.enabled = d < 6000f;
+    }
 }

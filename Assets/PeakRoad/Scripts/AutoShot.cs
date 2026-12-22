@@ -432,6 +432,16 @@ public partial class AutoShot : MonoBehaviour {
             yield return Frames(4);
             yield return Shot(dir, sp.name, game, log, clock);
         }
+        // The Henderson ground view (Peak frame E230/N1390, 190 m): blue glass,
+        // no photomesh original, no photo ground (lan 2026-12-23)
+        var peak = game.World != null ? game.World.PeakRoot : null;
+        if (peak != null) {
+            phase = "ground_23_henderson_ground";
+            cam.transform.position = peak.TransformPoint(new Vector3(60f, 25f, 1180f));
+            cam.transform.LookAt(peak.TransformPoint(new Vector3(230f, 95f, 1390f)));
+            yield return Frames(6);
+            yield return Shot(dir, "ground_23_henderson_ground", game, log, clock);
+        }
         game.enabled = true;
     }
 

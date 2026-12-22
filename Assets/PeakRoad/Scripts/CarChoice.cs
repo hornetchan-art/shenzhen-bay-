@@ -7,15 +7,15 @@ using UnityEngine;
 // through a per-car paint mask (PeakRoad/CarPaintMask): swatch 0 keeps the baked paint,
 // the other swatches paint any colour inside the mask only.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神" };
-    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "" };   // 女武神: bundled GLB, no FBX (lan: 不转)
-    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex", "", "", "huracan_ext_tex", "", "" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "", "", "huracan_paintmask", "", "valkyrie_paintmask" };
+    public static readonly string[] Names = { "极光绿跑", "深海蓝GT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神", "深海蓝GT 500k", "白色棱角" };
+    public static readonly string[] Models = { "bayspeed_car", "gt_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "", "deepblue_gt_car", "white_angular_car" };   // 女武神: bundled GLB, no FBX (lan: 不转)
+    public static readonly string[] Textures = { "bayspeed_car_tex", "gt_car_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex", "", "", "huracan_ext_tex", "", "", "", "white_angular_tex" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "gt_car_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f };
-    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f };   // metres
+    public static readonly float[] PaintLum = { 0.40f, 0.157f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f };
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
@@ -30,12 +30,14 @@ public static class CarChoice {
         new Color(0.35f, 0.75f, 0.95f),   // Huracán STO light blue (Galaxy Car Showroom, CC BY)
         new Color(0.09f, 0.42f, 0.74f),   // 911 GT3 RS blue (Racing Carz U3D, CC BY; driver kept)
         new Color(0.16f, 0.16f, 0.17f),   // 女武神 dark grey (OUTPISTON, CC BY-NC-SA, personal only)
+        new Color(0.05f, 0.16f, 0.38f),   // deep blue GT 500k material car
+        new Color(0.93f, 0.94f, 0.95f),   // white angular Hunyuan textured
     };
     // the SUV floats: in water it drives at up to 100 km/h instead of stopping at the shore
-    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false };
+    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false, false, false };
     public static bool AmphibiousSelected => !UseImported && Amphibious[Index];   // imported cars never float
     // the Roadster flies: past 100 km/h it gradually lifts, up to 100 m (PeakRoadGame)
-    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false };
+    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false, false, false };
     public static bool FlyingSelected => !UseImported && Flying[Index];   // only the Roadster flies, imported cars never do
 
     // Assign materials by the FBX material names: the body ("Material_0") gets the
@@ -64,9 +66,11 @@ public static class CarChoice {
     public const int HuracanIndex = 9;
     public const int Gt3Index = 10;
     public const int ValkyrieIndex = 11;   // bundled original GLB (ImportedCar.LoadBundledValkyrie)
+    public const int DeepBlueGt500kIndex = 12;
+    public const int WhiteAngularIndex = 13;
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
-        if (ci == U9RaceIndex) return ApplyWhiteMaterials(inst);
+        if (ci == U9RaceIndex || ci == DeepBlueGt500kIndex) return ApplyWhiteMaterials(inst, ci);
         if (ci >= CarreraIndex && ci <= Gt3Index) return ApplyBrandMaterials(inst, ci);
         var tex = Resources.Load<Texture2D>(Textures[ci]);
         var mask = Resources.Load<Texture2D>(PaintMasks[ci]);
@@ -97,8 +101,8 @@ public static class CarChoice {
     // Carbon / CarbonTrim / Tyre / LightRed / LightFront / GlassTint /
     // Cockpit* material slots, so colour schemes are pure materials -
     // sharp at any distance, body+accent recolour as a pair (CarPaint).
-    static Material ApplyWhiteMaterials(GameObject inst) {
-        var body = Urp.CarPaint(Color.white, "paintbody");
+    static Material ApplyWhiteMaterials(GameObject inst, int ci = U9RaceIndex) {
+        var body = ci == DeepBlueGt500kIndex ? Urp.CarPaint(CarPaint.Color, "brandpaint12") : Urp.CarPaint(Color.white, "paintbody");
         var accent = Urp.CarPaint(CarPaint.Accent, "paintaccent");
         CarPaint.RegisterAccent(accent);
         var cache = new System.Collections.Generic.Dictionary<string, Material>();
@@ -112,6 +116,7 @@ public static class CarChoice {
             else if (n.Contains("lightred")) m = LightMaterial(new Color(0.55f, 0.02f, 0.03f), new Color(1.4f, 0.05f, 0.06f));
             else if (n.Contains("lightfront")) m = LightMaterial(new Color(0.80f, 0.88f, 1.0f), new Color(0.9f, 1.1f, 1.4f));
             else if (n.Contains("tyre") || n.Contains("tire")) m = Urp.Lit(new Color(0.012f, 0.012f, 0.014f), 0f, 0.08f);
+            else if (n.Contains("wheel")) m = Urp.Lit(new Color(0.10f, 0.10f, 0.11f), 0.7f, 0.55f);
             else if (n.Contains("carbontrim")) m = Urp.Lit(new Color(0.070f, 0.075f, 0.085f), 0.35f, 0.55f);
             else m = Urp.Lit(new Color(0.025f, 0.025f, 0.030f), 0.30f, 0.62f);   // carbon
             if (m.name.Length == 0) m.name = name;

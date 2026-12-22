@@ -23,8 +23,8 @@ public partial class AutoShot {
         var f = car.forward; f.y = 0; f.Normalize();
         var rgt = Vector3.Cross(Vector3.up, f);
         int origPaint = CarPaint.Index;
-        string[] tags = { "carrera4s", "huracan", "gt3rs", "valkyrie" };
-        for (int ci = CarChoice.CarreraIndex; ci <= CarChoice.ValkyrieIndex; ci++) {
+        string[] tags = { "carrera4s", "huracan", "gt3rs", "valkyrie", "deepblue_gt500k", "white_angular" };
+        for (int ci = CarChoice.CarreraIndex; ci <= CarChoice.WhiteAngularIndex; ci++) {
             var root = new GameObject("BrandCar " + tags[ci - 8]);
             root.transform.position = car.position + f * 11f + rgt * 3.4f;
             root.transform.rotation = Quaternion.LookRotation(f);   // nose forward (+Z local)

@@ -107,9 +107,11 @@ public class GameMenu : MonoBehaviour {
     // needs GLB conversion) top-right. Without the showroom model it falls
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
-    static readonly string[] carInfo = {
+    // one entry per CarChoice.Names car (14 since the two 500k cars landed;
+    // a short array here threw IndexOutOfRange in Garage() and hid the last car)
+    internal static readonly string[] carInfo = {
         "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m", "赛车 · 4.97m",
-        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m" };
+        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m", "GT跑车 · 4.70m", "超跑 · 4.85m" };
     GarageShowroom showroom;
 
     int seenPickVersion;
@@ -215,8 +217,27 @@ public class GameMenu : MonoBehaviour {
                 Hud.Text(ix + 4f, iy + ih + 16f, ImportedCar.Status, Hud.Cjk, 11f, Hud.Secondary);
         }
 
+        // imported cars as extra cards (an import is a new car option, not
+        // just a panel row), counted before layout: 14 own cars squeezed into
+        // one row overlapped, so the strip wraps to rows of seven
+        var extra = new System.Collections.Generic.List<string>();
+        if (imported != null) foreach (var f in imported) {
+            // an archive and the model extracted from it are one car
+            string stem = System.IO.Path.GetFileNameWithoutExtension(f);
+            bool dup = false;
+            foreach (var e in extra)
+                if (System.IO.Path.GetFileNameWithoutExtension(e) == stem) { dup = true; break; }
+            if (!dup && extra.Count < 4) extra.Add(f);
+        }
+        int own = CarChoice.Names.Length;
+        int total = own + extra.Count;
+        const int perRow = 7;
+        int rows = (total + perRow - 1) / perRow;
+        float cardH = 50f, rowGap = 8f;
+        float stripH = rows * cardH + (rows - 1) * rowGap;
+        float cardY = H - Hud.SafeB - stripH - 12f;   // text-only cards: the 3D model above is the picture
+
         // body colour swatches, bottom-right above the cards (same choice as the menu)
-        float cardH = 56f, cardY = H - Hud.SafeB - cardH - 14f;   // text-only cards: the 3D model above is the picture
         int n = CarPaint.Colors.Length;
         const float sd = 24f, sg = 10f;
         float sw = n * sd + (n - 1) * sg;
@@ -234,39 +255,29 @@ public class GameMenu : MonoBehaviour {
             }
         }
 
-        // the eight own vehicles along the bottom, then every imported car as
-        // its own card (an import is a new car option, not just a panel row);
-        // tapping one puts it on the plinth
-        var extra = new System.Collections.Generic.List<string>();
-        if (imported != null) foreach (var f in imported) {
-            // an archive and the model extracted from it are one car
-            string stem = System.IO.Path.GetFileNameWithoutExtension(f);
-            bool dup = false;
-            foreach (var e in extra)
-                if (System.IO.Path.GetFileNameWithoutExtension(e) == stem) { dup = true; break; }
-            if (!dup && extra.Count < 4) extra.Add(f);
-        }
-        int own = CarChoice.Names.Length;
-        int total = own + extra.Count;
-        float gap = total > 7 ? 8f : 12f;
-        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - gap * (total - 1)) / total;
+        // the own vehicles along the bottom in rows of seven, then every
+        // imported car as its own card; tapping one puts it on the plinth
+        float gap = 8f;
+        float cw = (W - Hud.SafeL - Hud.SafeR - 48f - gap * (perRow - 1)) / perRow;
         for (int i = 0; i < total; i++) {
-            float cx = x0 + i * (cw + gap);
+            float cx = x0 + (i % perRow) * (cw + gap);
+            float cy = cardY + (i / perRow) * (cardH + rowGap);
             bool imp = i >= own;
             string f = imp ? extra[i - own] : null;
             bool on = imp ? CarChoice.UseImported && CarChoice.ImportedPath == f
                           : !CarChoice.UseImported && CarChoice.Index == i;
-            if (on) Hud.Round(cx - 2f, cardY - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
-            Hud.Glass(cx, cardY, cw, cardH, 18f, Hud.Kind.Card);
-            Hud.Disc(cx + 17f, cardY + 22f, 13f, imp ? new Color(0.85f, 0.68f, 0.38f) : CarChoice.Swatches[i]);
+            if (on) Hud.Round(cx - 2f, cy - 2f, cw + 4f, cardH + 4f, 20f, new Color(0.85f, 0.68f, 0.38f, 0.9f));
+            Hud.Glass(cx, cy, cw, cardH, 18f, Hud.Kind.Card);
+            Hud.Disc(cx + 17f, cy + 20f, 13f, imp ? new Color(0.85f, 0.68f, 0.38f) : CarChoice.Swatches[i]);
             string name = imp ? System.IO.Path.GetFileNameWithoutExtension(f) : CarChoice.Names[i];
             if (name.Length > 10) name = name.Substring(0, 9) + "…";
-            Hud.Text(cx + 29f, cardY + 27f, name, Hud.Cjk, total > 8 ? 11.5f : 13.5f, Hud.Label);
-            Hud.Text(cx + 10f, cardY + 47f,
-                     imp ? "导入 · " + System.IO.Path.GetExtension(f).TrimStart('.').ToUpperInvariant() : carInfo[i],
+            Hud.Text(cx + 29f, cy + 25f, name, Hud.Cjk, 12.5f, Hud.Label);
+            Hud.Text(cx + 10f, cy + 43f,
+                     imp ? "导入 · " + System.IO.Path.GetExtension(f).TrimStart('.').ToUpperInvariant()
+                         : i < carInfo.Length ? carInfo[i] : "",
                      Hud.Cjk, 10f, Hud.Secondary);
-            if (on) Hud.Text(cx + cw - 10f, cardY + 27f, "使用中", Hud.Cjk, 11f, Hud.Green, 1);
-            if (Hud.Clicked(cx, cardY, cw, cardH)) {
+            if (on) Hud.Text(cx + cw - 10f, cy + 25f, "使用中", Hud.Cjk, 11f, Hud.Green, 1);
+            if (Hud.Clicked(cx, cy, cw, cardH)) {
                 if (imp) {
                     CarChoice.ImportedPath = f; CarChoice.UseImported = true;
                     importMenuFor = f;   // tapping an imported vehicle opens its menu
