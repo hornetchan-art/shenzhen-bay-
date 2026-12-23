@@ -437,7 +437,7 @@ public partial class AutoShot : MonoBehaviour {
         var peak = game.World != null ? game.World.PeakRoot : null;
         if (peak != null) {
             phase = "ground_23_henderson_ground";
-            cam.transform.position = peak.TransformPoint(new Vector3(-120f, 70f, 1020f));
+            cam.transform.position = peak.TransformPoint(new Vector3(90f, 55f, 1210f));   // closer ground view, tower fills frame
             cam.transform.LookAt(peak.TransformPoint(new Vector3(230f, 95f, 1390f)));
             yield return Frames(6);
             yield return Shot(dir, "ground_23_henderson_ground", game, log, clock);

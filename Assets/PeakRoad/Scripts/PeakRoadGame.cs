@@ -565,7 +565,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // speckles): the Hunyuan FBX normals/winding light black under Lit,
         // while the texture itself is blue-grey glass with its own shading.
         foreach (var r in holder.GetComponentsInChildren<Renderer>()) {
-            var m = Urp.Unlit(new Color(0.82f, 0.94f, 1.10f), tex);
+            var m = Urp.Unlit(new Color(0.62f, 0.76f, 0.95f), tex);   // fix45: was HDR-bright tint, tower blew out white on device
             r.sharedMaterials = new[] { m };
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -581,9 +581,13 @@ public partial class PeakRoadGame : MonoBehaviour {
         shell.transform.localRotation = tower.localRotation;
         shell.transform.localScale = tower.localScale * 1.02f;   // proud of the tower: no z-fight flicker
         // non-metallic: metallic 0.9 reflected the black realtime probe as speckles
-        var glass = Urp.Lit(new Color(0.85f, 0.92f, 1.0f, 0.10f), 0f, 0.92f);
+        var glass = Urp.Lit(new Color(0.55f, 0.72f, 0.95f, 0.06f), 0f, 0.92f);
         glass.SetFloat("_Surface", 1f); glass.SetFloat("_Blend", 0f);
-        glass.SetFloat("_ZWrite", 0f); glass.SetFloat("_Cull", 2f);
+        // fix45 root cause of white tower: Src/Dst blend were never set, so the
+        // shell blended One/Zero = opaque pale shell hiding the textured tower
+        glass.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        glass.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        glass.SetInt("_ZWrite", 0); glass.SetFloat("_Cull", 2f);
         glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         glass.renderQueue = 3010;
         foreach (var r in shell.GetComponentsInChildren<Renderer>()) {
