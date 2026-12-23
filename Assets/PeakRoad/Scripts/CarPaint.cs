@@ -23,7 +23,7 @@ public static class CarPaint {
     }
     public static string Name => Names[Index];
     // swatch 0 keeps each car's baked paint, so its label is that car's factory colour
-    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白", "原厂紫灰", "珍珠白", "珍珠白", "原厂黄", "原厂蓝", "原厂蓝", "原厂黑", "深海蓝", "原厂白", "天蓝", "天蓝" };
+    static readonly string[] Factory = { "极光绿", "深海蓝", "珍珠白", "钢蓝", "珍珠白", "原厂紫灰", "珍珠白", "珍珠白", "原厂黄", "原厂蓝", "原厂蓝", "原厂黑", "深海蓝", "原厂白", "天蓝", "天蓝", "深海蓝" };
     public static string DisplayName => Index == 0
         ? (CarChoice.UseImported ? "原厂色" : Factory[CarChoice.Index]) : Name;
     public static Color Color => Colors[Index];
@@ -48,7 +48,7 @@ public static class CarPaint {
         Color.black, Color.black, Color.black, Color.black, Color.black, Color.black,
         Color.black, Color.black,
         new Color(1.0f, 0.669f, 0.007f), Color.black,
-        new Color(0.0072f, 0.1483f, 0.5094f), Color.black, new Color(0.02f, 0.10f, 0.35f), Color.black, Color.black, new Color(0.17f, 0.42f, 0.75f) };
+        new Color(0.0072f, 0.1483f, 0.5094f), Color.black, new Color(0.02f, 0.10f, 0.35f), Color.black, Color.black, new Color(0.17f, 0.42f, 0.75f), Color.black };
     public static void Next() => Index = Index + 1;
 
     // the paint materials of a car: instances, so recolouring one car leaves the model asset alone
