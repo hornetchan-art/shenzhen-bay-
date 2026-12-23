@@ -614,7 +614,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
             Debug.LogWarning($"TheHenderson FBX rejected (size {b0.size})"); Destroy(holder.gameObject); return;
         }
-        inst.transform.localScale = Vector3.one * sc;
+        // Multiply, never assign: FBX roots can carry a unit scale (100 for
+        // cm exports - Henderson/Ping An). b0 was measured WITH that scale,
+        // so assigning sc alone shrank both towers to 1/100 height
+        // (1.9 m / 6.0 m, invisible on device; autoshot log 2026-12-23).
+        inst.transform.localScale = inst.transform.localScale * sc;
         var b1 = Measure();
         var cLocal = holder.InverseTransformPoint(b1.center);
         var minLocal = holder.InverseTransformPoint(b1.min);
@@ -688,7 +692,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
             Debug.LogWarning($"{holderName} model rejected (size {b0.size})"); Destroy(holder.gameObject); return;
         }
-        inst.transform.localScale = Vector3.one * sc;
+        // Multiply, never assign: FBX roots can carry a unit scale (100 for
+        // cm exports - Henderson/Ping An). b0 was measured WITH that scale,
+        // so assigning sc alone shrank both towers to 1/100 height
+        // (1.9 m / 6.0 m, invisible on device; autoshot log 2026-12-23).
+        inst.transform.localScale = inst.transform.localScale * sc;
         var b1 = Measure();
         // centre the footprint on the site and stand the base on the ground, in holder space
         var cLocal = holder.InverseTransformPoint(b1.center);
