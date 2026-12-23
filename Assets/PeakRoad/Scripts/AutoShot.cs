@@ -441,7 +441,7 @@ public partial class AutoShot : MonoBehaviour {
             // the Bank of China Tower and the south-east one behind a
             // teal OSM tower; both filled the frame and hid Henderson
             // (autoshot 2026-12-23)
-            cam.transform.position = peak.TransformPoint(new Vector3(230f, 80f, 1750f));
+            cam.transform.position = peak.TransformPoint(new Vector3(430f, 180f, 1600f));
             cam.transform.LookAt(peak.TransformPoint(new Vector3(230f, 95f, 1390f)));
             yield return Frames(6);
             yield return Shot(dir, "ground_23_henderson_ground", game, log, clock);
