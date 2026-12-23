@@ -147,6 +147,16 @@ public class SmokeTest : MonoBehaviour {
                 : paint.color.r > 0.3f && paint.color.g < 0.2f);
             detail += $" {ci}:{CarChoice.Names[ci]} paint={(paint != null ? paint.name : "null")} recoloured={recoloured}";
             cars &= paint != null && recoloured;
+            if (ci == CarChoice.SkyBlueIndex) {
+                // glass split into its own dark reflective material (fix49),
+                // never the paint material, so recolour cannot touch it
+                bool glass = false;
+                foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && m.name == "GlassTint" && m != paint) glass = true;
+                detail += $" skyblueGlass={glass}";
+                cars &= glass;
+            }
             Object.Destroy(inst);
         }
         CarPaint.Index = keepPaint;

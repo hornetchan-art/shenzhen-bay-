@@ -938,14 +938,20 @@ public static class ImportedCar {
                     float metallic = Mathf.Clamp01(FloatOf(src, 0f, "_Metallic", "metallicFactor"));
                     float smooth = src.HasProperty("_Smoothness") ? src.GetFloat("_Smoothness")
                         : 1f - FloatOf(src, 1f, "_Roughness", "roughnessFactor");
-                    m = Urp.Lit(col, metallic, Mathf.Clamp01(smooth));
-                    m.name = src.name;
                     var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex");
-                    if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
                     var nrm = TexOf(src, "normalTexture", "_BumpMap");
-                    if (nrm != null && m.HasProperty("_BumpMap")) {
-                        m.SetTexture("_BumpMap", nrm); m.EnableKeyword("_NORMALMAP");
-                    }
+                    // LitNormal template carries the _NORMALMAP variant into
+                    // the build; enabling it on plain UrpLit rendered the
+                    // Henderson solid magenta on device (fix48)
+                    m = nrm != null
+                        ? Urp.LitNormal(col, metallic, Mathf.Clamp01(smooth), nrm)
+                        : Urp.Lit(col, metallic, Mathf.Clamp01(smooth));
+                    m.name = src.name;
+                    if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                    Debug.Log($"ConvertOriginalMaterials {src.name}: shader={m.shader.name} " +
+                              $"baseTex={(tex != null ? tex.width + "x" + tex.height : "none")} " +
+                              $"normal={(nrm != null ? nrm.width + "x" + nrm.height : "none")} " +
+                              $"metallic={metallic:0.00} smooth={smooth:0.00}");
                     if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);   // glTF double-sided
                     cache[src] = m;
                 }
