@@ -919,6 +919,42 @@ public static class ImportedCar {
         return fallback;
     }
 
+    // Original-appearance conversion for a bundled landmark GLB (Henderson,
+    // lan 2026-12-23: 原文件直接进游戏, no processing): glTFast shader-graph
+    // variants are stripped in the player (magenta), so each material is
+    // re-hosted on URP Lit carrying the SAME base colour, base-colour /
+    // normal / metallic-roughness textures and metallic/smoothness values
+    // from the file. No tint, no paint mask, no smoothness boost.
+    public static void ConvertOriginalMaterials(Transform root) {
+        if (root == null) return;
+        var cache = new Dictionary<Material, Material>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+            var ms = r.sharedMaterials; bool changed = false;
+            for (int i = 0; i < ms.Length; i++) {
+                if (ms[i] == null) continue;
+                if (!cache.TryGetValue(ms[i], out var m)) {
+                    var src = ms[i];
+                    ColOf(src, out var col, "_BaseColor", "_Color", "baseColorFactor");
+                    float metallic = Mathf.Clamp01(FloatOf(src, 0f, "_Metallic", "metallicFactor"));
+                    float smooth = src.HasProperty("_Smoothness") ? src.GetFloat("_Smoothness")
+                        : 1f - FloatOf(src, 1f, "_Roughness", "roughnessFactor");
+                    m = Urp.Lit(col, metallic, Mathf.Clamp01(smooth));
+                    m.name = src.name;
+                    var tex = TexOf(src, "baseColorTexture", "_BaseMap", "_MainTex");
+                    if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                    var nrm = TexOf(src, "normalTexture", "_BumpMap");
+                    if (nrm != null && m.HasProperty("_BumpMap")) {
+                        m.SetTexture("_BumpMap", nrm); m.EnableKeyword("_NORMALMAP");
+                    }
+                    if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);   // glTF double-sided
+                    cache[src] = m;
+                }
+                ms[i] = m; changed = true;
+            }
+            if (changed) r.sharedMaterials = ms;
+        }
+    }
+
     static Material ConvertGlbMaterial(Material src) {
         string n = src.name.ToLowerInvariant();
         ColOf(src, out var col, "_BaseColor", "_Color", "baseColorFactor");

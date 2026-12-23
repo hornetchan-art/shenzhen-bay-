@@ -552,54 +552,45 @@ public partial class PeakRoadGame : MonoBehaviour {
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
-        // Hunyuan 500k textured model + transparent glass shell (lan: 直接加一层透明玻璃).
-        BuildLandmarkTower("henderson_tower", "TheHenderson", 230.0f, 1390.0f, 190f, 15f);
-        DressHenderson();
+        // Original Hunyuan GLB as-is (lan 2026-12-23: 原文件直接进游戏, no
+        // processing): glTFast load like the bundled Valkyrie, original
+        // materials/textures untouched, only scale/position. The processed
+        // FBX + Unlit tint + glass shell rendered white on device (fix44).
+        LoadHendersonOriginal(230.0f, 1390.0f, 190f, 15f);
     }
 
-    void DressHenderson() {
-        var holder = (world != null ? world.PeakRoot : transform).Find("TheHenderson");
-        if (holder == null) return;
-        var tex = Resources.Load<Texture2D>("henderson_tex");
-        // Unlit textured (lan device fix37: whole tower black with flickering
-        // speckles): the Hunyuan FBX normals/winding light black under Lit,
-        // while the texture itself is blue-grey glass with its own shading.
-        foreach (var r in holder.GetComponentsInChildren<Renderer>()) {
-            var m = Urp.Unlit(new Color(0.62f, 0.76f, 0.95f), tex);   // fix45: was HDR-bright tint, tower blew out white on device
-            r.sharedMaterials = new[] { m };
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    static GLTFast.GltfImport hendersonGltf;   // keep alive: owns meshes/materials
+    async void LoadHendersonOriginal(float East, float North, float Height, float fallbackGroundY) {
+        var asset = Resources.Load<TextAsset>("henderson_tower_glb");
+        if (asset == null) { Debug.LogWarning("TheHenderson GLB missing"); return; }
+        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        var holder = new GameObject("TheHenderson").transform;
+        holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        holder.localPosition = new Vector3(East, groundY, North);
+        var gltf = new GLTFast.GltfImport();
+        if (!await gltf.Load(asset.bytes)) { Debug.LogWarning("TheHenderson GLB parse failed"); return; }
+        hendersonGltf = gltf;
+        if (!await gltf.InstantiateMainSceneAsync(holder)) { Debug.LogWarning("TheHenderson GLB scene failed"); return; }
+        ImportedCar.ConvertOriginalMaterials(holder);   // shader re-host only, original look untouched
+        var rends = holder.GetComponentsInChildren<Renderer>();
+        if (rends.Length == 0) { Debug.LogWarning("TheHenderson GLB has no renderers"); return; }
+        Bounds Measure() { var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds); return bb; }
+        var b0 = Measure();
+        float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
+        if (sc <= 0f || float.IsInfinity(sc)) { Debug.LogWarning($"TheHenderson GLB rejected (size {b0.size})"); return; }
+        // scale about the holder origin, then centre footprint / stand base on ground
+        foreach (Transform child in holder) {
+            child.localPosition *= sc;
+            child.localScale *= sc;
         }
-        var shellAsset = Resources.Load<GameObject>("henderson_glass_shell");
-        if (shellAsset == null) return;
-        var shell = Instantiate(shellAsset);
-        shell.name = "HendersonGlassShell";
-        shell.transform.SetParent(holder, false);
-        // shell FBX is already 190 m, base-centre origin, XY x1.018 proud of tower;
-        // align its footprint centre/base with the tower instance inside holder
-        var tower = holder.GetChild(0);
-        shell.transform.localPosition = tower.localPosition;
-        shell.transform.localRotation = tower.localRotation;
-        shell.transform.localScale = tower.localScale * 1.02f;   // proud of the tower: no z-fight flicker
-        // non-metallic: metallic 0.9 reflected the black realtime probe as speckles
-        var glass = Urp.Lit(new Color(0.55f, 0.72f, 0.95f, 0.06f), 0f, 0.92f);
-        glass.SetFloat("_Surface", 1f); glass.SetFloat("_Blend", 0f);
-        // fix45 root cause of white tower: Src/Dst blend were never set, so the
-        // shell blended One/Zero = opaque pale shell hiding the textured tower
-        glass.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        glass.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-        glass.SetInt("_ZWrite", 0); glass.SetFloat("_Cull", 2f);
-        glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        glass.renderQueue = 3010;
-        foreach (var r in shell.GetComponentsInChildren<Renderer>()) {
-            r.sharedMaterials = new[] { glass };
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-        }
-        foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
-        var lod = holder.gameObject.AddComponent<HendersonLod>();
-        lod.Shell = shell;
-        // no realtime reflection probe: it captured black and speckled the shell
-        Debug.Log("TheHenderson: textured tower + transparent glass shell (alpha 0.06) + LOD");
+        var b1 = Measure();
+        var cLocal = holder.InverseTransformPoint(b1.center);
+        var minLocal = holder.InverseTransformPoint(b1.min);
+        foreach (Transform child in holder)
+            child.localPosition += new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
+        foreach (var col in holder.GetComponentsInChildren<Collider>()) Destroy(col);
+        holder.gameObject.AddComponent<HendersonLod>();
+        Debug.Log($"TheHenderson: original GLB at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length}");
     }
 
     // sink: bury the model's base this far below ground (the BOC model's white stone
@@ -1780,9 +1771,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     public float RouteLength => track != null ? track.Length : 0f;
 }
 
-// Henderson distance LOD: hide glass shell far away, hide whole 500k tower very far.
+// Henderson distance LOD: hide the whole 500k tower very far away.
 public class HendersonLod : MonoBehaviour {
-    public GameObject Shell;
     float next;
     void Update() {
         if (Time.time < next) return;
@@ -1790,9 +1780,7 @@ public class HendersonLod : MonoBehaviour {
         var cam = Camera.main;
         if (cam == null) return;
         float d = Vector3.Distance(cam.transform.position, transform.position);
-        if (Shell != null) Shell.SetActive(d < 1800f);
         foreach (var r in GetComponentsInChildren<Renderer>(true))
-            if (Shell == null || !r.transform.IsChildOf(Shell.transform))
-                r.enabled = d < 6000f;
+            r.enabled = d < 6000f;
     }
 }
