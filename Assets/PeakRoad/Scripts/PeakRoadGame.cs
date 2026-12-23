@@ -552,50 +552,98 @@ public partial class PeakRoadGame : MonoBehaviour {
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
-        // Hunyuan 500k textured model + transparent glass shell (lan: 直接加一层透明玻璃).
-        BuildLandmarkTower("henderson_tower", "TheHenderson", 230.0f, 1390.0f, 190f, 15f);
-        DressHenderson();
+        // Original Hunyuan model/texture (lan 2026-12-23: 原文件直接进游戏):
+        // FBX geometry + the GLB's own base-colour JPG as a Unity asset,
+        // plain URP Lit template material assigned in code. The glTFast
+        // route rendered solid magenta on device in fix48 AND fix49
+        // (runtime shader-graph / normal-map variant stripping), and the
+        // processed FBX + Unlit tint + glass shell rendered white (fix44).
+        BuildHenderson(230.0f, 1390.0f, 190f, 15f);
+        // Ping An Finance Centre, Futian Shenzhen: 599 m, site
+        // 22.5333 N, 114.0577 E. Corridor coords derived from the BOC
+        // site (22.27917/114.16139 = 12528.7,-13364.2): dLat*110734,
+        // dLon*103067 -> (1843, 14776). STL (29,412 faces, miniworld3d)
+        // converted to FBX, opaque glass material in BuildLandmarkTower.
+        if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", 1843f, 14776f, 599f, 10f, worldFrame: true);
     }
 
-    void DressHenderson() {
-        var holder = (world != null ? world.PeakRoot : transform).Find("TheHenderson");
-        if (holder == null) return;
+    // Force a URP Lit material fully opaque and double-sided: alpha 1,
+    // surface type opaque, no blending, depth write, cull off, opaque queue.
+    static void ForceOpaque(Material m) {
+        var c = m.color; c.a = 1f; m.color = c;
+        if (m.HasProperty("_BaseColor")) { var b = m.GetColor("_BaseColor"); b.a = 1f; m.SetColor("_BaseColor", b); }
+        if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
+        if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+        if (m.HasProperty("_AlphaClip")) m.SetFloat("_AlphaClip", 0f);
+        if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", 1f);
+        if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", 0f);
+        if (m.HasProperty("_SrcBlendAlpha")) m.SetFloat("_SrcBlendAlpha", 1f);
+        if (m.HasProperty("_DstBlendAlpha")) m.SetFloat("_DstBlendAlpha", 0f);
+        if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 1f);
+        if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);
+        m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.DisableKeyword("_ALPHATEST_ON");
+        m.SetOverrideTag("RenderType", "Opaque");
+        m.renderQueue = 2000;
+    }
+
+    void BuildHenderson(float East, float North, float Height, float fallbackGroundY) {
+        var asset = Resources.Load<GameObject>("henderson_tower");
         var tex = Resources.Load<Texture2D>("henderson_tex");
-        // Unlit textured (lan device fix37: whole tower black with flickering
-        // speckles): the Hunyuan FBX normals/winding light black under Lit,
-        // while the texture itself is blue-grey glass with its own shading.
-        foreach (var r in holder.GetComponentsInChildren<Renderer>()) {
-            var m = Urp.Unlit(new Color(0.82f, 0.94f, 1.10f), tex);
-            r.sharedMaterials = new[] { m };
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        if (asset == null || tex == null) { Debug.LogWarning("TheHenderson FBX/texture missing"); return; }
+        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        var holder = new GameObject("TheHenderson").transform;
+        holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        holder.localPosition = new Vector3(East, groundY, North);
+        var inst = Instantiate(asset);
+        inst.transform.SetParent(holder, false);
+        var rends = inst.GetComponentsInChildren<Renderer>();
+        if (rends.Length == 0) { Debug.LogWarning("TheHenderson FBX has no renderers"); Destroy(holder.gameObject); return; }
+        Bounds Measure() { var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds); return bb; }
+        // FBX may import Y-up or Z-up: keep the orientation where the tower is tallest
+        Quaternion bestRot = Quaternion.identity; float bestRatio = 0f;
+        foreach (var r in new[] { Quaternion.identity, Quaternion.Euler(-90, 0, 0), Quaternion.Euler(0, 0, 90) }) {
+            inst.transform.localRotation = r;
+            var bb = Measure();
+            float ratio = bb.size.y / Mathf.Max(1e-6f, Mathf.Max(bb.size.x, bb.size.z));
+            if (ratio > bestRatio) { bestRatio = ratio; bestRot = r; }
         }
-        var shellAsset = Resources.Load<GameObject>("henderson_glass_shell");
-        if (shellAsset == null) return;
-        var shell = Instantiate(shellAsset);
-        shell.name = "HendersonGlassShell";
-        shell.transform.SetParent(holder, false);
-        // shell FBX is already 190 m, base-centre origin, XY x1.018 proud of tower;
-        // align its footprint centre/base with the tower instance inside holder
-        var tower = holder.GetChild(0);
-        shell.transform.localPosition = tower.localPosition;
-        shell.transform.localRotation = tower.localRotation;
-        shell.transform.localScale = tower.localScale * 1.02f;   // proud of the tower: no z-fight flicker
-        // non-metallic: metallic 0.9 reflected the black realtime probe as speckles
-        var glass = Urp.Lit(new Color(0.85f, 0.92f, 1.0f, 0.10f), 0f, 0.92f);
-        glass.SetFloat("_Surface", 1f); glass.SetFloat("_Blend", 0f);
-        glass.SetFloat("_ZWrite", 0f); glass.SetFloat("_Cull", 2f);
-        glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        glass.renderQueue = 3010;
-        foreach (var r in shell.GetComponentsInChildren<Renderer>()) {
-            r.sharedMaterials = new[] { glass };
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
+        inst.transform.localRotation = bestRot;
+        var b0 = Measure();
+        float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
+        if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
+            Debug.LogWarning($"TheHenderson FBX rejected (size {b0.size})"); Destroy(holder.gameObject); return;
         }
-        foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
-        var lod = holder.gameObject.AddComponent<HendersonLod>();
-        lod.Shell = shell;
-        // no realtime reflection probe: it captured black and speckled the shell
-        Debug.Log("TheHenderson: textured tower + transparent glass shell (alpha 0.06) + LOD");
+        inst.transform.localScale = Vector3.one * sc;
+        var b1 = Measure();
+        var cLocal = holder.InverseTransformPoint(b1.center);
+        var minLocal = holder.InverseTransformPoint(b1.min);
+        inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
+        foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+        // Original base-colour texture on the plain URP Lit template (the
+        // same variant every car/building uses, proven in the player).
+        // No normal/metallic-roughness maps: those runtime variants are
+        // what stripped to magenta. Matte glass: metallic 0, smoothness 0.5.
+        var mat = Urp.Lit(Color.white, 0f, 0.5f);
+        mat.name = "Henderson";
+        ForceOpaque(mat);
+        mat.SetTexture("_BaseMap", tex);
+        mat.mainTexture = tex;
+        foreach (var r in rends) {
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) ms[i] = mat;
+            r.sharedMaterials = ms;
+            r.enabled = true;
+            if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
+        }
+        // No distance LOD: frustum culling already skips the draw when the
+        // tower is off-screen. The old HendersonLod hid renderers when
+        // Camera.main was >30 km away - the car starts in Shenzhen (~34 km
+        // from Central), so the tower stayed hidden in the city editor's
+        // Hong Kong aerial view while the BOC next door showed (lan
+        // 2026-12-23: 中银修好了 其他看不到).
+        var bf = Measure();
+        Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")}");
     }
 
     // sink: bury the model's base this far below ground (the BOC model's white stone
@@ -604,14 +652,22 @@ public partial class PeakRoadGame : MonoBehaviour {
     // emerge from the ground, hiding the overlap. The model is scaled so the mast tip
     // stays Height above ground.)
     void BuildLandmarkTower(string resource, string holderName, float East, float North,
-                            float Height, float fallbackGroundY, float sink = 0f) {
+                            float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false) {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
         // Peak Road alone has no height grid, so use the same ground height in this frame
-        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        float groundY = worldFrame && world != null ? world.Ground(new Vector2(East, North))
+            : world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         var holder = new GameObject(holderName).transform;
-        holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        // worldFrame coords are corridor-world metres: the holder MUST hang
+        // under WorldRoot like everything else placed in world coordinates,
+        // or the floating-origin recentre (worldRoot.position = -origin)
+        // leaves it displaced by the origin (Ping An invisible on device
+        // fix53: unparented at (1843,14776) while the rendered city sat
+        // near Unity's origin, ~15 km away from its site).
+        if (worldFrame) { if (worldRoot != null) holder.SetParent(worldRoot, false); }
+        else holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY - sink, North);
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
@@ -641,20 +697,38 @@ public partial class PeakRoadGame : MonoBehaviour {
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
         // glass curtain-wall grid texture from Resources (FBX-embedded textures are unreliable;
         // boc_facade is the same facade_grid.png the IFC/ICC models were built with)
+        // Opaque, double-sided landmark materials (lan device photo
+        // 2026-12-23: BOC glass panels looked transparent, truss showing
+        // through). The BOC glass is 8 single-sided sheet polygons, so
+        // back-face culling made whole triangular panels vanish from some
+        // angles; FBX-imported materials can also arrive transparent.
+        // Rebuild every slot on the plain URP Lit template: alpha 1,
+        // surface opaque, depth write on, cull off. Colour preserved,
+        // glass/roof slots get the facade grid texture.
         var tex = Resources.Load<Texture2D>("boc_facade");
-        if (tex != null) foreach (var r in rends) {
-            var ms = r.sharedMaterials; bool changed = false;
+        foreach (var r in rends) {
+            var ms = r.sharedMaterials;
             for (int i = 0; i < ms.Length; i++) {
-                if (ms[i] == null) continue;
-                var nm = ms[i].name;
-                if (nm.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    nm.IndexOf("Roof", System.StringComparison.OrdinalIgnoreCase) >= 0) {
-                    ms[i] = new Material(ms[i]) { mainTexture = tex }; changed = true;
-                }
+                var src = ms[i];
+                var nm = src != null ? src.name : "";
+                bool glass = nm.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             nm.IndexOf("Roof", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
+                if (glass && col.a < 0.99f) col = new Color(0.54f, 0.64f, 0.70f, 1f);
+                col.a = 1f;
+                var m = Urp.Lit(col, glass ? 0.1f : 0f, glass ? 0.85f : 0.4f);
+                m.name = nm;
+                ForceOpaque(m);
+                if (glass && tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                else if (src != null && src.mainTexture != null) { m.SetTexture("_BaseMap", src.mainTexture); m.mainTexture = src.mainTexture; }
+                ms[i] = m;
             }
-            if (changed) r.sharedMaterials = ms;
+            r.sharedMaterials = ms;
+            r.enabled = true;
+            if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
-        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
+        var bf = Measure();
+        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")} renderers {rends.Length}");
     }
 
     GameObject BuildHypercar() {
@@ -1776,19 +1850,6 @@ public partial class PeakRoadGame : MonoBehaviour {
     public float RouteLength => track != null ? track.Length : 0f;
 }
 
-// Henderson distance LOD: hide glass shell far away, hide whole 500k tower very far.
-public class HendersonLod : MonoBehaviour {
-    public GameObject Shell;
-    float next;
-    void Update() {
-        if (Time.time < next) return;
-        next = Time.time + 0.5f;
-        var cam = Camera.main;
-        if (cam == null) return;
-        float d = Vector3.Distance(cam.transform.position, transform.position);
-        if (Shell != null) Shell.SetActive(d < 1800f);
-        foreach (var r in GetComponentsInChildren<Renderer>(true))
-            if (Shell == null || !r.transform.IsChildOf(Shell.transform))
-                r.enabled = d < 6000f;
-    }
-}
+// (HendersonLod removed 2026-12-23: it hid the tower whenever Camera.main
+// was >30 km away, which is the normal state with the car in Shenzhen -
+// frustum culling alone is the right visibility test for a landmark.)

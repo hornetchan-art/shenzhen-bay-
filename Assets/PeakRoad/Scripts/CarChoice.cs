@@ -81,7 +81,16 @@ public static class CarChoice {
         Material For(string name) {
             if (cache.TryGetValue(name, out var m)) return m;
             string n = name.ToLowerInvariant();
-            if (n.Contains("glass")) m = Urp.CarGlass();
+            if (n.Contains("glass") && ci == SkyBlueIndex) {
+                // lan fix48 device: 90% good, 换个玻璃 - the glass faces are
+                // split into their own GlassTint slot offline; darker,
+                // reflective tinted glass (opaque: the fused low-UV body has
+                // no interior, transparent glass would show the hollow shell).
+                // Paint recolour stays on the paint-mask body material only.
+                m = Urp.Lit(new Color(0.012f, 0.020f, 0.030f), 0.9f, 0.95f);
+                m.name = "GlassTint";
+            }
+            else if (n.Contains("glass")) m = Urp.CarGlass();
             else if (n.Contains("cockpit")) m = CockpitMaterial(n);
             else m = mat;
             cache[name] = m;

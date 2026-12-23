@@ -147,9 +147,35 @@ public class SmokeTest : MonoBehaviour {
                 : paint.color.r > 0.3f && paint.color.g < 0.2f);
             detail += $" {ci}:{CarChoice.Names[ci]} paint={(paint != null ? paint.name : "null")} recoloured={recoloured}";
             cars &= paint != null && recoloured;
+            if (ci == CarChoice.SkyBlueIndex) {
+                // glass split into its own dark reflective material (fix49),
+                // never the paint material, so recolour cannot touch it
+                bool glass = false;
+                foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && m.name == "GlassTint" && m != paint) glass = true;
+                detail += $" skyblueGlass={glass}";
+                cars &= glass;
+            }
             Object.Destroy(inst);
         }
         CarPaint.Index = keepPaint;
+        // Henderson magenta regression (fix48/fix49): FBX + original texture
+        // asset on the plain URP Lit template, no normal-map keyword
+        var hFbx = Resources.Load<GameObject>("henderson_tower");
+        var hTex = Resources.Load<Texture2D>("henderson_tex");
+        var hMat = Urp.Lit(Color.white, 0f, 0.5f);
+        bool henderson = hFbx != null && hTex != null
+            && hMat.shader.name == "Universal Render Pipeline/Lit"
+            && !hMat.IsKeywordEnabled("_NORMALMAP");
+        detail += $" hendersonFbx={hFbx != null} hendersonTex={(hTex != null ? hTex.width + "x" + hTex.height : "null")} hendersonShader={hMat.shader.name}";
+        cars &= henderson;
+        // Ping An Finance Centre FBX must load (invisible fix53 was the
+        // unparented holder vs floating origin, not the asset)
+        var pFbx = Resources.Load<GameObject>("pingan_tower");
+        int pRends = pFbx != null ? pFbx.GetComponentsInChildren<Renderer>(true).Length : 0;
+        detail += $" pinganFbx={pFbx != null} pinganRenderers={pRends}";
+        cars &= pFbx != null && pRends > 0;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;
     }

@@ -33,6 +33,22 @@ public static class Urp {
         return m;
     }
 
+    // URP Lit with a normal map. The _NORMALMAP variant must exist on a
+    // template material in Resources or the player build strips it and the
+    // mesh renders solid magenta (Henderson fix48: ConvertOriginalMaterials
+    // enabled _NORMALMAP on a plain UrpLit copy, no included material used
+    // that variant, whole tower pink on device). Same pattern as _EMISSION
+    // surviving via the LampHead template.
+    public static Material LitNormal(Color c, float metallic, float smooth, Texture normal) {
+        var m = new Material(Template("UrpLitNormal", "Universal Render Pipeline/Lit")) { color = c };
+        m.SetFloat("_Metallic", metallic); m.SetFloat("_Smoothness", smooth);
+        if (normal != null && m.HasProperty("_BumpMap")) {
+            m.SetTexture("_BumpMap", normal);
+            m.EnableKeyword("_NORMALMAP");
+        } else m.DisableKeyword("_NORMALMAP");
+        return m;
+    }
+
     // unlit colour, optionally textured (photos that already contain their light)
     public static Material Unlit(Color c, Texture tex = null) {
         var m = new Material(Template("UrpUnlit", "Universal Render Pipeline/Unlit")) { color = c };

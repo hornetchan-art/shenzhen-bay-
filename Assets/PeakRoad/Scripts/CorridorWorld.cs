@@ -1549,6 +1549,12 @@ public partial class CorridorWorld : MonoBehaviour {
                 AddCollider(pts, baseY, top);
                 continue;
             }
+            // Ping An Finance Centre: STL landmark model stands here
+            // (corridor 1843,14776), OSM original not drawn, stays solid
+            if (h >= 50f && (centre - new Vector2(1843f, 14776f)).sqrMagnitude < 70f * 70f) {
+                AddCollider(pts, baseY, top);
+                continue;
+            }
             // a footprint over a tunnel/bridge carriageway (the portal/ventilation
             // building at a tunnel mouth, drawn from a base at road level) would
             // wall the entrance shut, visually and as a collider: skip it whole
