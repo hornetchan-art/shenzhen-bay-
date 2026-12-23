@@ -437,10 +437,11 @@ public partial class AutoShot : MonoBehaviour {
         var peak = game.World != null ? game.World.PeakRoot : null;
         if (peak != null) {
             phase = "ground_23_henderson_ground";
-            // from the south-east (Murray Road side): the old south-west
-            // camera sat behind the Bank of China Tower, which filled the
-            // frame and hid Henderson (autoshot 2026-12-23)
-            cam.transform.position = peak.TransformPoint(new Vector3(470f, 70f, 1230f));
+            // from the harbour (north): the south-west camera sat behind
+            // the Bank of China Tower and the south-east one behind a
+            // teal OSM tower; both filled the frame and hid Henderson
+            // (autoshot 2026-12-23)
+            cam.transform.position = peak.TransformPoint(new Vector3(230f, 80f, 1750f));
             cam.transform.LookAt(peak.TransformPoint(new Vector3(230f, 95f, 1390f)));
             yield return Frames(6);
             yield return Shot(dir, "ground_23_henderson_ground", game, log, clock);
