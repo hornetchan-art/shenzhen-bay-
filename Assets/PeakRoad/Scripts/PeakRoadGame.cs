@@ -636,8 +636,14 @@ public partial class PeakRoadGame : MonoBehaviour {
             r.enabled = true;
             if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
-        holder.gameObject.AddComponent<HendersonLod>();
-        Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height}");
+        // No distance LOD: frustum culling already skips the draw when the
+        // tower is off-screen. The old HendersonLod hid renderers when
+        // Camera.main was >30 km away - the car starts in Shenzhen (~34 km
+        // from Central), so the tower stayed hidden in the city editor's
+        // Hong Kong aerial view while the BOC next door showed (lan
+        // 2026-12-23: 中银修好了 其他看不到).
+        var bf = Measure();
+        Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")}");
     }
 
     // sink: bury the model's base this far below ground (the BOC model's white stone
@@ -654,7 +660,14 @@ public partial class PeakRoadGame : MonoBehaviour {
         float groundY = worldFrame && world != null ? world.Ground(new Vector2(East, North))
             : world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         var holder = new GameObject(holderName).transform;
-        if (!worldFrame) holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        // worldFrame coords are corridor-world metres: the holder MUST hang
+        // under WorldRoot like everything else placed in world coordinates,
+        // or the floating-origin recentre (worldRoot.position = -origin)
+        // leaves it displaced by the origin (Ping An invisible on device
+        // fix53: unparented at (1843,14776) while the rendered city sat
+        // near Unity's origin, ~15 km away from its site).
+        if (worldFrame) { if (worldRoot != null) holder.SetParent(worldRoot, false); }
+        else holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY - sink, North);
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
@@ -714,7 +727,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             r.enabled = true;
             if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
-        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
+        var bf = Measure();
+        Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")} renderers {rends.Length}");
     }
 
     GameObject BuildHypercar() {
@@ -1836,18 +1850,6 @@ public partial class PeakRoadGame : MonoBehaviour {
     public float RouteLength => track != null ? track.Length : 0f;
 }
 
-// Henderson distance LOD: hide only beyond any map view (30 km).
-// Was 6 km; lan reported the tower missing on device (2026-12-23), and
-// the editor aerial camera / frame offsets must never trip this.
-public class HendersonLod : MonoBehaviour {
-    float next;
-    void Update() {
-        if (Time.time < next) return;
-        next = Time.time + 0.5f;
-        var cam = Camera.main;
-        if (cam == null) return;
-        float d = Vector3.Distance(cam.transform.position, transform.position);
-        foreach (var r in GetComponentsInChildren<Renderer>(true))
-            r.enabled = d < 30000f;
-    }
-}
+// (HendersonLod removed 2026-12-23: it hid the tower whenever Camera.main
+// was >30 km away, which is the normal state with the car in Shenzhen -
+// frustum culling alone is the right visibility test for a landmark.)

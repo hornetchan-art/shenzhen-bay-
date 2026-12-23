@@ -170,6 +170,12 @@ public class SmokeTest : MonoBehaviour {
             && !hMat.IsKeywordEnabled("_NORMALMAP");
         detail += $" hendersonFbx={hFbx != null} hendersonTex={(hTex != null ? hTex.width + "x" + hTex.height : "null")} hendersonShader={hMat.shader.name}";
         cars &= henderson;
+        // Ping An Finance Centre FBX must load (invisible fix53 was the
+        // unparented holder vs floating origin, not the asset)
+        var pFbx = Resources.Load<GameObject>("pingan_tower");
+        int pRends = pFbx != null ? pFbx.GetComponentsInChildren<Renderer>(true).Length : 0;
+        detail += $" pinganFbx={pFbx != null} pinganRenderers={pRends}";
+        cars &= pFbx != null && pRends > 0;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;
     }

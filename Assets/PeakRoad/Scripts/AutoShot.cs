@@ -442,6 +442,34 @@ public partial class AutoShot : MonoBehaviour {
             yield return Frames(6);
             yield return Shot(dir, "ground_23_henderson_ground", game, log, clock);
         }
+        // Ping An Finance Centre ground view (corridor world 1843/14776,
+        // 599 m): world coords go through the CorridorWorld transform,
+        // which hangs under WorldRoot (floating origin). Invisible on
+        // device in fix53 because its holder was unparented.
+        if (game.World != null) {
+            phase = "ground_24_pingan_ground";
+            var wt = game.World.transform;
+            cam.transform.position = wt.TransformPoint(new Vector3(1450f, 90f, 14250f));
+            cam.transform.LookAt(wt.TransformPoint(new Vector3(1843f, 280f, 14776f)));
+            yield return Frames(6);
+            yield return Shot(dir, "ground_24_pingan_ground", game, log, clock);
+        }
+        // landmark visibility evidence in the log (parent chain, world
+        // bounds, renderer enabled) for the invisible-tower reports
+        foreach (var nm in new[] { "TheHenderson", "PingAnFinanceCentre", "BankOfChinaTower" }) {
+            var go = GameObject.Find(nm);
+            if (go == null) { log.WriteLine($"landmark {nm}: NOT FOUND"); continue; }
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            string b = "no-renderers"; int en = 0;
+            if (rs.Length > 0) {
+                var bb = rs[0].bounds;
+                foreach (var r in rs) { bb.Encapsulate(r.bounds); if (r.enabled) en++; }
+                b = $"centre={bb.center} size={bb.size}";
+            }
+            string chain = go.name; var p = go.transform.parent;
+            while (p != null) { chain += " < " + p.name; p = p.parent; }
+            log.WriteLine($"landmark {nm}: {b} renderers={rs.Length} enabled={en} chain={chain}");
+        }
         game.enabled = true;
     }
 
