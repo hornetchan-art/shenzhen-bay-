@@ -1,0 +1,463 @@
+Processor: Intel(R) Xeon(R) 6975P-C, 4 core(s) @ 3861 MHz 
+Available Memory: 15700 MB 
+Linux Kernel and distribution: Linux 7.0 Ubuntu 26.04 64bit
+System Language: C
+Keyboard Layout: us
+Selected window backend: x11 
+Mono path[0] = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/Managed'
+Mono config path = '/home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+Display 0 'screen': 1280x720 (primary device).
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Desktop is 1280 x 720 @ 0 Hz
+ATTENTION: default value of option vblank_mode overridden by environment.
+[Vulkan init] extensions: count=20
+[Vulkan init] extensions: name=VK_EXT_debug_report [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_utils [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_headless_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_layer_settings [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_colorspace [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group_creation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_physical_device_properties2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_surface_capabilities2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_portability_enumeration [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_protected_capabilities [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_wayland_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_xcb_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_xlib_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_LUNARG_direct_driver_loading [enabled=0, external=0]
+[Vulkan init] SelectPhysicalDevice requestedDeviceIndex=-1 xrDevice=(nil)
+[Vulkan init] Physical Device 0xb64c1d0 [0]: "llvmpipe (LLVM 22.1.2, 256 bits)" deviceType=1 vendorID=10005 deviceID=0
+Vulkan detection: 2
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path /home/runner/work/shenzhen-bay-/shenzhen-bay-/Build/Linux/ShenzhenBay_Data/UnitySubsystems
+Forcing GfxDevice: Vulkan
+GfxDevice: creating device client; kGfxThreadingModeClientWorkerNativeJobs
+[Vulkan init] extensions: count=20
+[Vulkan init] extensions: name=VK_EXT_debug_report [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_utils [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_headless_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_layer_settings [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_colorspace [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group_creation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_capabilities [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_physical_device_properties2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_surface_capabilities2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_portability_enumeration [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_surface_protected_capabilities [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_wayland_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_xcb_surface [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_xlib_surface [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_LUNARG_direct_driver_loading [enabled=0, external=0]
+[Vulkan init] SelectPhysicalDevice requestedDeviceIndex=-1 xrDevice=(nil)
+[Vulkan init] Physical Device 0xb959dd0 [0]: "llvmpipe (LLVM 22.1.2, 256 bits)" deviceType=1 vendorID=10005 deviceID=0
+[Vulkan init] Selected physical device 0xb959dd0
+[Vulkan init] Graphics queue count=1
+[Vulkan init] extensions: count=184
+[Vulkan init] extensions: name=VK_AMDX_shader_enqueue [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_ANDROID_external_memory_android_hardware_buffer [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_ARM_rasterization_order_attachment_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_4444_formats [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_attachment_feedback_loop_dynamic_state [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_attachment_feedback_loop_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_blend_operation_advanced [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_border_color_swizzle [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_calibrated_timestamps [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_color_write_enable [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_conditional_rendering [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_custom_border_color [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_debug_marker [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_bias_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_clip_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_clip_enable [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_depth_range_unrestricted [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_buffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_heap [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_descriptor_indexing [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_device_generated_commands [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_dynamic_rendering_unused_attachments [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_extended_dynamic_state3 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_external_memory_dma_buf [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_external_memory_host [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_fragment_shader_interlock [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_global_priority [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_global_priority_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_graphics_pipeline_library [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_hdr_metadata [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_host_image_copy [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_host_query_reset [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_2d_view_of_3d [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_robustness [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_sliced_view_of_3d [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_image_view_min_lod [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_index_type_uint8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_inline_uniform_block [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_legacy_vertex_attributes [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_line_rasterization [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_load_store_op_none [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_memory_budget [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_memory_priority [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_mesh_shader [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multi_draw [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multisampled_render_to_single_sampled [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_multisampled_render_to_swapchain [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_mutable_descriptor_type [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_nested_command_buffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_non_seamless_cube_map [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pageable_device_local_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_creation_cache_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_creation_feedback [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_library_group_handles [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_protected_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_pipeline_robustness [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_post_depth_coverage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitive_restart_index [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitive_topology_list_restart [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_primitives_generated_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_private_data [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_provoking_vertex [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_queue_family_foreign [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_rasterization_order_attachment_access [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_robustness2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_sample_locations [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_sampler_filter_minmax [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_scalar_block_layout [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_separate_stencil_usage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_atomic_float [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_atomic_float2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_demote_to_helper_invocation [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_image_atomic_int64 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_object [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_replicated_composites [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_stencil_export [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_subgroup_ballot [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_subgroup_vote [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_shader_viewport_index_layer [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_subgroup_size_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_swapchain_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_texel_buffer_alignment [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_tooling_info [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_transform_feedback [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_vertex_attribute_divisor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_vertex_input_dynamic_state [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_EXT_ycbcr_2plane_444_formats [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_ycbcr_image_arrays [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_EXT_zero_initialize_device_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_decorate_string [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_hlsl_functionality1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_GOOGLE_user_type [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_16bit_storage [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_8bit_storage [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_acceleration_structure [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_bind_memory2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_buffer_device_address [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_compute_shader_derivatives [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_cooperative_matrix [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_copy_commands2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_copy_memory_indirect [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_create_renderpass2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_dedicated_allocation [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_deferred_host_operations [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_depth_stencil_resolve [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_descriptor_update_template [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_address_commands [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_device_group [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_draw_indirect_count [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_driver_properties [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_dynamic_rendering [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_dynamic_rendering_local_read [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_fence_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_memory_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_external_semaphore_fd [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_format_feature_flags2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_get_memory_requirements2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_global_priority [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_image_format_list [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_imageless_framebuffer [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_incremental_present [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_index_type_uint8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_line_rasterization [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_load_store_op_none [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance1 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance10 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance11 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance2 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance3 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance4 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance5 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance6 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance7 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance8 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_maintenance9 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_map_memory2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_multiview [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_pipeline_library [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_push_descriptor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_query [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_pipeline [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_ray_tracing_position_fetch [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_relaxed_block_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_robustness2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_sampler_mirror_clamp_to_edge [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_sampler_ycbcr_conversion [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_separate_depth_stencil_layouts [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_atomic_int64 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_clock [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_draw_parameters [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_expect_assume [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float16_int8 [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float_controls [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_float_controls2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_integer_dot_product [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_maximal_reconvergence [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_non_semantic_info [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_quad_control [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_relaxed_extended_instruction [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_subgroup_extended_types [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_subgroup_rotate [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_terminate_invocation [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_shader_untyped_pointers [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_spirv_1_4 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_storage_buffer_storage_class [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain_maintenance1 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_swapchain_mutable_format [enabled=1, external=0]
+[Vulkan init] extensions: name=VK_KHR_synchronization2 [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_timeline_semaphore [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_unified_image_layouts [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_uniform_buffer_standard_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_variable_pointers [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_vertex_attribute_divisor [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_vulkan_memory_model [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_workgroup_memory_explicit_layout [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_KHR_zero_initialize_workgroup_memory [enabled=0, external=0]
+[Vulkan init] extensions: name=VK_NV_cooperative_matrix2 [enabled=0, external=0]
+Vulkan API version 1.1.0 (1.4.354 supported by driver, 1.1.0 requested)
+Vulkan vendor=[Unknown (ID=10005)] id=[10005]
+Vulkan renderer=[llvmpipe (LLVM 22.1.2, 256 bits)] id=[0]
+Vulkan device type 1
+Vulkan driverversion=[26.2.4 (0x06802004)] uint=[109060100]
+Vulkan driverLibraryString=[llvmpipe (13), Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)]
+Vulkan PSO: cache data not found [path=/tmp/DefaultCompany/shenzhen-bay-unity/vulkan_pso_cache.bin]
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+Forced to initialize FMOD to to the device driver's system output rate 48000, this may impact performance and/or give inconsistent experiences compared to selected sample rate 48000
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+FMOD failed to initialize the output device.: "Error initializing output device. " (60)
+FMOD failed to initialize any audio devices, running on emulated software output with no sound. Please check your audio drivers and/or hardware for malfunction.
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.059 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+requesting resize 1280 x 720
+resizing window to 1280 x 720
+Desktop is 1280 x 720 @ 0 Hz
+InitializeOrResetSwapChain 1280x720 hdr=0 samples=1
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+Could not fetch DPI for display (screen): Couldn't get DPI
+UnloadTime: 0.557209 ms
+LaunchArgs: -corridor -force-vulkan -autoshot-ground -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile /home/runner/work/shenzhen-bay-/shenzhen-bay-/shots/ground/player.log -autoshot /home/runner/work/shenzhen-bay-/shenzhen-bay-/shots/ground
+URP: HDR output available=False active=False flags=None
+AUTOSHOT start
+CorridorWorld: height grid 741 x 731 at 60 m
+CorridorWorld: ground raster 2221 x 2191 at 20 m, surface True
+CorridorWorld: 769 road continuations mitred
+CorridorWorld: 1137 bridge approach aprons + 2281 end caps = 3418/3418 bridge ends finished (scan rule: no square step)
+CorridorWorld: 16094 roads, 288016 segments, 179 road chunks, piers 5025 placed (798 moved, 484 sideways), 201 dropped; barriers (both sides) bridges 527.69 km drawn, 25.33 km not (another carriageway at their level), tunnels 182.04 / 6.68 km; 179 cap aprons (1616 of 9436 m2 drawn, the rest under other carriageways); 2463 deck ribbon vertices drawn lower; geometry 1272 ms (barrier tests 194 ms, deck order 122 ms, aprons 146 ms)
+Rails: 167543 sections (0 W-beam), instanced True
+Facades: 24 slices, arrays 24 x 1024 / 24 x 512
+Chunsun model: up=(270.00, 0.00, 0.00) raw (0.00, 0.01, 0.00) scale 33034.79
+Roads: 2382 ribbons, 73384 verts
+Props: 0 trees, 500 lamps
+Corridor: 9558 Shenzhen buildings in 114 chunks (3 suppressed for the 1:1 circuit), facades: village 732 res 4974 tower_res 1686 low_office 1203 office 963
+Corridor: lan's city placed (5 objects, 9558 buildings, 9558 with facades)
+CorridorWorld: baked surface 1702 + 304 chunks, 3196317 vertices, 3419491 triangles
+CorridorWorld: sea in 15391 strips
+GroundZones mask mean R 36 G 6 golfPx RGBA(0, 255, 0, 255)
+TreeModels: 24 variants (10/2/2/10), 86282 tris, parts 20 slices, impostors 192 slices 512 px
+TreeImpostors: 418 trees in 26 chunks (HD, 512 m, near grid 348 cells)
+SeaCircuit: 1 zone trees moved aside off the track
+GroundZones: plan-image zones, lake 0 tris, zone trees 418, offset -10802,13846
+GroundZones mat TerrainBlend shader PeakRoad/TerrainBlend rect (-8229.00, -4422.00, 13372.00, 8844.00) off (-10802.33, 13846.03, 0.00, 0.00) mask True
+CorridorWorld: BOC underground garage built (60 x 60, ramp from Garden Road)
+Corridor: Peak Road built, 19 guardrail openings at junctions
+CorridorWorld: 16954 Hong Kong buildings (2 over tunnel/bridge portals skipped), 3865 with a photomesh model (far), 3863 with measured colours; facades: tower_res 3088 village 4287 res 8539 office 856 low_office 182
+TreeImpostors: 92630 trees in 787 chunks (HD, 512 m, near grid 17406 cells)
+SeaCircuit: 51 street trees moved aside off the track
+TreeImpostors: 124389 trees in 1036 chunks (HD, 512 m, near grid 27817 cells)
+CorridorWorld: 17000 street lamps (instanced: True); skipped: other road 3094, under a deck 12, building 44, pier 58
+Rails: 109389 W-beam sections in 1588 lines
+RoadSigns: 5804 signs (direction 233, street 5190, speed 381; Shenzhen 3407, Hong Kong 2397), structures 6085 instances of 16 models (81 direction signs on gantries), panels 5804 in 726 cells; dropped road 0 building 0 deck 0 support 0 tunnel 0 water 0 photo 0 pier 5 bounds 0 barrier 2; own 7.6 MB; 912 ms (models + atlases 590 ms, read + check 304 ms, panel meshes 18 ms)
+Car model normalized: rawSize=(0.56, 0.28, 1.18) scale=4.0 finalSize=(2.24, 1.12, 4.68)
+PeakRoad: using BaySpeed car 极光绿跑, colour 原厂色
+BankOfChinaTower: at E143.3 N1292.3 ground 8.2 m sink 12 m, up=(0.00, 0.00, 0.00) raw (74.08, 368.11, 80.08) scale 1.031 worldCentre (12510.71, 159.65, -13375.43) worldSize (76.35, 379.40, 82.54) parent PeakFrame renderers 5
+TwoIFC: at E-85.5 N1937.8 ground 0.2 m sink 0 m, up=(0.00, 0.00, 0.00) raw (86.10, 415.67, 86.10) scale 0.999 worldCentre (12281.44, 183.62, -12730.17) worldSize (86.04, 415.40, 86.05) parent PeakFrame renderers 3
+ICC: at E17.5 N3974.2 ground 1.0 m sink 0 m, up=(0.00, 0.00, 0.00) raw (92.09, 484.42, 124.15) scale 0.999 worldCentre (12382.89, 223.15, -10693.77) worldSize (92.01, 484.00, 124.04) parent PeakFrame renderers 5
+TheHenderson: FBX at E230 N1390 ground 4.3 m raw (0.35, 1.16, 0.28) scale 163.738 renderers 1 tex 4096x4096 worldCentre (12597.16, 73.17, -13277.46) worldSize (57.74, 190.00, 45.38) parent PeakFrame
+PingAnFinanceCentre: at E1843 N14776 ground -6.3 m sink 0 m, up=(270.00, 0.00, 0.00) raw (32.00, 170.01, 32.00) scale 3.523 worldCentre (1843.00, 293.16, 14776.00) worldSize (112.74, 599.00, 112.74) parent WorldRoot renderers 1
+URP: 30 Standard materials converted to URP Lit
+PeakRoad: track 27103 pts 54199 m, scene built in 12539 ms
+TreeImpostors: 10039 trees in 24 chunks
+NearScenery: 128 buildings
+NearScenery: 10039 trees, built in 63 ms
+AUTOSHOT watchdog frames=18 phase=rendered camera Main Camera
+PeakRoad: preloaded 0 photomesh tiles in 3090 ms
+Traffic: 110 cars (pool 220, density 中), 76325 spawn points, 11465 junction points
+SeaCircuit road-bridge standard: lap 4285 m, 400 samples, deck +5.55 m, parapet 0.85 m + railing at edge+0.345, crossing samples 8, solid piers 140 at ~64 m spans, railing sections 2609, deck y -12.8, west pit lane samples 156..192, parking x842..892 z-834..-786 east of west road, T-junction entry x782..842 z-820..-808 flared mouth, east facilities removed, west ramp (820,-728)->(848,-740)->merge sample 152 len 211 m grade 6.2%
+AUTOSHOT ready after 20 s, frame 20
+AUTOSHOT frame 21 t=36s dt=13.72s
+AUTOSHOT watchdog frames=22 phase=update done
+AUTOSHOT frame 23 t=58s dt=10.28s
+AUTOSHOT watchdog frames=25 phase=rendered camera Main Camera
+AUTOSHOT frame 26 t=85s dt=8.61s
+AUTOSHOT watchdog frames=27 phase=shot read ground_01_lake_aerial
+AUTOSHOT ground_01_lake_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=27 wall=108s · 0 绘制 · 0.00M 三角 · 0 MB
+AUTOSHOT frame 28 t=111s dt=17.14s
+AUTOSHOT watchdog frames=31 phase=shot wait ground_02_coast_chunsun
+AUTOSHOT ground_02_coast_chunsun: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=31 wall=144s · 933 绘制 · 1.77M 三角 · 2002 MB
+AUTOSHOT frame 32 t=147s dt=18.05s
+AUTOSHOT ground_03_golf_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=35 wall=153s · 421 绘制 · 0.88M 三角 · 2014 MB
+AUTOSHOT watchdog frames=38 phase=rendered camera Main Camera
+AUTOSHOT frame 39 t=177s dt=10.62s
+AUTOSHOT watchdog frames=39 phase=shot read ground_04_lake_ground
+AUTOSHOT ground_04_lake_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=39 wall=195s · 829 绘制 · 1.53M 三角 · 2022 MB
+AUTOSHOT frame 40 t=198s dt=21.09s
+AUTOSHOT ground_05_stone_city: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=43 wall=209s · 477 绘制 · 1.26M 三角 · 2033 MB
+AUTOSHOT frame 47 t=224s dt=6.53s
+AUTOSHOT watchdog frames=47 phase=shot wait ground_06_sea_circuit_aerial
+AUTOSHOT ground_06_sea_circuit_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=47 wall=235s · 1831 绘制 · 3.30M 三角 · 2054 MB
+AUTOSHOT ground_07_sea_circuit_corner: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=51 wall=248s · 397 绘制 · 0.79M 三角 · 2058 MB
+AUTOSHOT frame 52 t=250s dt=6.63s
+AUTOSHOT watchdog frames=53 phase=rendered camera Main Camera
+AUTOSHOT ground_08_sea_circuit_bridge: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=55 wall=278s · 1066 绘制 · 2.10M 三角 · 2061 MB
+AUTOSHOT frame 56 t=280s dt=14.90s
+AUTOSHOT watchdog frames=58 phase=rendered camera Main Camera
+AUTOSHOT ground_09_sea_circuit_westramp: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=59 wall=293s · 245 绘制 · 0.97M 三角 · 2062 MB
+AUTOSHOT frame 62 t=301s dt=5.60s
+AUTOSHOT watchdog frames=63 phase=shot read ground_10_sea_circuit_infield
+AUTOSHOT ground_10_sea_circuit_infield: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=63 wall=316s · 552 绘制 · 1.04M 三角 · 2062 MB
+AUTOSHOT frame 66 t=323s dt=4.93s
+AUTOSHOT ground_11_sea_circuit_beach: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=67 wall=335s · 377 绘制 · 0.66M 三角 · 2065 MB
+AUTOSHOT frame 71 t=346s dt=4.00s
+AUTOSHOT watchdog frames=71 phase=shot wait ground_12_sea_circuit_tower
+AUTOSHOT ground_12_sea_circuit_tower: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=71 wall=351s · 743 绘制 · 1.37M 三角 · 2065 MB
+AUTOSHOT ground_13_sea_circuit_underbridge: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=75 wall=362s · 266 绘制 · 0.61M 三角 · 2066 MB
+AUTOSHOT frame 78 t=366s dt=2.16s
+AUTOSHOT ground_14_sea_circuit_parapet: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=79 wall=370s · 618 绘制 · 1.25M 三角 · 2066 MB
+AUTOSHOT watchdog frames=81 phase=rendered camera Main Camera
+AUTOSHOT frame 83 t=387s dt=7.25s
+AUTOSHOT ground_15_sea_circuit_westpitwall: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=83 wall=399s · 1469 绘制 · 3.24M 三角 · 2067 MB
+AUTOSHOT watchdog frames=86 phase=rendered camera Main Camera
+AUTOSHOT frame 87 t=413s dt=5.61s
+AUTOSHOT ground_16_sea_circuit_westpitlane: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=87 wall=422s · 477 绘制 · 0.84M 三角 · 2067 MB
+AUTOSHOT frame 90 t=433s dt=8.78s
+AUTOSHOT watchdog frames=90 phase=rendered camera Main Camera
+AUTOSHOT ground_17_sea_circuit_westparking: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=91 wall=457s · 391 绘制 · 0.97M 三角 · 2069 MB
+AUTOSHOT frame 92 t=459s dt=17.50s
+AUTOSHOT watchdog frames=93 phase=rendered camera Main Camera
+AUTOSHOT ground_18_sea_circuit_westall_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=95 wall=492s · 559 绘制 · 1.27M 三角 · 2069 MB
+AUTOSHOT frame 96 t=494s dt=17.51s
+AUTOSHOT watchdog frames=97 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=99 phase=shot read ground_19_sea_circuit_westramp_ground
+AUTOSHOT ground_19_sea_circuit_westramp_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=99 wall=530s · 532 绘制 · 0.77M 三角 · 2071 MB
+AUTOSHOT frame 100 t=532s dt=19.05s
+AUTOSHOT ground_20_sea_circuit_westpit_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=103 wall=548s · 376 绘制 · 1.15M 三角 · 2072 MB
+AUTOSHOT watchdog frames=105 phase=rendered camera Main Camera
+AUTOSHOT frame 106 t=558s dt=7.39s
+AUTOSHOT ground_21_sea_circuit_t1east_clean: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=107 wall=578s · 1243 绘制 · 2.88M 三角 · 2076 MB
+AUTOSHOT frame 108 t=581s dt=14.92s
+AUTOSHOT watchdog frames=110 phase=rendered camera Main Camera
+AUTOSHOT ground_22_sea_circuit_westparking_entry: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=111 wall=602s · 519 绘制 · 1.03M 三角 · 2076 MB
+AUTOSHOT frame 112 t=605s dt=12.05s
+AUTOSHOT watchdog frames=113 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=113 phase=rendered camera Main Camera
+AUTOSHOT frame 114 t=661s dt=56.36s
+AUTOSHOT watchdog frames=114 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=114 phase=rendered camera Main Camera
+AUTOSHOT frame 115 t=716s dt=55.18s
+AUTOSHOT watchdog frames=115 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=115 phase=rendered camera Main Camera
+AUTOSHOT frame 116 t=772s dt=56.23s
+AUTOSHOT watchdog frames=116 phase=rendered camera Main Camera
+AUTOSHOT watchdog frames=116 phase=rendered camera Main Camera
+AUTOSHOT frame 117 t=829s dt=56.71s
+AUTOSHOT watchdog frames=117 phase=shot wait ground_23_henderson_ground
+AUTOSHOT watchdog frames=117 phase=shot read ground_23_henderson_ground
+AUTOSHOT watchdog frames=117 phase=shot read ground_23_henderson_ground
+AUTOSHOT ground_23_henderson_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=117 wall=939s · 268 绘制 · 1.53M 三角 · 2083 MB
+AUTOSHOT frame 118 t=942s dt=112.63s
+AUTOSHOT ground_24_pingan_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=123 wall=942s · 135 绘制 · 0.31M 三角 · 2084 MB
+AUTOSHOT DONE
+ground_01_lake_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=27 wall=108s · 0 绘制 · 0.00M 三角 · 0 MB
+ground_02_coast_chunsun: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=31 wall=144s · 933 绘制 · 1.77M 三角 · 2002 MB
+ground_03_golf_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=35 wall=153s · 421 绘制 · 0.88M 三角 · 2014 MB
+ground_04_lake_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=39 wall=195s · 829 绘制 · 1.53M 三角 · 2022 MB
+ground_05_stone_city: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=43 wall=209s · 477 绘制 · 1.26M 三角 · 2033 MB
+ground_06_sea_circuit_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=47 wall=235s · 1831 绘制 · 3.30M 三角 · 2054 MB
+ground_07_sea_circuit_corner: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=51 wall=248s · 397 绘制 · 0.79M 三角 · 2058 MB
+ground_08_sea_circuit_bridge: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=55 wall=278s · 1066 绘制 · 2.10M 三角 · 2061 MB
+ground_09_sea_circuit_westramp: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=59 wall=293s · 245 绘制 · 0.97M 三角 · 2062 MB
+ground_10_sea_circuit_infield: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=63 wall=316s · 552 绘制 · 1.04M 三角 · 2062 MB
+ground_11_sea_circuit_beach: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=67 wall=335s · 377 绘制 · 0.66M 三角 · 2065 MB
+ground_12_sea_circuit_tower: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=71 wall=351s · 743 绘制 · 1.37M 三角 · 2065 MB
+ground_13_sea_circuit_underbridge: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=75 wall=362s · 266 绘制 · 0.61M 三角 · 2066 MB
+ground_14_sea_circuit_parapet: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=79 wall=370s · 618 绘制 · 1.25M 三角 · 2066 MB
+ground_15_sea_circuit_westpitwall: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=83 wall=399s · 1469 绘制 · 3.24M 三角 · 2067 MB
+ground_16_sea_circuit_westpitlane: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=87 wall=422s · 477 绘制 · 0.84M 三角 · 2067 MB
+ground_17_sea_circuit_westparking: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=91 wall=457s · 391 绘制 · 0.97M 三角 · 2069 MB
+ground_18_sea_circuit_westall_aerial: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=95 wall=492s · 559 绘制 · 1.27M 三角 · 2069 MB
+ground_19_sea_circuit_westramp_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=99 wall=530s · 532 绘制 · 0.77M 三角 · 2071 MB
+ground_20_sea_circuit_westpit_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=103 wall=548s · 376 绘制 · 1.15M 三角 · 2072 MB
+ground_21_sea_circuit_t1east_clean: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=107 wall=578s · 1243 绘制 · 2.88M 三角 · 2076 MB
+ground_22_sea_circuit_westparking_entry: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=111 wall=602s · 519 绘制 · 1.03M 三角 · 2076 MB
+ground_23_henderson_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=117 wall=939s · 268 绘制 · 1.53M 三角 · 2083 MB
+ground_24_pingan_ground: s=596.0 v=0.0 d=0.00 y=-19.9 state=Free cp=0 tiles=0/575 pending=0 trees=10039 onStruct=False routeOff=0 road=滨海大道 traffic=110 crashes=0 buildings=0/1542 rails=109389/283118 broken=0 frame=123 wall=942s · 135 绘制 · 0.31M 三角 · 2084 MB
+landmark TheHenderson: centre=(23861.16, 73.17, -26589.46) size=(57.74, 190.00, 45.38) renderers=1 enabled=1 chain=TheHenderson < PeakFrame < WorldRoot
+landmark PingAnFinanceCentre: centre=(13107.00, 293.16, 1464.00) size=(112.74, 599.00, 112.74) renderers=1 enabled=1 chain=PingAnFinanceCentre < WorldRoot
+landmark BankOfChinaTower: centre=(23774.71, 159.65, -26687.43) size=(76.36, 379.40, 82.54) renderers=5 enabled=5 chain=BankOfChinaTower < PeakFrame < WorldRoot
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+Vulkan PSO: No pipeline cache data available, skipping save to disk. Size[32]
