@@ -559,6 +559,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         // (runtime shader-graph / normal-map variant stripping), and the
         // processed FBX + Unlit tint + glass shell rendered white (fix44).
         BuildHenderson(230.0f, 1390.0f, 190f, 15f);
+        // Ping An Finance Centre, Futian Shenzhen: 599 m, site
+        // 22.5333 N, 114.0577 E. Corridor coords derived from the BOC
+        // site (22.27917/114.16139 = 12528.7,-13364.2): dLat*110734,
+        // dLon*103067 -> (1843, 14776). STL (29,412 faces, miniworld3d)
+        // converted to FBX, opaque glass material in BuildLandmarkTower.
+        if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", 1843f, 14776f, 599f, 10f, worldFrame: true);
     }
 
     // Force a URP Lit material fully opaque and double-sided: alpha 1,
@@ -640,14 +646,15 @@ public partial class PeakRoadGame : MonoBehaviour {
     // emerge from the ground, hiding the overlap. The model is scaled so the mast tip
     // stays Height above ground.)
     void BuildLandmarkTower(string resource, string holderName, float East, float North,
-                            float Height, float fallbackGroundY, float sink = 0f) {
+                            float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false) {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
         // Peak Road alone has no height grid, so use the same ground height in this frame
-        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        float groundY = worldFrame && world != null ? world.Ground(new Vector2(East, North))
+            : world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         var holder = new GameObject(holderName).transform;
-        holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        if (!worldFrame) holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY - sink, North);
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
