@@ -107,11 +107,11 @@ public class GameMenu : MonoBehaviour {
     // needs GLB conversion) top-right. Without the showroom model it falls
     // back to the garage_bg.jpg photo backdrop under the same overlay.
     System.Collections.Generic.List<string> imported;
-    // one entry per CarChoice.Names car (15 since the 500k cars landed;
+    // one entry per CarChoice.Names car (16 since the skyblue components car landed;
     // a short array here threw IndexOutOfRange in Garage() and hid the last car)
     internal static readonly string[] carInfo = {
         "电动超跑 · 4.68m", "GT跑车 · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m", "赛车 · 4.97m",
-        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m", "GT跑车 · 4.70m", "超跑 · 4.85m", "超跑 · 4.85m" };
+        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m", "GT跑车 · 4.70m", "超跑 · 4.85m", "超跑 · 4.85m", "拆件超跑 · 4.85m" };
     GarageShowroom showroom;
 
     int seenPickVersion;
