@@ -552,45 +552,63 @@ public partial class PeakRoadGame : MonoBehaviour {
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
-        // Original Hunyuan GLB as-is (lan 2026-12-23: 原文件直接进游戏, no
-        // processing): glTFast load like the bundled Valkyrie, original
-        // materials/textures untouched, only scale/position. The processed
-        // FBX + Unlit tint + glass shell rendered white on device (fix44).
-        LoadHendersonOriginal(230.0f, 1390.0f, 190f, 15f);
+        // Original Hunyuan model/texture (lan 2026-12-23: 原文件直接进游戏):
+        // FBX geometry + the GLB's own base-colour JPG as a Unity asset,
+        // plain URP Lit template material assigned in code. The glTFast
+        // route rendered solid magenta on device in fix48 AND fix49
+        // (runtime shader-graph / normal-map variant stripping), and the
+        // processed FBX + Unlit tint + glass shell rendered white (fix44).
+        BuildHenderson(230.0f, 1390.0f, 190f, 15f);
     }
 
-    static GLTFast.GltfImport hendersonGltf;   // keep alive: owns meshes/materials
-    async void LoadHendersonOriginal(float East, float North, float Height, float fallbackGroundY) {
-        var asset = Resources.Load<TextAsset>("henderson_tower_glb");
-        if (asset == null) { Debug.LogWarning("TheHenderson GLB missing"); return; }
+    void BuildHenderson(float East, float North, float Height, float fallbackGroundY) {
+        var asset = Resources.Load<GameObject>("henderson_tower");
+        var tex = Resources.Load<Texture2D>("henderson_tex");
+        if (asset == null || tex == null) { Debug.LogWarning("TheHenderson FBX/texture missing"); return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         var holder = new GameObject("TheHenderson").transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
-        var gltf = new GLTFast.GltfImport();
-        if (!await gltf.Load(asset.bytes)) { Debug.LogWarning("TheHenderson GLB parse failed"); return; }
-        hendersonGltf = gltf;
-        if (!await gltf.InstantiateMainSceneAsync(holder)) { Debug.LogWarning("TheHenderson GLB scene failed"); return; }
-        ImportedCar.ConvertOriginalMaterials(holder);   // shader re-host only, original look untouched
-        var rends = holder.GetComponentsInChildren<Renderer>();
-        if (rends.Length == 0) { Debug.LogWarning("TheHenderson GLB has no renderers"); return; }
+        var inst = Instantiate(asset);
+        inst.transform.SetParent(holder, false);
+        var rends = inst.GetComponentsInChildren<Renderer>();
+        if (rends.Length == 0) { Debug.LogWarning("TheHenderson FBX has no renderers"); Destroy(holder.gameObject); return; }
         Bounds Measure() { var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds); return bb; }
+        // FBX may import Y-up or Z-up: keep the orientation where the tower is tallest
+        Quaternion bestRot = Quaternion.identity; float bestRatio = 0f;
+        foreach (var r in new[] { Quaternion.identity, Quaternion.Euler(-90, 0, 0), Quaternion.Euler(0, 0, 90) }) {
+            inst.transform.localRotation = r;
+            var bb = Measure();
+            float ratio = bb.size.y / Mathf.Max(1e-6f, Mathf.Max(bb.size.x, bb.size.z));
+            if (ratio > bestRatio) { bestRatio = ratio; bestRot = r; }
+        }
+        inst.transform.localRotation = bestRot;
         var b0 = Measure();
         float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
-        if (sc <= 0f || float.IsInfinity(sc)) { Debug.LogWarning($"TheHenderson GLB rejected (size {b0.size})"); return; }
-        // scale about the holder origin, then centre footprint / stand base on ground
-        foreach (Transform child in holder) {
-            child.localPosition *= sc;
-            child.localScale *= sc;
+        if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
+            Debug.LogWarning($"TheHenderson FBX rejected (size {b0.size})"); Destroy(holder.gameObject); return;
         }
+        inst.transform.localScale = Vector3.one * sc;
         var b1 = Measure();
         var cLocal = holder.InverseTransformPoint(b1.center);
         var minLocal = holder.InverseTransformPoint(b1.min);
-        foreach (Transform child in holder)
-            child.localPosition += new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
-        foreach (var col in holder.GetComponentsInChildren<Collider>()) Destroy(col);
+        inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
+        foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+        // Original base-colour texture on the plain URP Lit template (the
+        // same variant every car/building uses, proven in the player).
+        // No normal/metallic-roughness maps: those runtime variants are
+        // what stripped to magenta. Matte glass: metallic 0, smoothness 0.5.
+        var mat = Urp.Lit(Color.white, 0f, 0.5f);
+        mat.name = "Henderson";
+        mat.SetTexture("_BaseMap", tex);
+        mat.mainTexture = tex;
+        foreach (var r in rends) {
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) ms[i] = mat;
+            r.sharedMaterials = ms;
+        }
         holder.gameObject.AddComponent<HendersonLod>();
-        Debug.Log($"TheHenderson: original GLB at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length}");
+        Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height}");
     }
 
     // sink: bury the model's base this far below ground (the BOC model's white stone

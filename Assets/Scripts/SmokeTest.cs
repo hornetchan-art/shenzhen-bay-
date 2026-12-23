@@ -160,6 +160,16 @@ public class SmokeTest : MonoBehaviour {
             Object.Destroy(inst);
         }
         CarPaint.Index = keepPaint;
+        // Henderson magenta regression (fix48/fix49): FBX + original texture
+        // asset on the plain URP Lit template, no normal-map keyword
+        var hFbx = Resources.Load<GameObject>("henderson_tower");
+        var hTex = Resources.Load<Texture2D>("henderson_tex");
+        var hMat = Urp.Lit(Color.white, 0f, 0.5f);
+        bool henderson = hFbx != null && hTex != null
+            && hMat.shader.name == "Universal Render Pipeline/Lit"
+            && !hMat.IsKeywordEnabled("_NORMALMAP");
+        detail += $" hendersonFbx={hFbx != null} hendersonTex={(hTex != null ? hTex.width + "x" + hTex.height : "null")} hendersonShader={hMat.shader.name}";
+        cars &= henderson;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;
     }
