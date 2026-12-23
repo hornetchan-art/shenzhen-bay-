@@ -561,6 +561,26 @@ public partial class PeakRoadGame : MonoBehaviour {
         BuildHenderson(230.0f, 1390.0f, 190f, 15f);
     }
 
+    // Force a URP Lit material fully opaque and double-sided: alpha 1,
+    // surface type opaque, no blending, depth write, cull off, opaque queue.
+    static void ForceOpaque(Material m) {
+        var c = m.color; c.a = 1f; m.color = c;
+        if (m.HasProperty("_BaseColor")) { var b = m.GetColor("_BaseColor"); b.a = 1f; m.SetColor("_BaseColor", b); }
+        if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
+        if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+        if (m.HasProperty("_AlphaClip")) m.SetFloat("_AlphaClip", 0f);
+        if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", 1f);
+        if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", 0f);
+        if (m.HasProperty("_SrcBlendAlpha")) m.SetFloat("_SrcBlendAlpha", 1f);
+        if (m.HasProperty("_DstBlendAlpha")) m.SetFloat("_DstBlendAlpha", 0f);
+        if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 1f);
+        if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);
+        m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.DisableKeyword("_ALPHATEST_ON");
+        m.SetOverrideTag("RenderType", "Opaque");
+        m.renderQueue = 2000;
+    }
+
     void BuildHenderson(float East, float North, float Height, float fallbackGroundY) {
         var asset = Resources.Load<GameObject>("henderson_tower");
         var tex = Resources.Load<Texture2D>("henderson_tex");
@@ -600,12 +620,15 @@ public partial class PeakRoadGame : MonoBehaviour {
         // what stripped to magenta. Matte glass: metallic 0, smoothness 0.5.
         var mat = Urp.Lit(Color.white, 0f, 0.5f);
         mat.name = "Henderson";
+        ForceOpaque(mat);
         mat.SetTexture("_BaseMap", tex);
         mat.mainTexture = tex;
         foreach (var r in rends) {
             var ms = r.sharedMaterials;
             for (int i = 0; i < ms.Length; i++) ms[i] = mat;
             r.sharedMaterials = ms;
+            r.enabled = true;
+            if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
         holder.gameObject.AddComponent<HendersonLod>();
         Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height}");
@@ -654,18 +677,35 @@ public partial class PeakRoadGame : MonoBehaviour {
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
         // glass curtain-wall grid texture from Resources (FBX-embedded textures are unreliable;
         // boc_facade is the same facade_grid.png the IFC/ICC models were built with)
+        // Opaque, double-sided landmark materials (lan device photo
+        // 2026-12-23: BOC glass panels looked transparent, truss showing
+        // through). The BOC glass is 8 single-sided sheet polygons, so
+        // back-face culling made whole triangular panels vanish from some
+        // angles; FBX-imported materials can also arrive transparent.
+        // Rebuild every slot on the plain URP Lit template: alpha 1,
+        // surface opaque, depth write on, cull off. Colour preserved,
+        // glass/roof slots get the facade grid texture.
         var tex = Resources.Load<Texture2D>("boc_facade");
-        if (tex != null) foreach (var r in rends) {
-            var ms = r.sharedMaterials; bool changed = false;
+        foreach (var r in rends) {
+            var ms = r.sharedMaterials;
             for (int i = 0; i < ms.Length; i++) {
-                if (ms[i] == null) continue;
-                var nm = ms[i].name;
-                if (nm.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    nm.IndexOf("Roof", System.StringComparison.OrdinalIgnoreCase) >= 0) {
-                    ms[i] = new Material(ms[i]) { mainTexture = tex }; changed = true;
-                }
+                var src = ms[i];
+                var nm = src != null ? src.name : "";
+                bool glass = nm.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             nm.IndexOf("Roof", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
+                if (glass && col.a < 0.99f) col = new Color(0.54f, 0.64f, 0.70f, 1f);
+                col.a = 1f;
+                var m = Urp.Lit(col, glass ? 0.1f : 0f, glass ? 0.85f : 0.4f);
+                m.name = nm;
+                ForceOpaque(m);
+                if (glass && tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                else if (src != null && src.mainTexture != null) { m.SetTexture("_BaseMap", src.mainTexture); m.mainTexture = src.mainTexture; }
+                ms[i] = m;
             }
-            if (changed) r.sharedMaterials = ms;
+            r.sharedMaterials = ms;
+            r.enabled = true;
+            if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
         Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###}");
     }
@@ -1789,7 +1829,9 @@ public partial class PeakRoadGame : MonoBehaviour {
     public float RouteLength => track != null ? track.Length : 0f;
 }
 
-// Henderson distance LOD: hide the whole 500k tower very far away.
+// Henderson distance LOD: hide only beyond any map view (30 km).
+// Was 6 km; lan reported the tower missing on device (2026-12-23), and
+// the editor aerial camera / frame offsets must never trip this.
 public class HendersonLod : MonoBehaviour {
     float next;
     void Update() {
@@ -1799,6 +1841,6 @@ public class HendersonLod : MonoBehaviour {
         if (cam == null) return;
         float d = Vector3.Distance(cam.transform.position, transform.position);
         foreach (var r in GetComponentsInChildren<Renderer>(true))
-            r.enabled = d < 6000f;
+            r.enabled = d < 30000f;
     }
 }
