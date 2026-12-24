@@ -14,12 +14,12 @@ public static class CarChoice {
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.116f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f };
+    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f };
     public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 2.10f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f, 4.85f, 4.85f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
-        new Color(0.02f, 0.13f, 0.31f),   // skyGT deep-sea blue (Hunyuan semantic-UV traced, semi-transparent glass)
+        new Color(0.03f, 0.16f, 0.36f),   // skyGT deep-sea blue (traced island-fill atlas, dark semi-transparent glass)
         new Color(0.92f, 0.92f, 0.90f),   // pearl white amphibious SUV
         new Color(0.20f, 0.32f, 0.48f),   // steel blue GT100k (100k-face, glass separated)
         new Color(0.93f, 0.94f, 0.95f),   // pearl white flying Roadster (200k-face)
@@ -72,7 +72,7 @@ public static class CarChoice {
     public const int WhiteAngularIndex = 13;
     public const int SkyBlueIndex = 14;
     public const int SkyBlueCompIndex = 15;   // Hunyuan component-split skyblue, material colour, for comparison
-    public const int SkyGtIndex = 1;   // skyGT: deep blue GT Hunyuan semantic UV (glass deducted, re-added GlassTint), island trace-fill atlas; replaces the original deep blue GT (lan 2026-12-24)
+    public const int SkyGtIndex = 1;   // skyGT: deep blue GT traced version (topology-UV island trace-fill atlas, glass faces split to GlassTint); replaces the original deep blue GT (lan 2026-12-24, render confirmed before packaging)
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
         if (ci == U9RaceIndex || ci == DeepBlueGt500kIndex || ci == SkyBlueCompIndex) return ApplyWhiteMaterials(inst, ci);
@@ -85,17 +85,15 @@ public static class CarChoice {
             if (cache.TryGetValue(name, out var m)) return m;
             string n = name.ToLowerInvariant();
             if (n.Contains("glass") && (ci == SkyGtIndex || ci == SkyBlueIndex)) {
-                // lan: 玻璃要透一点, 半透明深色玻璃 - glass faces in their
-                // own GlassTint slot (skyGT re-added glass + side-window
-                // panels; skyblue traced-UV glass split + dark cabin shell
-                // behind it so the hollow body does not show through);
-                // CarGlass shader (transparent premultiplied, fresnel
-                // reflection) with opacity lowered 0.75 -> 0.55.
+                // lan: 深色半透明玻璃, 后面一样的玻璃 - glass faces in
+                // their own GlassTint slot, one material for front, side
+                // and rear glass on both cars (skyGT traced glass split;
+                // skyblue traced-UV glass split + dark cabin shell behind
+                // it so the hollow body does not show through). CarGlass
+                // shader (transparent premultiplied, fresnel reflection),
+                // dark tint opacity 0.82 on both (lan 2026-12-24).
                 m = Urp.CarGlass();
-                // skyGT darker glass (lan 2026-12-24: 深色的); skyblue stays 0.55
-                m.SetColor("_BaseColor", ci == SkyGtIndex
-                    ? new Color(0.01f, 0.015f, 0.02f, 0.82f)
-                    : new Color(0.03f, 0.04f, 0.05f, 0.55f));
+                m.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, 0.82f));
                 m.name = "GlassTint";
             }
             else if (n.Contains("glass")) m = Urp.CarGlass();
