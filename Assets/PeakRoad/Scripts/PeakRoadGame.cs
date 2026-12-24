@@ -559,12 +559,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         // (runtime shader-graph / normal-map variant stripping), and the
         // processed FBX + Unlit tint + glass shell rendered white (fix44).
         BuildHenderson(230.0f, 1390.0f, 190f, 15f);
-        // Ping An Finance Centre, Futian Shenzhen: 599 m, site
-        // 22.5333 N, 114.0577 E. Corridor coords derived from the BOC
-        // site (22.27917/114.16139 = 12528.7,-13364.2): dLat*110734,
-        // dLon*103067 -> (1843, 14776). STL (29,412 faces, miniworld3d)
-        // converted to FBX, opaque glass material in BuildLandmarkTower.
-        if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", 1843f, 14776f, 599f, 10f, worldFrame: true);
+        // Ping An Finance Centre, Futian Shenzhen: 599 m. Position set by
+        // lan in the editor 2026-12-24: x=-4450 z=14647 y=-7.43 r=0
+        // (corridor world metres, explicit base height, no yaw). STL
+        // (29,412 faces, miniworld3d) converted to FBX, opaque glass
+        // material in BuildLandmarkTower.
+        if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", -4450f, 14647f, 599f, -7.43f, worldFrame: true, fixedY: -7.43f, yaw: 0f);
     }
 
     // Force a URP Lit material fully opaque and double-sided: alpha 1,
@@ -685,13 +685,13 @@ public partial class PeakRoadGame : MonoBehaviour {
     // emerge from the ground, hiding the overlap. The model is scaled so the mast tip
     // stays Height above ground.)
     void BuildLandmarkTower(string resource, string holderName, float East, float North,
-                            float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false) {
+                            float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false, float? fixedY = null, float yaw = 0f) {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
         // Peak Road alone has no height grid, so use the same ground height in this frame
-        float groundY = worldFrame && world != null ? world.Ground(new Vector2(East, North))
-            : world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        float groundY = fixedY ?? (worldFrame && world != null ? world.Ground(new Vector2(East, North))
+            : world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY);
         var holder = new GameObject(holderName).transform;
         // worldFrame coords are corridor-world metres: the holder MUST hang
         // under WorldRoot like everything else placed in world coordinates,
@@ -702,6 +702,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (worldFrame) { if (worldRoot != null) holder.SetParent(worldRoot, false); }
         else holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY - sink, North);
+        holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
         var rends = inst.GetComponentsInChildren<Renderer>();

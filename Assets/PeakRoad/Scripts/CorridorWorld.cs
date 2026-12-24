@@ -1578,8 +1578,9 @@ public partial class CorridorWorld : MonoBehaviour {
                 continue;
             }
             // Ping An Finance Centre: STL landmark model stands here
-            // (corridor 1843,14776), OSM original not drawn, stays solid
-            if (h >= 50f && (centre - new Vector2(1843f, 14776f)).sqrMagnitude < 70f * 70f) {
+            // (corridor -4450,14647, lan editor placement 2026-12-24),
+            // OSM original not drawn, stays solid
+            if (h >= 50f && (centre - new Vector2(-4450f, 14647f)).sqrMagnitude < 70f * 70f) {
                 AddCollider(pts, baseY, top);
                 continue;
             }
