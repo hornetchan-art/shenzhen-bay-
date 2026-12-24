@@ -1,10 +1,11 @@
 // The Henderson transparent glass shell (URP): duplicate of the tower mesh scaled
-// XY x1.018 over the original textured model. Face-on alpha 0.06 (lan accepted
-// 2026-12-22, re-added 2026-12-24 after the tower showed on device), fresnel
-// rising to 0.88 at grazing angles; premultiplied, depth write off, front only.
+// XY x1.018 over the original textured model. Dark smoked semi-transparent
+// glass (lan 2026-12-24: 深色的): face-on alpha 0.38 dark tint, fresnel
+// rising to 0.88 at grazing angles with the reflection scaled down so it
+// stays dark; premultiplied, depth write off, front only.
 Shader "PeakRoad/HendersonGlass" {
     Properties {
-        _BaseColor ("Tint (a = face-on opacity)", Color) = (0.85, 0.92, 1.0, 0.06)
+        _BaseColor ("Tint (a = face-on opacity)", Color) = (0.05, 0.08, 0.12, 0.38)
         _Smoothness ("Smoothness", Range(0, 1)) = 0.96
     }
     SubShader {
@@ -48,7 +49,7 @@ Shader "PeakRoad/HendersonGlass" {
                 half3 h = SafeNormalize(light.direction + view);
                 half spec = pow(saturate(dot(n, h)), 400) * 6;
                 half3 col = _BaseColor.rgb * a * (SampleSH(n) + light.color * saturate(dot(n, light.direction)))
-                          + refl * (0.04 + 0.96 * fresnel) + light.color * spec;
+                          + refl * (0.02 + 0.33 * fresnel) + light.color * spec * 0.4;
                 return half4(MixFog(col, i.fog), a);
             }
             ENDHLSL

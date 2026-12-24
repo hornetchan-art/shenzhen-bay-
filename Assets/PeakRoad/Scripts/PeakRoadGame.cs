@@ -648,7 +648,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // 2026-12-23: 中银修好了 其他看不到).
         // Transparent glass shell (lan 2026-12-24: tower seen on device,
         // add the shell): duplicate mesh scaled XY x1.018 / height x1.003
-        // about the tower centre axis, HendersonGlass shader alpha 0.06
+        // about the tower centre axis, HendersonGlass dark smoked shell alpha 0.38
         // face-on with fresnel to 0.88 at grazing, depth write off, front
         // faces only, no shadows. +497,932 tris, so the shell hides beyond
         // 2.5 km (HendersonGlassShellLod); the inner tower stays.

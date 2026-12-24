@@ -92,7 +92,10 @@ public static class CarChoice {
                 // CarGlass shader (transparent premultiplied, fresnel
                 // reflection) with opacity lowered 0.75 -> 0.55.
                 m = Urp.CarGlass();
-                m.SetColor("_BaseColor", new Color(0.03f, 0.04f, 0.05f, 0.55f));
+                // skyGT darker glass (lan 2026-12-24: 深色的); skyblue stays 0.55
+                m.SetColor("_BaseColor", ci == SkyGtIndex
+                    ? new Color(0.01f, 0.015f, 0.02f, 0.82f)
+                    : new Color(0.03f, 0.04f, 0.05f, 0.55f));
                 m.name = "GlassTint";
             }
             else if (n.Contains("glass")) m = Urp.CarGlass();
