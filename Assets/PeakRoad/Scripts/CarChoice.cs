@@ -85,7 +85,16 @@ public static class CarChoice {
         Material For(string name) {
             if (cache.TryGetValue(name, out var m)) return m;
             string n = name.ToLowerInvariant();
-            if (n.Contains("glass") && (ci == SkyBlueIndex || ci == DeepBlueGtLowIndex)) {
+            if (n.Contains("glass") && ci == DeepBlueGtLowIndex) {
+                // lan: 玻璃要透一点, 半透明深色玻璃 - re-added glass faces +
+                // side-window panels in their own GlassTint slot; CarGlass
+                // shader (transparent premultiplied, fresnel reflection)
+                // with opacity lowered 0.75 -> 0.55 so the cabin shows.
+                m = Urp.CarGlass();
+                m.SetColor("_BaseColor", new Color(0.03f, 0.04f, 0.05f, 0.55f));
+                m.name = "GlassTint";
+            }
+            else if (n.Contains("glass") && ci == SkyBlueIndex) {
                 // lan fix48 device: 90% good, 换个玻璃 - the glass faces are
                 // split into their own GlassTint slot offline; darker,
                 // reflective tinted glass (opaque: the fused low-UV body has
