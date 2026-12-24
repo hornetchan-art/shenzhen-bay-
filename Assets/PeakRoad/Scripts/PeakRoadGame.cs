@@ -646,6 +646,35 @@ public partial class PeakRoadGame : MonoBehaviour {
         // from Central), so the tower stayed hidden in the city editor's
         // Hong Kong aerial view while the BOC next door showed (lan
         // 2026-12-23: 中银修好了 其他看不到).
+        // Transparent glass shell (lan 2026-12-24: tower seen on device,
+        // add the shell): duplicate mesh scaled XY x1.018 / height x1.003
+        // about the tower centre axis, HendersonGlass shader alpha 0.06
+        // face-on with fresnel to 0.88 at grazing, depth write off, front
+        // faces only, no shadows. +497,932 tris, so the shell hides beyond
+        // 2.5 km (HendersonGlassShellLod); the inner tower stays.
+        var shellHolder = new GameObject("TheHendersonGlassShell").transform;
+        shellHolder.SetParent(holder, false);
+        shellHolder.localScale = new Vector3(1.018f, 1.003f, 1.018f);
+        var shell = Instantiate(asset);
+        shell.transform.SetParent(shellHolder, false);
+        shell.transform.localRotation = inst.transform.localRotation;
+        shell.transform.localScale = inst.transform.localScale;
+        shell.transform.localPosition = inst.transform.localPosition;
+        foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
+        var shellMat = Urp.HendersonGlass();
+        shellMat.name = "HendersonGlass";
+        var shellRends = shell.GetComponentsInChildren<Renderer>();
+        foreach (var r in shellRends) {
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) ms[i] = shellMat;
+            r.sharedMaterials = ms;
+            r.enabled = true;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
+        }
+        var lod = shellHolder.gameObject.AddComponent<HendersonGlassShellLod>();
+        lod.renderers = shellRends;
         var bf = Measure();
         Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")}");
     }
@@ -1861,3 +1890,20 @@ public partial class PeakRoadGame : MonoBehaviour {
 // (HendersonLod removed 2026-12-23: it hid the tower whenever Camera.main
 // was >30 km away, which is the normal state with the car in Shenzhen -
 // frustum culling alone is the right visibility test for a landmark.)
+
+// Hides The Henderson glass shell (+497,932 tris) beyond 2.5 km from the
+// camera; the inner textured tower always stays. No camera (editor aerial
+// before the game camera exists) keeps the shell on.
+public class HendersonGlassShellLod : MonoBehaviour {
+    public Renderer[] renderers;
+    float nextCheck;
+    void Update() {
+        if (Time.time < nextCheck) return;
+        nextCheck = Time.time + 0.5f;
+        var cam = Camera.main;
+        bool on = cam == null ||
+            Vector3.Distance(cam.transform.position, transform.position) < 2500f;
+        if (renderers != null)
+            foreach (var r in renderers) if (r != null && r.enabled != on) r.enabled = on;
+    }
+}
