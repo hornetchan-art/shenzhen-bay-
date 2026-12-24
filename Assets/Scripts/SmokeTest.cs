@@ -135,7 +135,7 @@ public class SmokeTest : MonoBehaviour {
             && CarChoice.Flying.Length == n;
         bool cars = true; string detail = "";
         int keepPaint = CarPaint.Index;
-        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex, CarChoice.SkyBlueIndex, CarChoice.SkyBlueCompIndex, CarChoice.DeepBlueGtLowIndex }) {
+        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex, CarChoice.SkyBlueIndex, CarChoice.SkyBlueCompIndex, CarChoice.SkyGtIndex }) {
             var prefab = Resources.Load<GameObject>(CarChoice.Models[ci]);
             if (prefab == null) { cars = false; detail += $" {ci}:no-model"; continue; }
             var inst = Object.Instantiate(prefab);
@@ -148,7 +148,7 @@ public class SmokeTest : MonoBehaviour {
             detail += $" {ci}:{CarChoice.Names[ci]} paint={(paint != null ? paint.name : "null")} recoloured={recoloured}";
             cars &= paint != null && recoloured;
             if (ci == CarChoice.SkyBlueIndex) {
-                // glass split into its own dark reflective material (fix49),
+                // glass split into its own semi-transparent GlassTint material,
                 // never the paint material, so recolour cannot touch it
                 bool glass = false;
                 foreach (var r in inst.GetComponentsInChildren<Renderer>())
