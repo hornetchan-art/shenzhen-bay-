@@ -671,9 +671,13 @@ public partial class CorridorWorld : MonoBehaviour {
         // a parapet profile point at u between the ends (p0, r0, h0) and (p1, r1, h1) of a segment's quad
         Vector3 Prof(Vector3 p0, Vector3 r0, float h0, Vector3 p1, Vector3 r1, float h1, float off, float y, float u) =>
             Between(p0 + r0 * (h0 + off) + Vector3.up * y, p1 + r1 * (h1 + off) + Vector3.up * y, u);
-        // the parapet between the cuts u0 and u1 (0 and 1: the whole quad, as before road-fix-2)
-        void Parapet(MeshKit k, Vector3 p0, Vector3 r0, float h0, Vector3 p1, Vector3 r1, float h1, float u0, float u1) {
-            Vector3 P(float off, float y, float u) => Prof(p0, r0, h0, p1, r1, h1, off, y, u);
+        // the parapet between the cuts u0 and u1 (0 and 1: the whole quad, as before road-fix-2);
+        // hs0/hs1 scale its height (the rounded chamfer taper inside a bridge end, lan 2026-12-24:
+        // the railing tapers down within the bridge, no edge finishing on the road beyond it)
+        void Parapet(MeshKit k, Vector3 p0, Vector3 r0, float h0, Vector3 p1, Vector3 r1, float h1, float u0, float u1,
+                     float hs0 = 1f, float hs1 = 1f) {
+            Vector3 P(float off, float y, float u) =>
+                Prof(p0, r0, h0, p1, r1, h1, off, y > 0f ? y * Mathf.Lerp(hs0, hs1, (u - u0) / Mathf.Max(1e-6f, u1 - u0)) : y, u);
             var inward0 = -r0;
             Face4(k, P(0, 0.01f, u0), P(0, 0.01f, u1), P(Foot, 0.01f, u0), P(Foot, 0.01f, u1), Vector3.up);
             Face4(k, P(Foot, 0, u0), P(Foot, 0, u1), P(Slope, 0.25f, u0), P(Slope, 0.25f, u1), inward0 + Vector3.up * 0.6f);
@@ -682,9 +686,9 @@ public partial class CorridorWorld : MonoBehaviour {
             Face4(k, P(Out, -Deck, u0), P(Out, -Deck, u1), P(Out, Top, u0), P(Out, Top, u1), r0);
         }
         // the parapet's cross-section at the cut u, facing `towards` (the side where it is not drawn)
-        void ParapetEnd(MeshKit k, Vector3 p0, Vector3 r0, float h0, Vector3 p1, Vector3 r1, float h1, float u, Vector3 towards) {
+        void ParapetEnd(MeshKit k, Vector3 p0, Vector3 r0, float h0, Vector3 p1, Vector3 r1, float h1, float u, Vector3 towards, float hs = 1f) {
             int v0 = k.VertexCount;
-            for (int j = 0; j < cutProf.Length; j++) { cutPts[j] = Prof(p0, r0, h0, p1, r1, h1, cutProf[j].x, cutProf[j].y, u); k.Vertex(cutPts[j], Vector2.zero, cutCol); }
+            for (int j = 0; j < cutProf.Length; j++) { float cy = cutProf[j].y; cutPts[j] = Prof(p0, r0, h0, p1, r1, h1, cutProf[j].x, cy > 0f ? cy * hs : cy, u); k.Vertex(cutPts[j], Vector2.zero, cutCol); }
             bool flip = Vector3.Dot(Vector3.Cross(cutPts[7] - cutPts[0], cutPts[5] - cutPts[0]), towards) < 0f;
             for (int j = 0; j < cutTris.Length; j += 3)
                 if (flip) k.Tri(v0 + cutTris[j], v0 + cutTris[j + 2], v0 + cutTris[j + 1]);
@@ -695,6 +699,26 @@ public partial class CorridorWorld : MonoBehaviour {
             Rails.AddLine(railLine, global::Rails.Railing, 0f);
             railLine.Clear();
         }
+        // bridge ends that finish on the ground (or nowhere): their parapet and railing taper down
+        // INSIDE the bridge over the last 12 m with a rounded chamfer (lan 2026-12-24), instead of
+        // a square end face plus a taper standing on the road beyond the bridge. An end another
+        // structure continues (bridge into bridge/tunnel) keeps full height: no dip at the joint.
+        var structEnds = new Dictionary<long, List<(int road, float y)>>();
+        for (int w = 0; w < n; w++) {
+            var rp = Roads[w].pts;
+            if ((Roads[w].flags & 3) == 0 || rp.Length < 2) continue;
+            foreach (var pe in new[] { rp[0], rp[rp.Length - 1] }) {
+                long k = PointKey(pe);
+                if (!structEnds.TryGetValue(k, out var l)) structEnds[k] = l = new List<(int, float)>();
+                l.Add((w, pe.y));
+            }
+        }
+        bool TaperEnd(int w, Vector3 pe) {
+            if (!structEnds.TryGetValue(PointKey(pe), out var l)) return true;
+            foreach (var (ow, oy) in l) if (ow != w && Mathf.Abs(oy - pe.y) < 0.5f) return false;
+            return true;
+        }
+        const float TaperLen = 12f, TaperMin = 0.12f;   // full height -> kerb height at the joint
         // second pass: ribbons, bridges, tunnels. Pier candidates (road, walls kit, arc station, segment,
         // size, lateral offset, half width at the station) are placed after it
         var pierCands = new List<(int road, MeshKit kit, float station, int seg, float size, float lat, float half)>();
@@ -746,9 +770,23 @@ public partial class CorridorWorld : MonoBehaviour {
                 // the parapet over its drawn runs only (a run over a whole segment is the quad as before),
                 // closed with its cross-section where it stops, the railing per run (joined across segments)
                 t0 = swLoad.ElapsedTicks; BarrierBits(w, BridgeBarrierOff, ref bridgeDrawn, ref bridgeDropped); tBarrier += swLoad.ElapsedTicks - t0;
+                // parapet height scale along the way: the rounded chamfer taper inside each end
+                // that finishes on the ground (full height where another structure continues)
+                var cumD = new float[np];
+                for (int i = 1; i < np; i++) cumD[i] = cumD[i - 1] + Vector3.Distance(pts[i], pts[i - 1]);
+                bool taperA = TaperEnd(w, pts[0]), taperB = TaperEnd(w, pts[np - 1]);
+                float HScale(float d) {
+                    float s = 1f;
+                    if (taperA) s = Mathf.Min(s, Mathf.Lerp(TaperMin, 1f, Smooth01(d / TaperLen)));
+                    if (taperB) s = Mathf.Min(s, Mathf.Lerp(TaperMin, 1f, Smooth01((cumD[np - 1] - d) / TaperLen)));
+                    return s;
+                }
                 foreach (var side in new[] { -1f, 1f }) {
                     int sh = side > 0 ? 16 : 0;
-                    Vector3 Rail(int j) => pts[j] + rights[j] * side * (halfs[j] + (Face + Out) * 0.5f) + Vector3.up * (lift[j] + Top);
+                    Vector3 Rail(int j) => pts[j] + rights[j] * side * (halfs[j] + (Face + Out) * 0.5f) + Vector3.up * (lift[j] + Top * HScale(cumD[j]));
+                    Vector3 RailAt(int i, float u) => Between(Rail(i), Rail(i + 1), u)
+                        + Vector3.up * (Top * HScale(cumD[i] + (cumD[i + 1] - cumD[i]) * u)
+                                        - Mathf.Lerp(Top * HScale(cumD[i]), Top * HScale(cumD[i + 1]), u));
                     railLine.Clear(); bool open = false, seen = false;   // a railing run is open; a drawn segment before
                     for (int i = 0; i + 1 < np; i++) {
                         Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
@@ -765,15 +803,22 @@ public partial class CorridorWorld : MonoBehaviour {
                             int k1 = k0 + 1;
                             while (k1 < ns && (bits >> k1 & 1u) != 0) k1++;
                             float u0 = k0 / (float)ns, u1 = k1 / (float)ns;
-                            Parapet(wk, p0, r0, h0, p1, r1, h1, u0, u1);
-                            if (k0 > 0 || (seen && !open)) ParapetEnd(wk, p0, r0, h0, p1, r1, h1, u0, p0 - p1);
-                            if (k1 < ns || nextOff) ParapetEnd(wk, p0, r0, h0, p1, r1, h1, u1, p1 - p0);
+                            float segLen = cumD[i + 1] - cumD[i];
+                            float Hs(float u) => HScale(cumD[i] + segLen * u);
+                            // subdivide inside the taper so the chamfer reads rounded, not one long ramp
+                            int sub = (Hs(u0) < 1f || Hs(u1) < 1f) ? Mathf.Max(1, Mathf.CeilToInt(segLen * (u1 - u0) / 2f)) : 1;
+                            for (int q = 0; q < sub; q++) {
+                                float ua = Mathf.Lerp(u0, u1, q / (float)sub), ub = Mathf.Lerp(u0, u1, (q + 1) / (float)sub);
+                                Parapet(wk, p0, r0, h0, p1, r1, h1, ua, ub, Hs(ua), Hs(ub));
+                            }
+                            if (k0 > 0 || (seen && !open)) ParapetEnd(wk, p0, r0, h0, p1, r1, h1, u0, p0 - p1, Hs(u0));
+                            if (k1 < ns || nextOff) ParapetEnd(wk, p0, r0, h0, p1, r1, h1, u1, p1 - p0, Hs(u1));
                             if (!open) {
-                                if (k0 > 0) railLine.Add(Between(Rail(i), Rail(i + 1), u0));
+                                if (k0 > 0) railLine.Add(RailAt(i, u0));
                                 else for (int j = seen ? i : 0; j <= i; j++) railLine.Add(Rail(j));
                                 open = true;
                             }
-                            railLine.Add(Between(Rail(i), Rail(i + 1), u1));
+                            for (int q = 1; q <= sub; q++) railLine.Add(RailAt(i, Mathf.Lerp(u0, u1, q / (float)sub)));
                             if (k1 < ns) { FlushRail(side); open = false; }
                             k0 = k1;
                         }
@@ -978,8 +1023,8 @@ public partial class CorridorWorld : MonoBehaviour {
         // smooth asphalt ramp over the first 22 m of the ground continuation:
         // width tapers bridge half -> ground half, the profile keeps the bridge
         // slope then blends into the ground profile (deviation capped), skirts
-        // close the sides, and the parapet tapers down to a kerb over 14 m
-        // instead of stopping square. Visual only: Query heights are unchanged
+        // close the sides; the parapet tapers down inside the bridge instead
+        // of stopping square or standing on the road beyond it (lan 2026-12-24). Visual only: Query heights are unchanged
         // (they were already continuous), the apron sits 6 cm -> 2 cm over the
         // baked surface so the paving hump no longer crosses the carriageway.
         {
@@ -1023,8 +1068,8 @@ public partial class CorridorWorld : MonoBehaviour {
                         // scan rule (lan 2026-12-20): a road end at a bridge must finish with a
                         // taper/ramp/end cap, never a square step. No ground continuation:
                         // sloped asphalt end cap 6 m long, width tapering to 60%, dropping
-                        // 0.5 m, parapets tapering to kerb height along it.
-                        var ak2 = Kit(kits, pe); var wk2 = Kit(walls, pe);
+                        // 0.5 m; the parapet tapered down inside the bridge (lan 2026-12-24).
+                        var ak2 = Kit(kits, pe);
                         var right2 = new Vector3(bdir.y, 0f, -bdir.x);
                         float deckY2 = pe.y + roadLift[w][ie], half2 = info.halfs[ie];
                         int tpl2 = Template(info.lanes, (info.flags & OneWayFlag) != 0, InShenzhen(pe));
@@ -1038,13 +1083,7 @@ public partial class CorridorWorld : MonoBehaviour {
                             int r = ak2.Vertex(c + right2 * half, new Vector2((tpl2 + 0.98f) / Templates, d / 12f), white2);
                             if (pL >= 0) ak2.Quad(pL, l, pR, r);
                             pL = l; pR = r;
-                            foreach (var side in new[] { -1f, 1f }) {
-                                if (d >= 6f) continue;
-                                float h = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d) / 6f));
-                                var ec = c + right2 * (side * half);
-                                var e2 = new Vector3(pe.x + bdir.x * (d + 3f), y - 0.15f, pe.z + bdir.y * (d + 3f)) + right2 * (side * half * 0.85f);
-                                Face4(wk2, ec, e2, ec + Vector3.up * h, e2 + Vector3.up * h * 0.6f, -right2 * side);
-                            }
+                            // no parapet beyond the bridge: it already tapered down inside it
                         }
                         nEndCap++; continue;
                     }
@@ -1107,27 +1146,16 @@ public partial class CorridorWorld : MonoBehaviour {
                         if (prevL >= 0) ak.Quad(prevL, l, prevR, r);
                         prevL = l; prevR = r;
                     }
-                    // side skirts + parapet taper, per side where the bridge parapet is drawn
+                    // side skirts only: no parapet edge finishing on the road beyond the bridge -
+                    // the parapet and railing tapered down inside the bridge (lan 2026-12-24)
                     foreach (var side in new[] { -1f, 1f }) {
                         if (!EndSampleDrawn(w, last, side)) continue;
                         for (int si = 0; si + 1 < stationD.Length; si++) {
-                            float d0 = stationD[si], d1 = stationD[si + 1];
                             var e0 = side < 0 ? edgeL[si] : edgeR[si];
                             var e1 = side < 0 ? edgeL[si + 1] : edgeR[si + 1];
-                            var out0 = stRight[si] * side; var out1 = stRight[si + 1] * side;
+                            var out0 = stRight[si] * side;
                             // skirt: apron edge down 0.6 m, closing the wedge gap
                             Face4(wk, e0 + Vector3.down * 0.6f, e1 + Vector3.down * 0.6f, e0, e1, out0);
-                            if (d0 >= 14f) continue;
-                            // parapet taper: 0.85 m at the joint -> kerb height at 14 m
-                            float h0 = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d0) / 14f));
-                            float h1 = Mathf.Lerp(Top, 0.10f, Smooth01(Mathf.Max(0f, d1) / 14f));
-                            var i0 = e0 + out0 * 0.02f; var i1 = e1 + out1 * 0.02f;
-                            var o0 = e0 + out0 * (Out + 0.02f); var o1 = e1 + out1 * (Out + 0.02f);
-                            var mid = (i0 + i1) * 0.5f;
-                            if (d0 >= 6f && OtherCarriageway(new Vector2(mid.x, mid.z), topY[si], w)) continue;   // side road crosses, past the joint
-                            Face4(wk, i0, i1, i0 + Vector3.up * h0, i1 + Vector3.up * h1, -out0);
-                            Face4(wk, i0 + Vector3.up * h0, i1 + Vector3.up * h1, o0 + Vector3.up * h0, o1 + Vector3.up * h1, Vector3.up);
-                            Face4(wk, o0 + Vector3.down * 0.6f, o1 + Vector3.down * 0.6f, o0 + Vector3.up * h0, o1 + Vector3.up * h1, out0);
                         }
                     }
                     nApproach++;
