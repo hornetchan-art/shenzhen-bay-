@@ -242,15 +242,23 @@ public partial class CorridorWorld : MonoBehaviour {
     }
 
     // build each kit into an object; the meshes are static, so their CPU copies are released
-    void Emit(Dictionary<Vector2Int, MeshKit> d, string name, Material mat, bool normals = true, System.Action<MeshRenderer> setup = null) {
+    // cullRadius > 0: the 1 km chunk is only shown within that many metres of the car
+    // (CullDetails, radius follows Urp.DetailScale). Without it every chunk inside the
+    // 12.5 km far plane was submitted - the whole of Hong Kong at ~3M tris on device
+    // (lan 2026-12-25), most of it beyond the fog. 6 km keeps the skyline that reads.
+    void Emit(Dictionary<Vector2Int, MeshKit> d, string name, Material mat, bool normals = true, System.Action<MeshRenderer> setup = null, float cullRadius = 0f) {
         foreach (var kv in d) {
             if (kv.Value.VertexCount == 0) continue;
             var mesh = kv.Value.Build(name, normals);
             var go = MeshKit.Object($"{name} {kv.Key.x},{kv.Key.y}", mesh, mat, transform);
             setup?.Invoke(go.GetComponent<MeshRenderer>());
+            if (cullRadius > 0f) CullChunk(new Vector2(kv.Key.x * 1024f + 512f, kv.Key.y * 1024f + 512f), cullRadius, go);
             mesh.UploadMeshData(true);
         }
     }
+
+    // register a chunk object (world-metre centre) for distance culling around the car
+    public void CullChunk(Vector2 centre, float radius, GameObject go) => culled.Add((centre, radius, go, true));
 
     // a quad from the bottom edge (b0, b1) to the top edge (t0, t1), facing towards `towards`,
     // with its own vertices (flat shading), a colour and optional UVs (u along, v up)
@@ -1227,13 +1235,13 @@ public partial class CorridorWorld : MonoBehaviour {
             }
             if (!done) pDropped++;
         }
-        Emit(kits, "Roads", asphalt);
-        Emit(walls, "Structures", concrete);
+        Emit(kits, "Roads", asphalt, cullRadius: 6000f);
+        Emit(walls, "Structures", concrete, cullRadius: 6000f);
         // the tube casts shadows from both sides: no sunshine on the car inside near the camera
         System.Action<MeshRenderer> twoSided = r => r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
-        Emit(tubes, "Tunnels", tunnelPlain, true, twoSided);
-        Emit(tubeTiles, "Tunnel tiles", tunnelTiles, true, twoSided);
-        Emit(tubeRoads, "Tunnel roads", tunnelRoad, true, r => r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off);
+        Emit(tubes, "Tunnels", tunnelPlain, true, twoSided, 6000f);
+        Emit(tubeTiles, "Tunnel tiles", tunnelTiles, true, twoSided, 6000f);
+        Emit(tubeRoads, "Tunnel roads", tunnelRoad, true, r => r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, 6000f);
         System.Action<MeshRenderer> noShadow = r => { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.gameObject.layer = Urp.NoReflectLayer; };
         Emit(lights, "TunnelLights", MeshKit.Glow(new Color(3.4f, 3.1f, 2.6f)), false, noShadow);
         Emit(signs, "TunnelSigns", MeshKit.Glow(new Color(0.15f, 1.6f, 0.45f)), false, noShadow);
@@ -1364,8 +1372,8 @@ public partial class CorridorWorld : MonoBehaviour {
                 }
             }
         }
-        Emit(kits, "Verges", TerrainMaterial());
-        if (sat != null) Emit(satKits, "Verges sat", sat);
+        Emit(kits, "Verges", TerrainMaterial(), cullRadius: 6000f);
+        if (sat != null) Emit(satKits, "Verges sat", sat, cullRadius: 6000f);
         Debug.Log($"CorridorWorld: {strips} verge quads");
     }
 
@@ -1682,9 +1690,9 @@ public partial class CorridorWorld : MonoBehaviour {
             AddCollider(pts, baseY, top);
         }
         for (int f = 0; f < 2; f++)
-            for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i]);
+            for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i], cullRadius: 6000f);
         if (arr) for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++)
-            Emit(fkits[f, hh2], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : ""), Facades.Material(f == 1, hh2 == 1));
+            Emit(fkits[f, hh2], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : ""), Facades.Material(f == 1, hh2 == 1), cullRadius: 6000f);
         var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
         Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}, roadside {roadside} full / {nonRoadside} half-size");
     }
@@ -2139,6 +2147,7 @@ public partial class CorridorWorld : MonoBehaviour {
                 // 960 m chunk would be drawn into both shadow cascades); kerbs and walls do
                 if (q <= 3) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (q >= 3) culled.Add((cc, 2000f, go, false));          // sidewalks, kerbs: within 2 km
+                else culled.Add((cc, 6000f, go, true));                  // ground/asphalt: within 6 km (was: whole map submitted)
             }
             m.UploadMeshData(true);
             total += nv; tris += ni / 3;
@@ -2149,7 +2158,10 @@ public partial class CorridorWorld : MonoBehaviour {
     void CullDetails() {
         if (follow == null || culled.Count == 0 || Time.time < nextCull) return;
         nextCull = Time.time + 0.25f;
-        var lp = transform.InverseTransformPoint(follow.position);   // world coordinates (floating origin)
+        // centre on the camera, not the car: driving they are metres apart, but the
+        // city editor / autoshot aerial camera flies kilometres from the parked car
+        var centre = Camera.main != null ? Camera.main.transform.position : follow.position;
+        var lp = transform.InverseTransformPoint(centre);   // world coordinates (floating origin)
         var p = new Vector2(lp.x, lp.z);
         float scale = Urp.DetailScale, half = idxChunk * 0.71f;
         foreach (var c in culled) {
@@ -2205,6 +2217,7 @@ public partial class CorridorWorld : MonoBehaviour {
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = m;
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            CullChunk(new Vector2(m.bounds.center.x, m.bounds.center.z), 6000f, go);
             m.UploadMeshData(true);
             chunks++;
         }

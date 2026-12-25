@@ -227,6 +227,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 world.Rails.OnBreak = k => { shake = Mathf.Max(shake, 0.25f + 0.35f * k); if (engine != null) engine.Impact(0.5f + 0.5f * k, true); RailsBroken++; };
             }
         }
+        Resources.UnloadUnusedAssets();   // garage browsing loaded every browsed car's model/textures; free the unused ones
         engine = car.gameObject.AddComponent<CarAudio>();
         PlaceCar(0, true);
         Stage("车流", () => {
@@ -638,6 +639,12 @@ public partial class PeakRoadGame : MonoBehaviour {
             for (int i = 0; i < ms.Length; i++) ms[i] = mat;
             r.sharedMaterials = ms;
             r.enabled = true;
+            // the 497,932-face inner tower must not go into the shadow map or the
+            // reflection probe every frame (lan device 2026-12-25: 2.95M tris /
+            // 1560 MB at the tower, memory and tris not dropping): the 25k shell
+            // casts the tower's shadow instead, same silhouette
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.gameObject.layer = Urp.NoReflectLayer;
             if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
         // No distance LOD: frustum culling already skips the draw when the
@@ -692,7 +699,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             var shellBf = MeasureOf(shellRends0);
             int shellTris = 0;
             foreach (var mf in shell.GetComponentsInChildren<MeshFilter>())
-                if (mf.sharedMesh != null) shellTris += mf.sharedMesh.triangles.Length / 3;
+                if (mf.sharedMesh != null) shellTris += (int)mf.sharedMesh.GetIndexCount(0) / 3;   // triangles[] throws: FBX mesh isReadable=false
             Debug.Log($"TheHenderson shell: {shellTris} tris innerSize {innerB.size} shellSize {shellBf.size} ratio {shellBf.size.x / innerB.size.x:0.000}/{shellBf.size.y / innerB.size.y:0.000}/{shellBf.size.z / innerB.size.z:0.000}");
         }
         var shellMat = Urp.HendersonGlass();
@@ -703,7 +710,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             for (int i = 0; i < ms.Length; i++) ms[i] = shellMat;
             r.sharedMaterials = ms;
             r.enabled = true;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;   // casts for the inner tower (above)
+            r.gameObject.layer = Urp.NoReflectLayer;
             r.receiveShadows = false;
             if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
@@ -1554,6 +1562,10 @@ public partial class PeakRoadGame : MonoBehaviour {
                 var mesh = kv.Value.Build("Shenzhen buildings");
                 var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}" + (hh2 == 1 ? " half" : ""), mesh, mat, frame);
                 go.GetComponent<MeshRenderer>().receiveShadows = true;
+                if (world != null) {   // 1 km chunk shown within 6 km of the car (CorridorWorld.CullChunk)
+                    var wc = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(kv.Key.x * 1024f + 512f, 0f, kv.Key.y * 1024f + 512f));
+                    world.CullChunk(new Vector2(wc.x, wc.z), 6000f, go);
+                }
                 mesh.UploadMeshData(true);
             }
         }

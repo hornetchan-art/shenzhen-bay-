@@ -52,7 +52,7 @@ public partial class AutoShot {
                 b.Encapsulate(r.bounds); slots += r.sharedMaterials.Length;
                 foreach (var m in r.sharedMaterials) if (m != null) mats.Add(m.name);
                 var mf = r.GetComponent<MeshFilter>();
-                if (mf != null && mf.sharedMesh != null) tris += mf.sharedMesh.triangles.Length / 3;
+                if (mf != null && mf.sharedMesh != null) tris += (int)mf.sharedMesh.GetIndexCount(0) / 3;
             }
             string line = $"{tags[ci - 8]}: renderers={rends.Length} slots={slots} materials={mats.Count} tris={tris} " +
                           $"bounds=({b.size.x:0.00},{b.size.y:0.00},{b.size.z:0.00}) paint={(paint != null ? paint.name : "null")}";

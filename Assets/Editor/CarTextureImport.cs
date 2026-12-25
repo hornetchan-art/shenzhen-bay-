@@ -7,7 +7,7 @@ using UnityEngine;
 // keep the full 4K here. ASTC 4x4 via CompressedHQ on iOS, mipmaps + trilinear + 8x
 // aniso for grazing angles.
 public class CarTextureImport : AssetPostprocessor {
-    public override uint GetVersion() => 8;
+    public override uint GetVersion() => 9;
 
     void OnPreprocessTexture() {
         string p = assetPath.Replace('\\', '/');
@@ -21,7 +21,7 @@ public class CarTextureImport : AssetPostprocessor {
         ti.mipmapEnabled = true;
         ti.filterMode = FilterMode.Trilinear;
         ti.anisoLevel = 8;
-        ti.maxTextureSize = isMask ? 2048 : isBrand ? 1024 : 4096;
+        ti.maxTextureSize = isMask ? 2048 : isBrand ? 1024 : p.EndsWith("/Resources/henderson_tex.jpg") ? 2048 : 4096;   // Henderson: 4K ASTC4x4+mips ~22 MB, 2K ~5.6 MB (lan 2026-12-25 memory)
         ti.textureCompression = TextureImporterCompression.CompressedHQ;
     }
 }
