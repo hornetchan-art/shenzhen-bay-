@@ -34,6 +34,8 @@ public partial class CorridorWorld : MonoBehaviour {
     public int ApproachAprons { get; private set; }   // bridge-to-ground approach ramps drawn (LoadRoads)
     public int BridgeEndCaps { get; private set; }    // bridge ends with no continuation: sloped end caps
     public int BridgeEnds { get; private set; }       // scan rule: Aprons + EndCaps must cover every bridge end
+    public int ForkWidthFlares { get; private set; }  // fork ends whose half width flares toward the continuation
+    public int MouthBlendSegs { get; private set; }   // bridge/ground mouth segments in the Query height blend
 
     // halfs: the half width per point (roads.bytes HWD1 trailer: tapered where ways join end to end;
     // width / 2 without it). width stays the way's OSM width (traffic lanes). sidewalk: the drawn
@@ -49,6 +51,7 @@ public partial class CorridorWorld : MonoBehaviour {
     struct Seg { public Vector3 a, b; public float half, halfB, lift; public int road, idx; public byte flags; }
     static float HalfAt(in Seg s, float t) => s.half + (s.halfB - s.half) * t;
     readonly List<Seg> segs = new List<Seg>();
+    bool[] segMouth; Vector2[] segMouthPt;   // segment at a bridge<->ground mouth, and the mouth point (Query blend)
     readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
     const float Cell = 32f;
     static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
@@ -646,6 +649,84 @@ public partial class CorridorWorld : MonoBehaviour {
             if (hwd) o += 4 * np0;
             Roads[w] = info;
         }
+        // Fork width flare (lan device photos 2026-12-25, Hong Kong bridge connections: width
+        // step at the joint). HWD1 tapers ways joined end to end, but at a fork (3+ way ends,
+        // a ramp merging into a wider deck, a bridge landing on a wider ground road) the half
+        // width stepped by metres in one point - offline scan of roads.bytes: 54 bridge->ground
+        // fork ends and 436 bridge->bridge fork ends differ by > 0.5 m, none of them end-to-end.
+        // Flare the bridge half toward the best-aligned continuation over the last 30 m (capped
+        // at +2.0 / -1.5 m of half width, so a ramp does not swallow the mainline), and the
+        // ground continuation toward the bridge over its first 30 m. Done before the segments
+        // are built, so Query, the ribbons, the parapets and the barrier tests all see the
+        // flared width; the baked ground surface keeps its own outline under the approach apron.
+        {
+            var endsAt = new Dictionary<long, List<(int road, bool start)>>();
+            for (int w = 0; w < n; w++) {
+                var rp = Roads[w].pts;
+                if ((Roads[w].flags & PeakRoadFlag) != 0 || rp.Length < 2) continue;
+                foreach (var start in new[] { true, false }) {
+                    long k = PointKey(rp[start ? 0 : rp.Length - 1]);
+                    if (!endsAt.TryGetValue(k, out var l)) endsAt[k] = l = new List<(int, bool)>();
+                    l.Add((w, start));
+                }
+            }
+            var origHalfs = new float[n][];
+            for (int w = 0; w < n; w++) origHalfs[w] = (float[])Roads[w].halfs.Clone();
+            void Flare(int w, bool last, float target) {
+                var info = Roads[w]; var pts = info.pts; int np = pts.Length;
+                float run = 0f;
+                for (int k = 0; k < np; k++) {
+                    int i = last ? np - 1 - k : k;
+                    if (k > 0) {
+                        int pv = last ? i + 1 : i - 1;
+                        run += new Vector2(pts[i].x - pts[pv].x, pts[i].z - pts[pv].z).magnitude;
+                    }
+                    if (run >= 30f) break;
+                    float f = Smooth01(1f - run / 30f);
+                    // from the baked half, so several flares at one fork do not chase each other
+                    info.halfs[i] = Mathf.Lerp(origHalfs[w][i], target, f);
+                }
+                Roads[w] = info;
+            }
+            int flares = 0;
+            for (int w = 0; w < n; w++) {
+                var info = Roads[w]; var pts = info.pts; int np = pts.Length;
+                if ((info.flags & (BridgeFlag | TunnelFlag | PeakRoadFlag)) != BridgeFlag || np < 2) continue;
+                for (int e = 0; e < 2; e++) {
+                    bool last = e == 1; int ie = last ? np - 1 : 0, ia = last ? np - 2 : 1;
+                    var pe = pts[ie];
+                    if (!endsAt.TryGetValue(PointKey(pe), out var cand) || cand.Count < 3) continue;
+                    var bdir = new Vector2(pe.x - pts[ia].x, pe.z - pts[ia].z);
+                    if (bdir.sqrMagnitude < 1e-6f) continue;
+                    bdir.Normalize();
+                    int cw = -1; bool cstart = true; float bestDot = -0.2f;
+                    foreach (var (ow, ostart) in cand) {
+                        if (ow == w) continue;
+                        var op = Roads[ow].pts; if (op.Length < 2) continue;
+                        var od = new Vector2(op[ostart ? 1 : op.Length - 2].x - pe.x,
+                                             op[ostart ? 1 : op.Length - 2].z - pe.z);
+                        if (od.sqrMagnitude < 1e-6f) continue;
+                        float dot = Vector2.Dot(bdir, od.normalized);
+                        if (dot > bestDot) { bestDot = dot; cw = ow; cstart = ostart; }
+                    }
+                    if (cw < 0) continue;
+                    float bHalf = origHalfs[w][ie];
+                    float cHalf = origHalfs[cw][cstart ? 0 : Roads[cw].pts.Length - 1];
+                    if (Mathf.Abs(cHalf - bHalf) < 0.25f) continue;
+                    // a wider deck splitting into a narrower ramp keeps its width (the ramp
+                    // flares up when its own end is processed); only a ground landing, where
+                    // the two carriageways must meet, adjusts from both sides
+                    if (cHalf < bHalf && (Roads[cw].flags & 3) != 0) continue;
+                    float target = Mathf.Clamp(cHalf, bHalf - 1.5f, bHalf + 2.0f);
+                    Flare(w, last, target);
+                    if ((Roads[cw].flags & 3) == 0)
+                        Flare(cw, !cstart, Mathf.Clamp(bHalf, cHalf - 1.5f, cHalf + 2.0f));
+                    flares++;
+                }
+            }
+            ForkWidthFlares = flares;
+            Debug.Log($"CorridorWorld: {flares} bridge fork ends width-flared over 30 m");
+        }
         // with a baked surface only bridge/tunnel ribbons are drawn, so only their joins are mitred
         // (square ends left wedge gaps of up to 2.8 m in curved decks); RDS2 lifts are already blended
         JoinContinuations(edgeScale, HasSurface, !baked);
@@ -671,6 +752,41 @@ public partial class CorridorWorld : MonoBehaviour {
             }
         }
         segBarrier = new uint[segs.Count]; candStamp = new int[segs.Count];
+        // bridge<->ground mouth segments for the Query height blend: where a bridge way ends on
+        // a ground way (same end point), mark both end segments. The at-grade blend only mixed
+        // ground carriageways, so driving from a ground fork onto a bridge stepped in one frame
+        // (STATUS B09: Robinson Road link +44.5 mm; lan photos 2026-12-25 bridge connections).
+        {
+            segMouth = new bool[segs.Count]; segMouthPt = new Vector2[segs.Count];
+            var endsAt = new Dictionary<long, List<(int road, bool start)>>();
+            for (int w = 0; w < n; w++) {
+                var rp = Roads[w].pts;
+                if ((Roads[w].flags & PeakRoadFlag) != 0 || rp.Length < 2) continue;
+                foreach (var start in new[] { true, false }) {
+                    long k = PointKey(rp[start ? 0 : rp.Length - 1]);
+                    if (!endsAt.TryGetValue(k, out var l)) endsAt[k] = l = new List<(int, bool)>();
+                    l.Add((w, start));
+                }
+            }
+            int mouths = 0;
+            foreach (var kv in endsAt) {
+                bool hasBridge = false, hasGround = false;
+                foreach (var (w, _) in kv.Value) {
+                    if ((Roads[w].flags & 3) == 1) hasBridge = true;
+                    if ((Roads[w].flags & 3) == 0) hasGround = true;
+                }
+                if (!hasBridge || !hasGround) continue;
+                foreach (var (w, start) in kv.Value) {
+                    if ((Roads[w].flags & 3) == 2) continue;   // tunnels keep their own portal rule
+                    int seg = segStart[w] + (start ? 0 : Roads[w].pts.Length - 2);
+                    if (seg < 0 || seg >= segs.Count || segMouth[seg]) continue;
+                    var pe = Roads[w].pts[start ? 0 : Roads[w].pts.Length - 1];
+                    segMouth[seg] = true; segMouthPt[seg] = new Vector2(pe.x, pe.z); mouths++;
+                }
+            }
+            MouthBlendSegs = mouths;
+            Debug.Log($"CorridorWorld: {mouths} bridge/ground mouth segments in the height blend");
+        }
         var swLoad = System.Diagnostics.Stopwatch.StartNew(); long tBarrier = 0, tDeck = 0, tApron = 0, t0;
         double bridgeDrawn = 0, bridgeDropped = 0, tubeDrawn = 0, tubeDropped = 0; int lowered = 0;
         // the bridge parapet's profile (offset beyond the half, height above the deck)
@@ -820,7 +936,20 @@ public partial class CorridorWorld : MonoBehaviour {
                             while (k1 < ns && (bits >> k1 & 1u) != 0) k1++;
                             float u0 = k0 / (float)ns, u1 = k1 / (float)ns;
                             float segLen = cumD[i + 1] - cumD[i];
-                            float Hs(float u) => HScale(cumD[i] + segLen * u);
+                            // a drawn run that stops at a merge/fork opening (the barrier is
+                            // dropped inside the other carriageway) tapers down inside the
+                            // bridge over 6 m with the same rounded chamfer as a bridge end,
+                            // instead of a square concrete face across the gore (lan photos
+                            // 2026-12-25); a run that starts after an opening ramps back up
+                            bool taperStart = k0 > 0 || (seen && !open);
+                            bool taperStop = k1 < ns || nextOff;
+                            float RunF(float u) {
+                                float f = 1f;
+                                if (taperStart) f = Mathf.Min(f, Mathf.Lerp(TaperMin, 1f, Smooth01(segLen * (u - u0) / 6f)));
+                                if (taperStop) f = Mathf.Min(f, Mathf.Lerp(TaperMin, 1f, Smooth01(segLen * (u1 - u) / 6f)));
+                                return f;
+                            }
+                            float Hs(float u) => HScale(cumD[i] + segLen * u) * RunF(u);
                             // subdivide inside the taper so the chamfer reads rounded, not one long ramp
                             int sub = (Hs(u0) < 1f || Hs(u1) < 1f) ? Mathf.Max(1, Mathf.CeilToInt(segLen * (u1 - u0) / 2f)) : 1;
                             for (int q = 0; q < sub; q++) {
@@ -829,12 +958,14 @@ public partial class CorridorWorld : MonoBehaviour {
                             }
                             if (k0 > 0 || (seen && !open)) ParapetEnd(wk, p0, r0, h0, p1, r1, h1, u0, p0 - p1, Hs(u0));
                             if (k1 < ns || nextOff) ParapetEnd(wk, p0, r0, h0, p1, r1, h1, u1, p1 - p0, Hs(u1));
+                            Vector3 RailRun(float u) => RailAt(i, u)
+                                + Vector3.up * (RailY(Hs(u)) - RailY(HScale(cumD[i] + segLen * u)));
                             if (!open) {
-                                if (k0 > 0) railLine.Add(RailAt(i, u0));
+                                if (k0 > 0) railLine.Add(RailRun(u0));
                                 else for (int j = seen ? i : 0; j <= i; j++) railLine.Add(Rail(j));
                                 open = true;
                             }
-                            for (int q = 1; q <= sub; q++) railLine.Add(RailAt(i, Mathf.Lerp(u0, u1, q / (float)sub)));
+                            for (int q = 1; q <= sub; q++) railLine.Add(RailRun(Mathf.Lerp(u0, u1, q / (float)sub)));
                             if (k1 < ns) { FlushRail(side); open = false; }
                             k0 = k1;
                         }
@@ -1054,7 +1185,7 @@ public partial class CorridorWorld : MonoBehaviour {
                     l.Add((w, start));
                 }
             }
-            float[] stationD = { -8f, -4f, 0f, 3f, 6f, 10f, 15f, 22f };
+            float[] stationD = { -12f, -8f, -4f, 0f, 3f, 6f, 10f, 15f, 22f, 30f, 38f };
             int nApproach = 0, nEndCap = 0, nBridgeEnds = 0;
             for (int w = 0; w < n; w++) {
                 var info = Roads[w]; var pts = info.pts; int np = pts.Length;
@@ -1131,7 +1262,7 @@ public partial class CorridorWorld : MonoBehaviour {
                         // the square end, or the transverse sidewalk slab stays exposed
                         float back = -stationD[si];
                         stPos[si] = new Vector3(pe.x - bdir.x * back, pe.y - bslope * back, pe.z - bdir.y * back);
-                        stRight[si] = stRight[2]; stHalf[si] = info.halfs[ie];
+                        stRight[si] = stRight[3]; stHalf[si] = info.halfs[ie];
                         stY[si] = pe.y - bslope * back + roadLift[w][ie];
                     }
                     // continuation too short still gets the apron (scan rule:
@@ -1146,14 +1277,18 @@ public partial class CorridorWorld : MonoBehaviour {
                     var topY = new float[stationD.Length]; var halfAt = new float[stationD.Length];
                     for (int si = 0; si < stationD.Length; si++) {
                         float d = stationD[si];
-                        float blend = Smooth01(Mathf.Max(0f, d) / 15f);
+                        float blend = Smooth01(Mathf.Max(0f, d) / 18f);
                         float y = Mathf.Lerp(deckY + bslope * d, stY[si], blend);
                         y = Mathf.Clamp(y, stY[si] - 0.05f, stY[si] + 0.35f);
-                        // cover the transverse baked sidewalk slab at the joint (device
-                        // screenshot: concrete strip across the carriageway), fading both ways
-                        y += 0.16f * Mathf.Clamp01(1f - Mathf.Abs(d) / 10f) + 0.02f;
-                        float half = Mathf.Max(bHalf, stHalf[si]) + cinfo.sidewalk * 0.5f
-                                     + 0.3f * Mathf.Clamp01(1f - Mathf.Abs(d) / 12f);
+                        // cover the transverse baked sidewalk slab at the joint, fading both
+                        // ways; the mouth is open in the bake since fix76, so a low smooth
+                        // crown is enough (the old 16 cm hump read as a step, lan 2026-12-25)
+                        y += 0.05f * Smooth01(1f - Mathf.Abs(d) / 16f) + 0.02f;
+                        // width tapers bridge half -> ground half over the whole apron and
+                        // meets both ribbons exactly at its ends (the old max-of-both width
+                        // plus a bulge stepped sideways where the apron stopped)
+                        float half = Mathf.Lerp(bHalf, stHalf[si], Smooth01((d + 12f) / 42f))
+                                     + (cinfo.sidewalk * 0.5f + 0.3f) * Smooth01(1f - Mathf.Abs(d) / 14f);
                         topY[si] = y; halfAt[si] = half;
                         var c = new Vector3(stPos[si].x, y, stPos[si].z);
                         edgeL[si] = c - stRight[si] * half; edgeR[si] = c + stRight[si] * half;
@@ -1170,8 +1305,11 @@ public partial class CorridorWorld : MonoBehaviour {
                             var e0 = side < 0 ? edgeL[si] : edgeR[si];
                             var e1 = side < 0 ? edgeL[si + 1] : edgeR[si + 1];
                             var out0 = stRight[si] * side;
-                            // skirt: apron edge down 0.6 m, closing the wedge gap
-                            Face4(wk, e0 + Vector3.down * 0.6f, e1 + Vector3.down * 0.6f, e0, e1, out0);
+                            // skirt: apron edge down, closing the wedge gap, fading out at
+                            // both ends so the skirt itself does not step
+                            float sk0 = 0.6f * Smooth01(1f - Mathf.Abs(stationD[si]) / 30f);
+                            float sk1 = 0.6f * Smooth01(1f - Mathf.Abs(stationD[si + 1]) / 30f);
+                            Face4(wk, e0 + Vector3.down * sk0, e1 + Vector3.down * sk1, e0, e1, out0);
                         }
                     }
                     nApproach++;
@@ -1857,14 +1995,22 @@ public partial class CorridorWorld : MonoBehaviour {
             // the previous segment's flat cap for a few metres after each road point, then
             // jumped up to 35 cm onto the next one - the constant shaking)
             bool cap = tRaw < -0.001f || tRaw > 1.001f;
-            // ground carriageways under p near the car's level, for the at-grade blend below: per
-            // road the segment closest to p
-            if (!st && !cap && s.road != PeakRoadIndex && Mathf.Abs(dy) < BlendBand) {
+            // carriageways under p near the car's level, for the blend below: per road the
+            // segment closest to p. Ground roads always; a bridge segment only at a
+            // bridge<->ground mouth and within 14 m of the mouth point, so crossing the
+            // joint mixes both profiles instead of stepping (B09), while a bridge overhead
+            // elsewhere never pulls the height
+            bool mouth = segMouth != null && segMouth[i];
+            float mouthFade = mouth ? Smooth01(1f - Vector2.Distance(p, segMouthPt[i]) / 14f) : 0f;
+            if ((!st || mouthFade > 0f) && !cap && s.road != PeakRoadIndex && Mathf.Abs(dy) < BlendBand) {
                 float d = Mathf.Sqrt(dd);
                 int k = 0;
                 while (k < nBlend && blendRoad[k] != s.road) k++;
                 if (k == nBlend && nBlend < BlendMax) { blendRoad[k] = s.road; blendD[k] = float.MaxValue; nBlend++; }
-                if (k < nBlend && d < blendD[k]) { blendD[k] = d; blendH[k] = hy; blendHalf[k] = ht; }
+                if (k < nBlend && d < blendD[k]) {
+                    blendD[k] = d; blendH[k] = hy; blendHalf[k] = ht;
+                    blendMouth[k] = mouth; blendStruct[k] = st; blendFade[k] = mouthFade;
+                }
             }
             float score = Mathf.Abs(dy) - (s.road == preferRoad ? 0.3f : 0f) + (cap ? 1.0f : 0f);
             if (!ok || score >= bestScore) continue;
@@ -1881,13 +2027,20 @@ public partial class CorridorWorld : MonoBehaviour {
         // asphalt (road_surface.py). lead = the road with the largest weight (the car eases the
         // step when it changes: a road joins the blend at full weight where the car crosses the
         // end of its last segment, PeakRoadGame.StepCorridor).
-        if (best.ok && !best.structure && best.road != PeakRoadIndex && nBlend >= 2) {
+        if (best.ok && best.road != PeakRoadIndex && nBlend >= 2) {
             float sw = 0f, swh = 0f, wLead = -1f; int lead = best.road;
             for (int k = 0; k < nBlend; k++) {
+                // on a structure, only its own road and mouth segments blend (a ground road
+                // passing under the deck must not pull the car down); on the ground, ground
+                // roads plus mouth bridge segments (collected above) blend
+                if (best.structure && blendRoad[k] != best.road && !blendMouth[k]) continue;
                 float w = Smooth01(1f - blendD[k] / blendHalf[k]) * Smooth01((BlendBand - Mathf.Abs(blendH[k] - y)) / BlendSoft);
+                // the mouth fade only gates the other kind of carriageway crossing the joint;
+                // same-kind roads keep their full at-grade weight
+                if (blendMouth[k] && blendStruct[k] != best.structure) w *= blendFade[k];
                 sw += w; swh += w * blendH[k];
                 float wl = blendRoad[k] == preferLead ? w * 1.5f : w;
-                if (wl > wLead) { wLead = wl; lead = blendRoad[k]; }
+                if (!best.structure && wl > wLead) { wLead = wl; lead = blendRoad[k]; }
             }
             if (sw > 1e-6f) { best.h = swh / sw; best.lead = lead; }
         }
@@ -1900,6 +2053,8 @@ public partial class CorridorWorld : MonoBehaviour {
     const int BlendMax = 16;
     static readonly int[] blendRoad = new int[BlendMax];
     static readonly float[] blendD = new float[BlendMax], blendH = new float[BlendMax], blendHalf = new float[BlendMax];
+    static readonly float[] blendFade = new float[BlendMax];
+    static readonly bool[] blendMouth = new bool[BlendMax], blendStruct = new bool[BlendMax];
 
     static float Smooth01(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
 

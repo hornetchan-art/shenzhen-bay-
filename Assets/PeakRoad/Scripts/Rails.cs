@@ -44,14 +44,63 @@ public class Rails : MonoBehaviour {
         var b = CorridorWorld.Gunzip(a.bytes); Resources.UnloadAsset(a);
         // "RAL1" | u32 n | per line: u16 points, u8 type, u8 0, f32 xyz[points] (road on the right)
         int n = BitConverter.ToInt32(b, 4), o = 8, lines = 0;
-        var pts = new List<Vector3>();
+        var all = new List<(byte type, List<Vector3> pts)>();
         for (int k = 0; k < n; k++) {
             int np = BitConverter.ToUInt16(b, o); byte type = b[o + 2]; o += 4;
-            pts.Clear();
+            var pts = new List<Vector3>();
             for (int i = 0; i < np; i++, o += 12) pts.Add(new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8)));
+            all.Add((type, pts));
+        }
+        // Terminal treatment (lan device photos 2026-12-25, bridge connections): a W-beam line
+        // that truly ends (no other line end within 2 m - offline: 2,864 of 3,176 ends) stopped
+        // square at full height where it met a bridge parapet or a junction opening. Ramp the
+        // last 8 m down 0.55 m and flare it 0.6 m away from the road (the road is on the line's
+        // right, so outward is its left), like a real guardrail terminal / parapet transition.
+        // Ends that continue another line keep full height: no dip at the joint.
+        var endGrid = new Dictionary<long, List<Vector3>>();
+        foreach (var (_, pts) in all) foreach (var e in new[] { pts[0], pts[pts.Count - 1] }) {
+            long k = Key(Mathf.FloorToInt(e.x / 4f), Mathf.FloorToInt(e.z / 4f));
+            if (!endGrid.TryGetValue(k, out var l)) endGrid[k] = l = new List<Vector3>();
+            l.Add(e);
+        }
+        bool Continues(Vector3 e) {
+            int gx = Mathf.FloorToInt(e.x / 4f), gz = Mathf.FloorToInt(e.z / 4f), near = 0;
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                if (endGrid.TryGetValue(Key(gx + dx, gz + dz), out var l))
+                    foreach (var f in l)
+                        if (Mathf.Abs(f.x - e.x) < 2f && Mathf.Abs(f.z - e.z) < 2f && Mathf.Abs(f.y - e.y) < 1f) near++;
+            return near > 1;   // its own end plus another line's
+        }
+        int terminals = 0;
+        foreach (var (type, pts) in all) {
+            if (type == WBeam && pts.Count >= 2) {
+                float total = 0f;
+                for (int i = 1; i < pts.Count; i++) total += Vector2.Distance(new Vector2(pts[i].x, pts[i].z), new Vector2(pts[i - 1].x, pts[i - 1].z));
+                if (total > 20f) foreach (var atStart in new[] { true, false }) {
+                    var e = atStart ? pts[0] : pts[pts.Count - 1];
+                    if (Continues(e)) continue;
+                    terminals++;
+                    float run = 0f;
+                    for (int k = 0; k < pts.Count; k++) {
+                        int i = atStart ? k : pts.Count - 1 - k;
+                        if (k > 0) {
+                            int pv = atStart ? i - 1 : i + 1;
+                            run += Vector2.Distance(new Vector2(pts[i].x, pts[i].z), new Vector2(pts[pv].x, pts[pv].z));
+                        }
+                        if (run >= 8f) break;
+                        float f = 1f - run / 8f; f = f * f * (3f - 2f * f);
+                        // outward: left of the line's direction of travel at this end
+                        var nb = pts[atStart ? Mathf.Min(1, pts.Count - 1) : Mathf.Max(0, pts.Count - 2)];
+                        var dir = atStart ? e - nb : e - nb; dir.y = 0f;
+                        dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.forward;
+                        var outward = new Vector3(dir.z, 0f, -dir.x) * (atStart ? 1f : -1f);   // left of travel: away from the road on the right
+                        pts[i] += outward * (0.6f * f) + Vector3.down * (0.55f * f);
+                    }
+                }
+            }
             if (AddLine(pts, type, 0f) > 0) lines++;
         }
-        Debug.Log($"Rails: {WBeams} W-beam sections in {lines} lines");
+        Debug.Log($"Rails: {WBeams} W-beam sections in {lines} lines, {terminals} terminals ramped/flared");
     }
 
     // a line with its road on the right; sections of at most 4 m; the line's height + lift
