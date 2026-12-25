@@ -657,8 +657,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         // add the shell): scaled XY x1.018 / height x1.003 about the tower
         // centre axis, HendersonGlass dark smoked shell alpha 0.38 face-on
         // with fresnel to 0.88 at grazing, depth write off, front faces
-        // only, no shadows; the shell hides beyond 2.5 km
-        // (HendersonGlassShellLod), the inner tower stays. The shell is a
+        // only, no shadows; beyond 1 km the shell geometry alone stays,
+        // wearing the tower texture (HendersonLod). The shell is a
         // decimated copy of the tower geometry (henderson_shell.fbx,
         // 25,000 faces, welded then decimated in Blender, lan confirmed
         // the render 2026-12-25): duplicating the inner mesh cost another
@@ -715,8 +715,9 @@ public partial class PeakRoadGame : MonoBehaviour {
             r.receiveShadows = false;
             if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
-        var lod = shellHolder.gameObject.AddComponent<HendersonGlassShellLod>();
-        lod.renderers = shellRends;
+        var lod = shellHolder.gameObject.AddComponent<HendersonLod>();
+        lod.inner = rends; lod.shell = shellRends;
+        lod.glassMat = shellMat; lod.texMat = mat;
         var bf = Measure();
         Debug.Log($"TheHenderson: FBX at E{East} N{North} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} renderers {rends.Length} tex {tex.width}x{tex.height} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")}");
     }
@@ -1944,19 +1945,35 @@ public partial class PeakRoadGame : MonoBehaviour {
 // was >30 km away, which is the normal state with the car in Shenzhen -
 // frustum culling alone is the right visibility test for a landmark.)
 
-// Hides The Henderson glass shell (25,000 tris) beyond 2.5 km from the
-// camera; the inner textured tower always stays. No camera (editor aerial
-// before the game camera exists) keeps the shell on.
-public class HendersonGlassShellLod : MonoBehaviour {
-    public Renderer[] renderers;
+// Henderson LOD (lan 2026-12-26: 1km外25k带贴图): within 1 km the
+// 497,932-face textured inner tower plus the 25,000-face dark glass
+// shell; beyond 1 km only the 25k shell geometry, wearing the tower
+// texture (its UVs survived decimation), so the Hong Kong skyline
+// stops submitting ~498k tris for a distant tower. Hysteresis
+// 950/1050 m against flicker at the boundary. No camera (editor
+// aerial) uses the far LOD, which is still fully visible.
+public class HendersonLod : MonoBehaviour {
+    public Renderer[] inner, shell;
+    public Material glassMat, texMat;
     float nextCheck;
+    bool far = true;
     void Update() {
         if (Time.time < nextCheck) return;
         nextCheck = Time.time + 0.5f;
         var cam = Camera.main;
-        bool on = cam == null ||
-            Vector3.Distance(cam.transform.position, transform.position) < 2500f;
-        if (renderers != null)
-            foreach (var r in renderers) if (r != null && r.enabled != on) r.enabled = on;
+        float d = cam == null ? float.MaxValue
+            : Vector3.Distance(cam.transform.position, transform.position);
+        bool wantFar = far ? d > 950f : d > 1050f;
+        if (wantFar == far && Time.time > 1f) return;
+        far = wantFar;
+        if (inner != null)
+            foreach (var r in inner) if (r != null) r.enabled = !far;
+        if (shell != null)
+            foreach (var r in shell) if (r != null) {
+                r.enabled = true;
+                var ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++) ms[i] = far ? texMat : glassMat;
+                r.sharedMaterials = ms;
+            }
     }
 }
