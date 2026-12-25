@@ -1520,6 +1520,29 @@ public partial class CorridorWorld : MonoBehaviour {
     readonly List<Vector2> bldSpan = new List<Vector2>();     // base, top (world y)
     public int BuildingCount => blds.Count;
 
+    // Is any footprint point within `radius` m of a carriageway edge? (roadside buildings keep
+    // the full-size facade array; the rest use the 50% one, trial 2026-12-25)
+    public bool Roadside(IList<Vector2> pts, float radius) {
+        if (segs.Count == 0) return true;
+        Vector2 mn = pts[0], mx = pts[0];
+        foreach (var q in pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+        float r = radius + 16f;   // carriageway half widths
+        for (int gx = Mathf.FloorToInt((mn.x - r) / Cell); gx <= Mathf.FloorToInt((mx.x + r) / Cell); gx++)
+            for (int gy = Mathf.FloorToInt((mn.y - r) / Cell); gy <= Mathf.FloorToInt((mx.y + r) / Cell); gy++) {
+                if (!grid.TryGetValue(Key(gx, gy), out var l)) continue;
+                foreach (var i in l) {
+                    var sg = segs[i];
+                    var a = new Vector2(sg.a.x, sg.a.z); var ab = new Vector2(sg.b.x, sg.b.z) - a;
+                    float len2 = Mathf.Max(1e-4f, ab.sqrMagnitude);
+                    foreach (var q in pts) {
+                        float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / len2);
+                        if (Vector2.Distance(q, a + ab * t) - HalfAt(sg, t) <= radius) return true;
+                    }
+                }
+            }
+        return false;
+    }
+
     public void LoadBuildings() {
         var asset = Resources.Load<TextAsset>("Corridor/buildings");
         if (asset == null) return;
@@ -1554,7 +1577,9 @@ public partial class CorridorWorld : MonoBehaviour {
         // the facade texture array (PeakRoad/Facade): every building of a chunk in one mesh, a
         // facade chosen by its kind and height, tinted towards the colours measured on the photomesh
         bool arr = arr0;
-        var fkits = new[] { new Dictionary<Vector2Int, MeshKit>(), new Dictionary<Vector2Int, MeshKit>() };
+        var fkits = new Dictionary<Vector2Int, MeshKit>[2, 2];   // [photomesh fade][50% facade]
+        for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) fkits[f, hh2] = new Dictionary<Vector2Int, MeshKit>();
+        int roadside = 0, nonRoadside = 0;
         var picked = new Dictionary<string, int>();
         for (int k = 0; k < n; k++) {
             int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); bool photo = b[o + 3] == 1;
@@ -1605,7 +1630,7 @@ public partial class CorridorWorld : MonoBehaviour {
                                    : new Color32(150, 148, 142, 255);
             bool shop = h > 12f && kind != 1 && !InShenzhen(new Vector3(centre.x, 0, centre.y));
             float shopTop = shop ? g + 4.2f : baseY;
-            int fi = photo ? 1 : 0;
+            int fi = 0;   // photomesh buildings off: PR_FADE would hide photo buildings 190 m..PhotoFar ahead
             var key = new Vector2Int(Mathf.FloorToInt(pts[0].x / 1024f), Mathf.FloorToInt(pts[0].y / 1024f));
             if (arr) {
                 uint hh = Facades.Hash(centre.x, centre.y);
@@ -1619,7 +1644,8 @@ public partial class CorridorWorld : MonoBehaviour {
                 var want = hasWall ? new Color(wallC.r / 255f, wallC.g / 255f, wallC.b / 255f) : Color.white;
                 var wt = hasWall ? Facades.TintTo(slice, want, 0.6f) : Facades.Vary(hh);
                 var rt = Facades.TintTo(Facades.Find("roof"), hasRoof ? new Color(roofC.r / 255f, roofC.g / 255f, roofC.b / 255f) : new Color(0.58f, 0.57f, 0.55f), 0.85f);
-                var fd = fkits[fi];
+                bool half = !Roadside(pts, 30f); if (half) nonRoadside++; else roadside++;
+                var fd = fkits[fi, half ? 1 : 0];
                 if (!fd.TryGetValue(key, out var fkit)) fd[key] = fkit = new MeshKit();
                 Facades.Building(fkit, pts, baseY, g, top, slice, shop && fk != "office", wt, rt, centre, hh);
                 AddCollider(pts, baseY, top);
@@ -1657,9 +1683,10 @@ public partial class CorridorWorld : MonoBehaviour {
         }
         for (int f = 0; f < 2; f++)
             for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i]);
-        if (arr) for (int f = 0; f < 2; f++) Emit(fkits[f], "Buildings" + (f == 1 ? " near" : ""), Facades.Material(f == 1));
+        if (arr) for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++)
+            Emit(fkits[f, hh2], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : ""), Facades.Material(f == 1, hh2 == 1));
         var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
-        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}");
+        Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}, roadside {roadside} full / {nonRoadside} half-size");
     }
 
     // a structure road's centreline runs through this footprint at a height the

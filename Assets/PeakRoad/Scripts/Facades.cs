@@ -10,7 +10,7 @@ public static class Facades {
     [Serializable] class Slice { public string name, kind; public float w, h, floor; public float[] mean; }
     [Serializable] class Index { public int columns, rows; public Slice[] slices; }
     static Index index;
-    static Texture2DArray colors, masks;
+    static Texture2DArray colors, colorsHalf, masks;
     static bool tried;
     static readonly Dictionary<string, List<int>> kinds = new Dictionary<string, List<int>>();
     public const float ShopHeight = 4.5f;   // the shop-front slice: 8 m x 4.5 m
@@ -26,6 +26,7 @@ public static class Facades {
         index = JsonUtility.FromJson<Index>(j.text);
         string grid = $"{index.columns}x{index.rows}";
         colors = Resources.Load<Texture2DArray>("PeakRoad/facades/facade_color_" + grid);
+        colorsHalf = Resources.Load<Texture2DArray>("PeakRoad/facades/half/facade_color_" + grid);   // 50% slices, non-roadside buildings (trial)
         masks = Resources.Load<Texture2DArray>("PeakRoad/facades/facade_mask_" + grid);
         for (int i = 0; i < index.slices.Length; i++) {
             var k = index.slices[i].kind;
@@ -35,13 +36,14 @@ public static class Facades {
         Debug.Log($"Facades: {index.slices.Length} slices, arrays {(colors != null ? colors.depth + " x " + colors.width : "MISSING")} / {(masks != null ? masks.depth + " x " + masks.width : "MISSING")}");
     }
 
-    // fade: the buildings have a photomesh model and dither into it (PR_FADE)
-    public static Material Material(bool fade) {
+    // fade: the buildings have a photomesh model and dither into it (PR_FADE);
+    // half: the 50%-size colour array (512 px slices) for buildings away from a road
+    public static Material Material(bool fade, bool half = false) {
         Load();
         var t = Resources.Load<Material>("PeakRoad/materials/Facade");
         var m = t != null ? new Material(t) : new Material(Shader.Find("PeakRoad/Facade"));
-        m.name = fade ? "facades (photomesh beyond)" : "facades";
-        m.SetTexture("_Colors", colors); m.SetTexture("_Masks", masks);
+        m.name = (fade ? "facades (photomesh beyond)" : "facades") + (half ? " half" : "");
+        m.SetTexture("_Colors", half && colorsHalf != null ? colorsHalf : colors); m.SetTexture("_Masks", masks);
         m.SetFloat("_Fade", fade ? 1f : 0f);
         if (fade) m.EnableKeyword("PR_FADE"); else m.DisableKeyword("PR_FADE");
         return m;

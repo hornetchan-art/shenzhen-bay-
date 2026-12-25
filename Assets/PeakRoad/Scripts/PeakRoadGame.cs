@@ -1474,8 +1474,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     // 1990s tiled blocks, urban-village blocks, low offices and factories (blue roofs), shop fronts
     // on the ground floor of many blocks. One mesh per 1 km chunk, in lan's frame.
     int BuildShenzhenBuildings(Transform frame) {
-        var kits = new Dictionary<Vector2Int, MeshKit>();
-        int n = 0, suppressed = 0; var counts = new Dictionary<string, int>();
+        var kits = new[] { new Dictionary<Vector2Int, MeshKit>(), new Dictionary<Vector2Int, MeshKit>() };   // [full, 50% facade]
+        int n = 0, suppressed = 0, nonRoadside = 0; var counts = new Dictionary<string, int>();
         foreach (var b in city.data.buildings) {
             if (b.p == null || b.p.Count < 6) continue;
             if (SeaCircuitArea.BuildingSuppressed(b.p)) { suppressed++; continue; }   // 1:1 circuit (lan)
@@ -1505,20 +1505,26 @@ public partial class PeakRoadGame : MonoBehaviour {
             counts[kind] = counts.TryGetValue(kind, out int c) ? c + 1 : 1;
             bool shop = h >= 9f && h < 75f && area < 4000f && kind != "low_office" && ((hh >> 20) % 100) < 45;
             var key = new Vector2Int(Mathf.FloorToInt(centre.x / 1024f), Mathf.FloorToInt(centre.y / 1024f));
-            if (!kits.TryGetValue(key, out var k)) kits[key] = k = new MeshKit();
+            var wpts = new List<Vector2>(pts.Count);
+            if (world != null) foreach (var q in pts) { var w3 = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(q.x, 0, q.y)); wpts.Add(new Vector2(w3.x, w3.z)); }
+            bool half = world == null || !world.Roadside(wpts, 30f); if (half) nonRoadside++;
+            var kd = kits[half ? 1 : 0];
+            if (!kd.TryGetValue(key, out var k)) kd[key] = k = new MeshKit();
             Facades.Building(k, pts, baseY, g, top, slice, shop, Facades.Vary(hh), Facades.TintTo(Facades.Find("roof"), roof, 0.85f), centre, hh);
             n++;
         }
-        var mat = Facades.Material(false);
-        foreach (var kv in kits) {
-            if (kv.Value.VertexCount == 0) continue;
-            var mesh = kv.Value.Build("Shenzhen buildings");
-            var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}", mesh, mat, frame);
-            go.GetComponent<MeshRenderer>().receiveShadows = true;
-            mesh.UploadMeshData(true);
+        for (int hh2 = 0; hh2 < 2; hh2++) {
+            var mat = Facades.Material(false, hh2 == 1);
+            foreach (var kv in kits[hh2]) {
+                if (kv.Value.VertexCount == 0) continue;
+                var mesh = kv.Value.Build("Shenzhen buildings");
+                var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}" + (hh2 == 1 ? " half" : ""), mesh, mat, frame);
+                go.GetComponent<MeshRenderer>().receiveShadows = true;
+                mesh.UploadMeshData(true);
+            }
         }
         var sb = new System.Text.StringBuilder(); foreach (var kv in counts) sb.Append($" {kv.Key} {kv.Value}");
-        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits.Count} chunks ({suppressed} suppressed for the 1:1 circuit), facades:{sb}");
+        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits[0].Count + kits[1].Count} chunks ({nonRoadside} half-size facade) ({suppressed} suppressed for the 1:1 circuit), facades:{sb}");
         return n;
     }
 
