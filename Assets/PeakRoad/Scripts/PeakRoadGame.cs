@@ -647,20 +647,54 @@ public partial class PeakRoadGame : MonoBehaviour {
         // Hong Kong aerial view while the BOC next door showed (lan
         // 2026-12-23: 中银修好了 其他看不到).
         // Transparent glass shell (lan 2026-12-24: tower seen on device,
-        // add the shell): duplicate mesh scaled XY x1.018 / height x1.003
-        // about the tower centre axis, HendersonGlass dark smoked shell alpha 0.38
-        // face-on with fresnel to 0.88 at grazing, depth write off, front
-        // faces only, no shadows. +497,932 tris, so the shell hides beyond
-        // 2.5 km (HendersonGlassShellLod); the inner tower stays.
+        // add the shell): scaled XY x1.018 / height x1.003 about the tower
+        // centre axis, HendersonGlass dark smoked shell alpha 0.38 face-on
+        // with fresnel to 0.88 at grazing, depth write off, front faces
+        // only, no shadows; the shell hides beyond 2.5 km
+        // (HendersonGlassShellLod), the inner tower stays. The shell is a
+        // decimated copy of the tower geometry (henderson_shell.fbx,
+        // 25,000 faces, welded then decimated in Blender, lan confirmed
+        // the render 2026-12-25): duplicating the inner mesh cost another
+        // +497,932 tris and made the Hong Kong hills submit ~3M tris.
+        // The inner original model is untouched.
+        var shellAsset = Resources.Load<GameObject>("henderson_shell");
+        if (shellAsset == null) {
+            Debug.LogWarning("TheHenderson shell FBX missing (Resources/henderson_shell); no glass shell");
+            return;
+        }
         var shellHolder = new GameObject("TheHendersonGlassShell").transform;
         shellHolder.SetParent(holder, false);
         shellHolder.localScale = new Vector3(1.018f, 1.003f, 1.018f);
-        var shell = Instantiate(asset);
+        var shell = Instantiate(shellAsset);
         shell.transform.SetParent(shellHolder, false);
         shell.transform.localRotation = inst.transform.localRotation;
         shell.transform.localScale = inst.transform.localScale;
         shell.transform.localPosition = inst.transform.localPosition;
         foreach (var col in shell.GetComponentsInChildren<Collider>()) Destroy(col);
+        // Align by measured bounds, not by trusting the FBX root scale:
+        // the shell export may carry a different unit scale than the tower
+        // FBX (the 1/100-height pitfall above). Scale uniformly so the
+        // shell height matches the inner tower, then centre it on the
+        // tower axis with bases level; shellHolder then applies the
+        // x1.018 / x1.003 clearance.
+        var shellRends0 = shell.GetComponentsInChildren<Renderer>();
+        Bounds MeasureOf(Renderer[] rs) { var bb = rs[0].bounds; for (int i = 1; i < rs.Length; i++) bb.Encapsulate(rs[i].bounds); return bb; }
+        var innerB = Measure();
+        var shellB0 = MeasureOf(shellRends0);
+        if (shellB0.size.y > 1e-6f) {
+            float fix = innerB.size.y / shellB0.size.y;
+            shell.transform.localScale = shell.transform.localScale * fix;
+            var shellB1 = MeasureOf(shellRends0);
+            var delta = new Vector3(innerB.center.x - shellB1.center.x,
+                                    innerB.min.y - shellB1.min.y,
+                                    innerB.center.z - shellB1.center.z);
+            shell.transform.localPosition += shellHolder.InverseTransformVector(delta);
+            var shellBf = MeasureOf(shellRends0);
+            int shellTris = 0;
+            foreach (var mf in shell.GetComponentsInChildren<MeshFilter>())
+                if (mf.sharedMesh != null) shellTris += mf.sharedMesh.triangles.Length / 3;
+            Debug.Log($"TheHenderson shell: {shellTris} tris innerSize {innerB.size} shellSize {shellBf.size} ratio {shellBf.size.x / innerB.size.x:0.000}/{shellBf.size.y / innerB.size.y:0.000}/{shellBf.size.z / innerB.size.z:0.000}");
+        }
         var shellMat = Urp.HendersonGlass();
         shellMat.name = "HendersonGlass";
         var shellRends = shell.GetComponentsInChildren<Renderer>();
@@ -1898,7 +1932,7 @@ public partial class PeakRoadGame : MonoBehaviour {
 // was >30 km away, which is the normal state with the car in Shenzhen -
 // frustum culling alone is the right visibility test for a landmark.)
 
-// Hides The Henderson glass shell (+497,932 tris) beyond 2.5 km from the
+// Hides The Henderson glass shell (25,000 tris) beyond 2.5 km from the
 // camera; the inner textured tower always stays. No camera (editor aerial
 // before the game camera exists) keeps the shell on.
 public class HendersonGlassShellLod : MonoBehaviour {
