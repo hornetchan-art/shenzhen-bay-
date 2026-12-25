@@ -344,6 +344,18 @@ def build(ctx):
         ls = line(i)
         road_buf[i] = ls.buffer(half[i], quad_segs=3).simplify(PLAN_SIMPLIFY)
         if sw[i] > 0: side_buf[i] = ls.buffer(half[i] + sw[i], quad_segs=3).simplify(PLAN_SIMPLIFY)
+    # a way that runs into a bridge does not end there: no round sidewalk / kerb cap across the deck mouth
+    nmouth = 0
+    for i in np.nonzero(is_ground)[0]:
+        if sw[i] <= 0 or side_buf.get(i) is None: continue
+        nd = roads[i]['nodes']
+        for e_, nb in ((nd[0], nd[1]), (nd[-1], nd[-2])):
+            if e_ not in b_end: continue
+            d_ = XY[e_] - XY[nb]; d_ = d_ / (np.linalg.norm(d_) + 1e-9)     # outwards, onto the bridge
+            r_ = half[i] + sw[i] + 0.5
+            side_buf[i] = side_buf[i].difference(LineString([XY[e_], XY[e_] + d_ * (r_ + 1.0)]).buffer(r_, cap_style='flat'))
+            nmouth += 1
+    print(f'surface: {nmouth} bridge mouths left open (no sidewalk cap)')
     # ground roads at different levels whose carriageways overlap (parallel carriageways on a slope,
     # a road in a cutting beside another): the union drew one asphalt surface sloping between the
     # levels. A pair is two roads whose heights over their overlap (2 m grid) differ by more than

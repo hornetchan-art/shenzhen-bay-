@@ -370,8 +370,14 @@ public partial class CorridorWorld : MonoBehaviour {
     static bool OtherHolds(in Seg s, Vector2 q, float y) {
         var a = new Vector2(s.a.x, s.a.z); var ab = new Vector2(s.b.x, s.b.z) - a;
         float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude)), ht = HalfAt(s, t);
-        if ((a + ab * t - q).sqrMagnitude > ht * ht) return false;
-        return Mathf.Abs(Mathf.Lerp(s.a.y, s.b.y, t) + s.lift - y) < BarrierLevel;
+        float d2 = (a + ab * t - q).sqrMagnitude;
+        if (d2 > ht * ht) return false;
+        float dy = y - (Mathf.Lerp(s.a.y, s.b.y, t) + s.lift);
+        if (Mathf.Abs(dy) < BarrierLevel) return true;
+        // merging decks not yet level: a barrier more than 1 m inside a carriageway just below it would
+        // stand across that road (a real overpass is well over 2 m above)
+        float inner = Mathf.Max(0f, ht - 1f);
+        return dy > 0f && dy < 2f && d2 < inner * inner;
     }
 
     // OtherCarriageway's candidates for all barrier samples of one segment (both sides): the other roads'
@@ -395,7 +401,7 @@ public partial class CorridorWorld : MonoBehaviour {
                     float h = Mathf.Max(s.half, s.halfB);
                     if (Mathf.Max(s.a.x, s.b.x) + h < mn.x || Mathf.Min(s.a.x, s.b.x) - h > mx.x ||
                         Mathf.Max(s.a.z, s.b.z) + h < mn.y || Mathf.Min(s.a.z, s.b.z) - h > mx.y) continue;
-                    if (Mathf.Min(s.a.y, s.b.y) + s.lift - BarrierLevel > y1 || Mathf.Max(s.a.y, s.b.y) + s.lift + BarrierLevel < y0) continue;
+                    if (Mathf.Min(s.a.y, s.b.y) + s.lift - BarrierLevel > y1 || Mathf.Max(s.a.y, s.b.y) + s.lift + 2f < y0) continue;
                     barrierCands.Add(i);
                 }
             }
@@ -718,7 +724,7 @@ public partial class CorridorWorld : MonoBehaviour {
             foreach (var (ow, oy) in l) if (ow != w && Mathf.Abs(oy - pe.y) < 0.5f) return false;
             return true;
         }
-        const float TaperLen = 12f, TaperMin = 0.12f;   // full height -> kerb height at the joint
+        const float TaperLen = 12f, TaperMin = 0.12f, RailSink = 0.6f;   // full height -> kerb height at the joint
         // second pass: ribbons, bridges, tunnels. Pier candidates (road, walls kit, arc station, segment,
         // size, lateral offset, half width at the station) are placed after it
         var pierCands = new List<(int road, MeshKit kit, float station, int seg, float size, float lat, float half)>();
@@ -783,10 +789,12 @@ public partial class CorridorWorld : MonoBehaviour {
                 }
                 foreach (var side in new[] { -1f, 1f }) {
                     int sh = side > 0 ? 16 : 0;
-                    Vector3 Rail(int j) => pts[j] + rights[j] * side * (halfs[j] + (Face + Out) * 0.5f) + Vector3.up * (lift[j] + Top * HScale(cumD[j]));
+                    // rail base height for a parapet height factor: Top at full, RailSink lower at the joint
+                    float RailY(float k) => Top * k - RailSink * (1f - k) / (1f - TaperMin);
+                    Vector3 Rail(int j) => pts[j] + rights[j] * side * (halfs[j] + (Face + Out) * 0.5f) + Vector3.up * (lift[j] + RailY(HScale(cumD[j])));
                     Vector3 RailAt(int i, float u) => Between(Rail(i), Rail(i + 1), u)
-                        + Vector3.up * (Top * HScale(cumD[i] + (cumD[i + 1] - cumD[i]) * u)
-                                        - Mathf.Lerp(Top * HScale(cumD[i]), Top * HScale(cumD[i + 1]), u));
+                        + Vector3.up * (RailY(HScale(cumD[i] + (cumD[i + 1] - cumD[i]) * u))
+                                        - Mathf.Lerp(RailY(HScale(cumD[i])), RailY(HScale(cumD[i + 1])), u));
                     railLine.Clear(); bool open = false, seen = false;   // a railing run is open; a drawn segment before
                     for (int i = 0; i + 1 < np; i++) {
                         Vector3 p0 = pts[i] + Vector3.up * lift[i], p1 = pts[i + 1] + Vector3.up * lift[i + 1];
