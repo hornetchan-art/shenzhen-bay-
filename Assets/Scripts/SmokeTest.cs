@@ -135,7 +135,7 @@ public class SmokeTest : MonoBehaviour {
             && CarChoice.Flying.Length == n;
         bool cars = true; string detail = "";
         int keepPaint = CarPaint.Index;
-        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex, CarChoice.SkyBlueIndex, CarChoice.SkyBlueCompIndex, CarChoice.SkyGtIndex }) {
+        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex, CarChoice.SkyBlueIndex, CarChoice.SkyBlueCompIndex, CarChoice.SkyGtIndex, CarChoice.Ux500eIndex }) {
             var prefab = Resources.Load<GameObject>(CarChoice.Models[ci]);
             if (prefab == null) { cars = false; detail += $" {ci}:no-model"; continue; }
             var inst = Object.Instantiate(prefab);

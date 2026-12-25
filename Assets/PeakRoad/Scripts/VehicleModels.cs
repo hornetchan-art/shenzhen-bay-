@@ -16,7 +16,7 @@ using UnityEngine;
 public static class VehicleModels {
     // kinds, in the order of Traffic.Kind
     public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7;
-    public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, Count }
+    public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, Count }
 
     static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
 
@@ -30,7 +30,7 @@ public static class VehicleModels {
         Set(P.Paint, paint, 0.55f, metallic, 0, coat);
         Set(P.Accent, accent, 0.55f, metallic * 0.5f, 0, coat);
         Set(P.Roof, roof, 0.55f, metallic * 0.5f, 0, coat);
-        Set(P.Glass, C(14, 18, 22), 0.95f, 0f);
+        Set(P.Glass, C(16, 24, 32), 0.98f, 0.1f, -1f);   // emission -1 = fake-glass marker (Vehicle.shader fresnel sky reflection)
         Set(P.Tyre, C(24, 24, 25), 0.3f, 0f);
         Set(P.Rim, C(178, 181, 186), 0.72f, 1f);
         Set(P.Hub, C(96, 98, 102), 0.6f, 1f);
@@ -44,6 +44,7 @@ public static class VehicleModels {
         var green = C(105, 212, 160);   // Shenzhen NEV plate (pale green gradient, one colour here)
         Set(P.Plate, hk ? white : nev ? green : large ? yellow : blue, 0.5f, 0f);
         Set(P.PlateRear, hk ? yellow : nev ? green : large ? yellow : blue, 0.5f, 0f);
+        Set(P.PlateText, hk || nev || large ? C(18, 20, 24) : white, 0.5f, 0f);   // glyphs: black on white/yellow/green, white on blue
         Set(P.Display, C(255, 150, 30), 0.6f, 0f, 2.2f);       // LED destination display
         Set(P.Sign, C(240, 240, 236), 0.6f, 0f, 0.4f);         // taxi roof sign
     }
@@ -259,6 +260,43 @@ public static class VehicleModels {
         EndRect(k, profile, front, x0, x1, y0, y1, part, lift); EndRect(k, profile, front, -x1, -x0, y0, y1, part, lift);
     }
 
+    // random plate glyphs: seven-segment style characters drawn as thin quads just
+    // proud of the plate face, same number front and rear (plateSeed set per model
+    // variant in Detailed, Traffic caches a few variants per livery)
+    static int plateSeed;
+    static readonly string[] GlyphSegs = {   // a b c d e f g segments, digits then letters
+        "1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011",
+        "1110111", "0011111", "1001110", "0111101", "1001111", "1000111", "0110111", "0001110", "0000111", "0111110" };
+    static void PlateGlyphs(Kit k, IList<Vector2> profile, bool front, float y0, float y1) {
+        var rnd = new System.Random(plateSeed * 7919 + 17);
+        int chars = 7;                       // NEV-style seven characters
+        float w = 0.52f, cw = w / chars, t = 0.009f;
+        float gy0 = y0 + 0.018f, gy1 = y1 - 0.018f, gym = (gy0 + gy1) / 2;
+        for (int i = 0; i < chars; i++) {
+            int g = i == 0 ? 10 + rnd.Next(10) : rnd.Next(20);   // letter first, then mixed
+            string seg = GlyphSegs[g];
+            float x0 = -w / 2 + i * cw + 0.008f, x1 = x0 + cw - 0.016f;
+            // segment rectangles: a top, b upper-right, c lower-right, d bottom,
+            // e lower-left, f upper-left, g middle
+            var rects = new[] {
+                new Vector4(x0, x1, gy1 - t, gy1), new Vector4(x1 - t, x1, gym, gy1),
+                new Vector4(x1 - t, x1, gy0, gym), new Vector4(x0, x1, gy0, gy0 + t),
+                new Vector4(x0, x0 + t, gy0, gym), new Vector4(x0, x0 + t, gym, gy1),
+                new Vector4(x0, x1, gym - t / 2, gym + t / 2) };
+            for (int sgi = 0; sgi < 7; sgi++) {
+                if (seg[sgi] != '1') continue;
+                var r = rects[sgi];
+                // front plate faces the viewer mirrored: flip x so it reads correctly
+                if (front) EndRect(k, profile, true, -r.y, -r.x, r.z, r.w, P.PlateText, 0.020f);
+                else EndRect(k, profile, false, r.x, r.y, r.z, r.w, P.PlateText, 0.020f);
+            }
+        }
+    }
+    static void Plate(Kit k, IList<Vector2> profile, bool front, float y0, float y1) {
+        EndRect(k, profile, front, -0.26f, 0.26f, y0, y1, front ? P.Plate : P.PlateRear, 0.014f);
+        PlateGlyphs(k, profile, front, y0, y1);
+    }
+
     // a wheel on the ground at axle z, outer face at x = side * xOut: tyre with rounded shoulders,
     // a dished rim with five spokes, a hub
     static void Wheel(Kit k, float xOut, float z, float R, float w, float side, int segs = 16) {
@@ -422,12 +460,12 @@ public static class VehicleModels {
         EndPair(k, bodyProfile, true, hx - 0.38f, hx, s.headY0, s.headY1, P.Head);
         EndPair(k, bodyProfile, true, hx - 0.46f, hx - 0.40f, s.headY0 + 0.02f, s.headY1 - 0.02f, P.Amber);
         EndRect(k, bodyProfile, true, -0.30f, 0.30f, s.headY0 - 0.02f, s.headY1 - 0.01f, kind == Taxi ? P.Chrome : P.Black);
-        EndRect(k, bodyProfile, true, -0.26f, 0.26f, s.plateY, s.plateY + 0.12f, P.Plate, 0.014f);
+        Plate(k, bodyProfile, true, s.plateY, s.plateY + 0.12f);
         EndRect(k, bodyProfile, true, -s.hw + 0.22f, s.hw - 0.22f, s.plateY - 0.05f, s.plateY - 0.005f, P.Trim);
         // rear: tail lights, reflectors, plate, bumper trim, rear window wiper side
         EndPair(k, bodyProfile, false, hx - 0.34f, hx, s.tailY0, s.tailY1, P.Tail);
         EndPair(k, bodyProfile, false, hx - 0.10f, hx, s.tailY0 + 0.01f, s.tailY0 + 0.06f, P.Amber, 0.012f);
-        EndRect(k, bodyProfile, false, -0.26f, 0.26f, s.plateY + 0.08f, s.plateY + 0.20f, P.PlateRear, 0.014f);
+        Plate(k, bodyProfile, false, s.plateY + 0.08f, s.plateY + 0.20f);
         EndRect(k, bodyProfile, false, -s.hw + 0.18f, s.hw - 0.18f, s.plateY - 0.04f, s.plateY + 0.03f, P.Trim);
         if (kind == Van) EndRect(k, gProfile, false, -s.gBelt + 0.12f, s.gBelt - 0.12f, s.yBelt + 0.35f, s.yRoof - 0.12f, P.Glass);
         if (kind == Suv)    // roof rails
@@ -436,6 +474,22 @@ public static class VehicleModels {
             k.Box(new Vector3(0, s.yRoof + 0.08f, -0.22f), new Vector3(0.58f, 0.13f, 0.26f), P.Sign);
             k.Box(new Vector3(0, s.yRoof + 0.01f, -0.22f), new Vector3(0.40f, 0.03f, 0.18f), P.Trim);
         }
+        // shape details: chrome belt line under the windows, a door crease,
+        // shark-fin aerial, front splitter, rear diffuser with exhaust tips
+        foreach (float sg in new[] { 1f, -1f }) {
+            float wz0 = EndZ(gProfile, s.yBelt + 0.03f, false) + 0.04f;
+            float wz1 = EndZ(gProfile, s.yBelt + 0.03f, true) - 0.04f;
+            SideRect(k, wz0, wz1, s.yBelt - 0.015f, s.yBelt + 0.02f, sg, hwGlass, P.Chrome, 0.009f);
+            SideRect(k, s.axles[0] + s.R + 0.10f, s.axles[1] - s.R - 0.10f,
+                     s.yBelt - 0.34f, s.yBelt - 0.315f, sg, hwBody, P.Trim, 0.004f);
+        }
+        if (kind != Van) k.Box(new Vector3(0, s.yRoof + 0.045f, -0.72f), new Vector3(0.035f, 0.09f, 0.22f), P.Paint);
+        float fz = EndZ(bodyProfile, s.plateY - 0.10f, true);
+        k.Box(new Vector3(0, s.plateY - 0.13f, fz - 0.02f), new Vector3(s.hw * 1.72f, 0.045f, 0.16f), P.Black);
+        float rz = EndZ(bodyProfile, s.plateY - 0.02f, false);
+        k.Box(new Vector3(0, s.plateY - 0.06f, rz + 0.03f), new Vector3(s.hw * 1.55f, 0.10f, 0.10f), P.Black);
+        foreach (float sg in new[] { 1f, -1f })
+            k.Box(new Vector3(sg * (s.hw - 0.24f), s.plateY - 0.05f, rz - 0.01f), new Vector3(0.13f, 0.055f, 0.05f), P.Chrome);
         Wheels(k, s.hw - 0.012f, s.R, s.track, s.axles);
     }
 
@@ -490,11 +544,11 @@ public static class VehicleModels {
         EndPair(k, p2, true, 0.62f, 0.96f, 0.72f, 0.88f, P.Head);
         EndPair(k, p2, true, 0.54f, 0.60f, 0.74f, 0.86f, P.Amber);
         EndRect(k, p2, true, -0.45f, 0.45f, 0.70f, 0.90f, P.Black);
-        EndRect(k, p2, true, -0.26f, 0.26f, 0.52f, 0.64f, P.Plate, 0.014f);
+        Plate(k, p2, true, 0.52f, 0.64f);
         EndRect(k, p2, true, -1.0f, 1.0f, 0.44f, 0.50f, P.Trim);
         EndRect(k, p2, false, -0.85f, 0.85f, 1.35f, 2.20f, P.Glass);
         EndPair(k, p2, false, 0.70f, 0.98f, 0.70f, 1.10f, P.Tail);
-        EndRect(k, p2, false, -0.26f, 0.26f, 0.56f, 0.68f, P.PlateRear, 0.014f);
+        Plate(k, p2, false, 0.56f, 0.68f);
         EndRect(k, p2, false, -1.0f, 1.0f, 0.44f, 0.52f, P.Trim);
         foreach (float sg in new[] { 1f, -1f }) k.Box(new Vector3(sg * (hw + 0.10f), 1.85f, 3.35f), new Vector3(0.06f, 0.30f, 0.14f), P.Black);
         Wheels(k, hw - 0.012f, R, 0.24f, axles);
@@ -546,10 +600,10 @@ public static class VehicleModels {
         EndPair(k, p2, true, 0.72f, 1.12f, 0.55f, 0.74f, P.Head);
         EndPair(k, p2, true, 0.62f, 0.69f, 0.57f, 0.72f, P.Amber);
         EndRect(k, p2, true, -hw + 0.12f, hw - 0.12f, 0.38f, 0.52f, P.Trim);
-        EndRect(k, p2, true, -0.26f, 0.26f, 0.60f, 0.72f, P.Plate, 0.014f);
+        Plate(k, p2, true, 0.60f, 0.72f);
         EndPair(k, p2, false, 0.88f, 1.15f, 0.70f, 1.45f, P.Tail);
         EndRect(k, p2, false, -0.80f, 0.80f, 0.90f, 1.45f, P.Trim);                  // engine grille
-        EndRect(k, p2, false, -0.26f, 0.26f, 0.62f, 0.74f, P.PlateRear, 0.014f);
+        Plate(k, p2, false, 0.62f, 0.74f);
         EndRect(k, p2, false, -hw + 0.12f, hw - 0.12f, 0.38f, 0.52f, P.Trim);
         Wheels(k, hw - 0.015f, R, 0.30f, axles);
     }
@@ -572,7 +626,7 @@ public static class VehicleModels {
         EndPair(k, c2, true, 0.68f, 1.05f, 0.86f, 1.04f, P.Head);
         EndPair(k, c2, true, 1.06f, 1.12f, 0.88f, 1.02f, P.Amber);
         EndRect(k, c2, true, -1.12f, 1.12f, 0.62f, 0.84f, P.Trim);
-        EndRect(k, c2, true, -0.26f, 0.26f, 0.68f, 0.80f, P.Plate, 0.016f);
+        Plate(k, c2, true, 0.68f, 0.80f);
         foreach (float sg in new[] { 1f, -1f }) {
             SideRect(k, 2.40f, 3.88f, 1.86f, 2.72f, sg, fw, P.Glass);
             SideRect(k, 2.26f, 2.28f, 0.70f, 2.80f, sg, fw, P.Black, 0.004f);
@@ -598,6 +652,7 @@ public static class VehicleModels {
             k.Box(new Vector3(sg * 0.66f, 0.95f, -4.24f), new Vector3(0.12f, 0.14f, 0.04f), P.Amber);
         }
         k.Box(new Vector3(0, 0.80f, -4.25f), new Vector3(0.52f, 0.12f, 0.02f), P.PlateRear);
+        PlateGlyphs(k, new List<Vector2> { new Vector2(-4.26f, 0.6f), new Vector2(-4.20f, 0.6f), new Vector2(-4.20f, 1.0f), new Vector2(-4.26f, 1.0f) }, false, 0.74f, 0.86f);
         Wheel(k, hw - 0.015f, 2.95f, R, 0.30f, 1); Wheel(k, hw - 0.015f, 2.95f, R, 0.30f, -1);
         foreach (var z in new[] { -2.0f, -3.3f })
             foreach (float sg in new[] { 1f, -1f }) { Wheel(k, hw - 0.015f, z, R, 0.26f, sg); Wheel(k, hw - 0.30f, z, R, 0.26f, sg); }
@@ -612,7 +667,8 @@ public static class VehicleModels {
         Palette(paint, accent, kind == Taxi ? accent : paint, hk, large, nev, solid ? 0.05f : 0.45f, large ? 0.5f : 1f, out col, out surf);
     }
 
-    public static Mesh Detailed(int kind, Color32 paint, Color32 accent, bool hk, bool nev = false) {
+    public static Mesh Detailed(int kind, Color32 paint, Color32 accent, bool hk, bool nev = false, int seed = 0) {
+        plateSeed = seed;
         KindPalette(kind, paint, accent, hk, nev, out var col, out var surf);
         var k = new Kit(col, surf);
         switch (kind) {

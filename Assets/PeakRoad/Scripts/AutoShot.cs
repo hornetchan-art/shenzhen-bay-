@@ -446,15 +446,15 @@ public partial class AutoShot : MonoBehaviour {
             yield return Frames(6);
             yield return Shot(dir, "ground_23_henderson_ground", game, log, clock);
         }
-        // Ping An Finance Centre ground view (corridor world -4450/14647,
+        // Ping An Finance Centre ground view (corridor world -6492/15041,
         // 599 m): world coords go through the CorridorWorld transform,
         // which hangs under WorldRoot (floating origin). Invisible on
         // device in fix53 because its holder was unparented.
         if (game.World != null) {
             phase = "ground_24_pingan_ground";
             var wt = game.World.transform;
-            cam.transform.position = wt.TransformPoint(new Vector3(-4843f, 90f, 14121f));
-            cam.transform.LookAt(wt.TransformPoint(new Vector3(-4450f, 280f, 14647f)));
+            cam.transform.position = wt.TransformPoint(new Vector3(-6885f, 90f, 14515f));
+            cam.transform.LookAt(wt.TransformPoint(new Vector3(-6492f, 280f, 15041f)));
             yield return Frames(6);
             yield return Shot(dir, "ground_24_pingan_ground", game, log, clock);
         }

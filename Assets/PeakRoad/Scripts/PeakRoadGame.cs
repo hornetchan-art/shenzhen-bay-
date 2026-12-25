@@ -561,11 +561,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         // processed FBX + Unlit tint + glass shell rendered white (fix44).
         BuildHenderson(230.0f, 1390.0f, 190f, 15f);
         // Ping An Finance Centre, Futian Shenzhen: 599 m. Position set by
-        // lan in the editor 2026-12-24: x=-4450 z=14647 y=-7.43 r=0
+        // lan in the editor 2026-12-26: x=-6492 z=15041 y=-10.956 r=0
         // (corridor world metres, explicit base height, no yaw). STL
         // (29,412 faces, miniworld3d) converted to FBX, opaque glass
         // material in BuildLandmarkTower.
-        if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", -4450f, 14647f, 599f, -7.43f, worldFrame: true, fixedY: -7.43f, yaw: 0f);
+        if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", -6492f, 15041f, 599f, -10.956f, worldFrame: true, fixedY: -10.956f, yaw: 0f);
     }
 
     // Force a URP Lit material fully opaque and double-sided: alpha 1,

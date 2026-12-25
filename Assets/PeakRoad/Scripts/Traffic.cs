@@ -314,17 +314,17 @@ public class Traffic : MonoBehaviour {
                 break;
         }
         bool nev = region == 0 && c.kind != Kind.Truck && rnd.NextDouble() < 0.9;   // Shenzhen: 90% green NEV plates
-        var m = Models(c.kind, paint, accent, region != 0, nev);
+        var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         c.halfLen = t.halfLen; c.halfW = t.halfW;
     }
 
     // the detailed and the simple mesh of a kind in a livery, made on first use
-    (Mesh near, Mesh far) Models(Kind k, Color32 paint, Color32 accent, bool hk, bool nev) {
+    (Mesh near, Mesh far) Models(Kind k, Color32 paint, Color32 accent, bool hk, bool nev, int plateVariant) {
         long key = ((long)k << 50) | ((long)paint.r << 42) | ((long)paint.g << 34) | ((long)paint.b << 26)
-                 | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 2L : 0L) | (nev ? 1L : 0L);
+                 | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 2L : 0L) | (nev ? 1L : 0L) | ((long)plateVariant << 54);
         if (models.TryGetValue(key, out var m)) return m;
-        var near = VehicleModels.Detailed((int)k, paint, accent, hk, nev);
+        var near = VehicleModels.Detailed((int)k, paint, accent, hk, nev, plateVariant * 131 + (int)k * 17 + paint.r);
         var far = SimpleModel(templates[k], (int)k, paint, accent, hk, nev);
         near.UploadMeshData(true); far.UploadMeshData(true);   // shared and static: no CPU copies
         models[key] = m = (near, far);

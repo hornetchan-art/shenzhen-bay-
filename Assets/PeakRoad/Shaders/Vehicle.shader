@@ -59,7 +59,20 @@ Shader "PeakRoad/Vehicle" {
                 s.albedo = i.color.rgb;
                 s.smoothness = i.surface.x;
                 s.metallic = i.surface.y;
-                s.emission = i.color.rgb * i.surface.z;
+                s.emission = i.color.rgb * max(i.surface.z, 0);
+                if (i.surface.z < -0.5) {
+                    // fake glass (VehicleModels P.Glass): no transparency, a
+                    // fresnel sky reflection over a dark blue-grey base, so
+                    // windscreens read as glass at any angle for one draw call
+                    half3 v = inputData.viewDirectionWS;
+                    half fres = pow(1.0 - saturate(dot(n, v)), 3.0);
+                    half3 refl = reflect(-v, n);
+                    half3 sky = lerp(half3(0.36, 0.44, 0.54), half3(0.10, 0.22, 0.42),
+                                     saturate(refl.y * 1.6));
+                    s.albedo = lerp(i.color.rgb, sky, 0.30 + 0.62 * fres);
+                    s.smoothness = 0.98;
+                    s.metallic = 0.1;
+                }
                 s.clearCoatMask = i.surface.w;
                 s.clearCoatSmoothness = _ClearCoatSmoothness;
                 s.normalTS = half3(0, 0, 1);
