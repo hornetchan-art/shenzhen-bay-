@@ -1749,6 +1749,10 @@ public partial class PeakRoadGame : MonoBehaviour {
     // ------------------------------------------------------------ camera + loop
     Vector3 camPos, camLook;
     float camYaw, camY, lookY;
+    // swipe on empty screen: orbit the camera around the car (yaw offset +
+    // height), release and it eases back behind the car. Cockpit: look around.
+    float orbitYaw, orbitPitch, orbitYawT, orbitPitchT, orbitIdle;
+    int orbitFinger = -2; Vector2 orbitLast;
     int view;                                   // 0 near chase, 1 far chase, 2 cockpit interior
     CockpitFx cockpitFx;
     RiderFx riderFx;
@@ -1813,9 +1817,10 @@ public partial class PeakRoadGame : MonoBehaviour {
         // The camera is placed relative to the car every frame; only its heading is smoothed.
         // (Smoothing the world position made the camera trail further behind the faster the
         // car went: about v / 6 metres, ~12 m at 250 km/h.)
-        if (snap) camYaw = yaw;
+        if (snap) { camYaw = yaw; orbitYaw = orbitYawT = orbitPitch = orbitPitchT = 0f; }
         else camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg, 1 - Mathf.Exp(-dt * 5f)) * Mathf.Deg2Rad;
-        var cfwd = new Vector3(Mathf.Sin(camYaw), 0, Mathf.Cos(camYaw));
+        float camHead = camYaw + orbitYaw;
+        var cfwd = new Vector3(Mathf.Sin(camHead), 0, Mathf.Cos(camHead));
         float sp = Mathf.Max(0, v);
         Vector3 want, look; float fov;
         if (cockpitFx == null) {
@@ -1836,16 +1841,18 @@ public partial class PeakRoadGame : MonoBehaviour {
             want = carAbs + (moto ? Vector3.zero : -right * 0.40f)
                  + fwd * (moto ? -0.15f : -0.25f)
                  + Vector3.up * (moto ? 1.32f : 1.18f);
-            look = want + fwd * 25f + Vector3.up * (moto ? -1.6f : -1.1f)
+            float lookYaw = yaw + Mathf.Clamp(orbitYaw, -2.1f, 2.1f);
+            var lfwd = new Vector3(Mathf.Sin(lookYaw), 0, Mathf.Cos(lookYaw));
+            look = want + lfwd * 25f + Vector3.up * ((moto ? -1.6f : -1.1f) + orbitPitch * 18f)
                  + right * steer * 2.0f;         // look into the turn a little
             fov = 68f + Mathf.Min(12f, sp * 0.1f);
         } else if (view == 1) {                  // far chase
-            want = carAbs - cfwd * 7.5f + Vector3.up * 2.8f;
-            look = carAbs + cfwd * 6f + Vector3.up * 1.1f;
+            want = carAbs - cfwd * 7.5f + Vector3.up * (2.8f + orbitPitch * 4f);
+            look = carAbs + cfwd * 6f * Mathf.Cos(orbitYaw) + Vector3.up * 1.1f;
             fov = 60f + Mathf.Min(18f, sp * 0.15f);
         } else {                                 // near chase (default): fixed distance at any speed
-            want = carAbs - cfwd * 5.2f + Vector3.up * 1.65f;
-            look = carAbs + cfwd * 7f + Vector3.up * 0.9f;
+            want = carAbs - cfwd * 5.2f + Vector3.up * (1.65f + orbitPitch * 3f);
+            look = carAbs + cfwd * 7f * Mathf.Cos(orbitYaw) + Vector3.up * 0.9f;
             fov = 58f + Mathf.Min(18f, sp * 0.13f); // wider view conveys speed instead of distance
         }
         // Keep the camera above the ground under it (road at the car's level, verge, terrain; in
@@ -1909,6 +1916,46 @@ public partial class PeakRoadGame : MonoBehaviour {
             var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
             if (Input.GetMouseButtonDown(0)) Tap(p);
             points.Add(p);
+        }
+        // swipe-drag on empty screen orbits the camera (not on pedals/steering/toolbar)
+        bool OverControl(Vector2 p) => Hud.Contains(bGas, p) || Hud.Contains(bBrake, p) ||
+            Hud.Contains(bLeft, p) || Hud.Contains(bRight, p) || Hud.Contains(bReset, p) ||
+            Hud.Contains(bView, p) || Hud.Contains(bJump, p) || Hud.Contains(bPause, p);
+        if (!paused && !building) {
+            bool anyDrag = false;
+            for (int i = 0; i < Input.touchCount; i++) {
+                var t = Input.GetTouch(i);
+                var p = new Vector2(t.position.x, Screen.height - t.position.y);
+                if (t.phase == TouchPhase.Began && orbitFinger == -2 && !OverControl(p)) {
+                    orbitFinger = t.fingerId; orbitLast = p;
+                } else if (t.fingerId == orbitFinger) {
+                    if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary) {
+                        var d = p - orbitLast; orbitLast = p; anyDrag = true;
+                        float k = 160f / Mathf.Max(1f, Screen.width) * Mathf.Deg2Rad;  // ~160 deg per full-width swipe, garage sign
+                        orbitYawT -= d.x * k;
+                        orbitPitchT = Mathf.Clamp(orbitPitchT - d.y * k * 0.45f, -0.35f, 1.1f);  // drag up = higher camera
+                        orbitIdle = 0f;
+                    } else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) orbitFinger = -2;
+                }
+            }
+            if (Input.touchCount == 0 && Input.GetMouseButton(0)) {
+                var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                if (Input.GetMouseButtonDown(0) && !OverControl(p)) { orbitFinger = -1; orbitLast = p; }
+                else if (orbitFinger == -1) {
+                    var d = p - orbitLast; orbitLast = p; anyDrag = true;
+                    float k = 160f / Mathf.Max(1f, Screen.width) * Mathf.Deg2Rad;
+                    orbitYawT -= d.x * k;
+                    orbitPitchT = Mathf.Clamp(orbitPitchT - d.y * k * 0.45f, -0.35f, 1.1f);  // drag up = higher camera
+                    orbitIdle = 0f;
+                }
+            } else if (orbitFinger == -1) orbitFinger = -2;
+            if (!anyDrag && orbitFinger == -2) {   // released: hold a moment, then ease back behind the car
+                orbitIdle += Time.unscaledDeltaTime;
+                if (orbitIdle > 0.6f) { orbitYawT = Mathf.Atan2(Mathf.Sin(orbitYawT), Mathf.Cos(orbitYawT)); orbitYaw = orbitYawT; orbitYawT = 0f; orbitPitchT = 0f; }
+            }
+            float ok = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f);
+            orbitYaw += (orbitYawT - orbitYaw) * ok;
+            orbitPitch += (orbitPitchT - orbitPitch) * ok;
         }
         if (Input.GetKeyDown(KeyCode.Escape)) SetPaused(!paused);
         if (paused) { inGas = inBrake = inLeft = inRight = false; return; }
