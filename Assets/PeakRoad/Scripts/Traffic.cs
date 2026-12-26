@@ -20,7 +20,7 @@ public class Traffic : MonoBehaviour {
         public Func<Vector3, Vector2> ToShenzhen;   // corridor world -> Shenzhen-local (circuit exclusion), null off-world
     }
 
-    enum Kind { Sedan, Suv, Taxi, Van, Minibus, DoubleDecker, Bus, Truck, E6Taxi }   // BYD e6 wagon/MPV taxi (Shenzhen)
+    enum Kind { Sedan, Suv, Taxi, Van, Minibus, DoubleDecker, Bus, Truck, E6Taxi, GtRival }   // E6Taxi: BYD e6 (Shenzhen); GtRival: the GT100k opponent
     // vertex parts: 0 paint, 1 accent, 2 glass, 3 tyres, 4 head lights, 5 tail lights, 6 trim
     class Template { public Vector3[] v, n; public int[] t; public byte[] part; public float halfLen, halfW; }
 
@@ -36,6 +36,9 @@ public class Traffic : MonoBehaviour {
         public bool live;
         public float wheelAngle;            // e6 near model wheel rotation (shader)
         public MaterialPropertyBlock mpb;
+        public bool rival, flee;            // GT100k opponent: flees + swerves when approached
+        public float swerveT, baseLat, cruiseV;
+        public GameObject model;            // rival GT100k instance (near model)
     }
 
     public static bool On {
@@ -166,7 +169,7 @@ public class Traffic : MonoBehaviour {
                 }
             }
         }
-        for (int i = 0; i < count * 2; i++) {   // the high-density pool; Cap limits how many are live
+        for (int i = 0; i < count * 2 + 1; i++) {   // high-density pool + the GT100k rival; Cap limits normal cars
             var car = new Car { go = new GameObject("car") };
             car.go.transform.SetParent(transform, false);
             car.go.layer = Urp.NoReflectLayer;          // not in the player's reflections
@@ -182,6 +185,29 @@ public class Traffic : MonoBehaviour {
             car.go.SetActive(false);
             cars.Add(car);
         }
+        // GT100k opponent car (lan 2026-12-27): one rival in the traffic pool,
+        // real GT100k model up close (100k faces, only within the detailed
+        // radius), procedural sedan far away. It cruises ahead of the player,
+        // flees and darts left/right when approached, and the escape stops
+        // working at 200 km/h (player faster than that: no flee, normal speed;
+        // its own flee top speed is 187 km/h so 200 always catches it).
+        var rival = cars[cars.Count - 1];
+        rival.rival = true; rival.go.name = "gt100k rival";
+        var gtPrefab = Resources.Load<GameObject>("gt100k_car");
+        if (gtPrefab != null) {
+            rival.model = Instantiate(gtPrefab);
+            CityBuilder.NormalizeCarModel(rival.model, CarChoice.Lengths[3]);
+            rival.model.transform.SetParent(rival.go.transform, false);
+            foreach (var col in rival.model.GetComponentsInChildren<Collider>()) Destroy(col);
+            foreach (var tr in rival.model.GetComponentsInChildren<Transform>()) tr.gameObject.layer = Urp.NoReflectLayer;
+            var paint = CarChoice.ApplyMaterials(rival.model, 3);
+            if (paint != null && paint.HasProperty("_PaintAmount")) {   // race red, distinct from the player
+                paint.SetFloat("_PaintAmount", 1f);
+                paint.SetColor("_PaintColor", new Color(0.68f, 0.04f, 0.05f));
+            }
+            rival.model.SetActive(false);
+        }
+        Debug.Log($"Traffic: GT100k rival model {(rival.model != null ? "ok" : "MISSING")}");
         Debug.Log($"Traffic: {count} cars (pool {cars.Count}, density {DensityNames[Density]}), {spawnPts.Count} spawn points, {junctions.Count} junction points");
     }
 
@@ -190,9 +216,11 @@ public class Traffic : MonoBehaviour {
         if (player == null) return;
         var p2 = new Vector2(PlayerPos.x, PlayerPos.z);
         var f = PlayerFwd;
-        foreach (var c in cars) { c.live = false; c.go.SetActive(false); }
+        foreach (var c in cars) { c.live = false; c.flee = false; c.go.SetActive(false); }
         Live = 0;
         for (int i = 0; i < Cap; i++) if (Spawn(cars[i], p2, f, 150f, 1500f)) Live++;   // 120 m exclusion: no pop-in in view
+        var rival = cars[cars.Count - 1];
+        if (Spawn(rival, p2, f, 130f, 380f)) Live++;   // opponent starts ahead of the player
         SetVisible(On);
     }
 
@@ -219,6 +247,13 @@ public class Traffic : MonoBehaviour {
     public string ProbeE6(out bool ok) {
         ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 4;
         return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
+    }
+
+    // smoke probe: GT100k rival present with its model
+    public string ProbeRival(out bool ok) {
+        var r = cars.Count > 0 ? cars[cars.Count - 1] : null;
+        ok = r != null && r.rival && r.model != null;
+        return $"gt100k rival live={(r != null && r.live)} flee={(r != null && r.flee)} v={(r != null ? r.v * 3.6f : 0):0}km/h model={(r != null && r.model != null ? "ok" : "MISSING")} ok={ok}";
     }
 
     // smoke probe: no live car inside the player exclusion or the circuit zone
@@ -255,6 +290,13 @@ public class Traffic : MonoBehaviour {
                 B(6, 0, 0.40f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.40f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
                 if (k == Kind.Taxi) B(1, 0, 1.50f, -0.1f, 0.55f, 0.16f, 0.25f);   // roof sign
                 Wheels(0.80f, 0.33f, 1.42f, -1.42f); Lights(0.62f, 0.70f, L / 2);
+                break;
+            case Kind.GtRival:   // far model only; near is the real GT100k
+                L = 4.85f; W = 2.03f;
+                B(0, 0, 0.52f, 0, W, 0.50f, L);
+                B(2, 0, 0.98f, -0.30f, 1.70f, 0.44f, 2.20f);
+                B(6, 0, 0.38f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.38f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
+                Wheels(0.88f, 0.35f, 1.55f, -1.55f); Lights(0.70f, 0.62f, L / 2);
                 break;
             case Kind.E6Taxi:   // BYD e6 MPV taxi: tall wagon, long roof to the hatch
                 L = 4.56f; W = 1.82f;
@@ -344,6 +386,14 @@ public class Traffic : MonoBehaviour {
     }
 
     void Dress(Car c, int region, int cls) {
+        if (c.rival) {
+            c.kind = Kind.GtRival;
+            var rm = Models(Kind.Sedan, C(190, 25, 30), C(236, 236, 232), region != 0, region == 0, 0);
+            c.far.sharedMesh = rm.far; c.near.sharedMesh = null;
+            c.nearR.sharedMaterials = normalMats; c.nearR.SetPropertyBlock(null);
+            c.halfLen = 2.43f; c.halfW = 1.02f;
+            return;
+        }
         c.kind = PickKind(region, cls);
         var t = templates[c.kind];
         Color32 paint = PrivatePaint[rnd.Next(PrivatePaint.Length)], accent = C(236, 236, 232);
@@ -455,11 +505,15 @@ public class Traffic : MonoBehaviour {
             c.seg = c.dir > 0 ? Mathf.Min(idx, r.pts.Length - 2) : Mathf.Max(0, idx - 1);
             c.u = c.dir > 0 ? 0 : SegLen(r, c.seg);
             Dress(c, net.Region(at), r.cls);
-            SetLane(c); c.lat = c.latWant;
-            c.vWant = WantSpeed(c); c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 0;
+            SetLane(c); c.lat = c.latWant; c.baseLat = c.latWant;
+            c.vWant = c.rival ? Mathf.Max(22f, WantSpeed(c)) : WantSpeed(c);
+            c.cruiseV = c.vWant; c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 0; c.flee = false; c.swerveT = 0;
             c.live = true;
             c.go.SetActive(On);
             Place(c, 0, true);
+            if (c.rival && bias.sqrMagnitude > 0.01f && Vector2.Dot(c.fwd, bias.normalized) < 0.2f) {
+                c.live = false; c.go.SetActive(false); continue;   // opponent must travel the player's way
+            }
             return true;
         }
         return false;
@@ -475,7 +529,7 @@ public class Traffic : MonoBehaviour {
         if (!junctions.TryGetValue(PointKey(r.pts[at]), out var list)) return false;
         var hin = Flat(r.pts[at] - r.pts[at - c.dir]);
         options.Clear(); float total = 0;
-        if (!end) { options.Add((-1, 0, 0, 3.3f * 1.5f)); total += 3.3f * 1.5f; }       // straight on
+        if (!end) { float sw = c.rival ? 14f : 3.3f * 1.5f; options.Add((-1, 0, 0, sw)); total += sw; }   // straight on (rival: almost always)
         foreach (var packed in list) {
             int rb = (int)(packed >> 32), ib = (int)(packed & 0xffffffff);
             if (rb == c.road) continue;
@@ -500,6 +554,7 @@ public class Traffic : MonoBehaviour {
         if (o.dir > 0) { c.seg = o.idx; c.u = 0; } else { c.seg = o.idx - 1; c.u = SegLen(nb, c.seg); }
         SetLane(c);
         c.vWant = WantSpeed(c);
+        if (c.rival) { c.baseLat = c.latWant; c.cruiseV = Mathf.Max(22f, c.vWant); c.vWant = c.cruiseV; }
         c.turnCool = 40f;
         return true;
     }
@@ -541,7 +596,7 @@ public class Traffic : MonoBehaviour {
         Vector3 a = r.pts[i], b = r.pts[i + 1];
         var right = Vector3.Lerp(net.Right(c.road, i), net.Right(c.road, i + 1), f); right.y = 0;
         right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
-        c.lat = snap ? c.latWant : Mathf.MoveTowards(c.lat, c.latWant, dt * 1.2f);
+        c.lat = snap ? c.latWant : Mathf.MoveTowards(c.lat, c.latWant, dt * (c.flee ? 6.5f : 1.2f));   // fleeing rival darts across lanes
         float lift = Mathf.Lerp(net.Lift(c.road, i), net.Lift(c.road, i + 1), f);
         c.pos = Vector3.Lerp(a, b, f) + right * (c.lat * c.dir) + Vector3.up * lift;
         var fwd3 = new Vector3(-right.z, 0, right.x) * c.dir;
@@ -576,9 +631,28 @@ public class Traffic : MonoBehaviour {
                 if (j != i && o.live) Ahead(c, o.pos, o.fwd * o.v, o.halfLen, ref gap, ref aheadV);
             }
             Ahead(c, pp, PlayerVel, 2.5f, ref gap, ref aheadV);
+            if (c.rival) {
+                // approach -> flee + dart left/right; at player 200 km/h the
+                // escape is disabled (normal cruise, own lane) and its flee
+                // top speed 52 m/s = 187 km/h means 200 always catches it
+                var relP = p2 - new Vector2(c.pos.x, c.pos.z);
+                float dist = relP.magnitude, playerSpeed = PlayerVel.magnitude;
+                bool playerBehind = dist > 1f && Vector2.Dot(relP / dist, c.fwd) < -0.35f;
+                c.flee = dist < 95f && playerBehind && playerSpeed < 55.6f && c.stopT <= 0;
+                if (c.flee) {
+                    c.vWant = Mathf.Clamp(playerSpeed * 1.08f + 6f, 28f, 52f);
+                    c.swerveT -= dt;
+                    if (c.swerveT <= 0f) {
+                        c.swerveT = 0.9f + 0.5f * (float)rnd.NextDouble();
+                        float maxLat = Mathf.Max(0.6f, net.Roads[c.road].width / 2f - 1.15f);
+                        float dart = (rnd.NextDouble() < 0.5 ? -1f : 1f) * (2.2f + 1.6f * (float)rnd.NextDouble());
+                        c.latWant = Mathf.Clamp(c.baseLat + dart, -maxLat, maxLat);
+                    }
+                } else { c.vWant = c.cruiseV; c.latWant = c.baseLat; }
+            }
             float vt = c.stopT > 0 ? 0 : c.vWant;
             if (gap < float.MaxValue) vt = Mathf.Min(vt, Mathf.Max(0, (gap - (Density == 2 ? 1.8f : 3f)) * 0.8f) + Mathf.Max(0, aheadV));
-            c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : 2.5f) * dt);
+            c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : c.flee ? 9f : 2.5f) * dt);
             c.stopT -= dt;
         }
         // fewer cars on the frame guard's lower rungs (the extra ones leave once out of sight);
@@ -587,13 +661,22 @@ public class Traffic : MonoBehaviour {
         float spawnRMin = Density == 2 ? 320f : 500f;
         for (int i = 0; i < cars.Count; i++) {
             var c = cars[i];
-            if (!c.live) { if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++; continue; }
+            if (!c.live) {
+                if (c.rival) { if (Spawn(c, p2, pf, 140f, 380f)) live++; }
+                else if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
+                continue;
+            }
             bool ok = Advance(c, c.v * dt);
             if (ok) Place(c, dt, false);
             if (ok && InCircuitZone(c.pos, 18f)) ok = false;   // turned in under the deck: recycle elsewhere
             float away = Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2);
-            bool detail = c.detailed ? away < 95f : away < 80f;      // the detailed model near the player
-            if (detail != c.detailed) { c.detailed = detail; c.nearR.enabled = detail; c.farR.enabled = !detail; }
+            bool detail = c.rival ? away < (c.detailed ? 170f : 150f)   // GT100k visible while chasing it down
+                                  : c.detailed ? away < 95f : away < 80f;
+            if (detail != c.detailed) {
+                c.detailed = detail; c.farR.enabled = !detail;
+                c.nearR.enabled = detail && !c.rival;
+                if (c.model != null) c.model.SetActive(detail);
+            }
             if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
                 // spinning wheels: one property-block float per detailed e6, no extra draw
                 c.wheelAngle += c.v / 0.355f * dt;   // measured e6 wheel radius 0.355 m
@@ -602,9 +685,10 @@ public class Traffic : MonoBehaviour {
                 c.mpb.SetFloat("_WheelAngle", c.wheelAngle);
                 c.nearR.SetPropertyBlock(c.mpb);
             }
-            if (!ok || away > 1700f || (i >= cap && away > 400f)) {
-                c.live = false; c.go.SetActive(false);
-                if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
+            if (!ok || away > 1700f || (!c.rival && i >= cap && away > 400f)) {
+                c.live = false; c.flee = false; c.go.SetActive(false);
+                if (c.rival) { if (Spawn(c, p2, pf, 140f, 380f)) live++; }
+                else if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
                 continue;
             }
             live++;
