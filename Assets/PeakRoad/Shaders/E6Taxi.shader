@@ -85,7 +85,8 @@ Shader "PeakRoad/E6Taxi" {
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
                 s.smoothness = i.data.y;
                 s.metallic = 0.05;
-                if (i.data.x > 0.25 && i.data.x < 0.75) {
+                bool glass = i.data.x > 0.25 && i.data.x < 0.75;
+                if (glass) {
                     // dark fake glass: fresnel sky reflection over near-black blue-grey
                     half3 v = inputData.viewDirectionWS;
                     half fres = pow(1.0 - saturate(dot(n, v)), 3.0);
