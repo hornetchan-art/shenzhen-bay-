@@ -46,7 +46,7 @@ public static class IosFileSharing {
         string projPath = path + "/Unity-iPhone.xcodeproj/project.pbxproj";
         var proj = new PBXProject();
         proj.ReadFromFile(projPath);
-        string target = proj.GetUnityMainTargetGuid();
+        string target = proj.GetUnityFrameworkTargetGuid();
         if (!proj.ContainsFramework(target, "MediaPlayer.framework"))
             proj.AddFrameworkToProject(target, "MediaPlayer.framework", false);
         proj.WriteToFile(projPath);

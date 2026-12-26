@@ -11,15 +11,18 @@ Shader "PeakRoad/E6Taxi" {
     Properties {
         _BaseMap ("Livery", 2D) = "white" {}
         _WheelAngle ("Wheel angle", Float) = 0
+        _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.92
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         HLSLINCLUDE
+        #define _CLEARCOAT 1
         #include "PeakRoadURP.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             float _WheelAngle;
+            half _ClearCoatSmoothness;
         CBUFFER_END
         struct Attributes {
             float4 positionOS : POSITION; float3 normalOS : NORMAL;
@@ -96,6 +99,8 @@ Shader "PeakRoad/E6Taxi" {
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;
                 s.alpha = 1;
+                s.clearCoatMask = glass ? 0.2h : 0.55h;
+                s.clearCoatSmoothness = _ClearCoatSmoothness;
                 half4 c = UniversalFragmentPBR(inputData, s);
                 return half4(MixFog(c.rgb, i.fog), 1);
             }
