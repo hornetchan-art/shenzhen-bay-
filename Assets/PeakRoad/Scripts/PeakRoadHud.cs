@@ -12,7 +12,7 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle;
+    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -125,6 +125,7 @@ public partial class PeakRoadGame {
             else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // resume/pause current track, stay in pause sheet
             else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // iOS system music: next track, stay paused
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
+            else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
             else if (traffic != null && TrafficTap(p)) { }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
             else for (int i = 0; i < bSwatch.Length; i++)
@@ -413,7 +414,7 @@ public partial class PeakRoadGame {
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 2 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music rows always
+        int rows = 3 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + music + low-speed drift rows always
         const float w = 340f, rowH = 44f, sd = 26f;
         // title 48, rows, colour label 29, swatches 12 + sd, buttons 18 + 44, margin 16
         float h = 48f + rows * rowH + 29f + 12f + sd + 18f + 44f + 16f;
@@ -428,6 +429,8 @@ public partial class PeakRoadGame {
         bSound = SwitchRow(gx, ry, gw, rowH, "声音", !CarAudio.Muted, true); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
         MusicRow(gx, ry, gw, rowH); ry += rowH;
+        Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
+        bDrift = SwitchRow(gx, ry, gw, rowH, "低速甩尾", LowSpeedDrift, true); ry += rowH;
         if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
         if (hdrRow) {
             Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);

@@ -47,6 +47,7 @@ public partial class PeakRoadGame : MonoBehaviour {
 
     // physics state (hk-race step())
     float x, z, yaw, v, steer, y, grade, shake;
+    float slip;   // low-speed drift slip angle: heading yaw, travel direction yaw - slip
     float flyAlt, flyRate;   // Roadster lift above the surface (m) and its rate (m/s)
     bool floatingNow; float waterYNow; WakeFx wakeFx;
     int idx;
@@ -71,6 +72,36 @@ public partial class PeakRoadGame : MonoBehaviour {
     public Camera Cam => cam;
     float fps = 60f;
     float SteerInput() => float.IsNaN(steerOverride) ? steer : steerOverride;
+
+    // Low-speed drift setting (pause sheet, default on): below ~68 km/h,
+    // steering key + throttle breaks the rear loose - the nose turns into
+    // the corner while the travel direction lags by the slip angle (up to
+    // ~34 degrees), with extra yaw so it can donut from near standstill.
+    // Releasing the throttle or straightening up lets the slip decay and
+    // the car grips again. Above the speed window handling is unchanged.
+    static bool driftLoaded, driftOn = true;
+    public static bool LowSpeedDrift {
+        get { if (!driftLoaded) { driftOn = PlayerPrefs.GetInt("drift.low", 1) == 1; driftLoaded = true; } return driftOn; }
+        set { driftOn = value; driftLoaded = true; PlayerPrefs.SetInt("drift.low", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public float SlipAngle => slip;
+    // advances yaw (with drift) and returns the travel-direction yaw to move along
+    float DriftStep(float dt) {
+        float st = SteerInput();
+        bool active = LowSpeedDrift && inGas && !inBrake && !Airborne && !inGarage
+                      && Mathf.Abs(st) > 0.55f && v > -0.5f && v < 19f;
+        float target = active ? st * 0.60f * Mathf.Clamp01((v + 2f) / 8f) : 0f;
+        slip += (target - slip) * Mathf.Min(1f, dt * (active ? 4.5f : 3.5f));
+        if (!active && Mathf.Abs(slip) < 0.001f) slip = 0f;
+        float rate = YawRate(v, st);
+        if (active) {
+            rate += st * Mathf.Lerp(1.15f, 0.35f, Mathf.Clamp01(v / 19f));   // power oversteer
+            v -= v * 0.35f * dt * Mathf.Abs(slip) / 0.60f;                    // tyre scrub
+            if (v > 11f) v -= (v - 11f) * 1.5f * dt;   // slide holds ~40 km/h instead of rocketing out of the window
+        }
+        yaw += rate * dt;
+        return yaw - slip;
+    }
     public float fixedStep;            // > 0: advance exactly this much per frame (automated run)
     public bool hud = true;
 
@@ -985,7 +1016,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     public void ResetRace(float atS) {
         if (SpawnSeaCircuit && atS <= 8.01f && world != null) { SpawnOnSeaCircuit(); return; }
         int i = track.IndexAt(atS);
-        x = track.P[i].x; z = track.P[i].z; idx = i; v = 0; steer = 0;
+        x = track.P[i].x; z = track.P[i].z; idx = i; v = 0; steer = 0; slip = 0;
         yaw = Mathf.Atan2(track.Tan[i].x, track.Tan[i].z);
         state = State.Ready; raceTime = 0; cp = 0; msg = "踩油门出发";
         var q = track.Find(x, z, idx); s = q.s; d = q.d; y = q.y; grade = 0; inGarage = false; flyAlt = 0; flyRate = 0;
@@ -1042,9 +1073,9 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
 
         v = Mathf.Min(v, VMax);
-        yaw += YawRate(v, SteerInput()) * dt;
-        x += Mathf.Sin(yaw) * v * dt;
-        z += Mathf.Cos(yaw) * v * dt;
+        float moveYaw = DriftStep(dt);
+        x += Mathf.Sin(moveYaw) * v * dt;
+        z += Mathf.Cos(moveYaw) * v * dt;
 
         var q = track.Find(x, z, idx);
         float lim = track.RailOff - CarHalfW - 0.05f;
@@ -1115,8 +1146,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         v += acc * dt;
         if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
         v = Mathf.Min(v, VMax);
-        yaw += YawRate(v, SteerInput()) * dt;
-        var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+        float moveYaw = DriftStep(dt);
+        var fwd2 = new Vector2(Mathf.Sin(moveYaw), Mathf.Cos(moveYaw));   // travel dir (drift slip)
         var np = p + fwd2 * v * dt;
         // water and map edge: stop at the shore
         // (the Binhai track corridor always counts as road: its OSM snapshot may sit a few
@@ -1202,8 +1233,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         v += acc * dt;
         if (!inGas && !inBrake && Mathf.Abs(v) < 0.25f) v = 0;
         v = Mathf.Min(v, VMax);
-        yaw += YawRate(v, SteerInput()) * dt;
-        var fwd2 = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+        float moveYaw = DriftStep(dt);
+        var fwd2 = new Vector2(Mathf.Sin(moveYaw), Mathf.Cos(moveYaw));   // travel dir (drift slip)
         var np = p + fwd2 * v * dt;
         // W-beam guardrails: scrape along them, or crash through at speed (they break off).
         // The sea-circuit bridge edge is a road-bridge parapet (solid wall,
