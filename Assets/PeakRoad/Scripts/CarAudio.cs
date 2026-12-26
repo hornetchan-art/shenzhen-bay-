@@ -129,6 +129,7 @@ public class CarAudio : MonoBehaviour {
         }
         haveLoops = loopData[0] != null && loopData[1] != null && loopData[2] != null;
         if (FindAnyObjectByType<AudioListener>() == null && Camera.main != null) Camera.main.gameObject.AddComponent<AudioListener>();
+        SystemMusic.EnsureMix();   // player's music app keeps playing, mixed with engine
         src = gameObject.AddComponent<AudioSource>();
         src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.volume = 1f;
         src.clip = AudioClip.Create("car", rate, 1, rate, true, OnRead);

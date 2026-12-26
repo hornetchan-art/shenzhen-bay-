@@ -52,7 +52,7 @@ public partial class PeakRoadGame {
         paused = on;
         Time.timeScale = on ? 0f : 1f;
         AudioListener.pause = on;
-        if (on) { inGas = inBrake = inLeft = inRight = false; }
+        if (on) { inGas = inBrake = inLeft = inRight = false; SystemMusic.EnsureMix(); }
     }
 
     // the roads (major: expressways, trunk and primary roads) and the route for the minimap

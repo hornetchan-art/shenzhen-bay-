@@ -49,6 +49,9 @@ public static class IosFileSharing {
         string fwTarget = proj.GetUnityFrameworkTargetGuid();
         if (!proj.ContainsFramework(fwTarget, "MediaPlayer.framework"))
             proj.AddFrameworkToProject(fwTarget, "MediaPlayer.framework", false);
+        // AVFoundation for the mix-with-other-music audio session
+        if (!proj.ContainsFramework(fwTarget, "AVFoundation.framework"))
+            proj.AddFrameworkToProject(fwTarget, "AVFoundation.framework", false);
         proj.WriteToFile(projPath);
         } catch (System.Exception ex) {
             UnityEngine.Debug.LogWarning("IosFileSharing: " + ex);

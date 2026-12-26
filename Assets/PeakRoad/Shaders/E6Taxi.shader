@@ -44,23 +44,26 @@ Shader "PeakRoad/E6Taxi" {
         // wheels orbited the car centre - gone on device. _UnitScale/_ZUp are set
         // by Traffic from the imported mesh bounds, so a different Unity import
         // bake (metres vs cm, z-up vs y-up) still pivots on the axles:
-        // axle height 0.34 m, front/rear axles 1.42 m either side of centre.
+        // fix100: measured axles are asymmetric - front y=-1.45, rear y=+1.54,
+        // height 0.355 (generated model, not the +-1.42 assumed in fix97; the
+        // rear pivot 12 cm off centre swung the arch shell round on device).
         void RotateWheel(inout float3 pos, inout float3 nrm) {
             if (_Part < 1.5) return;
-            float front = _Part < 2.5 ? -1.0 : 1.0;   // front axle sign (z-up frame)
+            float axleY = (_Part < 2.5 ? -1.45 : 1.54) * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
-            float h = 0.34 * _UnitScale, a = 1.42 * _UnitScale;
+            float h = 0.355 * _UnitScale;
             if (_ZUp > 0.5) {
-                float2 d = float2(pos.y - front * a, pos.z - h);
-                pos.y = front * a + d.x * c - d.y * s;
+                float2 d = float2(pos.y - axleY, pos.z - h);
+                pos.y = axleY + d.x * c - d.y * s;
                 pos.z = h + d.x * s + d.y * c;
                 float2 nd = float2(nrm.y, nrm.z);
                 nrm.y = nd.x * c - nd.y * s;
                 nrm.z = nd.x * s + nd.y * c;
             } else {
-                float2 d = float2(pos.y - h, pos.z + front * a);
+                // y-up frame: length along z, front +z, so axle z = -axleY
+                float2 d = float2(pos.y - h, pos.z + axleY);
                 pos.y = h + d.x * c - d.y * s;
-                pos.z = -front * a + d.x * s + d.y * c;
+                pos.z = -axleY + d.x * s + d.y * c;
                 float2 nd = float2(nrm.y, nrm.z);
                 nrm.y = nd.x * c - nd.y * s;
                 nrm.z = nd.x * s + nd.y * c;

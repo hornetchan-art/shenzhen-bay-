@@ -596,7 +596,7 @@ public class Traffic : MonoBehaviour {
             if (detail != c.detailed) { c.detailed = detail; c.nearR.enabled = detail; c.farR.enabled = !detail; }
             if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
                 // spinning wheels: one property-block float per detailed e6, no extra draw
-                c.wheelAngle += c.v / 0.34f * dt;   // wheel radius 0.34 m
+                c.wheelAngle += c.v / 0.355f * dt;   // measured e6 wheel radius 0.355 m
                 if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
                 c.mpb ??= new MaterialPropertyBlock();
                 c.mpb.SetFloat("_WheelAngle", c.wheelAngle);
