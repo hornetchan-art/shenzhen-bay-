@@ -16,7 +16,7 @@ using UnityEngine;
 public static class VehicleModels {
     // kinds, in the order of Traffic.Kind
     public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7, E6Taxi = 8;   // BYD e6 wagon/MPV taxi (Shenzhen)
-    public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, PlateTop, Count }
+    public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, PlateTop, PlateMid, Count }
 
     static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
 
@@ -40,12 +40,13 @@ public static class VehicleModels {
         Set(P.Trim, C(40, 42, 44), 0.35f, 0f);
         Set(P.Black, C(10, 10, 11), 0.2f, 0f);
         Set(P.Chrome, C(205, 207, 211), 0.85f, 1f);
-        var blue = C(28, 72, 170); var white = C(234, 234, 228); var yellow = C(236, 198, 40);
-        var green = C(24, 172, 112);    // Shenzhen NEV plate green (lower half of the gradient)
+        var blue = C(0, 71, 171); var white = C(248, 248, 244); var yellow = C(255, 204, 0);   // rich plate blue / clean white / vivid yellow
+        var green = C(0, 176, 116);     // Shenzhen NEV plate green (lower half of the gradient)
         Set(P.Plate, hk ? white : nev ? green : large ? yellow : blue, 0.5f, 0f);
         Set(P.PlateRear, hk ? yellow : nev ? green : large ? yellow : blue, 0.5f, 0f);
         Set(P.PlateText, hk || nev || large ? C(18, 20, 24) : white, 0.5f, 0f);   // glyphs: black on white/yellow/green, white on blue
-        Set(P.PlateTop, nev && !hk ? C(214, 242, 222) : hk ? white : large ? yellow : blue, 0.5f, 0f);   // NEV gradient top (pale)
+        Set(P.PlateTop, nev && !hk ? C(226, 248, 232) : hk ? white : large ? yellow : blue, 0.5f, 0f);   // NEV gradient top (pale)
+        Set(P.PlateMid, nev && !hk ? C(120, 224, 176) : hk ? white : large ? yellow : blue, 0.5f, 0f);   // NEV gradient middle (mint)
         Set(P.Display, C(255, 150, 30), 0.6f, 0f, 2.2f);       // LED destination display
         Set(P.Sign, C(240, 240, 236), 0.6f, 0f, 0.4f);         // taxi roof sign
     }
@@ -265,7 +266,8 @@ public static class VehicleModels {
     //  Shenzhen NEV: green gradient plate (pale top, green bottom), black
     //    text, 8 characters - \u7ca4B + D (BEV) / F (PHEV) + 5 serial.
     //  Shenzhen fuel/large: blue (yellow on large) plate, 7 - \u7ca4B + 5.
-    //  Hong Kong: white front / yellow rear, black text, 2 letters + 4 digits.
+    //  Hong Kong: white front / yellow rear, black text, 2 letters + random 4/5 digits.
+    //  Suffix counts (lan): Shenzhen green 6 (D/F + 5), blue/yellow 5.
     // Glyphs are a 3x5 pixel font (\u7ca4 drawn wider) as thin quads just proud
     // of the plate face, same number front and rear (plateSeed/plateHk/
     // plateNev set per model variant in Detailed).
@@ -297,8 +299,9 @@ public static class VehicleModels {
         const string serial = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
         if (plateHk) {
             var t = "" + letters[rnd.Next(letters.Length)] + letters[rnd.Next(letters.Length)];
-            for (int i = 0; i < 4; i++) t += (char)('0' + rnd.Next(10));
-            return t;   // e.g. AB1234
+            int digits = 4 + rnd.Next(2);   // Hong Kong: random 4 or 5 digits (lan 2026-12-26)
+            for (int i = 0; i < digits; i++) t += (char)('0' + rnd.Next(10));
+            return t;   // e.g. AB1234 / AB12345
         }
         var s = "\u7ca4B" + (plateNev ? (rnd.Next(4) == 0 ? "F" : "D") : "");
         for (int i = 0; i < 5; i++) s += serial[rnd.Next(serial.Length)];
@@ -336,10 +339,11 @@ public static class VehicleModels {
     }
     static void Plate(Kit k, IList<Vector2> profile, bool front, float y0, float y1) {
         float hw = PlateWidth() / 2;
-        if (plateNev && !plateHk) {   // green gradient: pale top half, green bottom half
-            float ym = (y0 + y1) / 2;
-            EndRect(k, profile, front, -hw, hw, ym, y1, P.PlateTop, 0.014f);
-            EndRect(k, profile, front, -hw, hw, y0, ym, front ? P.Plate : P.PlateRear, 0.014f);
+        if (plateNev && !plateHk) {   // green gradient in three bands: pale / mint / green
+            float yA = y0 + (y1 - y0) / 3f, yB = y0 + (y1 - y0) * 2f / 3f;
+            EndRect(k, profile, front, -hw, hw, yB, y1, P.PlateTop, 0.014f);
+            EndRect(k, profile, front, -hw, hw, yA, yB, P.PlateMid, 0.014f);
+            EndRect(k, profile, front, -hw, hw, y0, yA, front ? P.Plate : P.PlateRear, 0.014f);
         } else EndRect(k, profile, front, -hw, hw, y0, y1, front ? P.Plate : P.PlateRear, 0.014f);
         PlateGlyphs(k, profile, front, y0, y1);
     }
