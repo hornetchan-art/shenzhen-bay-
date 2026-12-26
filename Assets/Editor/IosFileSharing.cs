@@ -18,6 +18,8 @@ public static class IosFileSharing {
         var plist = new PlistDocument();
         plist.ReadFromFile(plistPath);
         plist.root.SetBoolean("UIFileSharingEnabled", true);
+        // pause sheet system-music next track (SystemMusic.mm)
+        plist.root.SetString("NSAppleMusicUsageDescription", "在暂停菜单里控制系统音乐播放下一首");
         plist.root.SetBoolean("LSSupportsOpeningDocumentsInPlace", true);
 
         // document types we can open: our model/archive extensions
@@ -39,6 +41,15 @@ public static class IosFileSharing {
                 .CreateArray("public.filename-extension").AddString(ext);
         }
         plist.WriteToFile(plistPath);
+
+        // MediaPlayer framework for the system-music plugin
+        string projPath = path + "/Unity-iPhone.xcodeproj/project.pbxproj";
+        var proj = new PBXProject();
+        proj.ReadFromFile(projPath);
+        string target = proj.GetUnityMainTargetGuid();
+        if (!proj.ContainsFramework(target, "MediaPlayer.framework"))
+            proj.AddFrameworkToProject(target, "MediaPlayer.framework", false);
+        proj.WriteToFile(projPath);
         } catch (System.Exception ex) {
             UnityEngine.Debug.LogWarning("IosFileSharing: " + ex);
         }

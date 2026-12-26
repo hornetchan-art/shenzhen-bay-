@@ -12,7 +12,7 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild;
+    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -122,6 +122,7 @@ public partial class PeakRoadGame {
             if (Hud.Contains(bBuild, p)) EnterEditor();
             else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
+            else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // iOS system music: next track, stay paused
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (traffic != null && TrafficTap(p)) { }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
@@ -411,7 +412,7 @@ public partial class PeakRoadGame {
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 1 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);
+        int rows = 2 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music rows always
         const float w = 340f, rowH = 44f, sd = 26f;
         // title 48, rows, colour label 29, swatches 12 + sd, buttons 18 + 44, margin 16
         float h = 48f + rows * rowH + 29f + 12f + sd + 18f + 44f + 16f;
@@ -424,6 +425,8 @@ public partial class PeakRoadGame {
         Hud.Round(gx, gy, gw, rows * rowH, 12f, Hud.Alpha(Color.white, 0.08f));
         float ry = gy;
         bSound = SwitchRow(gx, ry, gw, rowH, "声音", !CarAudio.Muted, true); ry += rowH;
+        Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
+        MusicRow(gx, ry, gw, rowH); ry += rowH;
         if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
         if (hdrRow) {
             Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
@@ -455,6 +458,15 @@ public partial class PeakRoadGame {
         Hud.Capsule(gx + 2f * (bw + 12f), by, bw, 44f, Hud.Blue);
         Hud.Text(gx + 2f * (bw + 12f) + bw / 2f, by + 27.5f, "继续", Hud.Cjk, 15f, Hud.Label, 0);
         bResume = Hud.Px(gx + 2f * (bw + 12f), by, bw, 44f);
+    }
+
+    // system music (Apple Music queue): next track without leaving the game
+    void MusicRow(float x, float y, float w, float h) {
+        Hud.Text(x + 16f, y + h / 2f + 5.5f, "系统音乐", Hud.Cjk, 15f, Hud.Label);
+        float bw = 92f, bx = x + w - 16f - bw;
+        Hud.Capsule(bx, y + (h - 32f) / 2f, bw, 32f, Hud.Alpha(Color.white, 0.14f));
+        Hud.Text(bx + bw / 2f, y + h / 2f + 5.5f, "下一首", Hud.Cjk, 14f, Hud.Label, 0);
+        bMusicNext = Hud.Px(bx, y, bw, h);
     }
 
     // 车流密度: 关 / 低 / 中 / 高 (高 = 深圳晚高峰) as a segmented control
