@@ -796,8 +796,12 @@ public partial class PeakRoadGame : MonoBehaviour {
                              nm.IndexOf("Roof", System.StringComparison.OrdinalIgnoreCase) >= 0;
                 var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
                 if (glass && col.a < 0.99f) col = new Color(0.54f, 0.64f, 0.70f, 1f);
+                // Ping An silver-grey-white (lan 2026-12-26): its FBX glass
+                // colour is blue (0.45,0.62,0.72); override, grid texture stays
+                bool silverTower = holderName == "PingAnFinanceCentre";
+                if (silverTower) col = new Color(0.84f, 0.87f, 0.90f, 1f);
                 col.a = 1f;
-                var m = Urp.Lit(col, glass ? 0.1f : 0f, glass ? 0.85f : 0.4f);
+                var m = Urp.Lit(col, silverTower ? 0.35f : glass ? 0.1f : 0f, glass ? 0.85f : 0.4f);
                 m.name = nm;
                 ForceOpaque(m);
                 if (glass && tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }

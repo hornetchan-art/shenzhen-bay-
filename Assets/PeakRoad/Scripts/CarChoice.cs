@@ -10,7 +10,7 @@ public static class CarChoice {
     public static readonly string[] Names = { "极光绿跑", "skyGT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神", "深海蓝GT 500k", "白色棱角", "天蓝描块", "天蓝拆件", "UX500e" };
     public static readonly string[] Models = { "bayspeed_car", "deepblue_gt_low_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "", "deepblue_gt_car", "white_angular_car", "skyblue_car", "skyblue_comp_car", "ux500e_car" };   // 女武神: bundled GLB, no FBX (lan: 不转)
     public static readonly string[] Textures = { "bayspeed_car_tex", "deepblue_gt_low_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex", "", "", "huracan_ext_tex", "", "", "", "white_angular_tex", "skyblue_tex", "", "ux500e_tex" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "deepblue_gt_low_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask", "skyblue_paintmask", "", "ux500e_paintmask" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "deepblue_gt_low_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask", "skyblue_paintmask", "", "" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
@@ -73,9 +73,10 @@ public static class CarChoice {
     public const int WhiteAngularIndex = 13;
     public const int SkyBlueIndex = 14;
     public const int SkyBlueCompIndex = 15;
-    public const int Ux500eIndex = 16;   // black GT: original Hunyuan texture (no traced fill) + dark glass + windshield panel   // Hunyuan component-split skyblue, material colour, for comparison
+    public const int Ux500eIndex = 16;   // black GT: solid PaintBody slot + original texture on trim + dark glass + fitted windshield panel
     public const int SkyGtIndex = 1;   // skyGT: deep blue GT traced version (topology-UV island trace-fill atlas, glass faces split to GlassTint); replaces the original deep blue GT (lan 2026-12-24, render confirmed before packaging)
     public static Material ApplyMaterials(GameObject inst, int ci) {
+        if (ci == Ux500eIndex) return ApplyUx500eMaterials(inst);
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
         if (ci == U9RaceIndex || ci == DeepBlueGt500kIndex || ci == SkyBlueCompIndex) return ApplyWhiteMaterials(inst, ci);
         if (ci >= CarreraIndex && ci <= Gt3Index) return ApplyBrandMaterials(inst, ci);
@@ -112,6 +113,42 @@ public static class CarChoice {
         }
         CarPaint.Apply(new System.Collections.Generic.List<Material> { mat });
         return mat;
+    }
+
+
+    // UX500e black GT (lan 2026-12-26: windshield panel flying, recolour
+    // mosaic). The paint-mask route cannot work on this car: paint, carbon,
+    // glass and tyres are all near-black in the baked texture, so the mask
+    // was camouflage patches (wheels recoloured, doors stayed black).
+    // Instead the FBX carries a solid PaintBody slot (faces classified
+    // offline, door panels rescued from the glass class, interior and wing
+    // excluded) recoloured as one material - swatch 0 = factory black via
+    // brandpaint16 - while carbon/tyres/wheels/accent keep the original
+    // Hunyuan texture, glass stays dark semi-transparent, and the fitted
+    // windshield panel (its own object, GlassTint) seals the opening.
+    static Material ApplyUx500eMaterials(GameObject inst) {
+        var paint = Urp.CarPaint(CarPaint.Color, "brandpaint16");
+        var trim = Urp.Lit(Color.white, 0.25f, 0.55f);
+        var tex = Resources.Load<Texture2D>(Textures[Ux500eIndex]);
+        if (tex != null) { trim.SetTexture("_BaseMap", tex); trim.mainTexture = tex; }
+        trim.name = "ux500e_trim";
+        var glass = Urp.CarGlass();
+        glass.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, 0.82f));
+        glass.name = "GlassTint";
+        var cockpit = CockpitMaterial("cockpitdark");
+        foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) {
+                string n = ms[i] != null ? ms[i].name.ToLowerInvariant() : "";
+                ms[i] = n.Contains("paintbody") ? paint
+                      : n.Contains("glass") ? glass
+                      : n.Contains("cockpit") ? cockpit
+                      : trim;
+            }
+            r.sharedMaterials = ms;
+        }
+        CarPaint.Apply(new System.Collections.Generic.List<Material> { paint });
+        return paint;
     }
 
 

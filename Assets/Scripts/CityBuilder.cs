@@ -265,7 +265,7 @@ public class CityBuilder : MonoBehaviour {
         mesh.SetUVs(0, uv); mesh.RecalculateNormals();
         var chun = new GameObject("Chunsun");
         chun.AddComponent<MeshFilter>().mesh = mesh;
-        chun.AddComponent<MeshRenderer>().material = Mat("chunsun", Color.white, 0.7f);
+        chun.AddComponent<MeshRenderer>().material = Mat("chunsun_silver", new Color(0.86f, 0.88f, 0.90f), 0.7f);  // silver-grey-white (lan 2026-12-26)
         var chunFbx = Resources.Load<GameObject>("chunsun");
         if (chunFbx != null) { chun.SetActive(false);
             var inst = Instantiate(chunFbx);
@@ -291,6 +291,17 @@ public class CityBuilder : MonoBehaviour {
                     Debug.LogWarning($"Chunsun model rejected (size {b0.size}), using procedural tower");
                     Destroy(inst); chun.SetActive(true);
                 } else {
+                    // silver-grey-white (lan 2026-12-26): the FBX's embedded
+                    // texture is blue-grey; chunsun_silver is that same map
+                    // desaturated and lifted (avg 136,158,170 -> 203,207,209),
+                    // assigned explicitly so the embedded map cannot win.
+                    var silver = Mat("chunsun_silver", new Color(0.95f, 0.97f, 1.0f), 0.75f);
+                    silver.SetFloat("_Metallic", 0.3f);
+                    foreach (var r in rs) {
+                        var ms = r.sharedMaterials;
+                        for (int i = 0; i < ms.Length; i++) ms[i] = silver;
+                        r.sharedMaterials = ms;
+                    }
                     inst.transform.localScale = Vector3.one * sc;
                     var b1 = Measure();
                     float baseY = HeightAt(cx, cy);
