@@ -52,6 +52,7 @@ public class RoadSigns : MonoBehaviour {
     class Model {
         public string name; public byte mount; public float span, height;
         public float mountY0, mountY1, mountX;   // panel mount band / lateral mount point (local)
+        public float frontDepth;   // support extent toward approaching traffic at the panel (local +z half-depth)
         public Vector3[] legs;        // x, z, radius
         public Mesh mesh;
     }
@@ -138,6 +139,10 @@ public class RoadSigns : MonoBehaviour {
             if (steelUv != null) { steelUv[k] = new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4)); o += 8; }
             pages[k] = Resources.Load<Texture2D>(path);
             if (pages[k] == null) Debug.LogWarning("RoadSigns: atlas missing: " + path);
+            // panels are drawn 2x, so the same atlas texels cover 4x the area
+            // and read blurry: bias one mip finer and filter 16x anisotropic
+            // (bandwidth only, no extra resident texture memory)
+            else { pages[k].mipMapBias = -1f; pages[k].anisoLevel = 16; }
             faceMats[k] = Urp.Lit(Color.white, 0f, 0.35f);
             faceMats[k].mainTexture = pages[k] != null ? pages[k] : Texture2D.whiteTexture;
         }
@@ -188,18 +193,28 @@ public class RoadSigns : MonoBehaviour {
                 TryGantry(w, szCity, anchor, travelYaw, structs, panels, out var gStructs, out var gPanels)) {
                 structs = gStructs; panels = gPanels; gantryConverted++;
             }
-            // panels hang in FRONT of the gantry truss (toward approaching
-            // traffic), not embedded in its centre: offset along the panel's
-            // front normal past the truss depth (structure z scale 1.2)
-            bool onGantry = false;
-            foreach (var s in structs)
-                if (s.model < models.Count && models[s.model].mount == 2) onGantry = true;
-            if (onGantry)
-                for (int k = 0; k < panels.Count; k++) {
-                    var p = panels[k];
-                    p.c += new Vector3(Mathf.Sin(p.yaw), 0f, Mathf.Cos(p.yaw)) * 0.45f;
-                    panels[k] = p;
+            // Support always BEHIND the face: from approaching traffic nothing
+            // may cross the panel. The baked centre offset (post 0.09 m,
+            // cantilever 0.15 m, gantry 0.57 m) is less than the scaled
+            // support half-depth (post radius, arm 0.17 m, truss 0.60 m, all
+            // x the 1.2 structure z scale), and a converted gantry panel sat
+            // at the truss centre with only a fixed 0.45 m push - so posts
+            // and truss chords showed through the face. Push each panel
+            // along its front normal until its back clears the deepest
+            // support by 5 cm: centre distance from the structure plane =
+            // frontDepth * 1.2 + half panel thickness + 0.05.
+            for (int k = 0; k < panels.Count; k++) {
+                var p = panels[k];
+                var nrm = new Vector3(Mathf.Sin(p.yaw), 0f, Mathf.Cos(p.yaw));
+                float push = 0f;
+                foreach (var s in structs) {
+                    if (s.model >= models.Count) continue;
+                    float need = models[s.model].frontDepth * 1.2f + PanelHalfThick + 0.05f;
+                    float have = Vector3.Dot(p.c - s.p, nrm);
+                    push = Mathf.Max(push, need - have);
                 }
+                if (push > 0f) { p.c += nrm * push; panels[k] = p; }
+            }
             int cls = kind == 0 ? 1 : 0;           // direction signs: far class
             foreach (var s in structs) {
                 if (s.model >= models.Count) continue;
@@ -265,6 +280,18 @@ public class RoadSigns : MonoBehaviour {
             for (int k = 0; k < nv; k++, o += 12) pos[k] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
             for (int k = 0; k < nv; k++, o += 12) nrm[k] = new Vector3(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4), BitConverter.ToSingle(b, o + 8));
             Buffer.BlockCopy(b, o, idx, 0, ni * 4); o += ni * 4;
+            // support half-depth at the panel: a post's shaft radius, else the
+            // arm/truss extent inside the mount band (measured from the mesh:
+            // cantilever arm 0.17 m, gantry truss 0.60 m)
+            if (m.mount == 0) {
+                m.frontDepth = 0f;
+                foreach (var leg in m.legs) m.frontDepth = Mathf.Max(m.frontDepth, leg.z);
+            } else {
+                m.frontDepth = 0f;
+                foreach (var v in pos)
+                    if (v.y >= m.mountY0 - 0.3f && v.y <= m.mountY1 + 0.3f)
+                        m.frontDepth = Mathf.Max(m.frontDepth, Mathf.Abs(v.z));
+            }
             m.mesh = new Mesh { name = m.name };
             if (nv > 65535) m.mesh.indexFormat = IndexFormat.UInt32;
             m.mesh.vertices = pos; m.mesh.normals = nrm; m.mesh.triangles = idx;   // clockwise from outside (sign_models.py)
@@ -328,6 +355,10 @@ public class RoadSigns : MonoBehaviour {
         var p = panels[0];
         float mountC = (m.mountY0 + m.mountY1) * 0.5f;
         float sy = mountC > 0.1f ? Mathf.Clamp((p.c.y - s.p.y) / mountC, 0.7f, 2.2f) : 1f;
+        // a post top must not rise above the panel top (street plates: the
+        // mount-band alignment left ~0.4 m of pole over the doubled plate)
+        if (m.mount == 0 && m.height > 0.1f)
+            sy = Mathf.Min(sy, Mathf.Max(0.5f, (p.c.y + p.h * 0.5f - s.p.y) / m.height));
         float sx = 1.2f;
         if (m.mount == 1 && Mathf.Abs(m.mountX) > 0.1f) {
             // panel centre in the structure's local frame (x lateral)
