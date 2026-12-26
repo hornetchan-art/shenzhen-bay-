@@ -20,7 +20,7 @@ public class Traffic : MonoBehaviour {
         public Func<Vector3, Vector2> ToShenzhen;   // corridor world -> Shenzhen-local (circuit exclusion), null off-world
     }
 
-    enum Kind { Sedan, Suv, Taxi, Van, Minibus, DoubleDecker, Bus, Truck }
+    enum Kind { Sedan, Suv, Taxi, Van, Minibus, DoubleDecker, Bus, Truck, E6Taxi }   // BYD e6 wagon/MPV taxi (Shenzhen)
     // vertex parts: 0 paint, 1 accent, 2 glass, 3 tyres, 4 head lights, 5 tail lights, 6 trim
     class Template { public Vector3[] v, n; public int[] t; public byte[] part; public float halfLen, halfW; }
 
@@ -212,6 +212,16 @@ public class Traffic : MonoBehaviour {
                 if (k == Kind.Taxi) B(1, 0, 1.50f, -0.1f, 0.55f, 0.16f, 0.25f);   // roof sign
                 Wheels(0.80f, 0.33f, 1.42f, -1.42f); Lights(0.62f, 0.70f, L / 2);
                 break;
+            case Kind.E6Taxi:   // BYD e6 MPV taxi: tall wagon, long roof to the hatch
+                L = 4.56f; W = 1.82f;
+                B(0, 0, 0.62f, 0, W, 0.72f, L);
+                B(1, 0, 1.60f, -0.35f, 1.62f, 0.06f, 3.30f);          // white roof
+                B(2, 0, 1.28f, -0.35f, 1.74f, 0.54f, 3.45f);          // glass band
+                B(1, 0, 0.66f, 0, W + 0.02f, 0.09f, L - 0.5f);        // livery stripe
+                B(6, 0, 0.42f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.42f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
+                B(1, 0, 1.70f, -0.2f, 0.55f, 0.16f, 0.25f);           // roof sign
+                Wheels(0.80f, 0.34f, 1.42f, -1.42f); Lights(0.62f, 0.75f, L / 2);
+                break;
             case Kind.Suv:
                 L = 4.8f; W = 1.9f;
                 B(0, 0, 0.68f, 0, W, 0.76f, L);
@@ -283,7 +293,7 @@ public class Traffic : MonoBehaviour {
     Kind PickKind(int region, int cls) {
         double x = rnd.NextDouble();
         if (region == 0)
-            return x < 0.50 ? Kind.Sedan : x < 0.70 ? Kind.Suv : x < 0.82 ? Kind.Taxi : x < 0.88 ? Kind.Van : x < 0.94 ? Kind.Bus : Kind.Truck;
+            return x < 0.50 ? Kind.Sedan : x < 0.70 ? Kind.Suv : x < 0.80 ? Kind.E6Taxi : x < 0.84 ? Kind.Taxi : x < 0.90 ? Kind.Van : x < 0.95 ? Kind.Bus : Kind.Truck;   // Shenzhen taxis are mostly BYD e6 MPVs
         if (cls <= 1)
             return x < 0.38 ? Kind.Sedan : x < 0.50 ? Kind.Suv : x < 0.62 ? Kind.Taxi : x < 0.72 ? Kind.Van : x < 0.76 ? Kind.Minibus : x < 0.84 ? Kind.DoubleDecker : Kind.Truck;
         return x < 0.40 ? Kind.Sedan : x < 0.52 ? Kind.Suv : x < 0.72 ? Kind.Taxi : x < 0.80 ? Kind.Van : x < 0.88 ? Kind.Minibus : x < 0.96 ? Kind.DoubleDecker : Kind.Truck;
@@ -294,6 +304,7 @@ public class Traffic : MonoBehaviour {
         var t = templates[c.kind];
         Color32 paint = PrivatePaint[rnd.Next(PrivatePaint.Length)], accent = C(236, 236, 232);
         switch (c.kind) {
+            case Kind.E6Taxi: paint = C(25, 110, 190); accent = C(236, 236, 232); break;   // Shenzhen blue e6 taxi, white roof/stripe
             case Kind.Taxi:
                 if (region == 0) { paint = C(25, 110, 190); accent = C(236, 236, 232); }
                 else if (region == 1) { paint = C(190, 25, 25); accent = C(190, 192, 196); }

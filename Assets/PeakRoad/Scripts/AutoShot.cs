@@ -224,6 +224,7 @@ public partial class AutoShot : MonoBehaviour {
             (VehicleModels.Bus, C(30, 90, 170), C(236, 236, 232), false, 12f),
             (VehicleModels.Truck, C(30, 70, 150), C(220, 220, 216), false, 8.5f),
             (VehicleModels.Sedan, C(150, 20, 22), C(236, 236, 232), false, 4.7f),
+            (VehicleModels.E6Taxi, C(25, 110, 190), C(236, 236, 232), false, 4.56f),   // Shenzhen BYD e6 MPV taxi
         };
         var root = new GameObject("Showroom").transform;
         var mat = Urp.Vehicle();

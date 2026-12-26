@@ -15,7 +15,7 @@ using UnityEngine;
 // centre. Traffic draws these near the camera and its simple box models further away.
 public static class VehicleModels {
     // kinds, in the order of Traffic.Kind
-    public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7;
+    public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7, E6Taxi = 8;   // BYD e6 wagon/MPV taxi (Shenzhen)
     public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, Count }
 
     static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
@@ -423,11 +423,36 @@ public static class VehicleModels {
         return s;
     }
 
+
+    // BYD e6 (lan 2026-12-26: Shenzhen taxis are e6 wagon/MPV, not sedans):
+    // 4.56 m long, 1.82 m wide, 1.63 m tall, 2.83 m wheelbase - short nose,
+    // high beltline, long flat roof running to a near-vertical hatch, three
+    // side windows. Taxi roof sign and livery stripe added in Car().
+    static CarShape E6Shape() {
+        var s = new CarShape { hw = 0.91f, R = 0.34f, axles = new[] { -1.42f, 1.42f } };
+        var b = new List<Pt> { new Pt(-2.26f, 0.40f, P.Black, 0.09f) };
+        Bottom(b, -2.04f, 2.04f, 0.32f, s.R, s.axles);
+        b.AddRange(new[] {
+            new Pt(2.26f, 0.40f, P.Paint, 0.11f), new Pt(2.32f, 0.55f, P.Paint, 0.13f), new Pt(2.30f, 0.72f, P.Paint, 0.12f),
+            new Pt(2.18f, 0.88f, P.Paint, 0.08f), new Pt(1.85f, 0.97f, P.Paint, 0.05f), new Pt(1.35f, 1.02f, P.Paint, 0.04f),
+            new Pt(-2.05f, 1.04f, P.Paint, 0.04f), new Pt(-2.24f, 1.00f, P.Paint, 0.08f), new Pt(-2.30f, 0.82f, P.Paint, 0.11f),
+            new Pt(-2.30f, 0.48f, P.Paint, 0.12f) });
+        s.body = b;
+        s.glass = new List<Pt> {
+            new Pt(-2.16f, 1.00f, P.Paint, 0.02f), new Pt(1.30f, 0.99f, P.Glass, 0.03f), new Pt(0.55f, 1.58f, P.Roof, 0.07f),
+            new Pt(-0.40f, 1.62f, P.Roof, 0.08f), new Pt(-1.85f, 1.62f, P.Roof, 0.08f), new Pt(-2.14f, 1.54f, P.Glass, 0.06f) };
+        s.yBelt = 1.00f; s.yRoof = 1.62f; s.gBelt = 0.88f; s.gRoof = 0.80f;
+        s.pillars = new[] { 0.05f, -1.05f };   // B and C pillars: three side windows
+        s.headY0 = 0.68f; s.headY1 = 0.82f; s.tailY0 = 0.82f; s.tailY1 = 0.98f; s.plateY = 0.44f; s.track = 0.26f;
+        return s;
+    }
+
     static void Car(Kit k, CarShape s, int kind) {
+        bool isTaxi = kind == Taxi || kind == E6Taxi;
         Func<float, float> hwBody = y => s.hw;
         Func<float, float> hwGlass = y => Mathf.Lerp(s.gBelt, s.gRoof, Mathf.InverseLerp(s.yBelt, s.yRoof, y));
         Extrude(k, s.body, hwBody, P.Paint);
-        var gside = Extrude(k, s.glass, hwGlass, kind == Taxi ? P.Roof : P.Paint);
+        var gside = Extrude(k, s.glass, hwGlass, isTaxi ? P.Roof : P.Paint);
         var bodyProfile = new List<Vector2>(); foreach (var q in s.body) bodyProfile.Add(q.p);
         var gProfile = new List<Vector2>(); foreach (var q in s.glass) gProfile.Add(q.p);
 
@@ -459,7 +484,8 @@ public static class VehicleModels {
         float hx = s.hw - 0.13f;
         EndPair(k, bodyProfile, true, hx - 0.38f, hx, s.headY0, s.headY1, P.Head);
         EndPair(k, bodyProfile, true, hx - 0.46f, hx - 0.40f, s.headY0 + 0.02f, s.headY1 - 0.02f, P.Amber);
-        EndRect(k, bodyProfile, true, -0.30f, 0.30f, s.headY0 - 0.02f, s.headY1 - 0.01f, kind == Taxi ? P.Chrome : P.Black);
+        EndRect(k, bodyProfile, true, -0.30f, 0.30f, s.headY0 - 0.02f, s.headY1 - 0.01f, kind == Taxi ? P.Chrome : P.Black);   // e6: closed EV grille panel
+        if (kind == E6Taxi) EndRect(k, bodyProfile, true, -0.72f, 0.72f, s.headY1 + 0.005f, s.headY1 + 0.035f, P.Chrome);   // e6 chrome brow bar
         Plate(k, bodyProfile, true, s.plateY, s.plateY + 0.12f);
         EndRect(k, bodyProfile, true, -s.hw + 0.22f, s.hw - 0.22f, s.plateY - 0.05f, s.plateY - 0.005f, P.Trim);
         // rear: tail lights, reflectors, plate, bumper trim, rear window wiper side
@@ -470,9 +496,15 @@ public static class VehicleModels {
         if (kind == Van) EndRect(k, gProfile, false, -s.gBelt + 0.12f, s.gBelt - 0.12f, s.yBelt + 0.35f, s.yRoof - 0.12f, P.Glass);
         if (kind == Suv)    // roof rails
             foreach (float sg in new[] { 1f, -1f }) k.Box(new Vector3(sg * (s.gRoof - 0.1f), s.yRoof + 0.035f, -0.85f), new Vector3(0.05f, 0.05f, 2.1f), P.Trim);
-        if (kind == Taxi) {  // roof sign
+        if (isTaxi) {  // roof sign
             k.Box(new Vector3(0, s.yRoof + 0.08f, -0.22f), new Vector3(0.58f, 0.13f, 0.26f), P.Sign);
             k.Box(new Vector3(0, s.yRoof + 0.01f, -0.22f), new Vector3(0.40f, 0.03f, 0.18f), P.Trim);
+        }
+        if (kind == E6Taxi) {   // Shenzhen taxi livery stripe (broken at the arches) + full-width tail bar
+            foreach (float sg in new[] { 1f, -1f })
+                foreach (var seg in new[] { (-2.15f, -1.86f), (-1.00f, 1.00f), (1.86f, 2.15f) })
+                    SideRect(k, seg.Item1, seg.Item2, 0.62f, 0.70f, sg, hwBody, P.Accent, 0.005f);
+            EndRect(k, bodyProfile, false, -0.70f, 0.70f, s.tailY0 + 0.04f, s.tailY1 - 0.02f, P.Tail, 0.012f);
         }
         // shape details: chrome belt line under the windows, a door crease,
         // shark-fin aerial, front splitter, rear diffuser with exhaust tips
@@ -663,8 +695,8 @@ public static class VehicleModels {
     // the second colour (taxi roof, minibus body, bus skirt and stripes, truck box)
     // a kind's palette: private cars in metallic paint, taxis, buses and trucks in solid colours
     public static void KindPalette(int kind, Color32 paint, Color32 accent, bool hk, bool nev, out Color32[] col, out Vector4[] surf) {
-        bool large = kind >= Minibus, solid = kind == Taxi || large;
-        Palette(paint, accent, kind == Taxi ? accent : paint, hk, large, nev, solid ? 0.05f : 0.45f, large ? 0.5f : 1f, out col, out surf);
+        bool large = kind >= Minibus && kind != E6Taxi, solid = kind == Taxi || kind == E6Taxi || large;
+        Palette(paint, accent, kind == Taxi || kind == E6Taxi ? accent : paint, hk, large, nev, solid ? 0.05f : 0.45f, large ? 0.5f : 1f, out col, out surf);
     }
 
     public static Mesh Detailed(int kind, Color32 paint, Color32 accent, bool hk, bool nev = false, int seed = 0) {
@@ -674,6 +706,7 @@ public static class VehicleModels {
         switch (kind) {
             case Sedan: Car(k, SedanShape(false), kind); break;
             case Taxi: Car(k, SedanShape(true), kind); break;
+            case E6Taxi: Car(k, E6Shape(), kind); break;
             case Suv: Car(k, SuvShape(), kind); break;
             case Van: Car(k, VanShape(), kind); break;
             case Minibus: MinibusBody(k, hk); break;
