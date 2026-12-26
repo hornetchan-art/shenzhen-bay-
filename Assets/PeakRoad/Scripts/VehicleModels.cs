@@ -16,7 +16,7 @@ using UnityEngine;
 public static class VehicleModels {
     // kinds, in the order of Traffic.Kind
     public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7, E6Taxi = 8;   // BYD e6 wagon/MPV taxi (Shenzhen)
-    public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, Count }
+    public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, PlateTop, Count }
 
     static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
 
@@ -41,10 +41,11 @@ public static class VehicleModels {
         Set(P.Black, C(10, 10, 11), 0.2f, 0f);
         Set(P.Chrome, C(205, 207, 211), 0.85f, 1f);
         var blue = C(28, 72, 170); var white = C(234, 234, 228); var yellow = C(236, 198, 40);
-        var green = C(105, 212, 160);   // Shenzhen NEV plate (pale green gradient, one colour here)
+        var green = C(24, 172, 112);    // Shenzhen NEV plate green (lower half of the gradient)
         Set(P.Plate, hk ? white : nev ? green : large ? yellow : blue, 0.5f, 0f);
         Set(P.PlateRear, hk ? yellow : nev ? green : large ? yellow : blue, 0.5f, 0f);
         Set(P.PlateText, hk || nev || large ? C(18, 20, 24) : white, 0.5f, 0f);   // glyphs: black on white/yellow/green, white on blue
+        Set(P.PlateTop, nev && !hk ? C(214, 242, 222) : hk ? white : large ? yellow : blue, 0.5f, 0f);   // NEV gradient top (pale)
         Set(P.Display, C(255, 150, 30), 0.6f, 0f, 2.2f);       // LED destination display
         Set(P.Sign, C(240, 240, 236), 0.6f, 0f, 0.4f);         // taxi roof sign
     }
@@ -260,40 +261,86 @@ public static class VehicleModels {
         EndRect(k, profile, front, x0, x1, y0, y1, part, lift); EndRect(k, profile, front, -x1, -x0, y0, y1, part, lift);
     }
 
-    // random plate glyphs: seven-segment style characters drawn as thin quads just
-    // proud of the plate face, same number front and rear (plateSeed set per model
-    // variant in Detailed, Traffic caches a few variants per livery)
-    static int plateSeed;
-    static readonly string[] GlyphSegs = {   // a b c d e f g segments, digits then letters
-        "1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011",
-        "1110111", "0011111", "1001110", "0111101", "1001111", "1000111", "0110111", "0001110", "0000111", "0111110" };
-    static void PlateGlyphs(Kit k, IList<Vector2> profile, bool front, float y0, float y1) {
+    // Number plates to the actual standards (lan 2026-12-26):
+    //  Shenzhen NEV: green gradient plate (pale top, green bottom), black
+    //    text, 8 characters - \u7ca4B + D (BEV) / F (PHEV) + 5 serial.
+    //  Shenzhen fuel/large: blue (yellow on large) plate, 7 - \u7ca4B + 5.
+    //  Hong Kong: white front / yellow rear, black text, 2 letters + 4 digits.
+    // Glyphs are a 3x5 pixel font (\u7ca4 drawn wider) as thin quads just proud
+    // of the plate face, same number front and rear (plateSeed/plateHk/
+    // plateNev set per model variant in Detailed).
+    static int plateSeed; static bool plateHk, plateNev;
+    static readonly System.Collections.Generic.Dictionary<char, string[]> PlateFont =
+        new System.Collections.Generic.Dictionary<char, string[]> {
+        { '0', new[] { "111", "101", "101", "101", "111" } }, { '1', new[] { "010", "110", "010", "010", "111" } },
+        { '2', new[] { "111", "001", "111", "100", "111" } }, { '3', new[] { "111", "001", "111", "001", "111" } },
+        { '4', new[] { "101", "101", "111", "001", "001" } }, { '5', new[] { "111", "100", "111", "001", "111" } },
+        { '6', new[] { "111", "100", "111", "101", "111" } }, { '7', new[] { "111", "001", "010", "010", "010" } },
+        { '8', new[] { "111", "101", "111", "101", "111" } }, { '9', new[] { "111", "101", "111", "001", "111" } },
+        { 'A', new[] { "111", "101", "111", "101", "101" } }, { 'B', new[] { "110", "101", "110", "101", "110" } },
+        { 'C', new[] { "111", "100", "100", "100", "111" } }, { 'D', new[] { "110", "101", "101", "101", "110" } },
+        { 'E', new[] { "111", "100", "110", "100", "111" } }, { 'F', new[] { "111", "100", "110", "100", "100" } },
+        { 'G', new[] { "111", "100", "101", "101", "111" } }, { 'H', new[] { "101", "101", "111", "101", "101" } },
+        { 'J', new[] { "111", "001", "001", "101", "111" } }, { 'K', new[] { "101", "110", "100", "110", "101" } },
+        { 'L', new[] { "100", "100", "100", "100", "111" } }, { 'M', new[] { "101", "111", "111", "101", "101" } },
+        { 'N', new[] { "101", "111", "111", "111", "101" } }, { 'P', new[] { "111", "101", "111", "100", "100" } },
+        { 'Q', new[] { "111", "101", "101", "110", "011" } }, { 'R', new[] { "111", "101", "110", "101", "101" } },
+        { 'S', new[] { "111", "100", "111", "001", "111" } }, { 'T', new[] { "111", "010", "010", "010", "010" } },
+        { 'U', new[] { "101", "101", "101", "101", "111" } }, { 'V', new[] { "101", "101", "101", "101", "010" } },
+        { 'W', new[] { "101", "101", "111", "111", "101" } }, { 'X', new[] { "101", "101", "010", "101", "101" } },
+        { 'Y', new[] { "101", "101", "010", "010", "010" } }, { 'Z', new[] { "111", "001", "010", "100", "111" } },
+        { '\u7ca4', new[] { "01110", "10101", "11111", "00100", "01110", "10001", "01110" } },   // \u7ca4 (Guangdong), approximated
+    };
+    static string PlateText() {
         var rnd = new System.Random(plateSeed * 7919 + 17);
-        int chars = 7;                       // NEV-style seven characters
-        float w = 0.52f, cw = w / chars, t = 0.009f;
-        float gy0 = y0 + 0.018f, gy1 = y1 - 0.018f, gym = (gy0 + gy1) / 2;
-        for (int i = 0; i < chars; i++) {
-            int g = i == 0 ? 10 + rnd.Next(10) : rnd.Next(20);   // letter first, then mixed
-            string seg = GlyphSegs[g];
-            float x0 = -w / 2 + i * cw + 0.008f, x1 = x0 + cw - 0.016f;
-            // segment rectangles: a top, b upper-right, c lower-right, d bottom,
-            // e lower-left, f upper-left, g middle
-            var rects = new[] {
-                new Vector4(x0, x1, gy1 - t, gy1), new Vector4(x1 - t, x1, gym, gy1),
-                new Vector4(x1 - t, x1, gy0, gym), new Vector4(x0, x1, gy0, gy0 + t),
-                new Vector4(x0, x0 + t, gy0, gym), new Vector4(x0, x0 + t, gym, gy1),
-                new Vector4(x0, x1, gym - t / 2, gym + t / 2) };
-            for (int sgi = 0; sgi < 7; sgi++) {
-                if (seg[sgi] != '1') continue;
-                var r = rects[sgi];
-                // front plate faces the viewer mirrored: flip x so it reads correctly
-                if (front) EndRect(k, profile, true, -r.y, -r.x, r.z, r.w, P.PlateText, 0.020f);
-                else EndRect(k, profile, false, r.x, r.y, r.z, r.w, P.PlateText, 0.020f);
+        const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";   // no I/O on mainland plates
+        const string serial = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+        if (plateHk) {
+            var t = "" + letters[rnd.Next(letters.Length)] + letters[rnd.Next(letters.Length)];
+            for (int i = 0; i < 4; i++) t += (char)('0' + rnd.Next(10));
+            return t;   // e.g. AB1234
+        }
+        var s = "\u7ca4B" + (plateNev ? (rnd.Next(4) == 0 ? "F" : "D") : "");
+        for (int i = 0; i < 5; i++) s += serial[rnd.Next(serial.Length)];
+        return s;       // NEV: \u7ca4BD12345 (8), fuel: \u7ca4B12345 (7)
+    }
+    static float PlateWidth() => plateHk ? 0.40f : plateNev ? 0.48f : 0.44f;   // 480 mm NEV, 440 mm fuel, HK narrower
+    static void PlateGlyphs(Kit k, IList<Vector2> profile, bool front, float y0, float y1) {
+        string text = PlateText();
+        float w = PlateWidth();
+        // layout units: \u7ca4 is wider, Hong Kong has a gap after the letters
+        var units = new float[text.Length]; float total = 0;
+        for (int i = 0; i < text.Length; i++) { units[i] = text[i] == '\u7ca4' ? 1.45f : 1f; total += units[i]; }
+        if (plateHk) total += 0.55f;
+        float unit = w / total, gy0 = y0 + 0.016f, gy1 = y1 - 0.016f, rowH = (gy1 - gy0) / 5f;
+        float x = -w / 2;
+        for (int i = 0; i < text.Length; i++) {
+            if (plateHk && i == 2) x += 0.55f * unit;
+            float cw = units[i] * unit;
+            if (PlateFont.TryGetValue(text[i], out var rows)) {
+                int cols = rows[0].Length; float px = cw * 0.82f / cols, x0 = x + cw * 0.09f;
+                for (int r = 0; r < rows.Length; r++) {
+                    float ry1 = gy1 - r * rowH, ry0 = ry1 - rowH * 0.82f;
+                    int c = 0;
+                    while (c < cols) {   // merge horizontal runs of pixels into one quad
+                        if (rows[r][c] != '1') { c++; continue; }
+                        int c0 = c; while (c < cols && rows[r][c] == '1') c++;
+                        float rx0 = x0 + c0 * px, rx1 = x0 + c * px - px * 0.18f;
+                        if (front) EndRect(k, profile, true, -rx1, -rx0, ry0, ry1, P.PlateText, 0.020f);
+                        else EndRect(k, profile, false, rx0, rx1, ry0, ry1, P.PlateText, 0.020f);
+                    }
+                }
             }
+            x += cw;
         }
     }
     static void Plate(Kit k, IList<Vector2> profile, bool front, float y0, float y1) {
-        EndRect(k, profile, front, -0.26f, 0.26f, y0, y1, front ? P.Plate : P.PlateRear, 0.014f);
+        float hw = PlateWidth() / 2;
+        if (plateNev && !plateHk) {   // green gradient: pale top half, green bottom half
+            float ym = (y0 + y1) / 2;
+            EndRect(k, profile, front, -hw, hw, ym, y1, P.PlateTop, 0.014f);
+            EndRect(k, profile, front, -hw, hw, y0, ym, front ? P.Plate : P.PlateRear, 0.014f);
+        } else EndRect(k, profile, front, -hw, hw, y0, y1, front ? P.Plate : P.PlateRear, 0.014f);
         PlateGlyphs(k, profile, front, y0, y1);
     }
 
@@ -700,7 +747,7 @@ public static class VehicleModels {
     }
 
     public static Mesh Detailed(int kind, Color32 paint, Color32 accent, bool hk, bool nev = false, int seed = 0) {
-        plateSeed = seed;
+        plateSeed = seed; plateHk = hk; plateNev = nev;
         KindPalette(kind, paint, accent, hk, nev, out var col, out var surf);
         var k = new Kit(col, surf);
         switch (kind) {
