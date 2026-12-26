@@ -268,31 +268,71 @@ public static class VehicleModels {
     //  Shenzhen fuel/large: blue (yellow on large) plate, 7 - \u7ca4B + 5.
     //  Hong Kong: white front / yellow rear, black text, 2 letters + random 4/5 digits.
     //  Suffix counts (lan): Shenzhen green 6 (D/F + 5), blue/yellow 5.
-    // Glyphs are a 3x5 pixel font (\u7ca4 drawn wider) as thin quads just proud
-    // of the plate face, same number front and rear (plateSeed/plateHk/
-    // plateNev set per model variant in Detailed).
+    // Glyphs (fix97, lan: real plate font, not pixels): original procedural
+    // stroke skeletons drawn for BaySpeed in the style of real registration
+    // plates - monospaced, bold uniform stroke, condensed tall proportions,
+    // rounded corners. No font file and no licensed typeface data is bundled.
+    // Grid x 0..10, y 0..16 (y up), centreline points; strokes separated by
+    // ';', points by ' '. Rendered as stroke quads with round joints/caps just
+    // proud of the plate face, same number front and rear.
     static int plateSeed; static bool plateHk, plateNev;
-    static readonly System.Collections.Generic.Dictionary<char, string[]> PlateFont =
-        new System.Collections.Generic.Dictionary<char, string[]> {
-        { '0', new[] { "111", "101", "101", "101", "111" } }, { '1', new[] { "010", "110", "010", "010", "111" } },
-        { '2', new[] { "111", "001", "111", "100", "111" } }, { '3', new[] { "111", "001", "111", "001", "111" } },
-        { '4', new[] { "101", "101", "111", "001", "001" } }, { '5', new[] { "111", "100", "111", "001", "111" } },
-        { '6', new[] { "111", "100", "111", "101", "111" } }, { '7', new[] { "111", "001", "010", "010", "010" } },
-        { '8', new[] { "111", "101", "111", "101", "111" } }, { '9', new[] { "111", "101", "111", "001", "111" } },
-        { 'A', new[] { "111", "101", "111", "101", "101" } }, { 'B', new[] { "110", "101", "110", "101", "110" } },
-        { 'C', new[] { "111", "100", "100", "100", "111" } }, { 'D', new[] { "110", "101", "101", "101", "110" } },
-        { 'E', new[] { "111", "100", "110", "100", "111" } }, { 'F', new[] { "111", "100", "110", "100", "100" } },
-        { 'G', new[] { "111", "100", "101", "101", "111" } }, { 'H', new[] { "101", "101", "111", "101", "101" } },
-        { 'J', new[] { "111", "001", "001", "101", "111" } }, { 'K', new[] { "101", "110", "100", "110", "101" } },
-        { 'L', new[] { "100", "100", "100", "100", "111" } }, { 'M', new[] { "101", "111", "111", "101", "101" } },
-        { 'N', new[] { "101", "111", "111", "111", "101" } }, { 'P', new[] { "111", "101", "111", "100", "100" } },
-        { 'Q', new[] { "111", "101", "101", "110", "011" } }, { 'R', new[] { "111", "101", "110", "101", "101" } },
-        { 'S', new[] { "111", "100", "111", "001", "111" } }, { 'T', new[] { "111", "010", "010", "010", "010" } },
-        { 'U', new[] { "101", "101", "101", "101", "111" } }, { 'V', new[] { "101", "101", "101", "101", "010" } },
-        { 'W', new[] { "101", "101", "111", "111", "101" } }, { 'X', new[] { "101", "101", "010", "101", "101" } },
-        { 'Y', new[] { "101", "101", "010", "010", "010" } }, { 'Z', new[] { "111", "001", "010", "100", "111" } },
-        { '\u7ca4', new[] { "01110", "10101", "11111", "00100", "01110", "10001", "01110" } },   // \u7ca4 (Guangdong), approximated
+    static readonly System.Collections.Generic.Dictionary<char, string> PlateGlyphData =
+        new System.Collections.Generic.Dictionary<char, string> {
+        { '0', "8.6,8.0 8.4,10.1 7.9,12.0 7.1,13.5 6.1,14.5 5.0,14.8 3.9,14.5 2.9,13.5 2.1,12.0 1.6,10.1 1.4,8.0 1.6,5.9 2.1,4.0 2.9,2.5 3.9,1.5 5.0,1.2 6.1,1.5 7.1,2.5 7.9,4.0 8.4,5.9 8.6,8.0" },
+        { '1', "2.2,11.8 5.4,14.8 5.4,1.2;2.2,1.2 8.2,1.2" },
+        { '2', "1.4,11.2 1.6,12.2 2.0,13.2 2.7,14.0 3.6,14.5 4.6,14.8 5.6,14.7 6.6,14.4 7.5,13.8 8.1,13.0 8.5,12.0 8.6,11.0 8.4,10.0 2.0,1.2 8.6,1.2" },
+        { '3', "1.9,13.2 2.7,14.1 3.8,14.7 5.1,14.8 6.3,14.5 7.3,13.7 8.0,12.7 8.2,11.5 7.9,10.3 7.2,9.3 6.1,8.7 4.9,8.4 3.6,8.6;3.6,8.0 5.0,8.2 6.3,7.9 7.5,7.0 8.2,5.8 8.4,4.4 8.1,3.1 7.2,1.9 6.0,1.2 4.6,1.0 3.3,1.3 2.1,2.2 1.4,3.4" },
+        { '4', "6.8,14.8 1.8,5.2 8.8,5.2;6.8,14.8 6.8,1.2" },
+        { '5', "8.4,14.8 2.2,14.8 2.2,9.6 2.3,8.1 3.4,9.1 4.7,9.6 6.0,9.4 7.2,8.7 8.1,7.5 8.5,5.9 8.4,4.3 7.8,2.9 6.8,1.8 5.5,1.2 4.2,1.3 3.0,2.0 2.0,3.2 1.6,4.7" },
+        { '6', "7.2,14.6 6.3,15.1 5.4,15.2 4.5,14.9 3.6,14.2 3.0,13.2 2.6,12.0 2.4,10.7 2.5,9.3 2.9,8.1 3.5,7.1 3.2,8.1 2.1,7.1 1.5,5.8 1.4,4.3 1.9,2.9 2.8,1.8 4.1,1.1 5.5,1.0 6.8,1.5 7.9,2.5 8.5,3.8 8.6,5.3 8.1,6.7 7.2,7.8 5.9,8.5 4.5,8.6 3.2,8.1" },
+        { '7', "1.6,14.8 8.8,14.8 4.6,1.2" },
+        { '8', "8.2,11.6 8.0,12.8 7.3,13.9 6.2,14.6 5.0,14.8 3.8,14.6 2.7,13.9 2.0,12.8 1.8,11.6 2.0,10.4 2.7,9.3 3.8,8.6 5.0,8.4 6.2,8.6 7.3,9.3 8.0,10.4 8.2,11.6;8.7,4.6 8.4,6.1 7.6,7.3 6.4,8.1 5.0,8.4 3.6,8.1 2.4,7.3 1.6,6.1 1.3,4.6 1.6,3.1 2.4,1.9 3.6,1.1 5.0,0.8 6.4,1.1 7.6,1.9 8.4,3.1 8.7,4.6" },
+        { '9', "8.6,11.2 8.3,12.7 7.5,13.9 6.4,14.7 5.0,15.0 3.6,14.7 2.5,13.9 1.7,12.7 1.4,11.2 1.7,9.7 2.5,8.5 3.6,7.7 5.0,7.4 6.4,7.7 7.5,8.5 8.3,9.7 8.6,11.2;6.0,1.4 6.7,2.3 7.3,3.4 7.6,4.7 7.6,6.0 7.3,7.3 6.8,8.5 6.0,9.3 5.2,9.9 4.2,10.0 3.3,9.7" },
+        { 'A', "1.4,1.2 5.0,14.8 8.6,1.2;2.9,5.6 7.1,5.6" },
+        { 'B', "2.2,1.2 2.2,14.8 5.6,14.8 5.6,14.8 6.5,14.6 7.3,14.2 7.9,13.4 8.4,12.5 8.5,11.4 8.4,10.3 7.9,9.4 7.3,8.6 6.5,8.2 5.6,8.0 2.2,8.0;2.2,8.0 5.8,8.0 5.8,8.0 6.8,7.8 7.6,7.4 8.3,6.6 8.7,5.7 8.9,4.6 8.7,3.5 8.3,2.6 7.6,1.8 6.8,1.4 5.8,1.2 2.2,1.2" },
+        { 'C', "7.6,13.6 6.7,14.4 5.6,14.8 4.6,14.7 3.6,14.0 2.8,13.0 2.2,11.5 1.7,9.8 1.6,8.0 1.7,6.2 2.2,4.5 2.8,3.0 3.6,2.0 4.6,1.3 5.6,1.2 6.7,1.6 7.6,2.4" },
+        { 'D', "2.2,1.2 2.2,14.8 4.6,14.8 4.6,14.8 5.5,14.6 6.3,14.1 7.0,13.3 7.6,12.2 8.1,11.0 8.4,9.5 8.5,8.0 8.4,6.5 8.1,5.0 7.6,3.8 7.0,2.7 6.3,1.9 5.5,1.4 4.6,1.2 2.2,1.2" },
+        { 'E', "8.4,14.8 2.2,14.8 2.2,1.2 8.4,1.2;2.2,8.0 7.4,8.0" },
+        { 'F', "8.4,14.8 2.2,14.8 2.2,1.2;2.2,8.2 7.2,8.2" },
+        { 'G', "7.6,13.6 6.6,14.5 5.4,14.8 4.3,14.5 3.3,13.7 2.4,12.3 1.9,10.5 1.6,8.6 1.7,6.5 2.1,4.6 2.8,3.0 3.7,1.9 4.8,1.3 6.0,1.3 7.0,1.9 8.0,3.0 8.7,4.6 5.2,6.8 8.8,6.8 8.8,3.4" },
+        { 'H', "2.0,1.2 2.0,14.8;8.0,1.2 8.0,14.8;2.0,8.0 8.0,8.0" },
+        { 'I', "5.0,14.8 5.0,1.2;2.4,14.8 7.6,14.8;2.4,1.2 7.6,1.2" },
+        { 'J', "8.2,14.8 8.2,4.6 8.2,4.6 8.0,3.5 7.5,2.5 6.7,1.7 5.8,1.3 4.7,1.2 3.7,1.5 2.8,2.1 2.2,3.0 1.8,4.1 1.8,5.2" },
+        { 'K', "2.2,1.2 2.2,14.8;8.4,14.8 2.6,7.6;4.2,9.2 8.6,1.2" },
+        { 'L', "2.2,14.8 2.2,1.2 8.6,1.2" },
+        { 'M', "1.6,1.2 1.6,14.8 5.0,8.6 8.4,14.8 8.4,1.2" },
+        { 'N', "2.0,1.2 2.0,14.8 8.0,1.2 8.0,14.8" },
+        { 'O', "8.7,8.0 8.5,10.1 8.0,12.0 7.2,13.5 6.1,14.5 5.0,14.8 3.9,14.5 2.8,13.5 2.0,12.0 1.5,10.1 1.3,8.0 1.5,5.9 2.0,4.0 2.8,2.5 3.9,1.5 5.0,1.2 6.1,1.5 7.2,2.5 8.0,4.0 8.5,5.9 8.7,8.0" },
+        { 'P', "2.2,1.2 2.2,14.8 5.6,14.8 5.6,14.8 6.4,14.7 7.1,14.3 7.7,13.7 8.2,13.0 8.5,12.1 8.6,11.2 8.5,10.3 8.2,9.4 7.7,8.7 7.1,8.1 6.4,7.7 5.6,7.6 2.2,7.6" },
+        { 'Q', "8.7,8.2 8.5,10.2 8.0,12.1 7.2,13.5 6.1,14.5 5.0,14.8 3.9,14.5 2.8,13.5 2.0,12.1 1.5,10.2 1.3,8.2 1.5,6.2 2.0,4.3 2.8,2.9 3.9,1.9 5.0,1.6 6.1,1.9 7.2,2.9 8.0,4.3 8.5,6.2 8.7,8.2;6.2,4.4 9.0,1.0" },
+        { 'R', "2.2,1.2 2.2,14.8 5.6,14.8 5.6,14.8 6.4,14.7 7.1,14.3 7.7,13.7 8.2,13.0 8.5,12.1 8.6,11.2 8.5,10.3 8.2,9.4 7.7,8.7 7.1,8.1 6.4,7.7 5.6,7.6 2.2,7.6;5.2,7.6 8.8,1.2" },
+        { 'S', "6.9,14.3 6.0,14.7 5.1,14.8 4.2,14.6 3.3,14.2 2.6,13.6 2.1,12.8 1.8,11.9 1.8,11.0 2.1,10.1 2.5,9.3 3.2,8.6 4.0,8.2 6.0,8.0 7.2,7.3 8.1,6.1 8.4,4.8 8.2,3.4 7.5,2.2 6.3,1.3 5.0,1.0 3.6,1.2 2.4,1.9 1.5,3.1 1.2,4.4 1.4,5.8" },
+        { 'T', "1.4,14.8 8.6,14.8;5.0,14.8 5.0,1.2" },
+        { 'U', "2.0,14.8 2.0,5.0 2.0,5.0 2.1,4.0 2.4,3.1 2.9,2.3 3.5,1.7 4.2,1.3 5.0,1.2 5.8,1.3 6.5,1.7 7.1,2.3 7.6,3.1 7.9,4.0 8.0,5.0 8.0,14.8" },
+        { 'V', "1.4,14.8 5.0,1.2 8.6,14.8" },
+        { 'W', "0.9,14.8 2.9,1.2 5.0,10.4 7.1,1.2 9.1,14.8" },
+        { 'X', "1.8,14.8 8.2,1.2;8.2,14.8 1.8,1.2" },
+        { 'Y', "1.6,14.8 5.0,8.4 8.4,14.8;5.0,8.4 5.0,1.2" },
+        { 'Z', "1.8,14.8 8.4,14.8 1.8,1.2 8.6,1.2" },
+        { '\u7ca4', "6.4,15.6 2.6,12.9;6.4,15.6 6.4,12.6;2.4,12.4 8.6,12.4 8.6,9.9 2.4,9.9 2.4,12.4;1.4,8.2 9.2,8.2;3.2,8.2 3.2,4.6 8.4,4.6;6.6,7.6 3.8,3.2;7.2,6.8 7.2,1.6 8.6,2.6" },
     };
+    static System.Collections.Generic.Dictionary<char, Vector2[][]> plateGlyphCache;
+    static Vector2[][] PlateGlyph(char ch) {
+        plateGlyphCache ??= new System.Collections.Generic.Dictionary<char, Vector2[][]>();
+        if (plateGlyphCache.TryGetValue(ch, out var g)) return g;
+        var strokes = new System.Collections.Generic.List<Vector2[]>();
+        if (PlateGlyphData.TryGetValue(ch, out var enc))
+            foreach (var st in enc.Split(';')) {
+                var pts = new System.Collections.Generic.List<Vector2>();
+                foreach (var pt in st.Split(' ')) {
+                    var xy = pt.Split(',');
+                    pts.Add(new Vector2(float.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture),
+                                        float.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture)));
+                }
+                strokes.Add(pts.ToArray());
+            }
+        g = strokes.ToArray(); plateGlyphCache[ch] = g; return g;
+    }
     static string PlateText() {
         var rnd = new System.Random(plateSeed * 7919 + 17);
         const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";   // no I/O on mainland plates
@@ -315,23 +355,35 @@ public static class VehicleModels {
         var units = new float[text.Length]; float total = 0;
         for (int i = 0; i < text.Length; i++) { units[i] = text[i] == '\u7ca4' ? 1.45f : 1f; total += units[i]; }
         if (plateHk) total += 0.55f;
-        float unit = w / total, gy0 = y0 + 0.016f, gy1 = y1 - 0.016f, rowH = (gy1 - gy0) / 5f;
+        float unit = w / total, gy0 = y0 + 0.014f, gy1 = y1 - 0.014f, gh = gy1 - gy0;
+        float lift = front ? 0.020f : -0.020f;
+        float za = EndZ(profile, y0, front) + lift, zb = EndZ(profile, y1, front) + lift;
+        Vector3 P3(Vector2 q) => new Vector3(front ? -q.x : q.x, q.y,
+                                             za + (zb - za) * (q.y - y0) / (y1 - y0));
+        var nrm = new Vector3(0, 0, front ? 1 : -1);
         float x = -w / 2;
         for (int i = 0; i < text.Length; i++) {
             if (plateHk && i == 2) x += 0.55f * unit;
-            float cw = units[i] * unit;
-            if (PlateFont.TryGetValue(text[i], out var rows)) {
-                int cols = rows[0].Length; float px = cw * 0.82f / cols, x0 = x + cw * 0.09f;
-                for (int r = 0; r < rows.Length; r++) {
-                    float ry1 = gy1 - r * rowH, ry0 = ry1 - rowH * 0.82f;
-                    int c = 0;
-                    while (c < cols) {   // merge horizontal runs of pixels into one quad
-                        if (rows[r][c] != '1') { c++; continue; }
-                        int c0 = c; while (c < cols && rows[r][c] == '1') c++;
-                        float rx0 = x0 + c0 * px, rx1 = x0 + c * px - px * 0.18f;
-                        if (front) EndRect(k, profile, true, -rx1, -rx0, ry0, ry1, P.PlateText, 0.020f);
-                        else EndRect(k, profile, false, rx0, rx1, ry0, ry1, P.PlateText, 0.020f);
+            float cw = units[i] * unit, gw = cw * 0.86f, gx = x + cw * 0.07f;
+            float sw = gh * 0.14f * (text[i] == '\u7ca4' ? 0.72f : 1f);   // bold plate stroke; \u7ca4 finer so it stays legible
+            foreach (var stroke in PlateGlyph(text[i])) {
+                var pts = new Vector2[stroke.Length];
+                for (int j = 0; j < stroke.Length; j++)
+                    pts[j] = new Vector2(gx + stroke[j].x / 10f * gw, gy0 + stroke[j].y / 16f * gh);
+                for (int j = 0; j + 1 < pts.Length; j++) {
+                    var d = pts[j + 1] - pts[j];
+                    if (d.sqrMagnitude < 1e-10f) continue;
+                    var o = new Vector2(-d.y, d.x).normalized * (sw * 0.5f);
+                    k.Poly(new[] { P3(pts[j] - o), P3(pts[j] + o), P3(pts[j + 1] + o), P3(pts[j + 1] - o) },
+                           P.PlateText, nrm);
+                }
+                foreach (var q in pts) {   // round joints and caps
+                    var disc = new Vector3[6];
+                    for (int j = 0; j < 6; j++) {
+                        float a = j * Mathf.PI / 3f;
+                        disc[j] = P3(q + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (sw * 0.5f));
                     }
+                    k.Poly(disc, P.PlateText, nrm);
                 }
             }
             x += cw;

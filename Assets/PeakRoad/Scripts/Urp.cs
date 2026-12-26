@@ -72,11 +72,14 @@ public static class Urp {
     // traffic vehicles: colour and surface per vertex (PeakRoad/Vehicle, VehicleModels)
     public static Material Vehicle() => new Material(Template("Vehicle", "PeakRoad/Vehicle")) { name = "traffic" };
 
-    // Shenzhen e6 taxi near model: livery texture + baked glass/wheel data in TEXCOORD1,
-    // wheels rotated in the vertex shader by _WheelAngle (Traffic property block)
-    public static Material E6Taxi(Texture tex) {
-        var m = new Material(Template("E6Taxi", "PeakRoad/E6Taxi")) { name = "e6 taxi" };
+    // Shenzhen e6 taxi near model: livery texture, parts as material submeshes
+    // (0 body, 1 glass, 2 front wheels, 3 rear wheels), wheels rotated in the
+    // vertex shader by _WheelAngle (Traffic property block). unitScale/zUp come
+    // from the imported mesh bounds so the shader pivot matches mesh-local units.
+    public static Material E6Taxi(Texture tex, int part, float unitScale, float zUp) {
+        var m = new Material(Template("E6Taxi", "PeakRoad/E6Taxi")) { name = "e6 taxi part " + part };
         if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+        m.SetFloat("_Part", part); m.SetFloat("_UnitScale", unitScale); m.SetFloat("_ZUp", zUp);
         return m;
     }
 

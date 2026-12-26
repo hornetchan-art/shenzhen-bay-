@@ -70,7 +70,7 @@ public class Traffic : MonoBehaviour {
     readonly System.Random rnd = new System.Random(11);
     readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
-    Mesh e6Mesh; Material e6Mat;   // Hunyuan 50k e6 taxi (fragment cleaned), near model only
+    Mesh e6Mesh; Material[] e6Mats, normalMats;   // Hunyuan 50k e6 taxi (fragment cleaned), near model only; 4 part submeshes
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     const float SpawnCell = 128f;
 
@@ -130,8 +130,20 @@ public class Traffic : MonoBehaviour {
                 }
             }
         }
-        e6Mat = Urp.E6Taxi(e6Tex);   // dark fake glass + vertex-shader spinning wheels, one draw
-        Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? e6Mesh.GetIndexCount(0) / 3 + " tris" : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
+        // dark fake glass + vertex-shader spinning wheels, 4 submesh draws.
+        // Shader pivot units from the imported bounds (fix97: FBX geometry is
+        // Blender-frame metres, y length / z up, node -90 deg X scale 100;
+        // fix95 pivoted as y-up/z-length and the wheels left the car).
+        float e6Unit = 1f, e6ZUp = 1f;
+        if (e6Mesh != null) {
+            var bs = e6Mesh.bounds.size;
+            e6Unit = Mathf.Max(bs.y, bs.z) / 4.56f;   // local units per metre (car is 4.56 m)
+            e6ZUp = bs.y > bs.z ? 1f : 0f;            // length along y = z-up local frame
+        }
+        e6Mats = new Material[4];
+        for (int i = 0; i < 4; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit, e6ZUp);
+        normalMats = new[] { mat };
+        Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") + " zUp " + e6ZUp : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
         var seen = new Dictionary<long, long>();
@@ -201,11 +213,12 @@ public class Traffic : MonoBehaviour {
         return SeaCircuitArea.Dist(l) < margin || SeaCircuitArea.InParking(l);
     }
 
-    // smoke probe: e6 near model loaded (glass/wheel data baked in its TEXCOORD1)
+    int E6Tris() { int t = 0; for (int i = 0; i < e6Mesh.subMeshCount; i++) t += (int)(e6Mesh.GetIndexCount(i) / 3); return t; }
+
+    // smoke probe: e6 near model loaded (body/glass/wheelF/wheelR submeshes)
     public string ProbeE6(out bool ok) {
-        ok = e6Mesh != null && e6Mat != null;
-        int tris = e6Mesh != null ? (int)(e6Mesh.GetIndexCount(0) / 3) : 0;
-        return $"e6 taxi near mesh {(e6Mesh != null ? tris + " tris" : "MISSING")} shader {(e6Mat != null ? e6Mat.shader.name : "MISSING")} ok={ok}";
+        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 4;
+        return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
     }
 
     // smoke probe: no live car inside the player exclusion or the circuit zone
@@ -359,7 +372,7 @@ public class Traffic : MonoBehaviour {
         var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
-        c.nearR.sharedMaterial = e6 ? e6Mat : mat;
+        c.nearR.sharedMaterials = e6 ? e6Mats : normalMats;
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
         c.nearR.SetPropertyBlock(null);   // clear any e6 wheel angle from a previous life
         c.near.transform.localPosition = e6 ? e6Pos : Vector3.zero;
