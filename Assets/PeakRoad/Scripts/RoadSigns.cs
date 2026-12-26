@@ -187,6 +187,7 @@ public class RoadSigns : MonoBehaviour {
             for (int k = 0; k < panels.Count; k++) {
                 var p = panels[k];
                 p.c.y += p.h * 0.5f; p.w *= 2f; p.h *= 2f;
+                if (kind == 1) p.twoSided = 1;   // street plates read from both sides
                 panels[k] = p;
             }
             if (kind == 0 && panels.Count > 0 &&
@@ -206,6 +207,14 @@ public class RoadSigns : MonoBehaviour {
             for (int k = 0; k < panels.Count; k++) {
                 var p = panels[k];
                 var nrm = new Vector3(Mathf.Sin(p.yaw), 0f, Mathf.Cos(p.yaw));
+                if (kind == 1 && structs.Count > 0) {
+                    // street plate: centre the panel on the post plane; the post
+                    // top ends at the panel bottom (StructScale), so it blocks
+                    // neither face of the double-sided plate
+                    p.c -= nrm * Vector3.Dot(p.c - structs[0].p, nrm);
+                    panels[k] = p;
+                    continue;
+                }
                 float push = 0f;
                 foreach (var s in structs) {
                     if (s.model >= models.Count) continue;
@@ -222,7 +231,7 @@ public class RoadSigns : MonoBehaviour {
                 if (!instCells[cls].TryGetValue(cell, out var lists)) instCells[cls][cell] = lists = new List<Matrix4x4>[models.Count];
                 if (lists[s.model] == null) lists[s.model] = new List<Matrix4x4>();
                 lists[s.model].Add(Matrix4x4.TRS(s.p, Quaternion.Euler(0f, s.yaw * Mathf.Rad2Deg, 0f),
-                                                 StructScale(s, panels)));
+                                                 StructScale(s, panels, kind)));
                 used[s.model] = true; instances++;
             }
             float pc = cls == 1 ? FarPanelCell : NearPanelCell;
@@ -349,16 +358,20 @@ public class RoadSigns : MonoBehaviour {
     // panel's centre, so the doubled panel sits on its post/arm/truss instead
     // of floating below it. X: cantilever arm end reaches the panel centre;
     // gantry span only widens past the panel; posts just thicken a little.
-    Vector3 StructScale(Inst s, List<Panel> panels) {
+    Vector3 StructScale(Inst s, List<Panel> panels, int kind) {
         var m = models[s.model];
         if (panels.Count == 0) return Vector3.one;
         var p = panels[0];
         float mountC = (m.mountY0 + m.mountY1) * 0.5f;
         float sy = mountC > 0.1f ? Mathf.Clamp((p.c.y - s.p.y) / mountC, 0.7f, 2.2f) : 1f;
-        // a post top must not rise above the panel top (street plates: the
-        // mount-band alignment left ~0.4 m of pole over the doubled plate)
-        if (m.mount == 0 && m.height > 0.1f)
-            sy = Mathf.Min(sy, Mathf.Max(0.5f, (p.c.y + p.h * 0.5f - s.p.y) / m.height));
+        // street plates: the post top ends exactly at the panel bottom, so
+        // the pole blocks neither face of the double-sided plate (panel
+        // bottom is typically 2.2 m over the foot, sy ~0.58 on post_76).
+        // Other post signs: the post top must not rise above the panel top.
+        if (m.mount == 0 && m.height > 0.1f) {
+            float top = kind == 1 ? p.c.y - p.h * 0.5f : p.c.y + p.h * 0.5f;
+            sy = Mathf.Min(sy, Mathf.Max(0.35f, (top - s.p.y) / m.height));
+        }
         float sx = 1.2f;
         if (m.mount == 1 && Mathf.Abs(m.mountX) > 0.1f) {
             // panel centre in the structure's local frame (x lateral)

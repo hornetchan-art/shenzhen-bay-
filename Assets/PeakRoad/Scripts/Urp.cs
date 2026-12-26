@@ -72,6 +72,14 @@ public static class Urp {
     // traffic vehicles: colour and surface per vertex (PeakRoad/Vehicle, VehicleModels)
     public static Material Vehicle() => new Material(Template("Vehicle", "PeakRoad/Vehicle")) { name = "traffic" };
 
+    // Shenzhen e6 taxi near model: livery texture + baked glass/wheel data in TEXCOORD1,
+    // wheels rotated in the vertex shader by _WheelAngle (Traffic property block)
+    public static Material E6Taxi(Texture tex) {
+        var m = new Material(Template("E6Taxi", "PeakRoad/E6Taxi")) { name = "e6 taxi" };
+        if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+        return m;
+    }
+
     // metallic base coat under a glossy clear coat (PeakRoad/CarPaint)
     public static Material CarPaint(Color c, string name = "paint") =>
         new Material(Template("CarPaint", "PeakRoad/CarPaint")) { color = c, name = name };

@@ -34,6 +34,8 @@ public class Traffic : MonoBehaviour {
         public float turnCool;              // metres before the car may turn again
         public Vector3 pos; public Vector2 fwd;
         public bool live;
+        public float wheelAngle;            // e6 near model wheel rotation (shader)
+        public MaterialPropertyBlock mpb;
     }
 
     public static bool On {
@@ -128,8 +130,7 @@ public class Traffic : MonoBehaviour {
                 }
             }
         }
-        e6Mat = Urp.Lit(Color.white, 0.1f, 0.55f);
-        if (e6Tex != null) { e6Mat.SetTexture("_BaseMap", e6Tex); e6Mat.mainTexture = e6Tex; }
+        e6Mat = Urp.E6Taxi(e6Tex);   // dark fake glass + vertex-shader spinning wheels, one draw
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? e6Mesh.GetIndexCount(0) / 3 + " tris" : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
@@ -198,6 +199,13 @@ public class Traffic : MonoBehaviour {
         var l = net.ToShenzhen(worldPos);
         if (l.x < 380f || l.x > 1400f || l.y < -1950f || l.y > -330f) return false;
         return SeaCircuitArea.Dist(l) < margin || SeaCircuitArea.InParking(l);
+    }
+
+    // smoke probe: e6 near model loaded (glass/wheel data baked in its TEXCOORD1)
+    public string ProbeE6(out bool ok) {
+        ok = e6Mesh != null && e6Mat != null;
+        int tris = e6Mesh != null ? (int)(e6Mesh.GetIndexCount(0) / 3) : 0;
+        return $"e6 taxi near mesh {(e6Mesh != null ? tris + " tris" : "MISSING")} shader {(e6Mat != null ? e6Mat.shader.name : "MISSING")} ok={ok}";
     }
 
     // smoke probe: no live car inside the player exclusion or the circuit zone
@@ -316,7 +324,7 @@ public class Traffic : MonoBehaviour {
     Kind PickKind(int region, int cls) {
         double x = rnd.NextDouble();
         if (region == 0)
-            return x < 0.50 ? Kind.Sedan : x < 0.70 ? Kind.Suv : x < 0.80 ? Kind.E6Taxi : x < 0.84 ? Kind.Taxi : x < 0.90 ? Kind.Van : x < 0.95 ? Kind.Bus : Kind.Truck;   // Shenzhen taxis are mostly BYD e6 MPVs
+            return x < 0.50 ? Kind.Sedan : x < 0.70 ? Kind.Suv : x < 0.84 ? Kind.E6Taxi : x < 0.90 ? Kind.Van : x < 0.95 ? Kind.Bus : Kind.Truck;   // Shenzhen taxis are all BYD e6 (14%: the old 10% e6 + 4% sedan taxi, sedan taxi removed)
         if (cls <= 1)
             return x < 0.38 ? Kind.Sedan : x < 0.50 ? Kind.Suv : x < 0.62 ? Kind.Taxi : x < 0.72 ? Kind.Van : x < 0.76 ? Kind.Minibus : x < 0.84 ? Kind.DoubleDecker : Kind.Truck;
         return x < 0.40 ? Kind.Sedan : x < 0.52 ? Kind.Suv : x < 0.72 ? Kind.Taxi : x < 0.80 ? Kind.Van : x < 0.88 ? Kind.Minibus : x < 0.96 ? Kind.DoubleDecker : Kind.Truck;
@@ -352,6 +360,8 @@ public class Traffic : MonoBehaviour {
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
         c.nearR.sharedMaterial = e6 ? e6Mat : mat;
+        c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
+        c.nearR.SetPropertyBlock(null);   // clear any e6 wheel angle from a previous life
         c.near.transform.localPosition = e6 ? e6Pos : Vector3.zero;
         c.near.transform.localRotation = e6 ? e6Rot : Quaternion.identity;
         c.near.transform.localScale = e6 ? e6Scale : Vector3.one;
@@ -571,6 +581,14 @@ public class Traffic : MonoBehaviour {
             float away = Vector2.Distance(new Vector2(c.pos.x, c.pos.z), p2);
             bool detail = c.detailed ? away < 95f : away < 80f;      // the detailed model near the player
             if (detail != c.detailed) { c.detailed = detail; c.nearR.enabled = detail; c.farR.enabled = !detail; }
+            if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
+                // spinning wheels: one property-block float per detailed e6, no extra draw
+                c.wheelAngle += c.v / 0.34f * dt;   // wheel radius 0.34 m
+                if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
+                c.mpb ??= new MaterialPropertyBlock();
+                c.mpb.SetFloat("_WheelAngle", c.wheelAngle);
+                c.nearR.SetPropertyBlock(c.mpb);
+            }
             if (!ok || away > 1700f || (i >= cap && away > 400f)) {
                 c.live = false; c.go.SetActive(false);
                 if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
