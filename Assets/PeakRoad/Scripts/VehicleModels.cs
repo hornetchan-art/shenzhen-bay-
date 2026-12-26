@@ -299,9 +299,9 @@ public static class VehicleModels {
         const string serial = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
         if (plateHk) {
             var t = "" + letters[rnd.Next(letters.Length)] + letters[rnd.Next(letters.Length)];
-            int digits = 4 + rnd.Next(2);   // Hong Kong: random 4 or 5 digits (lan 2026-12-26)
+            int digits = 2 + rnd.Next(2);   // Hong Kong: 4 or 5 characters TOTAL (lan 2026-12-26)
             for (int i = 0; i < digits; i++) t += (char)('0' + rnd.Next(10));
-            return t;   // e.g. AB1234 / AB12345
+            return t;   // e.g. AB12 / AB123
         }
         var s = "\u7ca4B" + (plateNev ? (rnd.Next(4) == 0 ? "F" : "D") : "");
         for (int i = 0; i < 5; i++) s += serial[rnd.Next(serial.Length)];

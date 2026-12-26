@@ -68,6 +68,8 @@ public class Traffic : MonoBehaviour {
     readonly System.Random rnd = new System.Random(11);
     readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
+    Mesh e6Mesh; Material e6Mat;   // Hunyuan 50k e6 taxi (fragment cleaned), near model only
+    Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     const float SpawnCell = 128f;
 
     static long Pack(int road, int idx) => ((long)road << 32) | (uint)idx;
@@ -108,6 +110,27 @@ public class Traffic : MonoBehaviour {
     void Init(Net n, Transform p, int c) {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
+        // e6 taxi near model: Hunyuan 50k generation, duplicate front-clip
+        // fragment removed, TAXI lettering in its texture (2K). 41k faces
+        // drawn only within the detailed radius; far model stays procedural.
+        var e6Go = Resources.Load<GameObject>("e6_taxi_car");
+        var e6Tex = Resources.Load<Texture2D>("e6_taxi_tex");
+        if (e6Go != null) {
+            var mf = e6Go.GetComponentInChildren<MeshFilter>();
+            if (mf != null) {
+                e6Mesh = mf.sharedMesh;
+                // keep the FBX node transform (axis conversion / unit scale)
+                e6Pos = mf.transform.localPosition; e6Rot = mf.transform.localRotation; e6Scale = mf.transform.localScale;
+                if (mf.transform.parent != null && mf.transform.parent != e6Go.transform) {
+                    e6Pos = e6Go.transform.InverseTransformPoint(mf.transform.position);
+                    e6Rot = Quaternion.Inverse(e6Go.transform.rotation) * mf.transform.rotation;
+                    e6Scale = mf.transform.lossyScale;
+                }
+            }
+        }
+        e6Mat = Urp.Lit(Color.white, 0.1f, 0.55f);
+        if (e6Tex != null) { e6Mat.SetTexture("_BaseMap", e6Tex); e6Mat.mainTexture = e6Tex; }
+        Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? e6Mesh.GetIndexCount(0) / 3 + " tris" : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
         var seen = new Dictionary<long, long>();
@@ -327,6 +350,11 @@ public class Traffic : MonoBehaviour {
         bool nev = region == 0 && c.kind != Kind.Truck && rnd.NextDouble() < 0.9;   // Shenzhen: 90% green NEV plates
         var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
+        bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
+        c.nearR.sharedMaterial = e6 ? e6Mat : mat;
+        c.near.transform.localPosition = e6 ? e6Pos : Vector3.zero;
+        c.near.transform.localRotation = e6 ? e6Rot : Quaternion.identity;
+        c.near.transform.localScale = e6 ? e6Scale : Vector3.one;
         c.halfLen = t.halfLen; c.halfW = t.halfW;
     }
 
@@ -335,9 +363,11 @@ public class Traffic : MonoBehaviour {
         long key = ((long)k << 50) | ((long)paint.r << 42) | ((long)paint.g << 34) | ((long)paint.b << 26)
                  | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 2L : 0L) | (nev ? 1L : 0L) | ((long)plateVariant << 54);
         if (models.TryGetValue(key, out var m)) return m;
-        var near = VehicleModels.Detailed((int)k, paint, accent, hk, nev, plateVariant * 131 + (int)k * 17 + paint.r);
+        var near = k == Kind.E6Taxi && e6Mesh != null ? e6Mesh
+            : VehicleModels.Detailed((int)k, paint, accent, hk, nev, plateVariant * 131 + (int)k * 17 + paint.r);
         var far = SimpleModel(templates[k], (int)k, paint, accent, hk, nev);
-        near.UploadMeshData(true); far.UploadMeshData(true);   // shared and static: no CPU copies
+        if (near != e6Mesh) near.UploadMeshData(true);
+        far.UploadMeshData(true);   // shared and static: no CPU copies
         models[key] = m = (near, far);
         return m;
     }
