@@ -6,6 +6,12 @@
 #import <Foundation/Foundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 
+static void PR_TogglePlayPause(void) {
+    MPMusicPlayerController *player = [MPMusicPlayerController systemMusicPlayer];
+    if (player.playbackState == MPMusicPlaybackStatePlaying) [player pause];
+    else [player play];
+}
+
 static void PR_SkipNext(void) {
     MPMusicPlayerController *player = [MPMusicPlayerController systemMusicPlayer];
     [player skipToNextItem];
@@ -23,6 +29,23 @@ extern "C" int PR_SystemMusicNext(void) {
         [MPMediaLibrary requestAuthorization:^(MPMediaLibraryAuthorizationStatus granted) {
             if (granted == MPMediaLibraryAuthorizationStatusAuthorized)
                 dispatch_async(dispatch_get_main_queue(), ^{ PR_SkipNext(); });
+        }];
+        return 0;
+    }
+    return -1;
+}
+
+// returns: 1 toggled, 0 authorization requested, -1 denied/restricted
+extern "C" int PR_SystemMusicToggle(void) {
+    MPMediaLibraryAuthorizationStatus status = [MPMediaLibrary authorizationStatus];
+    if (status == MPMediaLibraryAuthorizationStatusAuthorized) {
+        dispatch_async(dispatch_get_main_queue(), ^{ PR_TogglePlayPause(); });
+        return 1;
+    }
+    if (status == MPMediaLibraryAuthorizationStatusNotDetermined) {
+        [MPMediaLibrary requestAuthorization:^(MPMediaLibraryAuthorizationStatus granted) {
+            if (granted == MPMediaLibraryAuthorizationStatusAuthorized)
+                dispatch_async(dispatch_get_main_queue(), ^{ PR_TogglePlayPause(); });
         }];
         return 0;
     }

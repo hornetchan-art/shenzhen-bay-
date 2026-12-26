@@ -12,7 +12,7 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext;
+    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -122,6 +122,7 @@ public partial class PeakRoadGame {
             if (Hud.Contains(bBuild, p)) EnterEditor();
             else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
+            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // resume/pause current track, stay in pause sheet
             else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // iOS system music: next track, stay paused
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (traffic != null && TrafficTap(p)) { }
@@ -467,6 +468,10 @@ public partial class PeakRoadGame {
         Hud.Capsule(bx, y + (h - 32f) / 2f, bw, 32f, Hud.Alpha(Color.white, 0.14f));
         Hud.Text(bx + bw / 2f, y + h / 2f + 5.5f, "下一首", Hud.Cjk, 14f, Hud.Label, 0);
         bMusicNext = Hud.Px(bx, y, bw, h);
+        float tw = 104f, tx = bx - 10f - tw;
+        Hud.Capsule(tx, y + (h - 32f) / 2f, tw, 32f, Hud.Alpha(Color.white, 0.14f));
+        Hud.Text(tx + tw / 2f, y + h / 2f + 5.5f, "播放/暂停", Hud.Cjk, 14f, Hud.Label, 0);
+        bMusicToggle = Hud.Px(tx, y, tw, h);
     }
 
     // 车流密度: 关 / 低 / 中 / 高 (高 = 深圳晚高峰) as a segmented control
