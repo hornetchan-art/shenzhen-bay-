@@ -38,6 +38,8 @@ public class Traffic : MonoBehaviour {
         public MaterialPropertyBlock mpb;
         public bool rival, flee;            // GT100k opponent: flees + swerves when approached
         public float swerveT, baseLat, cruiseV;
+        public bool darting; public float holdT; public int lastDart;   // intermittent weave: dart, hold straight, dart
+        public System.Collections.Generic.List<Material> wheelMats;   // rival rolling wheels
         public GameObject model;            // rival GT100k instance (near model)
     }
 
@@ -201,6 +203,7 @@ public class Traffic : MonoBehaviour {
             foreach (var col in rival.model.GetComponentsInChildren<Collider>()) Destroy(col);
             foreach (var tr in rival.model.GetComponentsInChildren<Transform>()) tr.gameObject.layer = Urp.NoReflectLayer;
             var paint = CarChoice.ApplyMaterials(rival.model, 3);
+            rival.wheelMats = CarChoice.WheelMaterials(rival.model);
             if (paint != null && paint.HasProperty("_PaintAmount")) {   // race red, distinct from the player
                 paint.SetFloat("_PaintAmount", 1f);
                 paint.SetColor("_PaintColor", new Color(0.68f, 0.04f, 0.05f));
@@ -253,7 +256,7 @@ public class Traffic : MonoBehaviour {
     public string ProbeRival(out bool ok) {
         var r = cars.Count > 0 ? cars[cars.Count - 1] : null;
         ok = r != null && r.rival && r.model != null;
-        return $"gt100k rival live={(r != null && r.live)} flee={(r != null && r.flee)} v={(r != null ? r.v * 3.6f : 0):0}km/h model={(r != null && r.model != null ? "ok" : "MISSING")} ok={ok}";
+        return $"gt100k rival live={(r != null && r.live)} flee={(r != null && r.flee)} v={(r != null ? r.v * 3.6f : 0):0}km/h model={(r != null && r.model != null ? "ok" : "MISSING")} wheelMats={(r != null && r.wheelMats != null ? r.wheelMats.Count : 0)} ok={ok}";
     }
 
     // smoke probe: no live car inside the player exclusion or the circuit zone
@@ -507,7 +510,7 @@ public class Traffic : MonoBehaviour {
             Dress(c, net.Region(at), r.cls);
             SetLane(c); c.lat = c.latWant; c.baseLat = c.latWant;
             c.vWant = c.rival ? Mathf.Max(22f, WantSpeed(c)) : WantSpeed(c);
-            c.cruiseV = c.vWant; c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 0; c.flee = false; c.swerveT = 0;
+            c.cruiseV = c.vWant; c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 0; c.flee = false; c.swerveT = 0; c.darting = false; c.holdT = 0;
             c.live = true;
             c.go.SetActive(On);
             Place(c, 0, true);
@@ -606,7 +609,7 @@ public class Traffic : MonoBehaviour {
         Dress(c, net.Region(brd.pts[bi]), brd.cls);
         SetLane(c); c.lat = c.latWant; c.baseLat = c.latWant;
         c.vWant = Mathf.Max(22f, WantSpeed(c)); c.cruiseV = c.vWant;
-        c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 40f; c.flee = false; c.swerveT = 0;
+        c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 40f; c.flee = false; c.swerveT = 0; c.darting = false; c.holdT = 0;
         c.live = true; c.detailed = false;
         c.farR.enabled = true; c.nearR.enabled = false;
         if (c.model != null) c.model.SetActive(false);   // Update switches to the GT100k model inside 150 m
@@ -694,17 +697,33 @@ public class Traffic : MonoBehaviour {
                 var relP = p2 - new Vector2(c.pos.x, c.pos.z);
                 float dist = relP.magnitude, playerSpeed = PlayerVel.magnitude;
                 bool playerBehind = dist > 1f && Vector2.Dot(relP / dist, c.fwd) < -0.35f;
+                bool wasFlee = c.flee;
                 c.flee = dist < 95f && playerBehind && playerSpeed < 55.6f && c.stopT <= 0;
                 if (c.flee) {
                     c.vWant = Mathf.Clamp(playerSpeed * 1.08f + 6f, 28f, 52f);
-                    c.swerveT -= dt;
-                    if (c.swerveT <= 0f) {
-                        c.swerveT = 0.9f + 0.5f * (float)rnd.NextDouble();
-                        float maxLat = Mathf.Max(0.6f, net.Roads[c.road].width / 2f - 1.15f);
-                        float dart = (rnd.NextDouble() < 0.5 ? -1f : 1f) * (2.2f + 1.6f * (float)rnd.NextDouble());
-                        c.latWant = Mathf.Clamp(c.baseLat + dart, -maxLat, maxLat);
+                    // intermittent weave (lan 2026-12-27 "左右穿不是一直穿"):
+                    // dart across once, then hold that lane straight for
+                    // 1.6-3.2 s before the next dart - not continuous weaving
+                    if (!wasFlee) { c.darting = false; c.holdT = 0.35f; }
+                    if (c.darting) {
+                        c.swerveT -= dt;
+                        if (c.swerveT <= 0f || Mathf.Abs(c.lat - c.latWant) < 0.08f) {
+                            c.darting = false;
+                            c.holdT = 1.6f + 1.6f * (float)rnd.NextDouble();
+                        }
+                    } else {
+                        c.holdT -= dt;
+                        if (c.holdT <= 0f) {
+                            int side = c.lastDart != 0 && rnd.NextDouble() < 0.75 ? -c.lastDart
+                                     : (rnd.NextDouble() < 0.5 ? -1 : 1);
+                            c.lastDart = side;
+                            float maxLat = Mathf.Max(0.6f, net.Roads[c.road].width / 2f - 1.15f);
+                            float dart = side * (2.2f + 1.6f * (float)rnd.NextDouble());
+                            c.latWant = Mathf.Clamp(c.baseLat + dart, -maxLat, maxLat);
+                            c.darting = true; c.swerveT = 1.2f;
+                        }
                     }
-                } else { c.vWant = c.cruiseV; c.latWant = c.baseLat; }
+                } else { c.vWant = c.cruiseV; c.latWant = c.baseLat; c.darting = false; }
             }
             float vt = c.stopT > 0 ? 0 : c.vWant;
             if (gap < float.MaxValue) vt = Mathf.Min(vt, Mathf.Max(0, (gap - (Density == 2 ? 1.8f : 3f)) * 0.8f) + Mathf.Max(0, aheadV));
@@ -732,6 +751,11 @@ public class Traffic : MonoBehaviour {
                 c.detailed = detail; c.farR.enabled = !detail;
                 c.nearR.enabled = detail && !c.rival;
                 if (c.model != null) c.model.SetActive(detail);
+            }
+            if (c.rival && c.wheelMats != null && c.wheelMats.Count > 0) {
+                c.wheelAngle += c.v / 0.36f * dt;   // GT100k hub radius 0.36 m
+                if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
+                foreach (var m in c.wheelMats) if (m != null) m.SetFloat("_WheelAngle", c.wheelAngle);
             }
             if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
                 // spinning wheels: one property-block float per detailed e6, no extra draw

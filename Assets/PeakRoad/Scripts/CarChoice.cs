@@ -75,6 +75,78 @@ public static class CarChoice {
     public const int SkyBlueCompIndex = 15;
     public const int Ux500eIndex = 16;   // black GT: solid PaintBody slot + original texture on trim + dark glass + fitted windshield panel
     public const int SkyGtIndex = 1;   // skyGT: deep blue GT traced version (topology-UV island trace-fill atlas, glass faces split to GlassTint); replaces the original deep blue GT (lan 2026-12-24, render confirmed before packaging)
+    // Rolling wheels (lan 2026-12-27): wheel faces split offline into
+    // wheelspin_f_*/wheelspin_r_* submeshes (build_wheelspin.py); their
+    // materials rotate in the CarPaintMask vertex shader about these
+    // measured axles (front z, rear z, hub height; metres, front +z).
+    // U9X (5) and Valkyrie (11) have no split yet: zero = no wheel mats.
+    public static readonly (float f, float r, float hub)[] WheelAxles = {
+        (1.251f, 1.447f, 0.355f),   // 0 acid green
+        (1.405f, 1.499f, 0.365f),   // 1 skyGT
+        (1.635f, 1.586f, 0.440f),   // 2 U8
+        (1.404f, 1.444f, 0.360f),   // 3 GT100k (also the rival)
+        (1.203f, 1.804f, 0.371f),   // 4 Roadster
+        (0f, 0f, 0.36f),            // 5 U9X: not split
+        (0.752f, 0.672f, 0.340f),   // 6 motorcycle
+        (1.396f, 1.499f, 0.380f),   // 7 U9X race
+        (1.231f, 1.203f, 0.357f),   // 8 Carrera 4S
+        (1.176f, 1.447f, 0.367f),   // 9 Huracan STO
+        (1.203f, 1.237f, 0.361f),   // 10 GT3 RS
+        (0f, 0f, 0.36f),            // 11 Valkyrie GLB: not split
+        (1.348f, 1.466f, 0.365f),   // 12 deep blue GT 500k
+        (1.319f, 1.547f, 0.370f),   // 13 white angular
+        (1.383f, 1.469f, 0.361f),   // 14 skyblue traced
+        (1.374f, 1.477f, 0.361f),   // 15 skyblue components
+        (1.462f, 1.429f, 0.375f),   // 16 UX500e
+    };
+    // wheel-spin materials on an instance (player/rival update _WheelAngle)
+    public static System.Collections.Generic.List<Material> WheelMaterials(GameObject inst) {
+        var list = new System.Collections.Generic.List<Material>();
+        if (inst == null) return list;
+        foreach (var r in inst.GetComponentsInChildren<Renderer>())
+            foreach (var m in r.sharedMaterials)
+                if (m != null && m.name.StartsWith("wheelspin_") && !list.Contains(m)) list.Add(m);
+        return list;
+    }
+    static Material MakeWheelMaterial(int ci, string slot, Material paintMat, Renderer rend) {
+        bool front = slot.StartsWith("wheelspin_f_");
+        string orig = slot.Substring(12);   // material the faces came from
+        Material m;
+        if (orig == "Tyre") {
+            m = Urp.CarPaintMask(null, null, 0.8f);
+            m.SetColor("_Tint", new Color(0.012f, 0.012f, 0.014f));
+            m.SetFloat("_Metallic", 0f); m.SetFloat("_Smoothness", 0.08f); m.SetFloat("_ClearCoatMask", 0f);
+        } else if (orig == "Wheel") {
+            m = Urp.CarPaintMask(null, null, 0.8f);
+            m.SetColor("_Tint", new Color(0.10f, 0.10f, 0.11f));
+            m.SetFloat("_Metallic", 0.7f); m.SetFloat("_Smoothness", 0.55f); m.SetFloat("_ClearCoatMask", 0f);
+        } else if (orig.StartsWith("alpha_")) {
+            m = Urp.CarPaintMask(Resources.Load<Texture2D>(orig.Substring(6) + "_tex"), null, 0.8f);
+            m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.5f);
+            m.SetFloat("_Metallic", 0.1f); m.SetFloat("_Smoothness", 0.5f); m.SetFloat("_ClearCoatMask", 0f);
+        } else if (orig.StartsWith("tex_")) {
+            m = Urp.CarPaintMask(Resources.Load<Texture2D>(orig.Substring(4) + "_tex"), null, 0.8f);
+            m.SetFloat("_Metallic", 0.6f); m.SetFloat("_Smoothness", 0.55f); m.SetFloat("_ClearCoatMask", 0f);
+        } else if (ci == Ux500eIndex) {
+            m = Urp.CarPaintMask(Resources.Load<Texture2D>(Textures[Ux500eIndex]), null, 0.8f);
+            m.SetFloat("_Metallic", 0.25f); m.SetFloat("_Smoothness", 0.55f); m.SetFloat("_ClearCoatMask", 0f);
+        } else if (paintMat != null) {
+            m = new Material(paintMat);   // same baked texture/mask as the body
+            m.SetFloat("_PaintAmount", 0f);   // recolour is main paint only, never wheels
+        } else m = Urp.CarPaintMask(null, null, 0.8f);
+        m.name = slot;
+        var ax = WheelAxles[ci];
+        m.SetFloat("_WheelPart", front ? 1f : 2f);
+        m.SetFloat("_AxleF", ax.f); m.SetFloat("_AxleR", ax.r); m.SetFloat("_HubY", ax.hub);
+        // mesh-local units per metre from the imported bounds (cm geometry
+        // behind a 0.01 file scale, or metres): snap to 100 or 1 like e6
+        float unit = 100f;
+        var mf = rend != null ? rend.GetComponent<MeshFilter>() : null;
+        if (mf != null && mf.sharedMesh != null)
+            unit = mf.sharedMesh.bounds.size.z / Lengths[ci] > 10f ? 100f : 1f;
+        m.SetFloat("_UnitScale", unit);
+        return m;
+    }
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == Ux500eIndex) return ApplyUx500eMaterials(inst);
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
@@ -107,8 +179,10 @@ public static class CarChoice {
         }
         foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
             var ms = r.sharedMaterials;
-            for (int i = 0; i < ms.Length; i++)
-                ms[i] = For(ms[i] != null ? ms[i].name : "");
+            for (int i = 0; i < ms.Length; i++) {
+                string slot = ms[i] != null ? ms[i].name : "";
+                ms[i] = slot.StartsWith("wheelspin_") ? MakeWheelMaterial(ci, slot, mat, r) : For(slot);
+            }
             r.sharedMaterials = ms;
         }
         CarPaint.Apply(new System.Collections.Generic.List<Material> { mat });
@@ -139,7 +213,9 @@ public static class CarChoice {
         foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
             var ms = r.sharedMaterials;
             for (int i = 0; i < ms.Length; i++) {
-                string n = ms[i] != null ? ms[i].name.ToLowerInvariant() : "";
+                string slot = ms[i] != null ? ms[i].name : "";
+                if (slot.StartsWith("wheelspin_")) { ms[i] = MakeWheelMaterial(Ux500eIndex, slot, paint, r); continue; }
+                string n = slot.ToLowerInvariant();
                 ms[i] = n.Contains("paintbody") ? paint
                       : n.Contains("glass") ? glass
                       : n.Contains("cockpit") ? cockpit
@@ -183,8 +259,10 @@ public static class CarChoice {
         }
         foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
             var ms = r.sharedMaterials;
-            for (int i = 0; i < ms.Length; i++)
-                ms[i] = For(ms[i] != null ? ms[i].name : "");
+            for (int i = 0; i < ms.Length; i++) {
+                string slot = ms[i] != null ? ms[i].name : "";
+                ms[i] = slot.StartsWith("wheelspin_") ? MakeWheelMaterial(ci, slot, body, r) : For(slot);
+            }
             r.sharedMaterials = ms;
         }
         CarPaint.Apply(new System.Collections.Generic.List<Material> { body });
@@ -322,8 +400,10 @@ public static class CarChoice {
         }
         foreach (var r in inst.GetComponentsInChildren<Renderer>()) {
             var ms = r.sharedMaterials;
-            for (int i = 0; i < ms.Length; i++)
-                ms[i] = For(ms[i] != null ? ms[i].name : "");
+            for (int i = 0; i < ms.Length; i++) {
+                string slot = ms[i] != null ? ms[i].name : "";
+                ms[i] = slot.StartsWith("wheelspin_") ? MakeWheelMaterial(ci, slot, paintMat, r) : For(slot);
+            }
             r.sharedMaterials = ms;
         }
         if (paintMat != null) CarPaint.Apply(new System.Collections.Generic.List<Material> { paintMat });

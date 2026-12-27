@@ -878,6 +878,9 @@ public partial class PeakRoadGame : MonoBehaviour {
             // showed). 车色 swatches recolour inside the mask only (swatch 0 = original).
             var mat = CarChoice.ApplyMaterials(inst, ci);
             paintMats = new List<Material> { mat };
+            wheelMats = CarChoice.WheelMaterials(inst);   // rolling wheels (shader)
+            wheelHub = CarChoice.WheelAxles[ci].hub; wheelAngle = 0;
+            Debug.Log($"PeakRoad: wheel-spin materials {wheelMats.Count} hub {wheelHub:0.###}");
             if (ci == CarChoice.MotoIndex && !CarChoice.UseImported)
                 riderFx = RiderFx.Attach(root.transform);   // nobody rides it otherwise
             AddBlobShadow(root);
@@ -1423,6 +1426,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     float pitch1, pitch2, roll1;   // body pitch/roll filters (suspension feel)
     Traffic traffic;
     List<Material> paintMats;
+    List<Material> wheelMats; float wheelAngle, wheelHub = 0.36f;   // rolling wheels
     int curRoad = -1;          // the road the car is on (level lookups prefer it)
     int curLead = -1;          // the road leading the at-grade blend there (CorridorWorld.RoadHit.lead)
 
@@ -1834,6 +1838,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         car.position = carAbs - origin;
         car.rotation = Quaternion.Euler(pitch2, yaw * Mathf.Rad2Deg, roll1);
         foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
+        if (wheelMats != null && wheelMats.Count > 0) {
+            wheelAngle += v / Mathf.Max(0.1f, wheelHub) * dt;
+            if (wheelAngle > 628.318f) wheelAngle -= 628.318f;
+            if (wheelAngle < -628.318f) wheelAngle += 628.318f;
+            foreach (var m in wheelMats) if (m != null) m.SetFloat("_WheelAngle", wheelAngle);
+        }
         if (engine != null) {
             engine.Speed = Mathf.Abs(v) / VMax; engine.Throttle = inGas ? 1f : 0f;
             engine.OffRoad = world != null && offF > 0.5f;

@@ -21,6 +21,15 @@ Shader "PeakRoad/CarPaintMask" {
         _Smoothness ("Base coat smoothness", Range(0, 1)) = 0.6
         _ClearCoatMask ("Clear coat", Range(0, 1)) = 1
         _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.96
+        _Tint ("Tint (wheel materials)", Color) = (1, 1, 1, 1)
+        _AlphaClip ("Alpha clip (tyre alpha texture)", Range(0, 1)) = 0
+        _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.5
+        _WheelAngle ("Wheel angle", Float) = 0
+        _WheelPart ("Wheel part 0 body 1 front 2 rear", Float) = 0
+        _AxleF ("Front axle z (m, front +z)", Float) = 1.4
+        _AxleR ("Rear axle z (m, rear -z)", Float) = 1.45
+        _HubY ("Hub height (m)", Float) = 0.36
+        _UnitScale ("Mesh local units per metre", Float) = 100
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -31,7 +40,31 @@ Shader "PeakRoad/CarPaintMask" {
             half4 _PaintColor, _MainColor, _AccentColor;
             half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
             half _PaintAmount, _PaintLum, _AutoMask, _AccentAmount;
+            half4 _Tint;
+            half _AlphaClip, _Cutoff;
+            float _WheelAngle, _WheelPart, _AxleF, _AxleR, _HubY, _UnitScale;
         CBUFFER_END
+        // Rolling wheels (lan 2026-12-27 "对手车和我的轮子也要转"): wheel
+        // faces were split offline into wheelspin_f_*/wheelspin_r_* material
+        // submeshes (build_wheelspin.py, e6 taxi pattern); those materials
+        // carry _WheelPart 1/2 and rotate their vertices about the measured
+        // axle in the vertex shader. Geometry is baked Unity frame (x width,
+        // y up, z length, front +z, cm), so _UnitScale is 100 or 1 from the
+        // imported bounds - it cannot change the axis. _WheelAngle is set
+        // per frame from speed / hub radius (player PeakRoadGame, rival
+        // Traffic). Body submesh (_WheelPart 0) is untouched.
+        void RotateWheel(inout float3 pos, inout float3 nrm) {
+            if (_WheelPart < 0.5) return;
+            float axleZ = (_WheelPart < 1.5 ? _AxleF : -_AxleR) * _UnitScale;
+            float h = _HubY * _UnitScale;
+            float sn = sin(_WheelAngle), cs = cos(_WheelAngle);
+            float2 d = float2(pos.y - h, pos.z - axleZ);
+            pos.y = h + d.x * cs - d.y * sn;
+            pos.z = axleZ + d.x * sn + d.y * cs;
+            float2 nd = float2(nrm.y, nrm.z);
+            nrm.y = nd.x * cs - nd.y * sn;
+            nrm.z = nd.x * sn + nd.y * cs;
+        }
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_PaintMask); SAMPLER(sampler_PaintMask);
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
@@ -50,9 +83,11 @@ Shader "PeakRoad/CarPaintMask" {
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half fog : TEXCOORD2; float2 uv : TEXCOORD3; };
             Varyings vert(Attributes v) {
                 Varyings o;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                float3 pos = v.positionOS.xyz; float3 nrm = v.normalOS;
+                RotateWheel(pos, nrm);
+                VertexPositionInputs p = GetVertexPositionInputs(pos);
                 o.positionCS = p.positionCS; o.positionWS = p.positionWS;
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.normalWS = TransformObjectToWorldNormal(nrm);
                 o.fog = ComputeFogFactor(p.positionCS.z); o.uv = v.uv;
                 return o;
             }
@@ -70,7 +105,9 @@ Shader "PeakRoad/CarPaintMask" {
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
-                half3 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
+                half4 tex4 = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
+                if (_AlphaClip > 0.5h) clip(tex4.a - _Cutoff);
+                half3 tex = tex4.rgb * _Tint.rgb;
                 half2 maskRG = SAMPLE_TEXTURE2D(_PaintMask, sampler_PaintMask, i.uv).rg;
                 half maskTex = maskRG.r;
                 // imported cars have no paint mask: derive one from the texel -
@@ -102,8 +139,9 @@ Shader "PeakRoad/CarPaintMask" {
                 half3 accent = _AccentColor.rgb * (0.55h + lum);
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = lerp(lerp(tex, paint, mask), accent, accentMask);
-                s.metallic = lerp(0.15h, _Metallic, max(mask, accentMask));
-                s.smoothness = lerp(0.65h, _Smoothness, max(mask, accentMask));
+                half mf = max(max(mask, accentMask), step(0.5h, (half)_WheelPart));
+                s.metallic = lerp(0.15h, _Metallic, mf);
+                s.smoothness = lerp(0.65h, _Smoothness, mf);
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;
                 s.alpha = 1;
@@ -123,7 +161,9 @@ Shader "PeakRoad/CarPaintMask" {
             #pragma vertex vert
             #pragma fragment frag
             float4 vert(Attributes v) : SV_POSITION {
-                return PR_ShadowPositionCS(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
+                float3 pos = v.positionOS.xyz; float3 nrm = v.normalOS;
+                RotateWheel(pos, nrm);
+                return PR_ShadowPositionCS(TransformObjectToWorld(pos), TransformObjectToWorldNormal(nrm));
             }
             half4 frag() : SV_Target { return 0; }
             ENDHLSL
@@ -136,7 +176,11 @@ Shader "PeakRoad/CarPaintMask" {
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            float4 vert(Attributes v) : SV_POSITION { return TransformObjectToHClip(v.positionOS.xyz); }
+            float4 vert(Attributes v) : SV_POSITION {
+                float3 pos = v.positionOS.xyz; float3 nrm = v.normalOS;
+                RotateWheel(pos, nrm);
+                return TransformObjectToHClip(pos);
+            }
             half4 frag() : SV_Target { return 0; }
             ENDHLSL
         }
