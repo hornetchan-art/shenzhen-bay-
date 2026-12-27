@@ -579,7 +579,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         BuildLandmarkTower("boc_tower", "BankOfChinaTower", 143.3f, 1292.3f, 367.4f, 15f, sink: 12f);
         // Two IFC: 415.4 m incl. open fin crown, site 22.28500 N, 114.15917 E
         // (verified; waterfront Central, ground fallback ~5 m in this frame).
-        BuildLandmarkTower("ifc_tower", "TwoIFC", -85.5f, 1937.8f, 415.4f, 5f);
+        // Hunyuan 500k multi-view model (lan 2026-12-27, white crown in the
+        // texture), welded-decimated like Henderson: 119,999 faces near,
+        // 24,999 far beyond 1 km, real 57 x 57 m footprint / 415.4 m tip
+        // baked into the FBX, base texture 4K -> 2K file (import cap 2048).
+        BuildIfc(-85.5f, 1937.8f, 415.4f, 5f);
         // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
@@ -621,6 +625,79 @@ public partial class PeakRoadGame : MonoBehaviour {
         m.DisableKeyword("_ALPHATEST_ON");
         m.SetOverrideTag("RenderType", "Opaque");
         m.renderQueue = 2000;
+    }
+
+    // Two IFC Hunyuan tower: FBX geometry (near 120k / far 25k) + the
+    // GLB's own base-colour texture as a Unity asset on the plain URP Lit
+    // template, the Henderson route (glTFast magenta fix48/fix49, no
+    // normal/MR maps). Far LOD beyond 1 km via HendersonLod with the same
+    // material both ways (no glass shell on IFC).
+    void BuildIfc(float East, float North, float Height, float fallbackGroundY) {
+        var asset = Resources.Load<GameObject>("ifc_tower");
+        var farAsset = Resources.Load<GameObject>("ifc_tower_far");
+        var tex = Resources.Load<Texture2D>("ifc_tex");
+        if (asset == null || tex == null) { Debug.LogWarning("TwoIFC FBX/texture missing"); return; }
+        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        var holder = new GameObject("TwoIFC").transform;
+        holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        holder.localPosition = new Vector3(East, groundY, North);
+        var mat = Urp.Lit(Color.white, 0f, 0.5f);
+        mat.name = "IFC";
+        ForceOpaque(mat);
+        mat.SetTexture("_BaseMap", tex);
+        mat.mainTexture = tex;
+        Renderer[] Place(GameObject src, bool castShadow) {
+            var inst = Instantiate(src);
+            inst.transform.SetParent(holder, false);
+            var rends = inst.GetComponentsInChildren<Renderer>();
+            if (rends.Length == 0) { Destroy(inst); return rends; }
+            Bounds Measure() { var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds); return bb; }
+            Quaternion bestRot = Quaternion.identity; float bestRatio = 0f;
+            foreach (var r in new[] { Quaternion.identity, Quaternion.Euler(-90, 0, 0), Quaternion.Euler(0, 0, 90) }) {
+                inst.transform.localRotation = r;
+                var bb = Measure();
+                float ratio = bb.size.y / Mathf.Max(1e-6f, Mathf.Max(bb.size.x, bb.size.z));
+                if (ratio > bestRatio) { bestRatio = ratio; bestRot = r; }
+            }
+            inst.transform.localRotation = bestRot;
+            var b0 = Measure();
+            float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
+            if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
+                Debug.LogWarning($"TwoIFC FBX rejected (size {b0.size})"); Destroy(inst); return new Renderer[0];
+            }
+            // multiply, never assign (FBX root unit scale, Henderson pitfall)
+            inst.transform.localScale = inst.transform.localScale * sc;
+            var b1 = Measure();
+            var cLocal = holder.InverseTransformPoint(b1.center);
+            var minLocal = holder.InverseTransformPoint(b1.min);
+            inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
+            foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+            foreach (var r in rends) {
+                var ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++) ms[i] = mat;
+                r.sharedMaterials = ms;
+                r.enabled = true;
+                r.shadowCastingMode = castShadow
+                    ? UnityEngine.Rendering.ShadowCastingMode.On
+                    : UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.gameObject.layer = Urp.NoReflectLayer;
+                r.receiveShadows = false;
+                if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
+            }
+            var bf = Measure();
+            Debug.Log($"TwoIFC {(castShadow ? "far" : "near")}: raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
+            return rends;
+        }
+        var near = Place(asset, castShadow: false);   // 120k must not enter shadow/reflection every frame
+        if (near.Length == 0) { Destroy(holder.gameObject); return; }
+        if (farAsset != null) {
+            var far = Place(farAsset, castShadow: true);   // 25k casts the tower shadow
+            if (far.Length > 0) {
+                var lod = holder.gameObject.AddComponent<HendersonLod>();
+                lod.inner = near; lod.shell = far;
+                lod.glassMat = mat; lod.texMat = mat;
+            }
+        }
     }
 
     void BuildHenderson(float East, float North, float Height, float fallbackGroundY) {

@@ -172,6 +172,15 @@ public class SmokeTest : MonoBehaviour {
             && !hMat.IsKeywordEnabled("_NORMALMAP");
         detail += $" hendersonFbx={hFbx != null} hendersonTex={(hTex != null ? hTex.width + "x" + hTex.height : "null")} hendersonShader={hMat.shader.name}";
         cars &= henderson;
+        // Two IFC Hunyuan FBX near/far + texture must load (fix118)
+        var iFbx = Resources.Load<GameObject>("ifc_tower");
+        var iFar = Resources.Load<GameObject>("ifc_tower_far");
+        var iTex = Resources.Load<Texture2D>("ifc_tex");
+        bool ifc = iFbx != null && iFar != null && iTex != null
+            && iFbx.GetComponentsInChildren<Renderer>(true).Length > 0
+            && iFar.GetComponentsInChildren<Renderer>(true).Length > 0;
+        detail += $" ifcFbx={iFbx != null} ifcFar={iFar != null} ifcTex={(iTex != null ? iTex.width + "x" + iTex.height : "null")}";
+        cars &= ifc;
         // Ping An Finance Centre FBX must load (invisible fix53 was the
         // unparented holder vs floating origin, not the asset)
         var pFbx = Resources.Load<GameObject>("pingan_tower");

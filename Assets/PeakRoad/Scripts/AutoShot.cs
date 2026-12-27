@@ -461,7 +461,7 @@ public partial class AutoShot : MonoBehaviour {
         }
         // landmark visibility evidence in the log (parent chain, world
         // bounds, renderer enabled) for the invisible-tower reports
-        foreach (var nm in new[] { "TheHenderson", "PingAnFinanceCentre", "BankOfChinaTower" }) {
+        foreach (var nm in new[] { "TheHenderson", "PingAnFinanceCentre", "BankOfChinaTower", "TwoIFC" }) {
             var go = GameObject.Find(nm);
             if (go == null) { log.WriteLine($"landmark {nm}: NOT FOUND"); continue; }
             var rs = go.GetComponentsInChildren<Renderer>(true);
