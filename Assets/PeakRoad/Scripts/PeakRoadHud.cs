@@ -122,7 +122,7 @@ public partial class PeakRoadGame {
             if (Hud.Contains(bBuild, p)) EnterEditor();
             else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
-            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // system music (Apple Music queue), stay in pause sheet
+            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // system music (Spotify in-game when installed), stay in pause sheet
             else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // next track, no app jump
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
