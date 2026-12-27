@@ -7,6 +7,8 @@
 #include <string.h>
 
 extern "C" void UnitySendMessage(const char *obj, const char *method, const char *msg);
+// SpotifyMusic.mm: authorization redirect (bayspeed-spotify://...)
+extern "C" int PR_SpotifyHandleURL(const char *urlUtf8);
 
 static NSString *DocumentsDir(void) {
     return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
@@ -80,6 +82,7 @@ extern "C" const char *PR_PendingImport(void) {
         ReportPicked(CopyToDocuments(url));
         return YES;
     }
+    if (PR_SpotifyHandleURL(url.absoluteString.UTF8String)) return YES;
     return [super application:application openURL:url options:options];
 }
 @end

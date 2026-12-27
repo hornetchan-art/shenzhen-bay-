@@ -13,6 +13,7 @@ public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
     Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
+    Rect bSpotifyNext, bSpotifyToggle;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -124,6 +125,8 @@ public partial class PeakRoadGame {
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
             else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // resume/pause current track, stay in pause sheet
             else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // iOS system music: next track, stay paused
+            else if (Hud.Contains(bSpotifyToggle, p)) SystemMusic.SpotifyToggle();   // Spotify app via App Remote
+            else if (Hud.Contains(bSpotifyNext, p)) SystemMusic.SpotifyNext();
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
             else if (traffic != null && TrafficTap(p)) { }
@@ -414,21 +417,29 @@ public partial class PeakRoadGame {
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 3 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + music + low-speed drift rows always
-        const float w = 340f, rowH = 44f, sd = 26f;
-        // title 48, rows, colour label 29, swatches 12 + sd, buttons 18 + 44, margin 16
-        float h = 48f + rows * rowH + 29f + 12f + sd + 18f + 44f + 16f;
+        int rows = 4 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music + Spotify + drift rows always
+        const float w = 340f;
+        // with every row shown the sheet must still fit the 390 pt canvas:
+        // compact spacing then, roomy spacing otherwise
+        bool compact = rows >= 5;   // roomy spacing at 5+ rows is taller than the canvas
+        float titleH = compact ? 40f : 48f, rowH = compact ? 36f : 44f, sd = compact ? 24f : 26f;
+        float colorH = compact ? 22f : 29f, swGap = compact ? 8f : 12f;
+        float btnGap = compact ? 12f : 18f, btnH = compact ? 40f : 44f, margin = compact ? 10f : 16f;
+        float h = titleH + rows * rowH + colorH + swGap + sd + btnGap + btnH + margin;
         float x = Hud.W / 2f - w / 2f, y = Hud.H / 2f - h / 2f + (1f - e) * 24f;
         bSheet = Hud.Px(x, y, w, h);
         Hud.Glass(x, y, w, h, 26f, Hud.Kind.Sheet);
-        Hud.Text(Hud.W / 2f, y + 31f, "已暂停", Hud.Cjk, 17f, Hud.Label, 0);
+        Hud.Text(Hud.W / 2f, y + titleH - 17f, "已暂停", Hud.Cjk, 17f, Hud.Label, 0);
         // toggles in a grouped list
-        float gx = x + 16f, gy = y + 48f, gw = w - 32f;
+        float gx = x + 16f, gy = y + titleH, gw = w - 32f;
         Hud.Round(gx, gy, gw, rows * rowH, 12f, Hud.Alpha(Color.white, 0.08f));
         float ry = gy;
         bSound = SwitchRow(gx, ry, gw, rowH, "声音", !CarAudio.Muted, true); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
-        MusicRow(gx, ry, gw, rowH); ry += rowH;
+        MusicRow(gx, ry, gw, rowH, "系统音乐", out bMusicToggle, out bMusicNext); ry += rowH;
+        Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
+        MusicRow(gx, ry, gw, rowH, SystemMusic.SpotifyConfigured ? "Spotify" : "Spotify 未配置",
+                 out bSpotifyToggle, out bSpotifyNext); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
         bDrift = SwitchRow(gx, ry, gw, rowH, "低速甩尾", LowSpeedDrift, true); ry += rowH;
         if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
@@ -438,12 +449,12 @@ public partial class PeakRoadGame {
             bHdr = SwitchRow(gx, ry, gw, rowH, "HDR 显示", sw ? Urp.HdrWanted : Urp.HdrActive, sw); ry += rowH;
         } else bHdr = new Rect();
         // body colour
-        float py = ry + 14f + 15f;
+        float py = ry + colorH;
         float lw = Hud.Width("车身颜色", Hud.Cjk, 13f);
         Hud.Text(gx + 4f, py, "车身颜色", Hud.Cjk, 13f, Hud.Secondary);
         Hud.Text(gx + 4f + lw + 6f, py, CarPaint.DisplayName, Hud.Cjk, 13f, Hud.Label);
         int n = CarPaint.Colors.Length;
-        float sgap = (gw - n * sd) / Mathf.Max(1, n - 1), sy = py + 12f;
+        float sgap = (gw - n * sd) / Mathf.Max(1, n - 1), sy = py + swGap;
         for (int i = 0; i < n; i++) {
             float sx = gx + i * (sd + sgap);
             if (i == CarPaint.Index) Hud.Disc(sx + sd / 2f, sy + sd / 2f, sd + 6f, Hud.Label);
@@ -452,29 +463,31 @@ public partial class PeakRoadGame {
             bSwatch[i] = Hud.Px(sx - sgap / 2f, sy - 4f, sd + sgap, sd + 8f);
         }
         // leave / city editor / resume (one row: the sheet is already tall)
-        float by = sy + sd + 18f, bw = (gw - 24f) / 3f;
-        Hud.Capsule(gx, by, bw, 44f, Hud.Alpha(Color.white, 0.1f));
-        Hud.Text(gx + bw / 2f, by + 27.5f, "返回地图", Hud.Cjk, 14f, Hud.Red, 0);
-        bExit = Hud.Px(gx, by, bw, 44f);
-        Hud.Capsule(gx + bw + 12f, by, bw, 44f, Hud.Alpha(Hud.Green, 0.85f));
-        Hud.Text(gx + bw + 12f + bw / 2f, by + 27.5f, "建造城市", Hud.Cjk, 14f, Hud.Label, 0);
-        bBuild = Hud.Px(gx + bw + 12f, by, bw, 44f);
-        Hud.Capsule(gx + 2f * (bw + 12f), by, bw, 44f, Hud.Blue);
-        Hud.Text(gx + 2f * (bw + 12f) + bw / 2f, by + 27.5f, "继续", Hud.Cjk, 15f, Hud.Label, 0);
-        bResume = Hud.Px(gx + 2f * (bw + 12f), by, bw, 44f);
+        float by = sy + sd + btnGap, bw = (gw - 24f) / 3f, bty = by + btnH / 2f + 5.5f;
+        Hud.Capsule(gx, by, bw, btnH, Hud.Alpha(Color.white, 0.1f));
+        Hud.Text(gx + bw / 2f, bty, "返回地图", Hud.Cjk, 14f, Hud.Red, 0);
+        bExit = Hud.Px(gx, by, bw, btnH);
+        Hud.Capsule(gx + bw + 12f, by, bw, btnH, Hud.Alpha(Hud.Green, 0.85f));
+        Hud.Text(gx + bw + 12f + bw / 2f, bty, "建造城市", Hud.Cjk, 14f, Hud.Label, 0);
+        bBuild = Hud.Px(gx + bw + 12f, by, bw, btnH);
+        Hud.Capsule(gx + 2f * (bw + 12f), by, bw, btnH, Hud.Blue);
+        Hud.Text(gx + 2f * (bw + 12f) + bw / 2f, bty, "继续", Hud.Cjk, 15f, Hud.Label, 0);
+        bResume = Hud.Px(gx + 2f * (bw + 12f), by, bw, btnH);
     }
 
-    // system music (Apple Music queue): next track without leaving the game
-    void MusicRow(float x, float y, float w, float h) {
-        Hud.Text(x + 16f, y + h / 2f + 5.5f, "系统音乐", Hud.Cjk, 15f, Hud.Label);
-        float bw = 92f, bx = x + w - 16f - bw;
+    // a music row (system music = Apple Music queue, Spotify = App Remote):
+    // play/pause + next track without leaving the pause sheet
+    void MusicRow(float x, float y, float w, float h, string label, out Rect toggle, out Rect next) {
+        bool narrow = label.Length > 4;   // "Spotify 未配置" needs the room
+        Hud.Text(x + 16f, y + h / 2f + 5.5f, label, Hud.Cjk, narrow ? 13f : 15f, Hud.Label);
+        float bw = narrow ? 76f : 92f, bx = x + w - 16f - bw;
         Hud.Capsule(bx, y + (h - 32f) / 2f, bw, 32f, Hud.Alpha(Color.white, 0.14f));
         Hud.Text(bx + bw / 2f, y + h / 2f + 5.5f, "下一首", Hud.Cjk, 14f, Hud.Label, 0);
-        bMusicNext = Hud.Px(bx, y, bw, h);
-        float tw = 104f, tx = bx - 10f - tw;
+        next = Hud.Px(bx, y, bw, h);
+        float tw = narrow ? 84f : 104f, tx = bx - 10f - tw;
         Hud.Capsule(tx, y + (h - 32f) / 2f, tw, 32f, Hud.Alpha(Color.white, 0.14f));
         Hud.Text(tx + tw / 2f, y + h / 2f + 5.5f, "播放/暂停", Hud.Cjk, 14f, Hud.Label, 0);
-        bMusicToggle = Hud.Px(tx, y, tw, h);
+        toggle = Hud.Px(tx, y, tw, h);
     }
 
     // 车流密度: 关 / 低 / 中 / 高 (高 = 深圳晚高峰) as a segmented control

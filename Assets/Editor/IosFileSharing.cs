@@ -20,6 +20,14 @@ public static class IosFileSharing {
         plist.root.SetBoolean("UIFileSharingEnabled", true);
         // pause sheet system-music next track (SystemMusic.mm)
         plist.root.SetString("NSAppleMusicUsageDescription", "在暂停菜单里控制系统音乐播放下一首");
+        // Spotify App Remote (SpotifyMusic.mm): query the Spotify app and
+        // receive its authorization redirect on our own URL scheme
+        var querySchemes = plist.root.CreateArray("LSApplicationQueriesSchemes");
+        querySchemes.AddString("spotify");
+        var urlTypes = plist.root.CreateArray("CFBundleURLTypes");
+        var spotifyUrl = urlTypes.AddDict();
+        spotifyUrl.SetString("CFBundleURLName", "com.hornetchan.shenzhenbay");
+        spotifyUrl.CreateArray("CFBundleURLSchemes").AddString("bayspeed-spotify");
         plist.root.SetBoolean("LSSupportsOpeningDocumentsInPlace", true);
 
         // document types we can open: our model/archive extensions
@@ -52,6 +60,9 @@ public static class IosFileSharing {
         // AVFoundation for the mix-with-other-music audio session
         if (!proj.ContainsFramework(fwTarget, "AVFoundation.framework"))
             proj.AddFrameworkToProject(fwTarget, "AVFoundation.framework", false);
+        // Spotify iOS SDK asks for -ObjC (categories in SpotifyiOS)
+        proj.AddBuildProperty(fwTarget, "OTHER_LDFLAGS", "-ObjC");
+        proj.AddBuildProperty(proj.GetUnityMainTargetGuid(), "OTHER_LDFLAGS", "-ObjC");
         proj.WriteToFile(projPath);
         } catch (System.Exception ex) {
             UnityEngine.Debug.LogWarning("IosFileSharing: " + ex);
