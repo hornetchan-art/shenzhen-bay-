@@ -78,6 +78,18 @@ public class MiniMap {
         ThreadPool.QueueUserWorkItem(_ => Build());
     }
 
+    // fullscreen map: keep a raster centred near an arbitrary point (north-up view)
+    public void UpdateCentre(Vector2 centre, float reachM) {
+        Upload();
+        if (busy) return;
+        var c = Origin + new Vector2(Span / 2, Span / 2);
+        float off = Mathf.Max(Mathf.Abs(centre.x - c.x), Mathf.Abs(centre.y - c.y));
+        if (Valid && off + reachM < Span / 2 - 60f) return;
+        jobOrigin = new Vector2(Mathf.Round(centre.x - Span / 2), Mathf.Round(centre.y - Span / 2));
+        busy = true;
+        ThreadPool.QueueUserWorkItem(_ => Build());
+    }
+
     // the same raster on the calling thread (smoke test), after any running one has finished
     public string BuildNow(Vector2 centre) {
         var wait = System.Diagnostics.Stopwatch.StartNew();

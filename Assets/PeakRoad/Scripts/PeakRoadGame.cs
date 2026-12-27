@@ -1935,7 +1935,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (fixedStep <= 0) Urp.UpdateFrameGuard();        // lower the render scale if frames drop
         AutoShot.phase = "update";
         if (building) EditorInput(); else ReadInput();
-        float dt = paused ? 0f : fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);   // (time scale 0 while paused)
+        float dt = paused || mapOpen ? 0f : fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);   // (time scale 0 while paused)
         int sub = Mathf.CeilToInt(dt / 0.012f);
         if (sub > 0) {
             lastDt = dt / sub;
@@ -1957,6 +1957,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     // ------------------------------------------------------------ input (multi-touch; the touch areas are laid out by the HUD)
     string diag1, diag2; float diagNext;   // HUD diagnostics lines, updated 4 times a second
     void ReadInput() {
+        if (mapOpen) { MapInput(); return; }
         bool g = false, br = false, l = false, r = false;
         var points = new List<Vector2>();
         for (int i = 0; i < Input.touchCount; i++) {

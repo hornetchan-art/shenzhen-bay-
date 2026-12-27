@@ -13,6 +13,9 @@ public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
     Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
+    Rect bMap, bMapClose, bMapGo, bMapCar;
+    bool mapOpen, mapSelOn; Vector2 mapCentre, mapSel; float mapView = 1800f;
+    string mapHint; int mapFinger = -2; Vector2 mapDragLast, mapDragStart; float mapPinchD;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -112,12 +115,149 @@ public partial class PeakRoadGame {
     float MapReachM { get { float w = MapViewM, h = w * MapH / CardW; return Mathf.Sqrt(0.25f * w * w + 0.3844f * h * h) + 40f; } }
 
     void UpdateMiniMap() {
-        if (miniMap != null && hud) miniMap.Update(new Vector2(x, z), yaw, MapReachM);
+        if (miniMap == null || !hud) return;
+        if (mapOpen) miniMap.UpdateCentre(mapCentre, mapView * 0.75f);
+        else miniMap.Update(new Vector2(x, z), yaw, MapReachM);
+    }
+
+    // ------------------------------------------------------------ fullscreen map + teleport (step 1)
+    void SetMapOpen(bool on) {
+        if (mapOpen == on) return;
+        mapOpen = on;
+        if (on) {
+            mapCentre = new Vector2(x, z); mapView = 1800f; mapSelOn = false; mapHint = null; mapFinger = -2;
+            inGas = inBrake = inLeft = inRight = false;
+            Time.timeScale = 0f; AudioListener.pause = true;
+        } else if (!paused) { Time.timeScale = 1f; AudioListener.pause = false; }
+    }
+
+    // screen pixels -> world x,z on the north-up fullscreen map
+    Vector2 MapToWorld(Vector2 px) {
+        float ppm = Screen.width / mapView;   // pixels per metre across
+        return mapCentre + new Vector2((px.x - Screen.width / 2f) / ppm, -(px.y - Screen.height / 2f) / ppm);
+    }
+    Vector2 WorldToMapPt(Vector2 w) {   // world -> points
+        float ppm = Hud.W / mapView;
+        return new Vector2(Hud.W / 2f + (w.x - mapCentre.x) * ppm, Hud.H / 2f - (w.y - mapCentre.y) * ppm);
+    }
+
+    // drag to pan, pinch to zoom, tap to pick a point (buttons go through Tap)
+    void MapInput() {
+        if (Input.GetKeyDown(KeyCode.Escape)) { SetMapOpen(false); return; }
+        if (Input.touchCount >= 2) {
+            var a = Input.GetTouch(0); var b = Input.GetTouch(1);
+            float d = Vector2.Distance(a.position, b.position);
+            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * mapPinchD / d, 700f, 2600f);
+            mapPinchD = d; mapFinger = -3;   // a pinch is not a tap
+            return;
+        }
+        mapPinchD = 0f;
+        for (int i = 0; i < Input.touchCount; i++) {
+            var t = Input.GetTouch(i);
+            var p = new Vector2(t.position.x, Screen.height - t.position.y);
+            if (t.phase == TouchPhase.Began) {
+                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p)) Tap(p);
+                else { mapFinger = t.fingerId; mapDragLast = mapDragStart = p; }
+            } else if (t.fingerId == mapFinger) {
+                if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary) {
+                    float ppm = Screen.width / mapView;
+                    mapCentre -= new Vector2((p.x - mapDragLast.x) / ppm, -(p.y - mapDragLast.y) / ppm);
+                    mapDragLast = p;
+                } else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) {
+                    if (Vector2.Distance(p, mapDragStart) < 24f) { mapSel = MapToWorld(p); mapSelOn = true; mapHint = null; }
+                    mapFinger = -2;
+                }
+            }
+        }
+        if (Input.touchCount == 0) {
+            float wheel = Input.GetAxis("Mouse ScrollWheel");
+            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 0.85f : 1.18f), 700f, 2600f);
+            var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            if (Input.GetMouseButtonDown(0)) {
+                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p)) Tap(p);
+                else { mapFinger = -1; mapDragLast = mapDragStart = p; }
+            } else if (mapFinger == -1 && Input.GetMouseButton(0)) {
+                float ppm = Screen.width / mapView;
+                mapCentre -= new Vector2((p.x - mapDragLast.x) / ppm, -(p.y - mapDragLast.y) / ppm);
+                mapDragLast = p;
+            } else if (mapFinger == -1 && Input.GetMouseButtonUp(0)) {
+                if (Vector2.Distance(p, mapDragStart) < 24f) { mapSel = MapToWorld(p); mapSelOn = true; mapHint = null; }
+                mapFinger = -2;
+            }
+        }
+        inGas = inBrake = inLeft = inRight = false;
+    }
+
+    // snap to the nearest road segment and put the car there, heading along it, stopped;
+    // a timed run is void (free driving from here)
+    void TeleportToMapSel() {
+        if (!mapSelOn || world == null) return;
+        float best = float.MaxValue; Vector2 bp = mapSel; float byaw = yaw;
+        foreach (var ri in world.Roads) {
+            var pts = ri.pts; if (pts == null || pts.Length < 2) continue;
+            for (int i = 0; i + 1 < pts.Length; i++) {
+                var a = new Vector2(pts[i].x, pts[i].z); var b = new Vector2(pts[i + 1].x, pts[i + 1].z);
+                var e = b - a; float l2 = e.sqrMagnitude; if (l2 < 0.01f) continue;
+                float t = Mathf.Clamp01(Vector2.Dot(mapSel - a, e) / l2);
+                var q = a + e * t; float d2 = (mapSel - q).sqrMagnitude;
+                if (d2 < best) { best = d2; bp = q; byaw = Mathf.Atan2(e.x, e.y); }
+            }
+        }
+        if (best > 400f * 400f) { mapHint = "附近没有路，换个地点"; return; }
+        x = bp.x; z = bp.y; yaw = byaw; v = 0; steer = 0; slip = 0; flyAlt = 0; flyRate = 0;
+        var hit = world.Query(bp, 1000f, true, 2000f);
+        y = (hit.ok ? hit.h : world.OffSurface(bp, 0)) - PeakTrack.RoadLift;
+        onStruct = hit.ok && hit.structure; curRoad = hit.ok ? hit.road : -1; curLead = hit.ok ? hit.lead : -1;
+        state = State.Free; msg = null; inGarage = false;
+        SetMapOpen(false);
+        Recentre(true); PlaceCar(0, true);
+        if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);
+        if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
+        if (traffic != null) traffic.Populate();
+    }
+
+    void DrawFullMap() {
+        Hud.Dim(new Color(0.05f, 0.06f, 0.08f, 1f));
+        if (miniMap != null && miniMap.CanDraw)
+            miniMap.Draw(Hud.Px(0, 0, Hud.W, Hud.H), mapCentre, 0f, mapView, new Vector2(0.5f, 0.5f), 0f, 1f);
+        // the car
+        var cp = WorldToMapPt(new Vector2(x, z));
+        if (cp.x > -20 && cp.x < Hud.W + 20 && cp.y > -20 && cp.y < Hud.H + 20) {
+            Hud.Disc(cp.x, cp.y, 20f, Color.white);
+            Hud.Disc(cp.x, cp.y, 16f, Hud.Blue);
+            var keep = Hud.BeginRotate(cp.x, cp.y, yaw * Mathf.Rad2Deg);
+            Hud.Text(cp.x, cp.y + 4f, "▲", Hud.Num, 10f, Color.white, 0);
+            Hud.EndRotate(keep);
+        }
+        if (mapSelOn) {
+            var sp = WorldToMapPt(mapSel);
+            Hud.Disc(sp.x, sp.y, 22f, Color.white);
+            Hud.Disc(sp.x, sp.y, 17f, Hud.Red);
+            Hud.Disc(sp.x, sp.y, 7f, Color.white);
+        }
+        float top = Hud.SafeT + 10f;
+        Hud.Glass(Hud.W / 2f - 90f, top, 180f, 34f, 17f);
+        Hud.Text(Hud.W / 2f, top + 22f, mapHint ?? (mapSelOn ? "点传送去这里" : "拖动 · 双指缩放 · 点选地点"), Hud.Cjk, 12f, Hud.Label, 0);
+        bMapClose = MapButton(Hud.SafeL + 12f, top, 64f, "关闭", true);
+        bMapCar = MapButton(Hud.W - Hud.SafeR - 12f - 76f, top, 76f, "回到车", true);
+        float bw = 150f, by = Hud.H - Hud.SafeB - 64f;
+        bMapGo = MapButton(Hud.W / 2f - bw / 2f, by, bw, "传送", mapSelOn);
+    }
+    Rect MapButton(float px, float py, float w, string label, bool on) {
+        Hud.Glass(px, py, w, 44f, 22f, on ? Hud.Kind.Green : Hud.Kind.Button);
+        Hud.Text(px + w / 2f, py + 28f, label, Hud.Cjk, 15f, on ? Hud.Label : Ter, 0);
+        return Hud.Px(px, py, w, 44f);
     }
 
     // ------------------------------------------------------------ taps (toolbar, pause sheet)
     void Tap(Vector2 p) {
         if (building) return;   // the editor reads its own touches
+        if (mapOpen) {
+            if (Hud.Contains(bMapClose, p)) SetMapOpen(false);
+            else if (Hud.Contains(bMapCar, p)) mapCentre = new Vector2(x, z);
+            else if (Hud.Contains(bMapGo, p)) TeleportToMapSel();
+            return;
+        }
         if (paused) {
             if (Hud.Contains(bBuild, p)) EnterEditor();
             else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
@@ -136,6 +276,7 @@ public partial class PeakRoadGame {
         else if (Hud.Contains(bView, p)) { view = (view + 1) % 3; PlaceCar(0, true); }
         else if (world != null && Hud.Contains(bJump, p)) JumpNext();
         else if (Hud.Contains(bPause, p)) SetPaused(true);
+        else if (world != null && Hud.Contains(bMap, p)) SetMapOpen(true);
     }
 
     // ------------------------------------------------------------ drawing
@@ -162,6 +303,7 @@ public partial class PeakRoadGame {
             if (tilesLine != null) diagW = Mathf.Max(diagW, Hud.Width(tilesLine, Hud.Cjk, 9f, false));
         }
 
+        if (mapOpen) { DrawFullMap(); return; }
         Hud.TextShadow = TextShadow;
         RaceCard(eL, top);
         SpeedCard(eR - SpeedW, top);
@@ -348,6 +490,7 @@ public partial class PeakRoadGame {
     // the minimap panel at (px, py) points; the car at 38 % up from the bottom, heading up
     void MapPanel(float px, float py) {
         const float w = CardW, h = MapH, r = CardR;
+        bMap = Hud.Px(px, py, w, h);
         Hud.Glass(px, py, w, h, r);                                 // shadow and glass under the map
         var pivot = new Vector2(0.5f, 0.38f);
         float viewM = MapViewM;
