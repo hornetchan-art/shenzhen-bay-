@@ -1850,7 +1850,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             if (wheelPrevOk && !snap) {
                 float dist = Vector2.Dot(xz - wheelPrev, new Vector2(fwd.x, fwd.z));
                 if (Mathf.Abs(dist) < 5f)   // teleport/recentre: no spin
-                    wheelAngle += dist / Mathf.Max(0.1f, wheelHub);
+                    wheelAngle += Mathf.Clamp(dist / Mathf.Max(0.1f, wheelHub), -0.5f, 0.5f);   // max 29 deg a frame: no strobing
                 wheelAngle %= 6.283185f;
             }
             wheelPrev = xz; wheelPrevOk = true;
