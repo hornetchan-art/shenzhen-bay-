@@ -225,7 +225,7 @@ public class Traffic : MonoBehaviour {
         Live = 0;
         for (int i = 0; i < Cap; i++) if (Spawn(cars[i], p2, f, 150f, 1500f)) Live++;   // 120 m exclusion: no pop-in in view
         var rival = cars[cars.Count - 1];
-        if (SpawnRival(rival, p2, f)) Live++;   // opponent starts VISIBLE ahead of the player
+        if (SpawnRival(rival, p2, f, true)) Live++;   // opponent starts VISIBLE ahead of the player
         SetVisible(On);
     }
 
@@ -573,20 +573,23 @@ public class Traffic : MonoBehaviour {
         return true;
     }
 
-    // GT100k rival spawn: VISIBLE ahead of the player, same direction, so
-    // lan can actually find the opponent (2026-12-27 "对手车在哪里": the old
-    // 130-380 m random-ring spawn could land behind, on a parallel road, or
-    // beyond the 150 m detailed-model radius as a plain red sedan). Scan the
-    // spawn grid around the player for road points 45-120 m ahead, within
-    // 28 m sideways, travelling the player's way; best score wins. Falls
-    // back to the old ring spawn where no such point exists (track, circuit).
-    bool SpawnRival(Car c, Vector2 around, Vector2 bias) {
-        if (bias.sqrMagnitude < 0.01f) return Spawn(c, around, bias, 130f, 380f);
+    // GT100k rival spawn, same direction as the player. At the START it is
+    // VISIBLE ahead (45-120 m, within 28 m sideways) so lan can find the
+    // opponent (2026-12-27 "对手车在哪里"). A RESPAWN after it was left
+    // behind must NOT pop in in view (2026-12-27 rival avoidance): scan
+    // for road points 250-450 m ahead instead, beyond sight of the pop,
+    // and let the player catch up to it again. Best score wins; falls
+    // back to the ring spawn (200 m+ exclusion) where no such point
+    // exists (track, circuit).
+    bool SpawnRival(Car c, Vector2 around, Vector2 bias, bool start) {
+        if (bias.sqrMagnitude < 0.01f) return Spawn(c, around, bias, start ? 130f : 250f, start ? 380f : 450f);
+        float aheadMin = start ? 45f : 250f, aheadMax = start ? 120f : 450f, sideMax = start ? 28f : 45f;
+        int cellR = start ? 1 : 4;   // 128 m cells: 4 rings cover the 450 m respawn scan
         var f = bias.normalized;
         long bestPacked = 0; int bestDir = 1; float bestScore = float.MaxValue;
         int cx = Mathf.FloorToInt(around.x / SpawnCell), cy = Mathf.FloorToInt(around.y / SpawnCell);
-        for (int gx = cx - 1; gx <= cx + 1; gx++)
-        for (int gy = cy - 1; gy <= cy + 1; gy++) {
+        for (int gx = cx - cellR; gx <= cx + cellR; gx++)
+        for (int gy = cy - cellR; gy <= cy + cellR; gy++) {
             if (!spawnGrid.TryGetValue(((long)gx << 32) ^ (uint)gy, out var l)) continue;
             foreach (int si in l) {
                 long packed = spawnPts[si];
@@ -598,7 +601,7 @@ public class Traffic : MonoBehaviour {
                 var rel = new Vector2(at.x, at.z) - around;
                 float ahead = Vector2.Dot(rel, f);
                 float side = Mathf.Abs(rel.x * f.y - rel.y * f.x);
-                if (ahead < 45f || ahead > 120f || side > 28f) continue;
+                if (ahead < aheadMin || ahead > aheadMax || side > sideMax) continue;
                 if (InCircuitZone(at, 30f)) continue;
                 var seg = Flat(r.pts[idx + 1] - r.pts[idx]);
                 int dir = Vector2.Dot(seg, f) >= 0 ? 1 : -1;
@@ -607,11 +610,11 @@ public class Traffic : MonoBehaviour {
                 bool clash = false;
                 foreach (var o in cars) if (o.live && o != c && (o.pos - at).sqrMagnitude < 196f) { clash = true; break; }
                 if (clash) continue;
-                float score = Mathf.Abs(ahead - 75f) + side * 1.5f;
+                float score = Mathf.Abs(ahead - (start ? 75f : 300f)) + side * 1.5f;
                 if (score < bestScore) { bestScore = score; bestPacked = packed; bestDir = dir; }
             }
         }
-        if (bestScore == float.MaxValue) return Spawn(c, around, bias, 130f, 380f);
+        if (bestScore == float.MaxValue) return Spawn(c, around, bias, start ? 130f : 250f, start ? 380f : 450f);
         int br = (int)(bestPacked >> 32), bi = (int)(bestPacked & 0xffffffff);
         var brd = net.Roads[br];
         c.road = br; c.dir = bestDir;
@@ -678,14 +681,35 @@ public class Traffic : MonoBehaviour {
         t.localRotation = snap ? target : Quaternion.Slerp(t.localRotation, target, 1 - Mathf.Exp(-dt * 10f));
     }
 
-    // nearest vehicle ahead in the lane (within 60 m, beside by < 1.9 m, about the same level)
-    static void Ahead(Car c, Vector3 opos, Vector2 ovel, float oHalfLen, ref float gap, ref float aheadV) {
+    // nearest vehicle ahead in the lane (within `range`, beside by < 1.9 m, about the same level)
+    static void Ahead(Car c, Vector3 opos, Vector2 ovel, float oHalfLen, float range, ref float gap, ref float aheadV) {
         float dy = opos.y - c.pos.y; if (dy > 2.5f || dy < -2.5f) return;
         var rel = new Vector2(opos.x - c.pos.x, opos.z - c.pos.z);
-        float along = Vector2.Dot(rel, c.fwd); if (along <= 0 || along > 60f) return;
+        float along = Vector2.Dot(rel, c.fwd); if (along <= 0 || along > range) return;
         if (Mathf.Abs(rel.x * c.fwd.y - rel.y * c.fwd.x) > 1.9f) return;
         float g = along - c.halfLen - oHalfLen;
         if (g < gap) { gap = g; aheadV = Vector2.Dot(ovel, c.fwd); }
+    }
+
+    // Is the lane at lateral offset `targetLat` clear for car c: nothing
+    // (traffic or the player) within 30 m ahead / 10 m behind of the
+    // target spot, at about the same level? The fleeing rival checks
+    // this before every dart - it used to change lanes on road width
+    // alone and drove straight through whoever was beside it
+    // (2026-12-27 rival avoidance).
+    bool LaneClear(Car c, float targetLat) {
+        var right = new Vector2(c.fwd.y, -c.fwd.x);   // +lat is right of travel
+        var centre = new Vector2(c.pos.x, c.pos.z) + right * (targetLat - c.lat);
+        bool Clear(Vector3 opos, float oHalfLen, float oHalfW) {
+            if (Mathf.Abs(opos.y - c.pos.y) > 2.5f) return true;
+            var rel = new Vector2(opos.x, opos.z) - centre;
+            float along = Vector2.Dot(rel, c.fwd);
+            float side = Mathf.Abs(rel.x * c.fwd.y - rel.y * c.fwd.x);
+            return along < -10f - c.halfLen - oHalfLen || along > 30f + c.halfLen + oHalfLen
+                || side > c.halfW + oHalfW + 0.35f;
+        }
+        foreach (var o in cars) if (o.live && o != c && !Clear(o.pos, o.halfLen, o.halfW)) return false;
+        return Clear(PlayerPos, 2.5f, 1.05f);
     }
 
     void Update() {
@@ -696,11 +720,16 @@ public class Traffic : MonoBehaviour {
         for (int i = 0; i < cars.Count; i++) {
             var c = cars[i]; if (!c.live) continue;
             float gap = float.MaxValue, aheadV = 0;
+            // lookahead grows with speed (2026-12-27 rival avoidance): the
+            // old fixed 60 m gave the fleeing rival at 187 km/h about a
+            // third of its ~190 m stopping distance. v^2/14+10 is the
+            // 7 m/s^2 braking distance plus margin, floored at 60 m.
+            float look = Mathf.Clamp(Mathf.Max(60f, c.v * c.v / 14f + 10f), 60f, 230f);
             for (int j = 0; j < cars.Count; j++) {
                 var o = cars[j];
-                if (j != i && o.live) Ahead(c, o.pos, o.fwd * o.v, o.halfLen, ref gap, ref aheadV);
+                if (j != i && o.live) Ahead(c, o.pos, o.fwd * o.v, o.halfLen, look, ref gap, ref aheadV);
             }
-            Ahead(c, pp, PlayerVel, 2.5f, ref gap, ref aheadV);
+            Ahead(c, pp, PlayerVel, 2.5f, look, ref gap, ref aheadV);
             if (c.rival) {
                 // approach -> flee + dart left/right; at player 200 km/h the
                 // escape is disabled (normal cruise, own lane) and its flee
@@ -727,17 +756,39 @@ public class Traffic : MonoBehaviour {
                         if (c.holdT <= 0f) {
                             int side = c.lastDart != 0 && rnd.NextDouble() < 0.75 ? -c.lastDart
                                      : (rnd.NextDouble() < 0.5 ? -1 : 1);
-                            c.lastDart = side;
                             float maxLat = Mathf.Max(0.6f, net.Roads[c.road].width / 2f - 1.15f);
-                            float dart = side * (2.2f + 1.6f * (float)rnd.NextDouble());
-                            c.latWant = Mathf.Clamp(c.baseLat + dart, -maxLat, maxLat);
-                            c.darting = true; c.swerveT = 1.2f;
+                            bool darted = false;
+                            for (int attempt = 0; attempt < 2 && !darted; attempt++) {
+                                float dart = side * (2.2f + 1.6f * (float)rnd.NextDouble());
+                                float target = Mathf.Clamp(c.baseLat + dart, -maxLat, maxLat);
+                                // never dart through a car: target lane must
+                                // be clear 30 m ahead / 10 m behind
+                                if (Mathf.Abs(target - c.lat) > 0.8f && LaneClear(c, target)) {
+                                    c.latWant = target; c.lastDart = side; darted = true;
+                                }
+                                side = -side;   // blocked that way: try the other side
+                            }
+                            if (darted) { c.darting = true; c.swerveT = 1.2f; }
+                            else c.holdT = 0.4f + 0.4f * (float)rnd.NextDouble();   // both sides blocked: hold straight, retry
                         }
                     }
-                } else { c.vWant = c.cruiseV; c.latWant = c.baseLat; c.darting = false; }
+                } else {
+                    c.vWant = c.cruiseV; c.darting = false;
+                    // back to its own lane only when that lane is clear too
+                    c.latWant = Mathf.Abs(c.lat - c.baseLat) < 0.1f || LaneClear(c, c.baseLat) ? c.baseLat : c.lat;
+                }
             }
             float vt = c.stopT > 0 ? 0 : c.vWant;
-            if (gap < float.MaxValue) vt = Mathf.Min(vt, Mathf.Max(0, (gap - (Density == 2 ? 1.8f : 3f)) * 0.8f) + Mathf.Max(0, aheadV));
+            if (gap < float.MaxValue) {
+                // braking curve: speed from which 5 m/s^2 (under the 7 cap
+                // below) still stops `margin` behind the vehicle ahead.
+                // The old linear (gap-margin)*0.8 rule demanded ~0.8*v
+                // deceleration - over 40 m/s^2 at rival flee speed - so
+                // seeing further ahead alone would not have stopped it.
+                float margin = Density == 2 ? 1.8f : 3f;
+                float brake = Mathf.Max(0, aheadV) + Mathf.Sqrt(10f * Mathf.Max(0, gap - margin));
+                vt = Mathf.Min(vt, brake);
+            }
             c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : c.flee ? 9f : 2.5f) * dt);
             c.stopT -= dt;
         }
@@ -748,7 +799,7 @@ public class Traffic : MonoBehaviour {
         for (int i = 0; i < cars.Count; i++) {
             var c = cars[i];
             if (!c.live) {
-                if (c.rival) { if (SpawnRival(c, p2, pf)) live++; }
+                if (c.rival) { if (SpawnRival(c, p2, pf, false)) live++; }
                 else if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
                 continue;
             }
@@ -779,7 +830,7 @@ public class Traffic : MonoBehaviour {
             float behind = -Vector2.Dot(new Vector2(c.pos.x, c.pos.z) - p2, pf);
             if (!ok || away > 1700f || (c.rival && behind > 220f) || (!c.rival && i >= cap && away > 400f)) {
                 c.live = false; c.flee = false; c.go.SetActive(false);
-                if (c.rival) { if (SpawnRival(c, p2, pf)) live++; }
+                if (c.rival) { if (SpawnRival(c, p2, pf, false)) live++; }
                 else if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
                 continue;
             }
