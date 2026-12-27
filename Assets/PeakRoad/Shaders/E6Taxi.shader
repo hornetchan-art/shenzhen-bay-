@@ -46,8 +46,10 @@ Shader "PeakRoad/E6Taxi" {
         // left, and it cannot change the axis.
         void RotateWheel(inout float3 pos, inout float3 nrm) {
             if (_Part < 0.5) return;
-            float axleZ = (_Part < 1.5 ? 1.38 : -1.36) * _UnitScale;
-            float h = 0.34 * _UnitScale;
+            // exact wheel-submesh bbox centres on the shipped FBX (cm):
+            // front y34.02 z138.26, rear y34.24 z-136.40
+            float axleZ = (_Part < 1.5 ? 1.3826 : -1.3640) * _UnitScale;
+            float h = (_Part < 1.5 ? 0.3402 : 0.3424) * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
             // rolling forward (+z): top of tyre moves +z, rotation about +x
             float2 d = float2(pos.y - h, pos.z - axleZ);

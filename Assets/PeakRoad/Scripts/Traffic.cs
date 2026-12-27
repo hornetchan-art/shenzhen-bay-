@@ -35,7 +35,7 @@ public class Traffic : MonoBehaviour {
         public Vector3 pos; public Vector2 fwd;
         public bool live;
         public float wheelAngle;            // e6 near model wheel rotation (shader)
-        public MaterialPropertyBlock mpb;
+        public Material[] e6Mats;           // per-car clones: angle set directly, no property block
         public bool rival, flee;            // GT100k opponent: flees + swerves when approached
         public float swerveT, baseLat, cruiseV;
         public bool darting; public float holdT; public int lastDart;   // intermittent weave: dart, hold straight, dart
@@ -143,8 +143,10 @@ public class Traffic : MonoBehaviour {
         // vertex-shader spinning wheels, 3 submesh draws (body/wheelF/wheelR).
         // Shader pivot units from the imported bounds length (z, front +z):
         // 100 if Unity keeps the FBX centimetres, 1 if it bakes metres.
+        // snap like the player cars (CarChoice.MakeWheelMaterial): cm
+        // geometry behind a 0.01 file scale, or metres - never a raw ratio
         float e6Unit = 1f;
-        if (e6Mesh != null) e6Unit = e6Mesh.bounds.size.z / 4.56f;
+        if (e6Mesh != null) e6Unit = e6Mesh.bounds.size.z / 4.56f > 10f ? 100f : 1f;
         e6Mats = new Material[3];
         for (int i = 0; i < 3; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit);
         normalMats = new[] { mat };
@@ -425,9 +427,18 @@ public class Traffic : MonoBehaviour {
         var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
-        c.nearR.sharedMaterials = e6 ? e6Mats : normalMats;
+        if (e6 && c.e6Mats == null) {
+            // per-car material clones, angle set on the materials like the
+            // player cars. The old shared materials + MaterialPropertyBlock
+            // angle left _Part/_UnitScale to the block's defaults on device
+            // and the wheels orbited the wrong pivot (lan 2026-12-27
+            // "的士的还是一直乱飞") while player wheels (no block) rolled.
+            c.e6Mats = new Material[3];
+            for (int i = 0; i < 3; i++) c.e6Mats[i] = new Material(e6Mats[i]);
+        }
+        c.nearR.sharedMaterials = e6 ? c.e6Mats : normalMats;
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
-        c.nearR.SetPropertyBlock(null);   // clear any e6 wheel angle from a previous life
+        c.nearR.SetPropertyBlock(null);
         c.near.transform.localPosition = e6 ? e6Pos : Vector3.zero;
         c.near.transform.localRotation = e6 ? e6Rot : Quaternion.identity;
         c.near.transform.localScale = e6 ? e6Scale : Vector3.one;
@@ -754,16 +765,16 @@ public class Traffic : MonoBehaviour {
             }
             if (c.rival && c.wheelMats != null && c.wheelMats.Count > 0) {
                 c.wheelAngle += c.v / 0.36f * dt;   // GT100k hub radius 0.36 m
-                if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
+                if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
                 foreach (var m in c.wheelMats) if (m != null) m.SetFloat("_WheelAngle", c.wheelAngle);
             }
-            if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
-                // spinning wheels: one property-block float per detailed e6, no extra draw
+            if (detail && c.kind == Kind.E6Taxi && c.e6Mats != null) {
+                // spinning wheels: angle on the car's own cloned materials
+                // (no property block - see the clone note at spawn)
                 c.wheelAngle += c.v / 0.34f * dt;   // measured taxi wheel radius 0.34 m
-                if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
-                c.mpb ??= new MaterialPropertyBlock();
-                c.mpb.SetFloat("_WheelAngle", c.wheelAngle);
-                c.nearR.SetPropertyBlock(c.mpb);
+                if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
+                c.e6Mats[1].SetFloat("_WheelAngle", c.wheelAngle);
+                c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);
             }
             float behind = -Vector2.Dot(new Vector2(c.pos.x, c.pos.z) - p2, pf);
             if (!ok || away > 1700f || (c.rival && behind > 220f) || (!c.rival && i >= cap && away > 400f)) {

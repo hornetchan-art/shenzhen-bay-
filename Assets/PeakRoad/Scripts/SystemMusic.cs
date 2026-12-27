@@ -6,13 +6,14 @@ using UnityEngine;
 // general, so EnsureMix() sets the audio session to Ambient +
 // MixWithOthers (Plugins/iOS/SystemMusic.mm; muteOtherAudioSources is
 // also off in ProjectSettings). The pause sheet has ONE system-music
-// row (lan 2026-12-27: Spotify must switch inside the game, same row as
-// system music - no separate Spotify row, no jumping to the app): with
-// Spotify installed the row controls Spotify via its App Remote SDK
-// (one authorization jump the first time only, then pre-connected
-// silently when the pause sheet opens and every switch stays in-game);
-// without Spotify it controls the Apple Music queue
-// (MPMusicPlayerController.systemMusicPlayer).
+// row controls the Apple Music queue
+// (MPMusicPlayerController.systemMusicPlayer). Spotify App Remote was
+// tried (fix105-109) and removed from the row: its access token expires
+// within the hour, so switching kept jumping to the Spotify app to
+// re-authorize, and lan ruled 2026-12-27 "spotify还是跳转 跳转我就不用
+// 加里面了" - if it jumps, do not put it in. Spotify still plays mixed
+// under the game like every other music app; the SDK code below stays
+// dormant (no calls) in case a no-jump route appears.
 public static class SystemMusic {
     // Spotify Developer Dashboard client id for bundle
     // com.hornetchan.shenzhenbay, redirect URI
@@ -67,38 +68,16 @@ public static class SystemMusic {
 #endif
     }
 
-    // keep the player's own music playing, mixed under the engine sound;
-    // also silently pre-connect Spotify if authorized before, so the
-    // pause-sheet row switches track in-game with no app jump
+    // keep the player's own music playing, mixed under the engine sound
     public static void EnsureMix() {
 #if UNITY_IOS && !UNITY_EDITOR
-        try {
-            PR_AudioMixWithOthers();
-            ConfigureSpotify();
-            PR_SpotifyConnectIfAuthorized();
-        }
+        try { PR_AudioMixWithOthers(); }
         catch (System.Exception e) { Debug.LogWarning("SystemMusic mix: " + e.Message); }
 #endif
     }
 
-    // the unified row routes to Spotify when it is installed (first tap
-    // authorizes once in the Spotify app, every switch after that is
-    // in-game); Apple Music queue only when Spotify is absent
-    static bool UseSpotify {
-        get {
-#if UNITY_IOS && !UNITY_EDITOR
-            try { ConfigureSpotify(); return PR_SpotifyStatus() != -3; }
-            catch { return false; }
-#else
-            return false;
-#endif
-        }
-    }
-
-    // resume the current track, or pause it if it is playing
-    // (Spotify in-game when installed, Apple Music queue otherwise)
+    // resume the current Apple Music track, or pause it if playing
     public static int Toggle() {
-        if (UseSpotify) return SpotifyToggle();
 #if UNITY_IOS && !UNITY_EDITOR
         try { return PR_SystemMusicToggle(); }
         catch (System.Exception e) { Debug.LogWarning("SystemMusic: " + e.Message); return -1; }
@@ -108,9 +87,7 @@ public static class SystemMusic {
     }
 
     // 1 skipped, 0 authorization requested, -1 denied / not available here
-    // (Spotify in-game when installed, Apple Music queue otherwise)
     public static int Next() {
-        if (UseSpotify) return SpotifyNext();
 #if UNITY_IOS && !UNITY_EDITOR
         try { return PR_SystemMusicNext(); }
         catch (System.Exception e) { Debug.LogWarning("SystemMusic: " + e.Message); return -1; }

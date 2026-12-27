@@ -1427,6 +1427,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     Traffic traffic;
     List<Material> paintMats;
     List<Material> wheelMats; float wheelAngle, wheelHub = 0.36f;   // rolling wheels
+    Vector2 wheelPrev; bool wheelPrevOk;   // last car xz, for distance-based wheel angle
     int curRoad = -1;          // the road the car is on (level lookups prefer it)
     int curLead = -1;          // the road leading the at-grade blend there (CorridorWorld.RoadHit.lead)
 
@@ -1839,9 +1840,20 @@ public partial class PeakRoadGame : MonoBehaviour {
         car.rotation = Quaternion.Euler(pitch2, yaw * Mathf.Rad2Deg, roll1);
         foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
         if (wheelMats != null && wheelMats.Count > 0) {
-            wheelAngle += v / Mathf.Max(0.1f, wheelHub) * dt;
-            if (wheelAngle > 628.318f) wheelAngle -= 628.318f;
-            if (wheelAngle < -628.318f) wheelAngle += 628.318f;
+            // angle from the distance the car actually travelled this frame
+            // (signed along its heading), not v*dt: Step substeps, collisions
+            // and recentring make v*dt disagree with the rendered motion and
+            // the wheels jittered against the road (lan 2026-12-27
+            // "我的轮子正常就是有点抖"). Wrap at 2pi, not 100 turns, so the
+            // float angle never loses the small low-speed increments.
+            var xz = new Vector2(x, z);
+            if (wheelPrevOk && !snap) {
+                float dist = Vector2.Dot(xz - wheelPrev, new Vector2(fwd.x, fwd.z));
+                if (Mathf.Abs(dist) < 5f)   // teleport/recentre: no spin
+                    wheelAngle += dist / Mathf.Max(0.1f, wheelHub);
+                wheelAngle %= 6.283185f;
+            }
+            wheelPrev = xz; wheelPrevOk = true;
             foreach (var m in wheelMats) if (m != null) m.SetFloat("_WheelAngle", wheelAngle);
         }
         if (engine != null) {

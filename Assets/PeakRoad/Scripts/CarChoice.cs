@@ -81,23 +81,23 @@ public static class CarChoice {
     // measured axles (front z, rear z, hub height; metres, front +z).
     // U9X (5) and Valkyrie (11) have no split yet: zero = no wheel mats.
     public static readonly (float f, float r, float hub)[] WheelAxles = {
-        (1.251f, 1.447f, 0.355f),   // 0 acid green
-        (1.405f, 1.499f, 0.365f),   // 1 skyGT
-        (1.635f, 1.586f, 0.440f),   // 2 U8
-        (1.404f, 1.444f, 0.360f),   // 3 GT100k (also the rival)
-        (1.203f, 1.804f, 0.371f),   // 4 Roadster
+        (1.248f, 1.453f, 0.355f),   // 0 acid green
+        (1.401f, 1.500f, 0.365f),   // 1 skyGT
+        (1.607f, 1.571f, 0.440f),   // 2 U8
+        (1.401f, 1.446f, 0.360f),   // 3 GT100k (also the rival)
+        (1.203f, 1.794f, 0.371f),   // 4 Roadster
         (0f, 0f, 0.36f),            // 5 U9X: not split
-        (0.752f, 0.672f, 0.340f),   // 6 motorcycle
-        (1.396f, 1.499f, 0.380f),   // 7 U9X race
+        (0.714f, 0.631f, 0.340f),   // 6 motorcycle
+        (1.394f, 1.512f, 0.380f),   // 7 U9X race
         (1.231f, 1.203f, 0.357f),   // 8 Carrera 4S
         (1.176f, 1.447f, 0.367f),   // 9 Huracan STO
         (1.203f, 1.237f, 0.361f),   // 10 GT3 RS
         (0f, 0f, 0.36f),            // 11 Valkyrie GLB: not split
-        (1.348f, 1.466f, 0.365f),   // 12 deep blue GT 500k
-        (1.319f, 1.547f, 0.370f),   // 13 white angular
-        (1.383f, 1.469f, 0.361f),   // 14 skyblue traced
-        (1.374f, 1.477f, 0.361f),   // 15 skyblue components
-        (1.462f, 1.429f, 0.375f),   // 16 UX500e
+        (1.377f, 1.395f, 0.365f),   // 12 deep blue GT 500k
+        (1.303f, 1.545f, 0.370f),   // 13 white angular
+        (1.379f, 1.474f, 0.361f),   // 14 skyblue traced
+        (1.377f, 1.465f, 0.361f),   // 15 skyblue components
+        (1.453f, 1.434f, 0.375f),   // 16 UX500e
     };
     // wheel-spin materials on an instance (player/rival update _WheelAngle)
     public static System.Collections.Generic.List<Material> WheelMaterials(GameObject inst) {

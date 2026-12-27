@@ -122,8 +122,8 @@ public partial class PeakRoadGame {
             if (Hud.Contains(bBuild, p)) EnterEditor();
             else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
-            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // system music (Spotify in-game when installed), stay in pause sheet
-            else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // next track in-game, no app jump
+            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // system music (Apple Music queue), stay in pause sheet
+            else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // next track, no app jump
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
             else if (traffic != null && TrafficTap(p)) { }
@@ -414,7 +414,7 @@ public partial class PeakRoadGame {
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 3 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music (incl. Spotify) + drift rows always
+        int rows = 3 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music + drift rows always
         const float w = 340f;
         // with every row shown the sheet must still fit the 390 pt canvas:
         // compact spacing then, roomy spacing otherwise
