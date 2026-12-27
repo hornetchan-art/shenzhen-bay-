@@ -48,7 +48,8 @@ Shader "PeakRoad/E6Taxi" {
             if (_Part < 0.5) return;
             // exact wheel-submesh bbox centres on the shipped FBX (cm):
             // front y34.02 z138.26, rear y34.24 z-136.40
-            float axleZ = (_Part < 1.5 ? 1.3826 : -1.3640) * _UnitScale;
+            // Unity's FBX import mirrors z against the raw file: take the axle from the vertex side
+            float axleZ = (pos.z > 0 ? 1.385 : -1.365) * _UnitScale;
             float h = (_Part < 1.5 ? 0.3402 : 0.3424) * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
             // rolling forward (+z): top of tyre moves +z, rotation about +x

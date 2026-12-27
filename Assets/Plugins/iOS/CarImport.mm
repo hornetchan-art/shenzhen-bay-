@@ -5,6 +5,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "UnityAppController.h"
 #include <string.h>
+#import <objc/runtime.h>
 
 extern "C" void UnitySendMessage(const char *obj, const char *method, const char *msg);
 // SpotifyMusic.mm: authorization redirect (bayspeed-spotify://...)
@@ -75,7 +76,35 @@ extern "C" const char *PR_PendingImport(void) {
 
 @interface CarImportAppController : UnityAppController
 @end
+// The app runs on the UIScene life cycle (UnityScene), where iOS hands URLs to
+// the scene delegate, not to application:openURL:. Without this the Spotify
+// callback is lost, no session is saved and every tap authorizes again.
+static IMP g_origOpenContexts;
+static void PR_OpenURLContexts(id self, SEL _cmd, UIScene *scene, NSSet<UIOpenURLContext *> *contexts) API_AVAILABLE(ios(13.0)) {
+    NSMutableSet<UIOpenURLContext *> *rest = [NSMutableSet set];
+    for (UIOpenURLContext *c in contexts)
+        if (!PR_SpotifyHandleURL(c.URL.absoluteString.UTF8String)) [rest addObject:c];
+    if (rest.count && g_origOpenContexts)
+        ((void (*)(id, SEL, UIScene *, NSSet *))g_origOpenContexts)(self, _cmd, scene, rest);
+}
+
+static void PR_HookSceneURLs(void) {
+    if (@available(iOS 13.0, *)) {
+        Class cls = NSClassFromString(@"UnityScene");
+        SEL sel = @selector(scene:openURLContexts:);
+        if (!cls) { NSLog(@"PR: UnityScene not found, Spotify callback not hooked"); return; }
+        Method m = class_getInstanceMethod(cls, sel);
+        IMP orig = m ? method_getImplementation(m) : NULL;
+        if (!class_addMethod(cls, sel, (IMP)PR_OpenURLContexts, "v@:@@")) method_setImplementation(m, (IMP)PR_OpenURLContexts);
+        g_origOpenContexts = orig;
+    }
+}
+
 @implementation CarImportAppController
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    PR_HookSceneURLs();
+    return [super application:application didFinishLaunchingWithOptions:launchOptions];
+}
 - (BOOL)application:(UIApplication *)application openURL:(NSURL *)url
             options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
     if (url.isFileURL) {
