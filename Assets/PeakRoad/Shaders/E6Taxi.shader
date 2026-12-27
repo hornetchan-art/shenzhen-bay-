@@ -1,9 +1,11 @@
 // Shenzhen taxi near model (Hunyuan 500k high -> topology/UV/texture low,
-// 28,125 faces): one mesh, three material submeshes (0 body incl. windows,
-// 1 front wheels, 2 rear wheels; _Part per material, set by Traffic).
-// No glass material at all: lan rejected the fitted glass panels and then
-// the dark-glass material on the model's own windows (2026-12-27), so the
-// windows render with the generated texture exactly as painted. Wheel
+// 28,127 faces): one mesh, five material submeshes (0 body, 1 front
+// wheels, 2 rear wheels, 3 rear glass, 4 plates; _Part per material,
+// set by Traffic). Glass is ONLY the rear window + rear side windows
+// (lan 2026-12-27 evening: 后车窗/后排车窗换玻璃) as dark fake glass;
+// the windscreen and front side windows keep the generated texture (he
+// rejected fitted panels there). Plates are added quads with a Shenzhen
+// NEV green plate texture (the generated texture plates were blank). Wheel
 // vertices rotate in the vertex shader around their axle by
 // _WheelAngle (per-car MaterialPropertyBlock from Traffic, angle += speed / radius * dt),
 // so spinning wheels cost no extra meshes, draw calls or triangles: only a sin/cos and a
@@ -11,8 +13,9 @@
 Shader "PeakRoad/E6Taxi" {
     Properties {
         _BaseMap ("Livery", 2D) = "white" {}
+        _PlateMap ("Plate", 2D) = "white" {}
         _WheelAngle ("Wheel angle", Float) = 0
-        _Part ("Part 0 body 1 wheelF 2 wheelR", Float) = 0
+        _Part ("Part 0 body 1 wheelF 2 wheelR 3 glass 4 plate", Float) = 0
         _UnitScale ("Mesh local units per metre", Float) = 1
         _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.92
     }
@@ -22,8 +25,10 @@ Shader "PeakRoad/E6Taxi" {
         #define _CLEARCOAT 1
         #include "PeakRoadURP.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_PlateMap); SAMPLER(sampler_PlateMap);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
+            float4 _PlateMap_ST;
             float _WheelAngle;
             float _Part;
             float _UnitScale;
@@ -45,7 +50,7 @@ Shader "PeakRoad/E6Taxi" {
         // (100 if Unity keeps cm, 1 if it bakes metres) - the only unknown
         // left, and it cannot change the axis.
         void RotateWheel(inout float3 pos, inout float3 nrm) {
-            if (_Part < 0.5) return;
+            if (_Part < 0.5 || _Part > 2.5) return;   // wheels only
             // exact wheel-submesh bbox centres on the shipped FBX (cm):
             // front y34.02 z138.26, rear y34.24 z-136.40
             // Unity's FBX import mirrors z against the raw file: take the axle from the vertex side
@@ -104,6 +109,14 @@ Shader "PeakRoad/E6Taxi" {
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
                 s.smoothness = _Part > 0.5 ? 0.45 : 0.62;
                 s.metallic = 0.05;
+                if (_Part > 3.5) {          // plate quad: NEV green plate texture
+                    s.albedo = SAMPLE_TEXTURE2D(_PlateMap, sampler_PlateMap, i.uv).rgb;
+                    s.smoothness = 0.5; s.metallic = 0.0;
+                } else if (_Part > 2.5) {   // rear glass: dark fake glass, sky sheen
+                    float fres = pow(1.0 - saturate(dot(n, normalize(_WorldSpaceCameraPos - i.positionWS))), 3.0);
+                    s.albedo = lerp(half3(0.03, 0.05, 0.07), half3(0.35, 0.48, 0.60), fres);
+                    s.smoothness = 0.95; s.metallic = 0.1;
+                }
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;
                 s.alpha = 1;

@@ -584,7 +584,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
-        // Original Hunyuan model/texture (lan 2026-12-23: 原文件直接进游戏):
+        // Hunyuan model/texture, inner tower compressed 497,932 -> 120,000
+        // faces welded decimate + texture file 4K -> 2K (lan 2026-12-27:
+        // henderson还可以压缩吗 / 也弄一下; import already capped the
+        // texture at 2048, so runtime texture is unchanged, package
+        // FBX 20 MB -> 4.4 MB, silhouette/UV verified by readback render):
         // FBX geometry + the GLB's own base-colour JPG as a Unity asset,
         // plain URP Lit template material assigned in code. The glTFast
         // route rendered solid magenta on device in fix48 AND fix49
@@ -670,7 +674,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             for (int i = 0; i < ms.Length; i++) ms[i] = mat;
             r.sharedMaterials = ms;
             r.enabled = true;
-            // the 497,932-face inner tower must not go into the shadow map or the
+            // the 120,000-face inner tower must not go into the shadow map or the
             // reflection probe every frame (lan device 2026-12-25: 2.95M tris /
             // 1560 MB at the tower, memory and tris not dropping): the 25k shell
             // casts the tower's shadow instead, same silhouette
@@ -2051,10 +2055,10 @@ public partial class PeakRoadGame : MonoBehaviour {
 // frustum culling alone is the right visibility test for a landmark.)
 
 // Henderson LOD (lan 2026-12-26: 1km外25k带贴图): within 1 km the
-// 497,932-face textured inner tower plus the 25,000-face dark glass
-// shell; beyond 1 km only the 25k shell geometry, wearing the tower
-// texture (its UVs survived decimation), so the Hong Kong skyline
-// stops submitting ~498k tris for a distant tower. Hysteresis
+// 120,000-face textured inner tower (compressed from 497,932,
+// lan 2026-12-27) plus the 25,000-face dark glass shell; beyond
+// 1 km only the 25k shell geometry, wearing the tower texture
+// (its UVs survived decimation). Hysteresis
 // 950/1050 m against flicker at the boundary. No camera (editor
 // aerial) uses the far LOD, which is still fully visible.
 public class HendersonLod : MonoBehaviour {

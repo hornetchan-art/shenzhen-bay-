@@ -75,7 +75,7 @@ public class Traffic : MonoBehaviour {
     readonly System.Random rnd = new System.Random(11);
     readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
-    Mesh e6Mesh; Material[] e6Mats, normalMats;   // Hunyuan taxi low model, near only; 3 part submeshes (body/wheelF/wheelR, no glass)
+    Mesh e6Mesh; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     const float SpawnCell = 128f;
 
@@ -118,9 +118,10 @@ public class Traffic : MonoBehaviour {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
         // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
-        // (28,125 faces, TAXI lettering in its 2K texture; NO glass material
-        // - lan rejected the fitted panels and then the dark-glass material
-        // too, 2026-12-27, windows keep the generated texture) drawn only
+        // (28,127 faces, TAXI lettering in its 2K texture; dark fake glass
+        // on the rear window + rear side windows only, lan 2026-12-27
+        // evening, windscreen/front windows keep the texture; added
+        // front/rear NEV plate quads, 4 plate textures) drawn only
         // within the detailed radius; far model stays procedural. Geometry
         // is baked in Unity frame (x width, y up, z length, front +z) so the
         // wheel-spin axis cannot be guessed wrong from bounds again.
@@ -147,8 +148,10 @@ public class Traffic : MonoBehaviour {
         // geometry behind a 0.01 file scale, or metres - never a raw ratio
         float e6Unit = 1f;
         if (e6Mesh != null) e6Unit = e6Mesh.bounds.size.z / 4.56f > 10f ? 100f : 1f;
-        e6Mats = new Material[3];
-        for (int i = 0; i < 3; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit);
+        e6Mats = new Material[5];
+        for (int i = 0; i < 5; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit);
+        e6Plates = new Texture2D[4];
+        for (int i = 0; i < 4; i++) e6Plates[i] = Resources.Load<Texture2D>("e6_plate_" + i);
         normalMats = new[] { mat };
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
@@ -248,9 +251,9 @@ public class Traffic : MonoBehaviour {
 
     int E6Tris() { int t = 0; for (int i = 0; i < e6Mesh.subMeshCount; i++) t += (int)(e6Mesh.GetIndexCount(i) / 3); return t; }
 
-    // smoke probe: e6 near model loaded (body/wheelF/wheelR submeshes, no glass)
+    // smoke probe: e6 near model loaded (body/wheelF/wheelR/glass/plate submeshes)
     public string ProbeE6(out bool ok) {
-        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 3;
+        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 5;
         return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
     }
 
@@ -433,8 +436,12 @@ public class Traffic : MonoBehaviour {
             // angle left _Part/_UnitScale to the block's defaults on device
             // and the wheels orbited the wrong pivot (lan 2026-12-27
             // "的士的还是一直乱飞") while player wheels (no block) rolled.
-            c.e6Mats = new Material[3];
-            for (int i = 0; i < 3; i++) c.e6Mats[i] = new Material(e6Mats[i]);
+            c.e6Mats = new Material[5];
+            for (int i = 0; i < 5; i++) c.e6Mats[i] = new Material(e6Mats[i]);
+        }
+        if (e6 && e6Plates != null) {   // random Shenzhen NEV plate per taxi
+            var plate = e6Plates[rnd.Next(4)];
+            if (plate != null) c.e6Mats[4].SetTexture("_PlateMap", plate);
         }
         c.nearR.sharedMaterials = e6 ? c.e6Mats : normalMats;
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);

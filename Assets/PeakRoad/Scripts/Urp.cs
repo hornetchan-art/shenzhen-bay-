@@ -73,8 +73,8 @@ public static class Urp {
     public static Material Vehicle() => new Material(Template("Vehicle", "PeakRoad/Vehicle")) { name = "traffic" };
 
     // Shenzhen e6 taxi near model: livery texture, parts as material submeshes
-    // (0 body incl. windows - no glass material, 1 front wheels, 2 rear
-    // wheels), wheels rotated in the vertex shader by _WheelAngle (Traffic
+    // (0 body, 1 front wheels, 2 rear wheels, 3 rear glass, 4 plates),
+    // wheels rotated in the vertex shader by _WheelAngle (Traffic
     // property block). The FBX geometry is baked in Unity frame (front +z);
     // unitScale from the imported bounds matches mesh-local units.
     public static Material E6Taxi(Texture tex, int part, float unitScale) {

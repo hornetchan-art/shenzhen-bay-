@@ -13,7 +13,7 @@ public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
     Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
-    Rect bMap, bMapClose, bMapGo, bMapCar, bMapNav, bMapNavCancel, bNavCancel;
+    Rect bMap, bMapClose, bMapGo, bMapCar, bMapNav, bMapNavCancel, bNavCancel, bMapZoomIn, bMapZoomOut;
     NavRoute nav; bool navOn, navPlanning; Vector2 navDest; Vector2[] navPath; float[] navCum;
     int navSeg, navGen; float navRemain, navOff, navCheckT, navRerouteCool; string navText; int navTextKey = -1;
     bool mapOpen, mapSelOn; Vector2 mapCentre, mapSel; float mapView = 1800f;
@@ -128,6 +128,11 @@ public partial class PeakRoadGame {
     // ------------------------------------------------------------ navigation (A* over the road network)
     void StartNav() {
         if (!mapSelOn || nav == null || navPlanning) return;
+        // a new navigation kills the old route immediately (lan
+        // 2026-12-27: 有新导航旧路线就消掉) - not when the plan lands,
+        // and a failed plan does not bring the old route back
+        navOn = false; navPath = null; navCum = null; bNavCancel = new Rect();
+        if (miniMap != null) miniMap.SetNavRoute(null);
         navDest = mapSel; navPlanning = true; mapHint = "规划中…"; int gen = ++navGen;
         nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
             navPlanning = false;
@@ -193,7 +198,7 @@ public partial class PeakRoadGame {
         if (Input.touchCount >= 2) {
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
             float d = Vector2.Distance(a.position, b.position);
-            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * mapPinchD / d, 250f, 11000f);
+            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * d / mapPinchD, 250f, 11000f);   // lan 2026-12-27 device: 地图现在最大是最小 (pinch felt inverted on device) - ratio flipped from fix116, +/- buttons below are unambiguous
             mapPinchD = d; mapFinger = -3;   // a pinch is not a tap
             return;
         }
@@ -202,7 +207,7 @@ public partial class PeakRoadGame {
             var t = Input.GetTouch(i);
             var p = new Vector2(t.position.x, Screen.height - t.position.y);
             if (t.phase == TouchPhase.Began) {
-                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p)) Tap(p);
+                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p) || Hud.Contains(bMapZoomIn, p) || Hud.Contains(bMapZoomOut, p)) Tap(p);
                 else { mapFinger = t.fingerId; mapDragLast = mapDragStart = p; }
             } else if (t.fingerId == mapFinger) {
                 if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary) {
@@ -217,10 +222,10 @@ public partial class PeakRoadGame {
         }
         if (Input.touchCount == 0) {
             float wheel = Input.GetAxis("Mouse ScrollWheel");
-            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 0.85f : 1.18f), 250f, 11000f);
+            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 1.18f : 0.85f), 250f, 11000f);
             var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
             if (Input.GetMouseButtonDown(0)) {
-                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p)) Tap(p);
+                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p) || Hud.Contains(bMapZoomIn, p) || Hud.Contains(bMapZoomOut, p)) Tap(p);
                 else { mapFinger = -1; mapDragLast = mapDragStart = p; }
             } else if (mapFinger == -1 && Input.GetMouseButton(0)) {
                 float ppm = Screen.width / mapView;
@@ -292,6 +297,14 @@ public partial class PeakRoadGame {
         Hud.Text(Hud.W / 2f, top + 22f, mapHint ?? (navPlanning ? "规划中…" : mapSelOn ? "点导航或传送去这里" : "拖动 · 双指缩放 · 点选地点"), Hud.Cjk, 12f, Hud.Label, 0);
         bMapClose = MapButton(Hud.SafeL + 12f, top, 64f, "关闭", true);
         bMapCar = MapButton(Hud.W - Hud.SafeR - 12f - 76f, top, 76f, "回到车", true);
+        // explicit zoom buttons too (pinch direction confused on device)
+        float zx = Hud.W - Hud.SafeR - 12f - 44f, zy = top + 56f;
+        Hud.Glass(zx, zy, 44f, 44f, 22f, Hud.Kind.Button);
+        Hud.Text(zx + 22f, zy + 30f, "+", Hud.Num, 20f, Hud.Label, 0);
+        bMapZoomIn = Hud.Px(zx, zy, 44f, 44f);
+        Hud.Glass(zx, zy + 52f, 44f, 44f, 22f, Hud.Kind.Button);
+        Hud.Text(zx + 22f, zy + 52f + 29f, "-", Hud.Num, 20f, Hud.Label, 0);
+        bMapZoomOut = Hud.Px(zx, zy + 52f, 44f, 44f);
         float bw = 140f, by = Hud.H - Hud.SafeB - 64f;
         int nb = navOn ? 3 : 2;
         float bx = Hud.W / 2f - (nb * bw + (nb - 1) * 12f) / 2f;
@@ -314,6 +327,8 @@ public partial class PeakRoadGame {
             else if (Hud.Contains(bMapNav, p)) StartNav();
             else if (Hud.Contains(bMapNavCancel, p)) { ClearNav(); mapHint = null; }
             else if (Hud.Contains(bMapGo, p)) TeleportToMapSel();
+            else if (Hud.Contains(bMapZoomIn, p)) mapView = Mathf.Clamp(mapView * 0.6f, 250f, 11000f);
+            else if (Hud.Contains(bMapZoomOut, p)) mapView = Mathf.Clamp(mapView * 1.67f, 250f, 11000f);
             return;
         }
         if (paused) {
