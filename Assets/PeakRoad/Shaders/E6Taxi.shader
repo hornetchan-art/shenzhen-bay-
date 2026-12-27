@@ -1,13 +1,10 @@
 // Shenzhen taxi near model (Hunyuan 500k high -> topology/UV/texture low,
-// 28,165 faces incl. fitted glass panels): one mesh, four
-// material submeshes (0 body, 1 glass, 2 front wheels, 3 rear wheels; _Part per
-// material, set by Traffic). fix97: part data was TEXCOORD1 in fix95 and the glass
-// came out wrong on device (no .fbx.meta in repo, UV2 channel through Unity's FBX
-// import not trustworthy), so parts are submeshes now - no UV2 anywhere. Glass
-// faces (side/rear windows plus a
-// fitted windscreen panel sealing the generated opening) render as dark fake glass with a
-// fresnel sky reflection, opaque like the procedural traffic glass - no extra draw, no
-// transparency sorting. Wheel vertices rotate in the vertex shader around their axle by
+// 28,125 faces): one mesh, three material submeshes (0 body incl. windows,
+// 1 front wheels, 2 rear wheels; _Part per material, set by Traffic).
+// No glass material at all: lan rejected the fitted glass panels and then
+// the dark-glass material on the model's own windows (2026-12-27), so the
+// windows render with the generated texture exactly as painted. Wheel
+// vertices rotate in the vertex shader around their axle by
 // _WheelAngle (per-car MaterialPropertyBlock from Traffic, angle += speed / radius * dt),
 // so spinning wheels cost no extra meshes, draw calls or triangles: only a sin/cos and a
 // 2D rotation per vertex of the near model, and one property-block update per detailed e6.
@@ -15,9 +12,8 @@ Shader "PeakRoad/E6Taxi" {
     Properties {
         _BaseMap ("Livery", 2D) = "white" {}
         _WheelAngle ("Wheel angle", Float) = 0
-        _Part ("Part 0 body 1 glass 2 wheelF 3 wheelR", Float) = 0
+        _Part ("Part 0 body 1 wheelF 2 wheelR", Float) = 0
         _UnitScale ("Mesh local units per metre", Float) = 1
-        _ZUp ("Mesh local z-up (1) / y-up (0)", Float) = 1
         _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.92
     }
     SubShader {
@@ -31,44 +27,35 @@ Shader "PeakRoad/E6Taxi" {
             float _WheelAngle;
             float _Part;
             float _UnitScale;
-            float _ZUp;
             half _ClearCoatSmoothness;
         CBUFFER_END
         struct Attributes {
             float4 positionOS : POSITION; float3 normalOS : NORMAL;
             float2 uv : TEXCOORD0;
         };
-        // Mesh-local frame (FBX readback fix97): geometry is Blender frame, metres -
-        // x width, y length (front -y), z up; the FBX node carries -90 deg X and
-        // scale 100 (Unity file scale 0.01), which Traffic keeps on the transform.
-        // fix95 assumed y-up/z-length here, so the pivot was axis-swapped and the
-        // wheels orbited the car centre - gone on device. _UnitScale/_ZUp are set
-        // by Traffic from the imported mesh bounds, so a different Unity import
-        // bake (metres vs cm, z-up vs y-up) still pivots on the axles:
-        // fix106 low model measured axles: front y=-1.38, rear y=+1.36,
-        // hub height 0.36, tyre r~0.36 (the old 41k model's -1.45/+1.54
-        // pivots would orbit these wheels; arch shell stays in body slot).
+        // Mesh-local frame is baked into the FBX geometry itself
+        // (bake_space_transform, fix108): x width, y up, z length, front +z,
+        // centimetres, node identity - Unity file scale 0.01 makes metres.
+        // The old export left geometry in Blender frame behind a -90 deg
+        // node and this shader guessed the imported frame from bounds; on
+        // device the wheels rolled around the wrong axis (lan 2026-12-27
+        // "轮子是自转不是旋转"). No guessing now: axles measured on the
+        // shipped FBX raw vertices, front z=+1.38, rear z=-1.36, hub y=0.34,
+        // tyre r~0.34. _UnitScale is local units per metre from bounds
+        // (100 if Unity keeps cm, 1 if it bakes metres) - the only unknown
+        // left, and it cannot change the axis.
         void RotateWheel(inout float3 pos, inout float3 nrm) {
-            if (_Part < 1.5) return;
-            float axleY = (_Part < 2.5 ? -1.38 : 1.36) * _UnitScale;
+            if (_Part < 0.5) return;
+            float axleZ = (_Part < 1.5 ? 1.38 : -1.36) * _UnitScale;
+            float h = 0.34 * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
-            float h = 0.36 * _UnitScale;
-            if (_ZUp > 0.5) {
-                float2 d = float2(pos.y - axleY, pos.z - h);
-                pos.y = axleY + d.x * c - d.y * s;
-                pos.z = h + d.x * s + d.y * c;
-                float2 nd = float2(nrm.y, nrm.z);
-                nrm.y = nd.x * c - nd.y * s;
-                nrm.z = nd.x * s + nd.y * c;
-            } else {
-                // y-up frame: length along z, front +z, so axle z = -axleY
-                float2 d = float2(pos.y - h, pos.z + axleY);
-                pos.y = h + d.x * c - d.y * s;
-                pos.z = -axleY + d.x * s + d.y * c;
-                float2 nd = float2(nrm.y, nrm.z);
-                nrm.y = nd.x * c - nd.y * s;
-                nrm.z = nd.x * s + nd.y * c;
-            }
+            // rolling forward (+z): top of tyre moves +z, rotation about +x
+            float2 d = float2(pos.y - h, pos.z - axleZ);
+            pos.y = h + d.x * c - d.y * s;
+            pos.z = axleZ + d.x * s + d.y * c;
+            float2 nd = float2(nrm.y, nrm.z);
+            nrm.y = nd.x * c - nd.y * s;
+            nrm.z = nd.x * s + nd.y * c;
         }
         ENDHLSL
 
@@ -112,24 +99,12 @@ Shader "PeakRoad/E6Taxi" {
 
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                s.smoothness = _Part > 1.5 ? 0.45 : 0.62;
+                s.smoothness = _Part > 0.5 ? 0.45 : 0.62;
                 s.metallic = 0.05;
-                bool glass = _Part > 0.5 && _Part < 1.5;
-                if (glass) {
-                    // dark fake glass: fresnel sky reflection over near-black blue-grey
-                    half3 v = inputData.viewDirectionWS;
-                    half fres = pow(1.0 - saturate(dot(n, v)), 5.0);
-                    half3 refl = reflect(-v, n);
-                    half3 sky = lerp(half3(0.30, 0.40, 0.52), half3(0.08, 0.20, 0.40),
-                                     saturate(refl.y * 1.6));
-                    s.albedo = lerp(half3(0.008, 0.012, 0.018), sky, 0.06 + 0.80 * fres);
-                    s.smoothness = 0.98;
-                    s.metallic = 0.1;
-                }
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;
                 s.alpha = 1;
-                s.clearCoatMask = glass ? 0.2h : 0.55h;
+                s.clearCoatMask = 0.55h;
                 s.clearCoatSmoothness = _ClearCoatSmoothness;
                 half4 c = UniversalFragmentPBR(inputData, s);
                 return half4(MixFog(c.rgb, i.fog), 1);

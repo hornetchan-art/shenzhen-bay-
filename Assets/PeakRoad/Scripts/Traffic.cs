@@ -73,7 +73,7 @@ public class Traffic : MonoBehaviour {
     readonly System.Random rnd = new System.Random(11);
     readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
-    Mesh e6Mesh; Material[] e6Mats, normalMats;   // Hunyuan 50k e6 taxi (fragment cleaned), near model only; 4 part submeshes
+    Mesh e6Mesh; Material[] e6Mats, normalMats;   // Hunyuan taxi low model, near only; 3 part submeshes (body/wheelF/wheelR, no glass)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     const float SpawnCell = 128f;
 
@@ -116,39 +116,37 @@ public class Traffic : MonoBehaviour {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
         // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
-        // (28,125 faces, TAXI lettering in its 2K texture; no added glass
-        // panels - lan rejected them as not fitting, 2026-12-27) drawn only
-        // within the detailed radius; far model stays procedural. Replaces
-        // the old 41k cleaned 50k generation: ~13k fewer tris per near taxi.
+        // (28,125 faces, TAXI lettering in its 2K texture; NO glass material
+        // - lan rejected the fitted panels and then the dark-glass material
+        // too, 2026-12-27, windows keep the generated texture) drawn only
+        // within the detailed radius; far model stays procedural. Geometry
+        // is baked in Unity frame (x width, y up, z length, front +z) so the
+        // wheel-spin axis cannot be guessed wrong from bounds again.
         var e6Go = Resources.Load<GameObject>("e6_taxi_car");
         var e6Tex = Resources.Load<Texture2D>("e6_taxi_tex");
         if (e6Go != null) {
             var mf = e6Go.GetComponentInChildren<MeshFilter>();
             if (mf != null) {
                 e6Mesh = mf.sharedMesh;
-                // keep the FBX node transform (axis conversion / unit scale)
-                e6Pos = mf.transform.localPosition; e6Rot = mf.transform.localRotation; e6Scale = mf.transform.localScale;
-                if (mf.transform.parent != null && mf.transform.parent != e6Go.transform) {
-                    e6Pos = e6Go.transform.InverseTransformPoint(mf.transform.position);
-                    e6Rot = Quaternion.Inverse(e6Go.transform.rotation) * mf.transform.rotation;
-                    e6Scale = mf.transform.lossyScale;
-                }
+                // keep the WHOLE FBX transform incl. the root file scale:
+                // baked-geometry FBX has node scale 1 and centimetre verts,
+                // so the 0.01 lives on the root - dropping it (old code took
+                // only the mesh node's local scale, 100 on the old export)
+                // would make the taxi 100x too big
+                e6Pos = e6Go.transform.InverseTransformPoint(mf.transform.position);
+                e6Rot = Quaternion.Inverse(e6Go.transform.rotation) * mf.transform.rotation;
+                e6Scale = mf.transform.lossyScale;
             }
         }
-        // dark fake glass + vertex-shader spinning wheels, 4 submesh draws.
-        // Shader pivot units from the imported bounds (fix97: FBX geometry is
-        // Blender-frame metres, y length / z up, node -90 deg X scale 100;
-        // fix95 pivoted as y-up/z-length and the wheels left the car).
-        float e6Unit = 1f, e6ZUp = 1f;
-        if (e6Mesh != null) {
-            var bs = e6Mesh.bounds.size;
-            e6Unit = Mathf.Max(bs.y, bs.z) / 4.56f;   // local units per metre (car is 4.56 m)
-            e6ZUp = bs.y > bs.z ? 1f : 0f;            // length along y = z-up local frame
-        }
-        e6Mats = new Material[4];
-        for (int i = 0; i < 4; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit, e6ZUp);
+        // vertex-shader spinning wheels, 3 submesh draws (body/wheelF/wheelR).
+        // Shader pivot units from the imported bounds length (z, front +z):
+        // 100 if Unity keeps the FBX centimetres, 1 if it bakes metres.
+        float e6Unit = 1f;
+        if (e6Mesh != null) e6Unit = e6Mesh.bounds.size.z / 4.56f;
+        e6Mats = new Material[3];
+        for (int i = 0; i < 3; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit);
         normalMats = new[] { mat };
-        Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") + " zUp " + e6ZUp : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
+        Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
         var seen = new Dictionary<long, long>();
@@ -222,7 +220,7 @@ public class Traffic : MonoBehaviour {
         Live = 0;
         for (int i = 0; i < Cap; i++) if (Spawn(cars[i], p2, f, 150f, 1500f)) Live++;   // 120 m exclusion: no pop-in in view
         var rival = cars[cars.Count - 1];
-        if (Spawn(rival, p2, f, 130f, 380f)) Live++;   // opponent starts ahead of the player
+        if (SpawnRival(rival, p2, f)) Live++;   // opponent starts VISIBLE ahead of the player
         SetVisible(On);
     }
 
@@ -245,9 +243,9 @@ public class Traffic : MonoBehaviour {
 
     int E6Tris() { int t = 0; for (int i = 0; i < e6Mesh.subMeshCount; i++) t += (int)(e6Mesh.GetIndexCount(i) / 3); return t; }
 
-    // smoke probe: e6 near model loaded (body/glass/wheelF/wheelR submeshes)
+    // smoke probe: e6 near model loaded (body/wheelF/wheelR submeshes, no glass)
     public string ProbeE6(out bool ok) {
-        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 4;
+        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 3;
         return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
     }
 
@@ -561,6 +559,62 @@ public class Traffic : MonoBehaviour {
         return true;
     }
 
+    // GT100k rival spawn: VISIBLE ahead of the player, same direction, so
+    // lan can actually find the opponent (2026-12-27 "对手车在哪里": the old
+    // 130-380 m random-ring spawn could land behind, on a parallel road, or
+    // beyond the 150 m detailed-model radius as a plain red sedan). Scan the
+    // spawn grid around the player for road points 45-120 m ahead, within
+    // 28 m sideways, travelling the player's way; best score wins. Falls
+    // back to the old ring spawn where no such point exists (track, circuit).
+    bool SpawnRival(Car c, Vector2 around, Vector2 bias) {
+        if (bias.sqrMagnitude < 0.01f) return Spawn(c, around, bias, 130f, 380f);
+        var f = bias.normalized;
+        long bestPacked = 0; int bestDir = 1; float bestScore = float.MaxValue;
+        int cx = Mathf.FloorToInt(around.x / SpawnCell), cy = Mathf.FloorToInt(around.y / SpawnCell);
+        for (int gx = cx - 1; gx <= cx + 1; gx++)
+        for (int gy = cy - 1; gy <= cy + 1; gy++) {
+            if (!spawnGrid.TryGetValue(((long)gx << 32) ^ (uint)gy, out var l)) continue;
+            foreach (int si in l) {
+                long packed = spawnPts[si];
+                int road = (int)(packed >> 32), idx = (int)(packed & 0xffffffff);
+                var r = net.Roads[road];
+                if (idx < 0 || idx >= r.pts.Length - 1) continue;
+                var at = r.pts[idx];
+                if (Mathf.Abs(at.y - PlayerPos.y) > 6f) continue;
+                var rel = new Vector2(at.x, at.z) - around;
+                float ahead = Vector2.Dot(rel, f);
+                float side = Mathf.Abs(rel.x * f.y - rel.y * f.x);
+                if (ahead < 45f || ahead > 120f || side > 28f) continue;
+                if (InCircuitZone(at, 30f)) continue;
+                var seg = Flat(r.pts[idx + 1] - r.pts[idx]);
+                int dir = Vector2.Dot(seg, f) >= 0 ? 1 : -1;
+                if (Vector2.Dot(seg * dir, f) < 0.55f) continue;   // same way as the player
+                if ((r.flags & CorridorWorld.OneWayFlag) != 0 && dir < 0) continue;
+                bool clash = false;
+                foreach (var o in cars) if (o.live && o != c && (o.pos - at).sqrMagnitude < 196f) { clash = true; break; }
+                if (clash) continue;
+                float score = Mathf.Abs(ahead - 75f) + side * 1.5f;
+                if (score < bestScore) { bestScore = score; bestPacked = packed; bestDir = dir; }
+            }
+        }
+        if (bestScore == float.MaxValue) return Spawn(c, around, bias, 130f, 380f);
+        int br = (int)(bestPacked >> 32), bi = (int)(bestPacked & 0xffffffff);
+        var brd = net.Roads[br];
+        c.road = br; c.dir = bestDir;
+        c.seg = c.dir > 0 ? Mathf.Min(bi, brd.pts.Length - 2) : Mathf.Max(0, bi - 1);
+        c.u = c.dir > 0 ? 0 : SegLen(brd, c.seg);
+        Dress(c, net.Region(brd.pts[bi]), brd.cls);
+        SetLane(c); c.lat = c.latWant; c.baseLat = c.latWant;
+        c.vWant = Mathf.Max(22f, WantSpeed(c)); c.cruiseV = c.vWant;
+        c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 40f; c.flee = false; c.swerveT = 0;
+        c.live = true; c.detailed = false;
+        c.farR.enabled = true; c.nearR.enabled = false;
+        if (c.model != null) c.model.SetActive(false);   // Update switches to the GT100k model inside 150 m
+        c.go.SetActive(On);
+        Place(c, 0, true);
+        return true;
+    }
+
     // move ds metres in the direction of travel, turning at junctions on the way; false when the
     // road ends with nowhere to go
     bool Advance(Car c, float ds) {
@@ -664,7 +718,7 @@ public class Traffic : MonoBehaviour {
         for (int i = 0; i < cars.Count; i++) {
             var c = cars[i];
             if (!c.live) {
-                if (c.rival) { if (Spawn(c, p2, pf, 140f, 380f)) live++; }
+                if (c.rival) { if (SpawnRival(c, p2, pf)) live++; }
                 else if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
                 continue;
             }
@@ -681,15 +735,16 @@ public class Traffic : MonoBehaviour {
             }
             if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
                 // spinning wheels: one property-block float per detailed e6, no extra draw
-                c.wheelAngle += c.v / 0.36f * dt;   // measured taxi wheel radius 0.36 m
+                c.wheelAngle += c.v / 0.34f * dt;   // measured taxi wheel radius 0.34 m
                 if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
                 c.mpb ??= new MaterialPropertyBlock();
                 c.mpb.SetFloat("_WheelAngle", c.wheelAngle);
                 c.nearR.SetPropertyBlock(c.mpb);
             }
-            if (!ok || away > 1700f || (!c.rival && i >= cap && away > 400f)) {
+            float behind = -Vector2.Dot(new Vector2(c.pos.x, c.pos.z) - p2, pf);
+            if (!ok || away > 1700f || (c.rival && behind > 220f) || (!c.rival && i >= cap && away > 400f)) {
                 c.live = false; c.flee = false; c.go.SetActive(false);
-                if (c.rival) { if (Spawn(c, p2, pf, 140f, 380f)) live++; }
+                if (c.rival) { if (SpawnRival(c, p2, pf)) live++; }
                 else if (i < cap && spawns++ < spawnMax && Spawn(c, p2, pf, spawnRMin, 1500f)) live++;
                 continue;
             }

@@ -1,4 +1,5 @@
-// Spotify control for the pause sheet, via the Spotify iOS SDK
+// Spotify control for the pause sheet's single system-music row, via the
+// Spotify iOS SDK
 // (App Remote, SpotifyiOS.xcframework v5.0.1 from github.com/spotify/ios-sdk;
 // use is under the Spotify Developer Terms, and the bundled MPMessagePack
 // licence sits beside this file). App Remote talks to the Spotify app on
@@ -149,6 +150,20 @@ static int PR_SpotifyAction(int action) {
     BOOL wasConnected = g_remote.isConnected;
     dispatch_async(dispatch_get_main_queue(), ^{ PR_ConnectOrAuthorize(); });
     return wasConnected ? 1 : 0;
+}
+
+// silent pre-connect when we already hold a token (pause sheet opens):
+// the tap that follows then switches track inside the game, no jump to
+// the Spotify app. Never authorizes - that jump happens once, on a tap,
+// only when there is no token yet.
+extern "C" void PR_SpotifyConnectIfAuthorized(void) {
+    if (g_clientId.length == 0 || !PR_SpotifyInstalled()) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        PR_EnsureRemote();
+        if (g_remote && !g_remote.isConnected &&
+            g_remote.connectionParameters.accessToken.length > 0)
+            [g_remote connect];
+    });
 }
 
 extern "C" int PR_SpotifyToggle(void) { return PR_SpotifyAction(1); }

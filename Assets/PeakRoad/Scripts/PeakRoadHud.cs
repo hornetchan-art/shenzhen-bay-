@@ -13,7 +13,6 @@ public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
     Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
-    Rect bSpotifyNext, bSpotifyToggle;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
     bool paused;
@@ -123,10 +122,8 @@ public partial class PeakRoadGame {
             if (Hud.Contains(bBuild, p)) EnterEditor();
             else if (Hud.Contains(bResume, p) || !Hud.Contains(bSheet, p)) SetPaused(false);
             else if (Hud.Contains(bExit, p)) { SetPaused(false); GameMenu.BackToMenu(); }
-            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // resume/pause current track, stay in pause sheet
-            else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // iOS system music: next track, stay paused
-            else if (Hud.Contains(bSpotifyToggle, p)) SystemMusic.SpotifyToggle();   // Spotify app via App Remote
-            else if (Hud.Contains(bSpotifyNext, p)) SystemMusic.SpotifyNext();
+            else if (Hud.Contains(bMusicToggle, p)) SystemMusic.Toggle();   // system music (Spotify in-game when installed), stay in pause sheet
+            else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // next track in-game, no app jump
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
             else if (traffic != null && TrafficTap(p)) { }
@@ -417,7 +414,7 @@ public partial class PeakRoadGame {
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 4 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music + Spotify + drift rows always
+        int rows = 3 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music (incl. Spotify) + drift rows always
         const float w = 340f;
         // with every row shown the sheet must still fit the 390 pt canvas:
         // compact spacing then, roomy spacing otherwise
@@ -437,9 +434,6 @@ public partial class PeakRoadGame {
         bSound = SwitchRow(gx, ry, gw, rowH, "声音", !CarAudio.Muted, true); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
         MusicRow(gx, ry, gw, rowH, "系统音乐", out bMusicToggle, out bMusicNext); ry += rowH;
-        Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
-        MusicRow(gx, ry, gw, rowH, SystemMusic.SpotifyConfigured ? "Spotify" : "Spotify 未配置",
-                 out bSpotifyToggle, out bSpotifyNext); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
         bDrift = SwitchRow(gx, ry, gw, rowH, "低速甩尾", LowSpeedDrift, true); ry += rowH;
         if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
@@ -475,10 +469,10 @@ public partial class PeakRoadGame {
         bResume = Hud.Px(gx + 2f * (bw + 12f), by, bw, btnH);
     }
 
-    // a music row (system music = Apple Music queue, Spotify = App Remote):
-    // play/pause + next track without leaving the pause sheet
+    // the one system-music row (Spotify in-game when installed, Apple
+    // Music queue otherwise): play/pause + next without leaving the sheet
     void MusicRow(float x, float y, float w, float h, string label, out Rect toggle, out Rect next) {
-        bool narrow = label.Length > 4;   // "Spotify 未配置" needs the room
+        bool narrow = label.Length > 4;
         Hud.Text(x + 16f, y + h / 2f + 5.5f, label, Hud.Cjk, narrow ? 13f : 15f, Hud.Label);
         float bw = narrow ? 76f : 92f, bx = x + w - 16f - bw;
         Hud.Capsule(bx, y + (h - 32f) / 2f, bw, 32f, Hud.Alpha(Color.white, 0.14f));
