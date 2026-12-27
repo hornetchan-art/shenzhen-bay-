@@ -14,6 +14,7 @@ Shader "PeakRoad/HudMap" {
         _Major ("Major roads", Color) = (0.72, 0.73, 0.76, 1)
         _Route ("Route", Color) = (0.04, 0.52, 1, 1)
         _RouteEdge ("Route edge", Color) = (0.36, 0.67, 1, 1)
+        _Thresh ("Line thresholds", Vector) = (0.5, 0.5, 0.5, 0.2)
     }
     SubShader {
         Tags { "Queue" = "Overlay" "RenderType" = "Transparent" "IgnoreProjector" = "True" "PreviewType" = "Plane" }
@@ -25,7 +26,7 @@ Shader "PeakRoad/HudMap" {
             #pragma fragment frag
             #include "UnityCG.cginc"
             sampler2D _MainTex;
-            float4 _Car, _View, _Rect;
+            float4 _Car, _View, _Rect, _Thresh;
             half4 _Land, _Water, _Minor, _Major, _Route, _RouteEdge;
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -55,10 +56,10 @@ Shader "PeakRoad/HudMap" {
                 float inside = step(0, uv.x) * step(uv.x, 1) * step(0, uv.y) * step(uv.y, 1);
                 float4 c = tex2D(_MainTex, saturate(uv)) * inside;
                 half3 col = lerp(_Land.rgb, _Water.rgb, smoothstep(0.3, 0.7, c.a));
-                col = lerp(col, _Minor.rgb, Edge(c.r, 0.5));
-                col = lerp(col, _Major.rgb, Edge(c.g, 0.5));
-                col = lerp(col, _RouteEdge.rgb, Edge(c.b, 0.2));
-                col = lerp(col, _Route.rgb, Edge(c.b, 0.5));
+                col = lerp(col, _Minor.rgb, Edge(c.r, _Thresh.x));
+                col = lerp(col, _Major.rgb, Edge(c.g, _Thresh.y));
+                col = lerp(col, _RouteEdge.rgb, Edge(c.b, _Thresh.w));
+                col = lerp(col, _Route.rgb, Edge(c.b, _Thresh.z));
                 float d = RoundRect((i.uv - 0.5) * _Rect.xy, _Rect.xy * 0.5, _Rect.z);
                 return half4(col, saturate(0.5 - d) * _Rect.w);
             }

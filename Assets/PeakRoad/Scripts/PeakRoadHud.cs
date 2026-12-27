@@ -13,7 +13,9 @@ public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
     Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
-    Rect bMap, bMapClose, bMapGo, bMapCar;
+    Rect bMap, bMapClose, bMapGo, bMapCar, bMapNav, bMapNavCancel, bNavCancel;
+    NavRoute nav; bool navOn, navPlanning; Vector2 navDest; Vector2[] navPath; float[] navCum;
+    int navSeg, navGen; float navRemain, navOff, navCheckT, navRerouteCool; string navText; int navTextKey = -1;
     bool mapOpen, mapSelOn; Vector2 mapCentre, mapSel; float mapView = 1800f;
     string mapHint; int mapFinger = -2; Vector2 mapDragLast, mapDragStart; float mapPinchD;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
@@ -81,6 +83,7 @@ public partial class PeakRoadGame {
                 sea = p => w.IsWater(p);
             }
             miniMap = new MiniMap(rs, major, track.P, sea);
+            if (world != null) nav = new NavRoute(world.Roads);   // graph builds on a worker thread
         } catch (System.Exception e) { Debug.LogException(e); miniMap = null; }
     }
     public string MiniMapCheck() => miniMap == null ? "none" : (miniMap.CanDraw ? "material ok, " : "material MISSING, ") + miniMap.BuildNow(new Vector2(x, z));
@@ -115,9 +118,52 @@ public partial class PeakRoadGame {
     float MapReachM { get { float w = MapViewM, h = w * MapH / CardW; return Mathf.Sqrt(0.25f * w * w + 0.3844f * h * h) + 40f; } }
 
     void UpdateMiniMap() {
+        if (nav != null) nav.Poll();
+        NavTick();
         if (miniMap == null || !hud) return;
-        if (mapOpen) miniMap.UpdateCentre(mapCentre, mapView * 0.75f);
+        if (mapOpen) miniMap.UpdateCentre(mapCentre, mapView * 0.75f, mapView);
         else miniMap.Update(new Vector2(x, z), yaw, MapReachM);
+    }
+
+    // ------------------------------------------------------------ navigation (A* over the road network)
+    void StartNav() {
+        if (!mapSelOn || nav == null || navPlanning) return;
+        navDest = mapSel; navPlanning = true; mapHint = "规划中…"; int gen = ++navGen;
+        nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
+            navPlanning = false;
+            if (gen != navGen) return;   // cancelled or superseded while planning
+            if (path == null) { mapHint = err ?? "没有路线"; return; }
+            navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0;
+            navRemain = length; navOff = 0f; navOn = true; navTextKey = -1;
+            if (miniMap != null) miniMap.SetNavRoute(path);
+            SetMapOpen(false);
+        });
+    }
+
+    void ClearNav() {
+        navGen++; navOn = false; navPath = null; navCum = null; bNavCancel = new Rect();
+        if (miniMap != null) miniMap.SetNavRoute(null);
+    }
+
+    // follow the route: remaining distance for the chip, arrival, and a fresh plan when the car
+    // leaves the route by more than about 50 m (checked twice a second, at most one replan per 8 s)
+    void NavTick() {
+        if (!navOn || mapOpen || paused) return;
+        navRerouteCool -= Time.deltaTime;
+        navCheckT -= Time.deltaTime;
+        if (navCheckT > 0f) return;
+        navCheckT = 0.5f;
+        navSeg = NavRoute.Track(navPath, navCum, navSeg, new Vector2(x, z), out navOff, out navRemain);
+        if (navRemain < 40f) { ClearNav(); msg = "到达目的地"; return; }
+        if (navOff > 50f && navRerouteCool <= 0f && !navPlanning && nav != null) {
+            navRerouteCool = 8f; navPlanning = true;
+            nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
+                navPlanning = false;
+                if (path == null || !navOn) return;   // keep the old route if the replan fails
+                navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0; navRemain = length; navTextKey = -1;
+                if (miniMap != null) miniMap.SetNavRoute(path);
+            });
+        }
     }
 
     // ------------------------------------------------------------ fullscreen map + teleport (step 1)
@@ -147,7 +193,7 @@ public partial class PeakRoadGame {
         if (Input.touchCount >= 2) {
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
             float d = Vector2.Distance(a.position, b.position);
-            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * mapPinchD / d, 700f, 2600f);
+            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * mapPinchD / d, 250f, 11000f);
             mapPinchD = d; mapFinger = -3;   // a pinch is not a tap
             return;
         }
@@ -156,7 +202,7 @@ public partial class PeakRoadGame {
             var t = Input.GetTouch(i);
             var p = new Vector2(t.position.x, Screen.height - t.position.y);
             if (t.phase == TouchPhase.Began) {
-                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p)) Tap(p);
+                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p)) Tap(p);
                 else { mapFinger = t.fingerId; mapDragLast = mapDragStart = p; }
             } else if (t.fingerId == mapFinger) {
                 if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary) {
@@ -171,10 +217,10 @@ public partial class PeakRoadGame {
         }
         if (Input.touchCount == 0) {
             float wheel = Input.GetAxis("Mouse ScrollWheel");
-            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 0.85f : 1.18f), 700f, 2600f);
+            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 0.85f : 1.18f), 250f, 11000f);
             var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
             if (Input.GetMouseButtonDown(0)) {
-                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p)) Tap(p);
+                if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p)) Tap(p);
                 else { mapFinger = -1; mapDragLast = mapDragStart = p; }
             } else if (mapFinger == -1 && Input.GetMouseButton(0)) {
                 float ppm = Screen.width / mapView;
@@ -219,7 +265,7 @@ public partial class PeakRoadGame {
     void DrawFullMap() {
         Hud.Dim(new Color(0.05f, 0.06f, 0.08f, 1f));
         if (miniMap != null && miniMap.CanDraw)
-            miniMap.Draw(Hud.Px(0, 0, Hud.W, Hud.H), mapCentre, 0f, mapView, new Vector2(0.5f, 0.5f), 0f, 1f);
+            miniMap.Draw(Hud.Px(0, 0, Hud.W, Hud.H), mapCentre, 0f, mapView, new Vector2(0.5f, 0.5f), 0f, 1f, Hud.W);
         // the car
         var cp = WorldToMapPt(new Vector2(x, z));
         if (cp.x > -20 && cp.x < Hud.W + 20 && cp.y > -20 && cp.y < Hud.H + 20) {
@@ -229,6 +275,12 @@ public partial class PeakRoadGame {
             Hud.Text(cp.x, cp.y + 4f, "▲", Hud.Num, 10f, Color.white, 0);
             Hud.EndRotate(keep);
         }
+        if (navOn) {
+            var dp = WorldToMapPt(navDest);
+            Hud.Disc(dp.x, dp.y, 22f, Color.white);
+            Hud.Disc(dp.x, dp.y, 17f, Hud.Red);
+            Hud.Disc(dp.x, dp.y, 7f, Color.white);
+        }
         if (mapSelOn) {
             var sp = WorldToMapPt(mapSel);
             Hud.Disc(sp.x, sp.y, 22f, Color.white);
@@ -237,11 +289,15 @@ public partial class PeakRoadGame {
         }
         float top = Hud.SafeT + 10f;
         Hud.Glass(Hud.W / 2f - 90f, top, 180f, 34f, 17f);
-        Hud.Text(Hud.W / 2f, top + 22f, mapHint ?? (mapSelOn ? "点传送去这里" : "拖动 · 双指缩放 · 点选地点"), Hud.Cjk, 12f, Hud.Label, 0);
+        Hud.Text(Hud.W / 2f, top + 22f, mapHint ?? (navPlanning ? "规划中…" : mapSelOn ? "点导航或传送去这里" : "拖动 · 双指缩放 · 点选地点"), Hud.Cjk, 12f, Hud.Label, 0);
         bMapClose = MapButton(Hud.SafeL + 12f, top, 64f, "关闭", true);
         bMapCar = MapButton(Hud.W - Hud.SafeR - 12f - 76f, top, 76f, "回到车", true);
-        float bw = 150f, by = Hud.H - Hud.SafeB - 64f;
-        bMapGo = MapButton(Hud.W / 2f - bw / 2f, by, bw, "传送", mapSelOn);
+        float bw = 140f, by = Hud.H - Hud.SafeB - 64f;
+        int nb = navOn ? 3 : 2;
+        float bx = Hud.W / 2f - (nb * bw + (nb - 1) * 12f) / 2f;
+        bMapNav = MapButton(bx, by, bw, "导航", mapSelOn && !navPlanning); bx += bw + 12f;
+        bMapGo = MapButton(bx, by, bw, "传送", mapSelOn); bx += bw + 12f;
+        bMapNavCancel = navOn ? MapButton(bx, by, bw, "取消导航", true) : new Rect();
     }
     Rect MapButton(float px, float py, float w, string label, bool on) {
         Hud.Glass(px, py, w, 44f, 22f, on ? Hud.Kind.Green : Hud.Kind.Button);
@@ -255,6 +311,8 @@ public partial class PeakRoadGame {
         if (mapOpen) {
             if (Hud.Contains(bMapClose, p)) SetMapOpen(false);
             else if (Hud.Contains(bMapCar, p)) mapCentre = new Vector2(x, z);
+            else if (Hud.Contains(bMapNav, p)) StartNav();
+            else if (Hud.Contains(bMapNavCancel, p)) { ClearNav(); mapHint = null; }
             else if (Hud.Contains(bMapGo, p)) TeleportToMapSel();
             return;
         }
@@ -276,6 +334,7 @@ public partial class PeakRoadGame {
         else if (Hud.Contains(bView, p)) { view = (view + 1) % 3; PlaceCar(0, true); }
         else if (world != null && Hud.Contains(bJump, p)) JumpNext();
         else if (Hud.Contains(bPause, p)) SetPaused(true);
+        else if (navOn && Hud.Contains(bNavCancel, p)) ClearNav();
         else if (world != null && Hud.Contains(bMap, p)) SetMapOpen(true);
     }
 
@@ -311,6 +370,7 @@ public partial class PeakRoadGame {
         Diagnostics(islandBottom + 5f);
         Toolbar(eR, top + CardH + Gap);
         MapPanel(eL, top + CardH + Gap);
+        NavChip(eL, top + CardH + Gap + MapH + 6f);
         Controls(eL, eR, bottom, dt);
         Hud.Text(Hud.W / 2f, bottom + 8f, Credits, Hud.Cjk, 7f, Hud.Alpha(Color.white, 0.6f), 0);
         Hud.TextShadow = 0f;                                    // the sheet is dense glass
@@ -494,7 +554,7 @@ public partial class PeakRoadGame {
         Hud.Glass(px, py, w, h, r);                                 // shadow and glass under the map
         var pivot = new Vector2(0.5f, 0.38f);
         float viewM = MapViewM;
-        if (miniMap != null && miniMap.CanDraw) miniMap.Draw(Hud.Px(px, py, w, h), new Vector2(x, z), yaw, viewM, pivot, r * Hud.S, 0.97f);
+        if (miniMap != null && miniMap.CanDraw) miniMap.Draw(Hud.Px(px, py, w, h), new Vector2(x, z), yaw, viewM, pivot, r * Hud.S, 0.97f, w);
         Hud.Glass(px, py, w, h, r, Hud.Kind.Rim);
         // the next checkpoint (or the finish), when it is on the map
         float atS = cp < checkpoints.Length ? checkpoints[cp] : finishS;
@@ -505,6 +565,16 @@ public partial class PeakRoadGame {
         if (mx > px + 7f && mx < px + w - 7f && my > py + 7f && my < py + h - 7f) {
             Hud.Disc(mx, my, 10f, Color.white);
             Hud.Disc(mx, my, 6.5f, cp < checkpoints.Length ? Hud.Yellow : Hud.Red);
+        }
+        // the navigation destination, when it is on the map
+        if (navOn) {
+            float ndx = navDest.x - x, ndz = navDest.y - z;
+            float nlx = ndx * c - ndz * sn, nly = ndx * sn + ndz * c;
+            float nmx = px + w * pivot.x + nlx * ppm, nmy = py + h * (1f - pivot.y) - nly * ppm;
+            if (nmx > px + 7f && nmx < px + w - 7f && nmy > py + 7f && nmy < py + h - 7f) {
+                Hud.Disc(nmx, nmy, 11f, Color.white);
+                Hud.Disc(nmx, nmy, 7.5f, Hud.Red);
+            }
         }
         // the car
         float pcx = px + w * pivot.x, pcy = py + h * (1f - pivot.y);
@@ -523,6 +593,21 @@ public partial class PeakRoadGame {
         var keep = Hud.BeginRotate(ccx, ccy, -yaw * Mathf.Rad2Deg);
         Hud.Text(ccx, ccy + 3.5f, "N", Hud.Num, 10f, Hud.Red, 0);
         Hud.EndRotate(keep);
+    }
+
+    // navigation state under the minimap; tap it to cancel
+    void NavChip(float px, float py) {
+        if (!navOn && !navPlanning) { bNavCancel = new Rect(); return; }
+        int key = navPlanning && !navOn ? -2 : Mathf.RoundToInt(navRemain / 100f);
+        if (key != navTextKey) {
+            navTextKey = key;
+            navText = key == -2 ? "规划中…" : navRemain >= 1000f ? $"导航 剩余 {navRemain / 1000f:0.0} km" : $"导航 剩余 {navRemain:0} m";
+        }
+        Hud.Glass(px, py, CardW, 24f, 12f, Hud.Kind.Chip);
+        Hud.Disc(px + 14f, py + 12f, 7f, Hud.Red);
+        Hud.Text(px + 24f, py + 16.5f, navText, Hud.Cjk, 11f, Hud.Label);
+        Hud.Text(px + CardW - 10f, py + 16.5f, "取消", Hud.Cjk, 11f, Sec, 1);
+        bNavCancel = Hud.Px(px, py, CardW, 24f);
     }
 
     void Controls(float eL, float eR, float bottom, float dt) {
