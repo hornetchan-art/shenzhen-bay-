@@ -115,9 +115,11 @@ public class Traffic : MonoBehaviour {
     void Init(Net n, Transform p, int c) {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
-        // e6 taxi near model: Hunyuan 50k generation, duplicate front-clip
-        // fragment removed, TAXI lettering in its texture (2K). 41k faces
-        // drawn only within the detailed radius; far model stays procedural.
+        // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
+        // (28,165 faces, TAXI lettering in its 2K texture, fitted dark-glass
+        // panels sealing the windscreen/front side windows) drawn only
+        // within the detailed radius; far model stays procedural. Replaces
+        // the old 41k cleaned 50k generation: ~13k fewer tris per near taxi.
         var e6Go = Resources.Load<GameObject>("e6_taxi_car");
         var e6Tex = Resources.Load<Texture2D>("e6_taxi_tex");
         if (e6Go != null) {
@@ -314,7 +316,7 @@ public class Traffic : MonoBehaviour {
                 B(0, 0, 1.69f, -0.15f, 1.72f, 0.06f, 3.0f);
                 B(2, 0, 1.36f, -0.15f, 1.76f, 0.60f, 3.10f);
                 B(6, 0, 0.45f, L / 2 - 0.02f, W - 0.04f, 0.24f, 0.06f); B(6, 0, 0.45f, -L / 2 + 0.02f, W - 0.04f, 0.24f, 0.06f);
-                Wheels(0.84f, 0.37f, 1.45f, -1.45f); Lights(0.64f, 0.86f, L / 2);
+                Wheels(0.84f, 0.36f, 1.36f, -1.38f); Lights(0.64f, 0.86f, L / 2);
                 break;
             case Kind.Van:
                 L = 5.0f; W = 1.9f;
@@ -679,7 +681,7 @@ public class Traffic : MonoBehaviour {
             }
             if (detail && c.kind == Kind.E6Taxi && e6Mesh != null) {
                 // spinning wheels: one property-block float per detailed e6, no extra draw
-                c.wheelAngle += c.v / 0.355f * dt;   // measured e6 wheel radius 0.355 m
+                c.wheelAngle += c.v / 0.36f * dt;   // measured taxi wheel radius 0.36 m
                 if (c.wheelAngle > 628.318f) c.wheelAngle -= 628.318f;
                 c.mpb ??= new MaterialPropertyBlock();
                 c.mpb.SetFloat("_WheelAngle", c.wheelAngle);

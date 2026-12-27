@@ -1,4 +1,5 @@
-// Shenzhen BYD e6 taxi near model (Hunyuan 50k, fragment cleaned): one mesh, four
+// Shenzhen taxi near model (Hunyuan 500k high -> topology/UV/texture low,
+// 28,165 faces incl. fitted glass panels): one mesh, four
 // material submeshes (0 body, 1 glass, 2 front wheels, 3 rear wheels; _Part per
 // material, set by Traffic). fix97: part data was TEXCOORD1 in fix95 and the glass
 // came out wrong on device (no .fbx.meta in repo, UV2 channel through Unity's FBX
@@ -44,14 +45,14 @@ Shader "PeakRoad/E6Taxi" {
         // wheels orbited the car centre - gone on device. _UnitScale/_ZUp are set
         // by Traffic from the imported mesh bounds, so a different Unity import
         // bake (metres vs cm, z-up vs y-up) still pivots on the axles:
-        // fix100: measured axles are asymmetric - front y=-1.45, rear y=+1.54,
-        // height 0.355 (generated model, not the +-1.42 assumed in fix97; the
-        // rear pivot 12 cm off centre swung the arch shell round on device).
+        // fix106 low model measured axles: front y=-1.38, rear y=+1.36,
+        // hub height 0.36, tyre r~0.36 (the old 41k model's -1.45/+1.54
+        // pivots would orbit these wheels; arch shell stays in body slot).
         void RotateWheel(inout float3 pos, inout float3 nrm) {
             if (_Part < 1.5) return;
-            float axleY = (_Part < 2.5 ? -1.45 : 1.54) * _UnitScale;
+            float axleY = (_Part < 2.5 ? -1.38 : 1.36) * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
-            float h = 0.355 * _UnitScale;
+            float h = 0.36 * _UnitScale;
             if (_ZUp > 0.5) {
                 float2 d = float2(pos.y - axleY, pos.z - h);
                 pos.y = axleY + d.x * c - d.y * s;
