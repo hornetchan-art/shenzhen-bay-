@@ -14,9 +14,9 @@ using UnityEngine;
 public static class SystemMusic {
     // Spotify Developer Dashboard client id for bundle
     // com.hornetchan.shenzhenbay, redirect URI
-    // bayspeed-spotify://spotify-login-callback. Empty = Spotify row
-    // shows 未配置 and its buttons do nothing; fill this in to enable.
-    public const string SpotifyClientId = "";
+    // bayspeed-spotify://spotify-login-callback (registered
+    // 2026-12-27; client id is a public identifier, not a secret).
+    public const string SpotifyClientId = "5c19bfaf5a2a4ed7846b60ca86f03258";
     public static bool SpotifyConfigured => SpotifyClientId.Length > 0;
 
 #if UNITY_IOS && !UNITY_EDITOR

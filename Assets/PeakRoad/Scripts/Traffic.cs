@@ -116,8 +116,8 @@ public class Traffic : MonoBehaviour {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
         // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
-        // (28,165 faces, TAXI lettering in its 2K texture, fitted dark-glass
-        // panels sealing the windscreen/front side windows) drawn only
+        // (28,125 faces, TAXI lettering in its 2K texture; no added glass
+        // panels - lan rejected them as not fitting, 2026-12-27) drawn only
         // within the detailed radius; far model stays procedural. Replaces
         // the old 41k cleaned 50k generation: ~13k fewer tris per near taxi.
         var e6Go = Resources.Load<GameObject>("e6_taxi_car");
