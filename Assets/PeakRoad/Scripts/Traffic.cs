@@ -542,7 +542,7 @@ public class Traffic : MonoBehaviour {
 
     // the box model (BuildTemplate) in the same colours and surfaces as the detailed one
     static readonly VehicleModels.P[] SimpleParts = {
-        VehicleModels.P.Paint, VehicleModels.P.Accent, VehicleModels.P.Window, VehicleModels.P.Tyre,
+        VehicleModels.P.Paint, VehicleModels.P.Accent, VehicleModels.P.Glass, VehicleModels.P.Tyre,
         VehicleModels.P.Head, VehicleModels.P.Tail, VehicleModels.P.Trim };
     static Mesh SimpleModel(Template t, int kind, Color32 paint, Color32 accent, bool hk, bool nev) {
         VehicleModels.KindPalette(kind, paint, accent, hk, nev, out var col, out var surf);
