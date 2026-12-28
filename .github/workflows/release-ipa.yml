@@ -14,6 +14,10 @@ on:
     workflows: ['iOS Build (unsigned IPA)']
     types: [completed]
 
+concurrency:
+  group: release-ipa
+  cancel-in-progress: true
+
 permissions:
   contents: write
   actions: read
@@ -34,7 +38,12 @@ jobs:
           fi
           SHA=$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
           BRANCH=$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json headBranch --jq .headBranch)
-          TAG=ios-latest; [ -n "$BRANCH" ] && [ "$BRANCH" != main ] && TAG="ios-$(echo "$BRANCH" | tr -c 'A-Za-z0-9._\n-' '-')"
+          TAG=ios-latest
+          case "$BRANCH" in
+            ios-*) TAG="$BRANCH" ;;  # tag builds: reuse the fix tag, never stack another ios- prefix
+            ''|main) ;;
+            *) TAG="ios-$(echo "$BRANCH" | tr -c 'A-Za-z0-9._\n-' '-')" ;;
+          esac
           echo "run=$RUN" >> "$GITHUB_OUTPUT"; echo "sha=$SHA" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:

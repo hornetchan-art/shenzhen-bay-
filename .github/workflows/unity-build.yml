@@ -1,6 +1,10 @@
 name: Unity Build (Linux)
 # Manual only: a quick compile check of the Unity project without the iOS toolchain.
 on: [workflow_dispatch]
+concurrency:
+  group: unity-build
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest

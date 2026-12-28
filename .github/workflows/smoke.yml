@@ -5,6 +5,10 @@ name: Smoke test (headless start-up)
 # hangs that would show as a black screen on the phone (GPU-only problems are not covered).
 on: [workflow_dispatch]
 
+concurrency:
+  group: smoke
+  cancel-in-progress: true
+
 jobs:
   smoke:
     runs-on: ubuntu-latest

@@ -631,7 +631,9 @@ public partial class PeakRoadGame : MonoBehaviour {
     // GLB's own base-colour texture as a Unity asset on the plain URP Lit
     // template, the Henderson route (glTFast magenta fix48/fix49, no
     // normal/MR maps). Far LOD beyond 1 km via HendersonLod with the same
-    // material both ways (no glass shell on IFC).
+    // material; near adds a Henderson-style glass shell (lan 2026-12-28):
+    // the 25k far geometry scaled x1.018/x1.003 wearing HendersonGlass,
+    // beyond 1 km it alone stays wearing the tower texture.
     void BuildIfc(float East, float North, float Height, float fallbackGroundY) {
         var asset = Resources.Load<GameObject>("ifc_tower");
         var farAsset = Resources.Load<GameObject>("ifc_tower_far");
@@ -646,7 +648,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         ForceOpaque(mat);
         mat.SetTexture("_BaseMap", tex);
         mat.mainTexture = tex;
-        Renderer[] Place(GameObject src, bool castShadow) {
+        Renderer[] Place(GameObject src, bool castShadow, Material material) {
             var inst = Instantiate(src);
             inst.transform.SetParent(holder, false);
             var rends = inst.GetComponentsInChildren<Renderer>();
@@ -674,7 +676,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
             foreach (var r in rends) {
                 var ms = r.sharedMaterials;
-                for (int i = 0; i < ms.Length; i++) ms[i] = mat;
+                for (int i = 0; i < ms.Length; i++) ms[i] = material;
                 r.sharedMaterials = ms;
                 r.enabled = true;
                 r.shadowCastingMode = castShadow
@@ -688,14 +690,23 @@ public partial class PeakRoadGame : MonoBehaviour {
             Debug.Log($"TwoIFC {(castShadow ? "far" : "near")}: raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
             return rends;
         }
-        var near = Place(asset, castShadow: false);   // 120k must not enter shadow/reflection every frame
+        var near = Place(asset, castShadow: false, mat);   // 120k must not enter shadow/reflection every frame
         if (near.Length == 0) { Destroy(holder.gameObject); return; }
         if (farAsset != null) {
-            var far = Place(farAsset, castShadow: true);   // 25k casts the tower shadow
+            var glassMat = Urp.HendersonGlass();
+            glassMat.name = "IFCGlass";
+            var far = Place(farAsset, castShadow: true, glassMat);   // 25k shell casts the tower shadow
             if (far.Length > 0) {
-                var lod = holder.gameObject.AddComponent<HendersonLod>();
+                // clearance about the tower axis (holder origin is ground centre)
+                var root = far[0].transform;
+                while (root.parent != null && root.parent != holder) root = root.parent;
+                var shellHolder = new GameObject("TwoIFCGlassShell").transform;
+                shellHolder.SetParent(holder, false);
+                root.SetParent(shellHolder, true);
+                shellHolder.localScale = new Vector3(1.018f, 1.003f, 1.018f);
+                var lod = shellHolder.gameObject.AddComponent<HendersonLod>();
                 lod.inner = near; lod.shell = far;
-                lod.glassMat = mat; lod.texMat = mat;
+                lod.glassMat = glassMat; lod.texMat = mat;
             }
         }
     }
