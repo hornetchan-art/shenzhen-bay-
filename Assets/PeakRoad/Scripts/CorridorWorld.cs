@@ -1763,6 +1763,13 @@ public partial class CorridorWorld : MonoBehaviour {
                 AddCollider(pts, baseY, top);
                 continue;
             }
+            // One IFC: cut-down Hunyuan landmark stands here (Peak frame
+            // E-315.6/N1949.9 = corridor ~12052,-12718, OSM h210 footprint
+            // 57x57), OSM original not drawn, footprint stays solid
+            if (h >= 100f && (centre - new Vector2(12052f, -12718f)).sqrMagnitude < 45f * 45f) {
+                AddCollider(pts, baseY, top);
+                continue;
+            }
             // Ping An Finance Centre: STL landmark model stands here
             // (corridor -6492,15041, lan editor placement 2026-12-26),
             // OSM original not drawn, stays solid

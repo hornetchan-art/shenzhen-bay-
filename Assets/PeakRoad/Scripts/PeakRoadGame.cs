@@ -583,7 +583,17 @@ public partial class PeakRoadGame : MonoBehaviour {
         // texture), welded-decimated like Henderson: 119,999 faces near,
         // 24,999 far beyond 1 km, real 57 x 57 m footprint / 415.4 m tip
         // baked into the FBX, base texture 4K -> 2K file (import cap 2048).
-        BuildIfc(-85.5f, 1937.8f, 415.4f, 5f);
+        BuildIfc(-85.5f, 1937.8f, 415.4f, 5f, "ifc_tower", "ifc_tower_far", "TwoIFC");
+        // One IFC: 210 m, same design family (lan 2026-12-28: the shorter
+        // one can be cut and placed too). Cut from the Two IFC Hunyuan
+        // source: shaft 0-168 m + crown 373.4-415.4 m dropped to 168-210 m,
+        // capped step under the crown; 60k near / 15k far, same texture and
+        // glass shell. OSM footprint centre corridor 12052,-12718 (57x57 m,
+        // h210) = Peak E-315.6/N1949.9, about 234 m west of Two IFC. The
+        // two strange white lines (lan same day) were near-white UV islands
+        // on the +/-x face strips: remapped onto a blue-glass atlas patch
+        // in build_ifc_v2.py, crown/base white kept.
+        BuildIfc(-315.6f, 1949.9f, 210f, 5f, "ifc_one", "ifc_one_far", "OneIFC");
         // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
         // harbour, ground fallback ~10 m in this frame).
         BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
@@ -634,13 +644,14 @@ public partial class PeakRoadGame : MonoBehaviour {
     // material; near adds a Henderson-style glass shell (lan 2026-12-28):
     // the 25k far geometry scaled x1.018/x1.003 wearing HendersonGlass,
     // beyond 1 km it alone stays wearing the tower texture.
-    void BuildIfc(float East, float North, float Height, float fallbackGroundY) {
-        var asset = Resources.Load<GameObject>("ifc_tower");
-        var farAsset = Resources.Load<GameObject>("ifc_tower_far");
+    void BuildIfc(float East, float North, float Height, float fallbackGroundY,
+                  string nearName, string farName, string holderName) {
+        var asset = Resources.Load<GameObject>(nearName);
+        var farAsset = Resources.Load<GameObject>(farName);
         var tex = Resources.Load<Texture2D>("ifc_tex");
-        if (asset == null || tex == null) { Debug.LogWarning("TwoIFC FBX/texture missing"); return; }
+        if (asset == null || tex == null) { Debug.LogWarning(holderName + " FBX/texture missing"); return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
-        var holder = new GameObject("TwoIFC").transform;
+        var holder = new GameObject(holderName).transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
         var mat = Urp.Lit(Color.white, 0f, 0.5f);
@@ -665,7 +676,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             var b0 = Measure();
             float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
             if (bestRatio < 2f || sc <= 0f || float.IsInfinity(sc)) {
-                Debug.LogWarning($"TwoIFC FBX rejected (size {b0.size})"); Destroy(inst); return new Renderer[0];
+                Debug.LogWarning($"{holderName} FBX rejected (size {b0.size})"); Destroy(inst); return new Renderer[0];
             }
             // multiply, never assign (FBX root unit scale, Henderson pitfall)
             inst.transform.localScale = inst.transform.localScale * sc;
@@ -687,7 +698,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
             }
             var bf = Measure();
-            Debug.Log($"TwoIFC {(castShadow ? "far" : "near")}: raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
+            Debug.Log($"{holderName} {(castShadow ? "far" : "near")}: raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
             return rends;
         }
         var near = Place(asset, castShadow: false, mat);   // 120k must not enter shadow/reflection every frame
@@ -700,7 +711,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 // clearance about the tower axis (holder origin is ground centre)
                 var root = far[0].transform;
                 while (root.parent != null && root.parent != holder) root = root.parent;
-                var shellHolder = new GameObject("TwoIFCGlassShell").transform;
+                var shellHolder = new GameObject(holderName + "GlassShell").transform;
                 shellHolder.SetParent(holder, false);
                 root.SetParent(shellHolder, true);
                 shellHolder.localScale = new Vector3(1.018f, 1.003f, 1.018f);

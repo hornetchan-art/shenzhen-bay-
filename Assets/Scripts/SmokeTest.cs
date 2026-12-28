@@ -177,11 +177,16 @@ public class SmokeTest : MonoBehaviour {
         // Two IFC Hunyuan FBX near/far + texture must load (fix118)
         var iFbx = Resources.Load<GameObject>("ifc_tower");
         var iFar = Resources.Load<GameObject>("ifc_tower_far");
+        var iOne = Resources.Load<GameObject>("ifc_one");
+        var iOneFar = Resources.Load<GameObject>("ifc_one_far");
         var iTex = Resources.Load<Texture2D>("ifc_tex");
         bool ifc = iFbx != null && iFar != null && iTex != null
+            && iOne != null && iOneFar != null
             && iFbx.GetComponentsInChildren<Renderer>(true).Length > 0
-            && iFar.GetComponentsInChildren<Renderer>(true).Length > 0;
-        detail += $" ifcFbx={iFbx != null} ifcFar={iFar != null} ifcTex={(iTex != null ? iTex.width + "x" + iTex.height : "null")}";
+            && iFar.GetComponentsInChildren<Renderer>(true).Length > 0
+            && iOne.GetComponentsInChildren<Renderer>(true).Length > 0
+            && iOneFar.GetComponentsInChildren<Renderer>(true).Length > 0;
+        detail += $" ifcFbx={iFbx != null} ifcFar={iFar != null} ifcOne={iOne != null} ifcOneFar={iOneFar != null} ifcTex={(iTex != null ? iTex.width + "x" + iTex.height : "null")}";
         cars &= ifc;
         // Ping An Finance Centre FBX must load (invisible fix53 was the
         // unparented holder vs floating origin, not the asset)
