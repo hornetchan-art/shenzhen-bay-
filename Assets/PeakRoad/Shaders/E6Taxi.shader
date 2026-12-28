@@ -1,9 +1,10 @@
-// Taxi near models (Shenzhen e6 Hunyuan low 27,478 faces; Hong Kong taxi
+// Taxi near models (Shenzhen e6 Hunyuan low 28,127 faces; Hong Kong taxi
 // 15,155 faces): one mesh, material submeshes (0 body, 1 front wheels,
-// 2 rear wheels, 4 plates; _Part per material, set by Traffic). No glass
-// (lan 2026-12-28: traffic glass all cut out): both models' windows are
-// openings with interior - the e6's solid rear glass faces are deleted
-// from the FBX, the Hong Kong model's windows were already openings.
+// 2 rear wheels, 3 rear glass (e6 only), 4 plates; _Part per material,
+// set by Traffic). The e6's rear window + rear side windows are solid
+// dark fake glass (lan 2026-12-27 evening, restored 2026-12-28 after
+// fix128 cut them out - he said don't touch his Shenzhen taxi); the Hong
+// Kong model's windows are openings with interior, no part 3.
 // Plates are added quads with a Shenzhen
 // NEV green plate texture (the generated texture plates were blank). Wheel
 // vertices rotate in the vertex shader around their axle by
@@ -15,7 +16,7 @@ Shader "PeakRoad/E6Taxi" {
         _BaseMap ("Livery", 2D) = "white" {}
         _PlateMap ("Plate", 2D) = "white" {}
         _WheelAngle ("Wheel angle", Float) = 0
-        _Part ("Part 0 body 1 wheelF 2 wheelR 4 plate", Float) = 0
+        _Part ("Part 0 body 1 wheelF 2 wheelR 3 glass 4 plate", Float) = 0
         _UnitScale ("Mesh local units per metre", Float) = 1
         _AxleF ("Front axle |z| m", Float) = 1.3826
         _AxleR ("Rear axle |z| m", Float) = 1.3640
@@ -83,7 +84,7 @@ Shader "PeakRoad/E6Taxi" {
         Pass {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
-            Cull Off   // window openings show the single-sided interior shell; backface culling would see through the car
+            Cull Off   // window faces are single-sided shell: backface culling read as transparent holes on device (lan 2026-12-28)
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex vert
@@ -144,6 +145,12 @@ Shader "PeakRoad/E6Taxi" {
                 if (_Part > 3.5) {          // plate quad: NEV green plate texture
                     s.albedo = SAMPLE_TEXTURE2D(_PlateMap, sampler_PlateMap, i.uv).rgb;
                     s.smoothness = 0.5; s.metallic = 0.0; s.clearCoatMask = 0;
+                } else if (_Part > 2.5) {   // e6 rear glass: solid dark, NOT transparent
+                    // fix117's sky fresnel + clear coat read as see-through
+                    // glass on device (lan 2026-12-28: 后面透明玻璃？) - plain
+                    // near-black opaque fake glass, no sky lerp, no clear coat
+                    s.albedo = half3(0.015, 0.02, 0.025);
+                    s.smoothness = 0.35; s.metallic = 0.0; s.clearCoatMask = 0;
                 }
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;

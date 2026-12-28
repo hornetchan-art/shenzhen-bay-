@@ -78,7 +78,7 @@ public class Traffic : MonoBehaviour {
     readonly System.Random rnd = new System.Random(11);
     readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
-    Mesh e6Mesh; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 4 part submeshes (body/wheelF/wheelR/plates, glass cut out)
+    Mesh e6Mesh; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     Mesh hkMesh; Material[] hkMats;   // Hong Kong red taxi near model; 3 part submeshes (body/wheelF/wheelR)
     Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
@@ -123,11 +123,12 @@ public class Traffic : MonoBehaviour {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
         // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
-        // (27,478 faces, TAXI lettering in its 2K texture; glass cut out
-        // lan 2026-12-28 - windscreen/front side windows were already
-        // openings with interior, the solid rear/rear-side glass faces
-        // (649) are deleted so those are openings too; added front/rear
-        // NEV plate quads, 4 plate textures) drawn only
+        // (28,127 faces, TAXI lettering in its 2K texture; dark fake glass
+        // on the rear window + rear side windows only, lan 2026-12-27
+        // evening, windscreen/front windows keep the texture; restored
+        // 2026-12-28 after fix128 cut the glass faces out - lan: don't
+        // touch my Shenzhen taxi, it was fake black glass before; added
+        // front/rear NEV plate quads, 4 plate textures) drawn only
         // within the detailed radius; far model stays procedural. Geometry
         // is baked in Unity frame (x width, y up, z length, front +z) so the
         // wheel-spin axis cannot be guessed wrong from bounds again.
@@ -154,13 +155,11 @@ public class Traffic : MonoBehaviour {
         // geometry behind a 0.01 file scale, or metres - never a raw ratio
         float e6Unit = 1f;
         if (e6Mesh != null) e6Unit = e6Mesh.bounds.size.z / 4.56f > 10f ? 100f : 1f;
-        e6Mats = new Material[4];
+        e6Mats = new Material[5];
         // Unity orders submeshes by first use in the FBX, not by material number:
-        // e6 = body, rear wheels, front wheels, plates (FBX readback
-        // 2026-12-28 after the glass faces were cut out: first-use order
-        // [0,2,1,3], counts body 23425 / wheelR 2124 / wheelF 1927 / plate 2)
-        int[] e6Part = { 0, 2, 1, 4 };
-        for (int i = 0; i < 4; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, e6Part[i], e6Unit);
+        // e6 = body, rear glass, rear wheels, front wheels, plates (checked in the fix123 IPA)
+        int[] e6Part = { 0, 3, 2, 1, 4 };
+        for (int i = 0; i < 5; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, e6Part[i], e6Unit);
         e6Plates = new Texture2D[4];
         for (int i = 0; i < 4; i++) e6Plates[i] = Resources.Load<Texture2D>("e6_plate_" + i);
         normalMats = new[] { mat };
@@ -300,9 +299,9 @@ public class Traffic : MonoBehaviour {
 
     int E6Tris() { int t = 0; for (int i = 0; i < e6Mesh.subMeshCount; i++) t += (int)(e6Mesh.GetIndexCount(i) / 3); return t; }
 
-    // smoke probe: e6 near model loaded (body/wheelF/wheelR/plate submeshes, no glass)
+    // smoke probe: e6 near model loaded (body/wheelF/wheelR/glass/plate submeshes)
     public string ProbeE6(out bool ok) {
-        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 4;
+        ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 5;
         return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
     }
 
@@ -511,12 +510,12 @@ public class Traffic : MonoBehaviour {
             // angle left _Part/_UnitScale to the block's defaults on device
             // and the wheels orbited the wrong pivot (lan 2026-12-27
             // "的士的还是一直乱飞") while player wheels (no block) rolled.
-            c.e6Mats = new Material[4];
-            for (int i = 0; i < 4; i++) c.e6Mats[i] = new Material(e6Mats[i]);
+            c.e6Mats = new Material[5];
+            for (int i = 0; i < 5; i++) c.e6Mats[i] = new Material(e6Mats[i]);
         }
         if (e6 && e6Plates != null) {   // random Shenzhen NEV plate per taxi
             var plate = e6Plates[rnd.Next(4)];
-            if (plate != null) c.e6Mats[3].SetTexture("_PlateMap", plate);   // Unity slot 3 = plates
+            if (plate != null) c.e6Mats[4].SetTexture("_PlateMap", plate);
         }
         c.nearR.sharedMaterials = e6 ? c.e6Mats : hk ? c.hkMats : normalMats;
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
@@ -817,6 +816,42 @@ public class Traffic : MonoBehaviour {
         c.latWant = target; c.baseLat = target;
     }
 
+    // Rival corner speed (lan 2026-12-28: 对手车过弯减速 - it fled at
+    // 100-187 km/h through bends and junctions without slowing). Walk the
+    // road polyline ahead: at each node the heading change theta over the
+    // mean segment length is a bend of radius R = arc/theta; the corner
+    // speed is sqrt(aLat * R), and the speed allowed now is what still
+    // brakes down to it at aBrake over the distance to the node. Sharp
+    // junction turns the rival might take are not in this road's polyline,
+    // so a near-90-degree turn onto another road is only slowed by the
+    // bend the polyline itself makes there.
+    float RivalCornerSpeed(Car c) {
+        var r = net.Roads[c.road];
+        const float aLat = 7.5f, aBrake = 5.5f;   // GT100k on sport tyres; brake under the 7 cap
+        float look = Mathf.Clamp(c.v * c.v / (2f * aBrake) + 30f, 60f, 230f);
+        float allowed = float.MaxValue;
+        int seg = c.seg;
+        float dist = c.dir > 0 ? SegLen(r, seg) - c.u : c.u;   // to the next node
+        Vector2 DirOf(int i) {
+            var d = new Vector2(r.pts[i + 1].x - r.pts[i].x, r.pts[i + 1].z - r.pts[i].z);
+            return (d.sqrMagnitude > 1e-6f ? d.normalized : Vector2.up) * c.dir;
+        }
+        while (dist < look) {
+            int next = seg + c.dir;
+            if (next < 0 || next >= r.pts.Length - 1) break;   // road ends: junction choice unknown
+            float theta = Vector2.Angle(DirOf(seg), DirOf(next)) * Mathf.Deg2Rad;
+            if (theta > 0.02f) {
+                float arc = (SegLen(r, seg) + SegLen(r, next)) * 0.5f;
+                float radius = arc / theta;
+                float cornerV = Mathf.Sqrt(aLat * radius);
+                allowed = Mathf.Min(allowed, Mathf.Sqrt(cornerV * cornerV + 2f * aBrake * dist));
+            }
+            seg = next;
+            dist += SegLen(r, seg);
+        }
+        return allowed;
+    }
+
     void Update() {
         if (net == null || player == null || !On) return;
         float dt = Mathf.Min(0.1f, Time.deltaTime);
@@ -885,6 +920,7 @@ public class Traffic : MonoBehaviour {
             }
             if (!c.rival && c.stopT <= 0) YieldToPlayer(c, p2);
             float vt = c.stopT > 0 ? 0 : c.vWant;
+            if (c.rival && c.stopT <= 0) vt = Mathf.Min(vt, RivalCornerSpeed(c));
             if (gap < float.MaxValue) {
                 // braking curve: speed from which 5 m/s^2 (under the 7 cap
                 // below) still stops `margin` behind the vehicle ahead.
@@ -930,8 +966,8 @@ public class Traffic : MonoBehaviour {
                 // (no property block - see the clone note at spawn)
                 c.wheelAngle += c.v / 0.34f * dt;   // measured taxi wheel radius 0.34 m; NO per-frame clamp: fix112's 0.5 rad cap made the wheels turn slower than the car travels (at 15 m/s true is 0.74 rad/frame at 60 fps, more at 30), so spokes strobed against the road - lan 2026-12-28 轮子又乱转. True rolling angle matches ground speed.
                 if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
-                c.e6Mats[1].SetFloat("_WheelAngle", c.wheelAngle);   // rear wheels (Unity slot 1)
-                c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);   // front wheels (Unity slot 2)
+                c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);   // rear wheels
+                c.e6Mats[3].SetFloat("_WheelAngle", c.wheelAngle);   // front wheels
             }
             if (detail && c.hkModel && c.hkMats != null) {
                 // Hong Kong taxi wheels: true rolling angle, no clamp (as e6);
