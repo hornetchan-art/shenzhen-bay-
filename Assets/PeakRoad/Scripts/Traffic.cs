@@ -553,7 +553,11 @@ public class Traffic : MonoBehaviour {
         float half = r.width / 2f;
         if ((r.flags & CorridorWorld.OneWayFlag) != 0) {
             float w = (r.width - 0.8f) / lanes;
-            c.latWant = -half + 0.4f + w * (rnd.Next(lanes) + 0.5f);      // dir is +1 on one-way roads
+            int lane = rnd.Next(lanes);      // 0 = leftmost; dir is +1 on one-way roads
+            // Hong Kong keeps left: the rightmost lane is for overtaking, mostly left empty
+            if (lanes >= 2 && !c.rival && net.Region(r.pts[c.seg]) == 1 && lane == lanes - 1 && rnd.NextDouble() < 0.7)
+                lane = rnd.Next(lanes - 1);
+            c.latWant = -half + 0.4f + w * (lane + 0.5f);
         } else {
             int per = Mathf.Max(1, lanes / 2);
             float w = Mathf.Min(3.4f, (half - 0.4f) / per);
@@ -735,13 +739,16 @@ public class Traffic : MonoBehaviour {
         Vector3 a = r.pts[i], b = r.pts[i + 1];
         var right = Vector3.Lerp(net.Right(c.road, i), net.Right(c.road, i + 1), f); right.y = 0;
         right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
-        c.lat = snap ? c.latWant : Mathf.MoveTowards(c.lat, c.latWant, dt * (c.flee ? 6.5f : 1.2f));   // fleeing rival darts across lanes
+        float latWas = c.lat;
+        c.lat = snap ? c.latWant : Mathf.MoveTowards(c.lat, c.latWant, dt * (c.flee ? 3.2f : 1.2f));   // fleeing rival darts across lanes
         float lift = Mathf.Lerp(net.Lift(c.road, i), net.Lift(c.road, i + 1), f);
         c.pos = Vector3.Lerp(a, b, f) + right * (c.lat * c.dir) + Vector3.up * lift;
         var fwd3 = new Vector3(-right.z, 0, right.x) * c.dir;
         c.fwd = new Vector2(fwd3.x, fwd3.z);
         float slope = (b.y - a.y) / Mathf.Max(0.1f, len) * c.dir;
-        var target = Quaternion.LookRotation(new Vector3(fwd3.x, slope, fwd3.z));
+        // nose follows the real path: lean the heading into a lane change instead of sliding sideways
+        var head = fwd3 + right * (c.dir * (snap || dt <= 0f ? 0f : (c.lat - latWas) / dt) / Mathf.Max(6f, c.v));
+        var target = Quaternion.LookRotation(new Vector3(head.x, slope * head.magnitude, head.z));
         var t = c.go.transform;                      // under the world root: local = world coordinates
         t.localPosition = c.pos;
         t.localRotation = snap ? target : Quaternion.Slerp(t.localRotation, target, 1 - Mathf.Exp(-dt * 10f));
@@ -776,6 +783,22 @@ public class Traffic : MonoBehaviour {
         }
         foreach (var o in cars) if (o.live && o != c && !Clear(o.pos, o.halfLen, o.halfW)) return false;
         return Clear(PlayerPos, 2.5f, 1.05f);
+    }
+
+    // Hong Kong overtaking lane: a faster player coming up behind in the same
+    // lane of a multi-lane one-way road makes the car move one lane left
+    void YieldToPlayer(Car c, Vector2 player2) {
+        var r = net.Roads[c.road];
+        int lanes = (int)r.lanes;
+        if (lanes < 2 || (r.flags & CorridorWorld.OneWayFlag) == 0 || net.Region(c.pos) != 1) return;
+        var rel = player2 - new Vector2(c.pos.x, c.pos.z);
+        float along = Vector2.Dot(rel, c.fwd);
+        if (along > -6f || along < -80f || Mathf.Abs(rel.x * c.fwd.y - rel.y * c.fwd.x) > 2f) return;
+        if (Mathf.Abs(PlayerPos.y - c.pos.y) > 2.5f || Vector2.Dot(PlayerVel, c.fwd) < c.v + 3f) return;
+        float w = (r.width - 0.8f) / lanes, leftmost = -r.width / 2f + 0.4f + w * 0.5f;
+        float target = c.latWant - w;
+        if (Mathf.Abs(c.lat - c.latWant) > 0.3f || target < leftmost - 0.1f || !LaneClear(c, target)) return;
+        c.latWant = target; c.baseLat = target;
     }
 
     void Update() {
@@ -844,6 +867,7 @@ public class Traffic : MonoBehaviour {
                     c.latWant = Mathf.Abs(c.lat - c.baseLat) < 0.1f || LaneClear(c, c.baseLat) ? c.baseLat : c.lat;
                 }
             }
+            if (!c.rival && c.stopT <= 0) YieldToPlayer(c, p2);
             float vt = c.stopT > 0 ? 0 : c.vWant;
             if (gap < float.MaxValue) {
                 // braking curve: speed from which 5 m/s^2 (under the 7 cap
