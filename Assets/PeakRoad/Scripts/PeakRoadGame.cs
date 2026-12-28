@@ -601,11 +601,16 @@ public partial class PeakRoadGame : MonoBehaviour {
         // the procedural tower at the same site.
         BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f);
         // Hong Kong Convention and Exhibition Centre: Wan Chai waterfront,
-        // site ~22.2839 N, 114.1747 E = Peak E1517/N1815, 304 m wide x
-        // ~50 m high wave roof, glass face to the harbour (north). Sculta
-        // rough + Blender glass (lan 2026-12-28, 6,674 tris). Yaw turns the
-        // long axis ENE along the shore and the entrance canopy south.
-        BuildGlassLandmark("hkcec", "HKCEC", 1517f, 1815f, 50f, 5f, 168f, tall: false, cullDist: 7000f);
+        // 1 Expo Drive. Position re-checked 2026-12-29 (lan: 会议中心位置
+        // 再确认一下): published coordinates cluster 22.2835-22.2840 N,
+        // 114.1728-114.1734 E (Wikipedia 22.28366/114.17285, gov attraction
+        // point 22.28404/114.17335), centre ~22.2837/114.1731 = Peak
+        // E1350/N1800. The old E1517/N1815 (114.1747 E) sat ~167 m too
+        // far east, out in the harbour. 304 m wide x ~50 m high wave
+        // roof, glass face to the harbour (north). Sculta rough +
+        // Blender glass (lan 2026-12-28, 6,674 tris). Yaw turns the long
+        // axis along the shore and the entrance canopy south.
+        BuildGlassLandmark("hkcec", "HKCEC", 1350f, 1800f, 50f, 5f, 168f, tall: false, cullDist: 7000f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
         // Hunyuan model/texture, inner tower compressed 497,932 -> 120,000
         // faces welded decimate + texture file 4K -> 2K (lan 2026-12-27:
@@ -961,13 +966,17 @@ public partial class PeakRoadGame : MonoBehaviour {
 
 
     // Sculta-rough Blender-refined glass landmarks (ICC / HKCEC, lan
-    // 2026-12-28): FBX parts already split - glass slots (material name
-    // contains glass_refl) wear the Henderson fresnel transparent glass
-    // (alpha 0.5 face-on here, the glass is the subject not a shell;
-    // GlossyEnvironmentReflection samples the sky / car reflection
-    // probe), liner stays opaque dark, frames/roof/stone opaque Lit with
-    // their FBX colours. Distance-culled whole (frustum alone leaves a
-    // 484 m tower submitting from Shenzhen).
+    // 2026-12-28, glass reworked 2026-12-29): FBX parts already split -
+    // glass slots (material name contains glass, liner excluded) wear
+    // the E6Glass fresnel transparent glass: alpha 0.5 face-on, fresnel
+    // to 1.0 grazing, Cull Off. HendersonGlass is Cull Back, and an
+    // FBX-imported shell whose winding flips on axis conversion loses
+    // its whole glass face from outside, leaving only the dark liner -
+    // the e6 taxi glass shader is the same fresnel with Cull Off for
+    // exactly that reason. Liner stays opaque dark behind the glass,
+    // frames/roof/stone opaque Lit with their FBX colours.
+    // Distance-culled whole (frustum alone leaves a 484 m tower
+    // submitting from Shenzhen).
     void BuildGlassLandmark(string resource, string holderName, float East, float North,
                             float Height, float fallbackGroundY, float yaw, bool tall, float cullDist) {
         var asset = Resources.Load<GameObject>(resource);
@@ -1003,10 +1012,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         var minLocal = holder.InverseTransformPoint(b1.min);
         inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-        var glassMat = Urp.HendersonGlass();
+        var glassMat = Urp.E6Glass();   // Cull Off fresnel glass (see above)
         glassMat.name = holderName + "Glass";
         if (glassMat.HasProperty("_BaseColor"))
-            glassMat.SetColor("_BaseColor", new Color(0.10f, 0.20f, 0.32f, 0.50f));
+            glassMat.SetColor("_BaseColor", holderName == "HKCEC"
+                ? new Color(0.08f, 0.19f, 0.28f, 0.50f)    // build-script tints
+                : new Color(0.10f, 0.20f, 0.32f, 0.50f));
         if (glassMat.HasProperty("_Smoothness")) glassMat.SetFloat("_Smoothness", 0.96f);
         var matCache = new System.Collections.Generic.Dictionary<string, Material>();
         foreach (var r in rends) {
@@ -1014,12 +1025,12 @@ public partial class PeakRoadGame : MonoBehaviour {
             for (int i = 0; i < ms.Length; i++) {
                 var src = ms[i];
                 var nm = src != null ? src.name : "";
-                if (nm.IndexOf("glass_refl", System.StringComparison.OrdinalIgnoreCase) >= 0) { ms[i] = glassMat; continue; }
+                bool isLiner = nm.IndexOf("liner", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isLiner && nm.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0) { ms[i] = glassMat; continue; }
                 if (!matCache.TryGetValue(nm, out var m)) {
                     var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
                     col.a = 1f;
-                    bool liner = nm.IndexOf("liner", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                    m = Urp.Lit(col, 0.1f, liner ? 0.3f : 0.55f);
+                    m = Urp.Lit(col, 0.1f, isLiner ? 0.3f : 0.55f);
                     m.name = nm;
                     ForceOpaque(m);
                     matCache[nm] = m;

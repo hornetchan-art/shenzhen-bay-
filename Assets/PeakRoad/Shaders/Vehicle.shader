@@ -61,9 +61,10 @@ Shader "PeakRoad/Vehicle" {
                 s.metallic = i.surface.y;
                 s.emission = i.color.rgb * max(i.surface.z, 0);
                 if (i.surface.z < -0.5) {
-                    // fake glass (VehicleModels P.Glass): no transparency, a
-                    // fresnel sky reflection over a dark blue-grey base, so
-                    // windscreens read as glass at any angle for one draw call
+                    // glass marker (VehicleModels P.Glass): Traffic splits
+                    // these tris to the alpha-0.5 E6Glass material, so this
+                    // branch is only a fallback if a glass tri stays here -
+                    // fresnel sky reflection over a dark blue-grey base
                     half3 v = inputData.viewDirectionWS;
                     half fres = pow(1.0 - saturate(dot(n, v)), 3.0);
                     half3 refl = reflect(-v, n);

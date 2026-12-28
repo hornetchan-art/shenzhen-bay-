@@ -10,8 +10,13 @@ using UnityEngine;
 // yellow on large vehicles), mirrors, door lines,
 // sill trim; taxis with their roof sign, buses and minibuses with window bands, doors on the kerb
 // side, destination displays and their liveries. Each vertex carries its colour and its surface
-// in uv0 (smoothness, metalness, emission, clear coat) for PeakRoad/Vehicle, so a vehicle is one
-// mesh and one draw call. Vehicle frame: x right, y up, z forward, origin on the ground at the
+// in uv0 (smoothness, metalness, emission, clear coat) for PeakRoad/Vehicle. Glass is true
+// transparent alpha 0.5 (lan 2026-12-29: 的士 程序车的玻璃透明度是0.5): Traffic splits the
+// P.Glass triangles (emission -1 marker) into a second mesh wearing the E6Glass fresnel
+// material, and every glass pane here gets a dark interior backing behind it (black pane
+// under side/end overlays, a shrunk black glasshouse core behind windscreens) so the 0.5
+// glass reads as a tinted window over a dark cabin, not over paint or through a hollow shell.
+// Vehicle frame: x right, y up, z forward, origin on the ground at the
 // centre. Traffic draws these near the camera and its simple box models further away.
 public static class VehicleModels {
     // kinds, in the order of Traffic.Kind
@@ -30,7 +35,7 @@ public static class VehicleModels {
         Set(P.Paint, paint, 0.55f, metallic, 0, coat);
         Set(P.Accent, accent, 0.55f, metallic * 0.5f, 0, coat);
         Set(P.Roof, roof, 0.55f, metallic * 0.5f, 0, coat);
-        Set(P.Glass, C(16, 24, 32), 0.98f, 0.1f, -1f);   // emission -1 = fake-glass marker (Vehicle.shader fresnel sky reflection)
+        Set(P.Glass, C(16, 24, 32), 0.98f, 0.1f, -1f);   // emission -1 = glass marker: Traffic splits these tris to the alpha-0.5 glass material
         Set(P.Tyre, C(24, 24, 25), 0.3f, 0f);
         Set(P.Rim, C(178, 181, 186), 0.72f, 1f);
         Set(P.Hub, C(96, 98, 102), 0.6f, 1f);
@@ -556,6 +561,13 @@ public static class VehicleModels {
         Func<float, float> hwGlass = y => Mathf.Lerp(s.gBelt, s.gRoof, Mathf.InverseLerp(s.yBelt, s.yRoof, y));
         Extrude(k, s.body, hwBody, P.Paint);
         var gside = Extrude(k, s.glass, hwGlass, isTaxi ? P.Roof : P.Paint);
+        // dark cabin core behind the alpha-0.5 windscreen / rear window:
+        // the glasshouse profile inset 7 cm, extruded 4.5 cm narrower,
+        // all black - through the glass you see this, not a hollow shell
+        var coreProf = new List<Pt>();
+        foreach (var q in Inset(new List<Vector2>(s.glass.ConvertAll(g => g.p)), 0.07f))
+            coreProf.Add(new Pt(q.x, q.y, P.Black, 0.02f));
+        Extrude(k, coreProf, y => Mathf.Max(0.05f, hwGlass(y) - 0.045f), P.Black);
         var bodyProfile = new List<Vector2>(); foreach (var q in s.body) bodyProfile.Add(q.p);
         var gProfile = new List<Vector2>(); foreach (var q in s.glass) gProfile.Add(q.p);
 
@@ -566,6 +578,7 @@ public static class VehicleModels {
         foreach (float sg in new[] { 1f, -1f }) {
             for (int i = 0; i + 1 < cuts.Count; i++) {
                 var piece = ClipZ(win, cuts[i + 1] + (i + 1 < cuts.Count - 1 ? 0.05f : 0), cuts[i] - (i > 0 ? 0.05f : 0));
+                SidePoly(k, piece, sg, hwGlass, P.Black, 0.003f);   // dark backing under the 0.5 glass
                 SidePoly(k, piece, sg, hwGlass, P.Glass, 0.006f);
             }
             foreach (var z in s.pillars) SideRect(k, z - 0.05f, z + 0.05f, s.yBelt + 0.02f, s.yRoof - 0.09f, sg, hwGlass, P.Trim, 0.007f);
@@ -596,7 +609,10 @@ public static class VehicleModels {
         EndPair(k, bodyProfile, false, hx - 0.10f, hx, s.tailY0 + 0.01f, s.tailY0 + 0.06f, P.Amber, 0.012f);
         Plate(k, bodyProfile, false, s.plateY + 0.08f, s.plateY + 0.20f);
         EndRect(k, bodyProfile, false, -s.hw + 0.18f, s.hw - 0.18f, s.plateY - 0.04f, s.plateY + 0.03f, P.Trim);
-        if (kind == Van) EndRect(k, gProfile, false, -s.gBelt + 0.12f, s.gBelt - 0.12f, s.yBelt + 0.35f, s.yRoof - 0.12f, P.Glass);
+        if (kind == Van) {
+            EndRect(k, gProfile, false, -s.gBelt + 0.12f, s.gBelt - 0.12f, s.yBelt + 0.35f, s.yRoof - 0.12f, P.Black, 0.005f);
+            EndRect(k, gProfile, false, -s.gBelt + 0.12f, s.gBelt - 0.12f, s.yBelt + 0.35f, s.yRoof - 0.12f, P.Glass);
+        }
         if (kind == Suv)    // roof rails
             foreach (float sg in new[] { 1f, -1f }) k.Box(new Vector3(sg * (s.gRoof - 0.1f), s.yRoof + 0.035f, -0.85f), new Vector3(0.05f, 0.05f, 2.1f), P.Trim);
         if (isTaxi) {  // roof sign
@@ -646,7 +662,17 @@ public static class VehicleModels {
     static void WindowBand(Kit k, float z0, float z1, float y0, float y1, float pane, float side, Func<float, float> hw, P part = P.Glass) {
         int n = Mathf.Max(1, Mathf.RoundToInt((z1 - z0) / pane));
         float w = (z1 - z0) / n;
-        for (int i = 0; i < n; i++) SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, part);
+        for (int i = 0; i < n; i++) {
+            if (part == P.Glass)   // dark backing under the alpha-0.5 pane (paint side is behind it)
+                SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, P.Black, 0.004f);
+            SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, part);
+        }
+    }
+
+    // an end window: dark backing rect, then the alpha-0.5 glass rect over it
+    static void EndGlass(Kit k, IList<Vector2> profile, bool front, float x0, float x1, float y0, float y1) {
+        EndRect(k, profile, front, x0, x1, y0, y1, P.Black, 0.005f);
+        EndRect(k, profile, front, x0, x1, y0, y1, P.Glass);
     }
 
     // a livery band along a side, broken at the wheel arches
@@ -671,17 +697,17 @@ public static class VehicleModels {
             SideBand(k, -3.45f, 3.45f, 2.12f, 2.58f, sg, fw, P.Roof, new float[0], 0);      // the roof colour comes down the sides
             float front = sg == kerb ? 2.15f : 3.0f;
             WindowBand(k, -3.25f, front, 1.30f, 2.04f, 0.82f, sg, fw);
-            if (sg == kerb) { SideRect(k, 2.22f, 2.98f, 0.50f, 2.04f, sg, fw, P.Glass); SideRect(k, 2.19f, 2.21f, 0.48f, 2.06f, sg, fw, P.Black, 0.01f); }
+            if (sg == kerb) { SideRect(k, 2.22f, 2.98f, 0.50f, 2.04f, sg, fw, P.Black, 0.004f); SideRect(k, 2.22f, 2.98f, 0.50f, 2.04f, sg, fw, P.Glass); SideRect(k, 2.19f, 2.21f, 0.48f, 2.06f, sg, fw, P.Black, 0.01f); }
             SideBand(k, -3.45f, 3.45f, 0.44f, 0.60f, sg, fw, P.Trim, axles, R + 0.07f);
         }
-        EndRect(k, p2, true, -0.98f, 0.98f, 1.18f, 2.34f, P.Glass);
+        EndGlass(k, p2, true, -0.98f, 0.98f, 1.18f, 2.34f);
         EndRect(k, p2, true, -0.70f, 0.70f, 2.08f, 2.30f, P.Display, 0.016f);
         EndPair(k, p2, true, 0.62f, 0.96f, 0.72f, 0.88f, P.Head);
         EndPair(k, p2, true, 0.54f, 0.60f, 0.74f, 0.86f, P.Amber);
         EndRect(k, p2, true, -0.45f, 0.45f, 0.70f, 0.90f, P.Black);
         Plate(k, p2, true, 0.52f, 0.64f);
         EndRect(k, p2, true, -1.0f, 1.0f, 0.44f, 0.50f, P.Trim);
-        EndRect(k, p2, false, -0.85f, 0.85f, 1.35f, 2.20f, P.Glass);
+        EndGlass(k, p2, false, -0.85f, 0.85f, 1.35f, 2.20f);
         EndPair(k, p2, false, 0.70f, 0.98f, 0.70f, 1.10f, P.Tail);
         Plate(k, p2, false, 0.56f, 0.68f);
         EndRect(k, p2, false, -1.0f, 1.0f, 0.44f, 0.52f, P.Trim);
@@ -715,22 +741,24 @@ public static class VehicleModels {
             }
             if (doors) {   // front door and the exit door in the middle, on the kerb side
                 float top = decker ? 2.22f : 2.55f;
+                SideRect(k, 4.45f, 5.62f, 0.45f, top, sg, fw, P.Black, 0.006f);
                 SideRect(k, 4.45f, 5.62f, 0.45f, top, sg, fw, P.Glass, 0.012f);
                 SideRect(k, 5.02f, 5.05f, 0.45f, top, sg, fw, P.Black, 0.016f);
+                SideRect(k, 0.10f, 1.25f, 0.45f, top, sg, fw, P.Black, 0.006f);
                 SideRect(k, 0.10f, 1.25f, 0.45f, top, sg, fw, P.Glass, 0.012f);
                 SideRect(k, 0.66f, 0.69f, 0.45f, top, sg, fw, P.Black, 0.016f);
             }
             k.Box(new Vector3(sg * (hw + 0.12f), 2.05f, 5.75f), new Vector3(0.06f, 0.36f, 0.16f), P.Black);   // mirrors
         }
         if (decker) {
-            EndRect(k, p2, true, -1.12f, 1.12f, 0.95f, 2.26f, P.Glass);
+            EndGlass(k, p2, true, -1.12f, 1.12f, 0.95f, 2.26f);
             EndRect(k, p2, true, -0.95f, 0.95f, 2.32f, 2.60f, P.Display, 0.016f);
-            EndRect(k, p2, true, -1.15f, 1.15f, 2.72f, 3.98f, P.Glass);
-            EndRect(k, p2, false, -0.90f, 0.90f, 3.05f, 3.85f, P.Glass);
+            EndGlass(k, p2, true, -1.15f, 1.15f, 2.72f, 3.98f);
+            EndGlass(k, p2, false, -0.90f, 0.90f, 3.05f, 3.85f);
         } else {
-            EndRect(k, p2, true, -1.10f, 1.10f, 0.85f, 2.76f, P.Glass);
+            EndGlass(k, p2, true, -1.10f, 1.10f, 0.85f, 2.76f);
             EndRect(k, p2, true, -0.95f, 0.95f, 2.82f, 3.06f, P.Display, 0.016f);
-            EndRect(k, p2, false, -0.95f, 0.95f, 1.70f, 2.70f, P.Glass);
+            EndGlass(k, p2, false, -0.95f, 0.95f, 1.70f, 2.70f);
         }
         EndPair(k, p2, true, 0.72f, 1.12f, 0.55f, 0.74f, P.Head);
         EndPair(k, p2, true, 0.62f, 0.69f, 0.57f, 0.72f, P.Amber);
@@ -755,7 +783,7 @@ public static class VehicleModels {
         Func<float, float> fw = y => hw;
         Extrude(k, cab, fw, P.Paint);
         var c2 = new List<Vector2>(); foreach (var q in cab) c2.Add(q.p);
-        EndRect(k, c2, true, -1.0f, 1.0f, 1.86f, 2.80f, P.Glass);
+        EndGlass(k, c2, true, -1.0f, 1.0f, 1.86f, 2.80f);
         EndRect(k, c2, true, -0.62f, 0.62f, 1.02f, 1.68f, P.Trim);
         for (int i = 0; i < 4; i++) EndRect(k, c2, true, -0.60f, 0.60f, 1.10f + i * 0.15f, 1.13f + i * 0.15f, P.Chrome, 0.016f);
         EndPair(k, c2, true, 0.68f, 1.05f, 0.86f, 1.04f, P.Head);
@@ -763,6 +791,7 @@ public static class VehicleModels {
         EndRect(k, c2, true, -1.12f, 1.12f, 0.62f, 0.84f, P.Trim);
         Plate(k, c2, true, 0.68f, 0.80f);
         foreach (float sg in new[] { 1f, -1f }) {
+            SideRect(k, 2.40f, 3.88f, 1.86f, 2.72f, sg, fw, P.Black, 0.004f);
             SideRect(k, 2.40f, 3.88f, 1.86f, 2.72f, sg, fw, P.Glass);
             SideRect(k, 2.26f, 2.28f, 0.70f, 2.80f, sg, fw, P.Black, 0.004f);
             k.Box(new Vector3(sg * (hw + 0.14f), 2.20f, 3.98f), new Vector3(0.06f, 0.42f, 0.18f), P.Black);

@@ -1,11 +1,12 @@
-// The Henderson transparent glass shell (URP): duplicate of the tower mesh scaled
-// XY x1.018 over the original textured model. Dark smoked semi-transparent
-// glass (lan 2026-12-24: 深色的): face-on alpha 0.38 dark tint, fresnel
-// rising to 0.88 at grazing angles with the reflection scaled down so it
-// stays dark; premultiplied, depth write off, front only.
+// Dark fresnel glass (URP), shared by the Shenzhen e6 taxi rear glass,
+// procedural traffic-car glass and the ICC/HKCEC landmark glass
+// (lan 2026-12-29: 的士 程序车的玻璃透明度是0.5): face-on alpha from
+// _BaseColor.a (0.5), fresnel rising to 1.0 at grazing angles with the
+// reflection scaled down so it stays dark; premultiplied, depth write
+// off, Cull Off (single-sided shells / FBX winding flips).
 Shader "PeakRoad/E6Glass" {
     Properties {
-        _BaseColor ("Tint (a = face-on opacity)", Color) = (0.012, 0.018, 0.024, 0.70)
+        _BaseColor ("Tint (a = face-on opacity)", Color) = (0.012, 0.018, 0.024, 0.50)
         _Smoothness ("Smoothness", Range(0, 1)) = 0.96
     }
     SubShader {

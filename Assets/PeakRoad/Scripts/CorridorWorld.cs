@@ -1689,6 +1689,24 @@ public partial class CorridorWorld : MonoBehaviour {
         return false;
     }
 
+    // point in footprint polygon (bbox reject first; used for the ICC
+    // site, whose podium footprint centre is 186 m from the tower)
+    static bool ContainsPoint(List<Vector2> pts, Vector2 q) {
+        float mnx = float.MaxValue, mxx = float.MinValue, mnz = float.MaxValue, mxz = float.MinValue;
+        foreach (var p in pts) {
+            mnx = Mathf.Min(mnx, p.x); mxx = Mathf.Max(mxx, p.x);
+            mnz = Mathf.Min(mnz, p.y); mxz = Mathf.Max(mxz, p.y);
+        }
+        if (q.x < mnx || q.x > mxx || q.y < mnz || q.y > mxz) return false;
+        bool inside = false;
+        for (int i = 0, j = pts.Count - 1; i < pts.Count; j = i++) {
+            var a = pts[i]; var b = pts[j];
+            if ((a.y > q.y) != (b.y > q.y) &&
+                q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+        }
+        return inside;
+    }
+
     public void LoadBuildings() {
         var asset = Resources.Load<TextAsset>("Corridor/buildings");
         if (asset == null) return;
@@ -1771,16 +1789,30 @@ public partial class CorridorWorld : MonoBehaviour {
                 continue;
             }
             // ICC: Sculta/Blender glass landmark stands here (Peak
-            // E17.5/N3974.2 = corridor ~12384,-10694), OSM original not
-            // drawn, footprint stays solid
-            if (h >= 100f && (centre - new Vector2(12384f, -10694f)).sqrMagnitude < 70f * 70f) {
-                AddCollider(pts, baseY, top);
+            // E17.5/N3974.2 = corridor ~12386,-10693). Measured in
+            // buildings.bytes 2026-12-29 (lan: icc原位置的建筑要移除):
+            // TWO footprints contain the site - the tower itself
+            // (h320, 80x80 m, centre 3 m away) and the Union Square /
+            // Elements podium (h58.3, 392x456 m, centre 186 m away,
+            // area 129k m2). The old centre-distance test caught only
+            // the tower, so the podium still drew as a 58 m solid block
+            // around the ICC base. Any footprint containing the site is
+            // not drawn now; the tower footprint stays solid, the
+            // podium gets no collider (an invisible 58 m wall over
+            // 392x456 m of streets would be worse than driving on the
+            // procedural ground there; the ICC model's own 86 m podium
+            // and the tower footprint still block the tower itself).
+            if (ContainsPoint(pts, new Vector2(12386f, -10693f))) {
+                if (h >= 100f) AddCollider(pts, baseY, top);
                 continue;
             }
             // HKCEC: glass landmark on the Wan Chai waterfront (Peak
-            // E1517/N1815 = corridor ~13884,-12853, 304 m long), OSM
-            // originals under it not drawn, footprint stays solid
-            if (h < 80f && (centre - new Vector2(13884f, -12853f)).sqrMagnitude < 160f * 160f) {
+            // E1350/N1800 = corridor ~13718,-12867 after the 2026-12-29
+            // position re-check, 304 m long). No HKCEC footprint exists
+            // in buildings.bytes (nearest centre 141 m away), so this
+            // only guards against an original under the model; radius
+            // 110 m keeps those neighbours standing.
+            if (h < 80f && (centre - new Vector2(13718f, -12867f)).sqrMagnitude < 110f * 110f) {
                 AddCollider(pts, baseY, top);
                 continue;
             }

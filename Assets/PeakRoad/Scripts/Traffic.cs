@@ -8,9 +8,13 @@ using UnityEngine;
 // player), stop for a while after being hit, and are moved ahead of the player again once they
 // are far away. Kinematic on the road polylines, no physics. Each vehicle is one mesh with its
 // colours and surfaces per vertex (PeakRoad/Vehicle): the detailed model (VehicleModels: rounded
-// body, glasshouse with original black glass (lan 2026-12-28: 程序车回到最初的黑色玻璃), wheels
+// body, glasshouse with true transparent glass alpha 0.5 (lan 2026-12-29:
+// 的士 程序车的玻璃透明度是0.5 - glass triangles split into a second
+// mesh per vehicle wearing the E6Glass fresnel material, dark interior
+// backing in VehicleModels), wheels
 // with rims, lights, plates, Hong Kong liveries) within ~80 m of the
-// player, a simple box model beyond; one draw call per vehicle. The meshes are shared by every
+// player, a simple box model beyond; two draw calls per procedural
+// vehicle (body + glass). The meshes are shared by every
 // vehicle of the same kind and livery.
 public class Traffic : MonoBehaviour {
     public class Net {
@@ -26,7 +30,8 @@ public class Traffic : MonoBehaviour {
     class Template { public Vector3[] v, n; public int[] t; public byte[] part; public float halfLen, halfW; }
 
     class Car {
-        public GameObject go; public MeshFilter near, far; public MeshRenderer nearR, farR, linerR; public bool detailed;
+        public GameObject go; public MeshFilter near, far, nearGlass, farGlass;
+        public MeshRenderer nearR, farR, nearGlassR, farGlassR, linerR; public bool detailed;
         public Kind kind;
         public int road, seg, dir;
         public float u;                     // metres along the current segment from its first point
@@ -76,8 +81,9 @@ public class Traffic : MonoBehaviour {
     readonly Dictionary<long, List<int>> spawnGrid = new Dictionary<long, List<int>>();
     readonly List<(int road, int idx, int dir, float w)> options = new List<(int, int, int, float)>();
     readonly System.Random rnd = new System.Random(11);
-    readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
-    Material mat;
+    readonly Dictionary<long, (Mesh near, Mesh far, Mesh nearGlass, Mesh farGlass)> models =
+        new Dictionary<long, (Mesh, Mesh, Mesh, Mesh)>();
+    Material mat, glassMat;   // procedural glass: E6Glass fresnel, alpha 0.5 face-on
     Mesh e6Mesh, e6LinerMesh; Material e6LinerMat; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     Mesh hkMesh; Material[] hkMats;   // Hong Kong red taxi near model; 3 part submeshes (body/wheelF/wheelR)
@@ -122,6 +128,10 @@ public class Traffic : MonoBehaviour {
     void Init(Net n, Transform p, int c) {
         net = n; player = p; count = c;
         mat = Urp.Vehicle();
+        glassMat = Urp.E6Glass();
+        glassMat.name = "traffic glass alpha0.5";
+        glassMat.SetColor("_BaseColor", new Color(0.012f, 0.018f, 0.024f, 0.50f));
+        glassMat.SetFloat("_Smoothness", 0.96f);
         // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
         // (28,127 faces, TAXI lettering in its 2K texture; dark fake glass
         // on the rear window + rear side windows only, lan 2026-12-27
@@ -160,7 +170,8 @@ public class Traffic : MonoBehaviour {
         // e6 = body, rear glass, rear wheels, front wheels, plates (checked in the fix123 IPA)
         int[] e6Part = { 0, 3, 2, 1, 4 };
         for (int i = 0; i < 5; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, e6Part[i], e6Unit);
-        e6Mats[1] = Urp.E6Glass();   // submesh 1 = part 3 rear glass: dark true glass alpha 0.70 (lan 2026-12-28)
+        e6Mats[1] = Urp.E6Glass();   // submesh 1 = part 3 rear glass: dark true glass
+        e6Mats[1].SetColor("_BaseColor", new Color(0.012f, 0.018f, 0.024f, 0.50f));   // alpha 0.5 (lan 2026-12-29, was 0.70)
         e6LinerMesh = BuildE6Liner();
         e6LinerMat = Urp.Lit(new Color(0.030f, 0.035f, 0.045f), 0f, 0.1f);
         e6LinerMat.name = "e6 interior liner";
@@ -228,6 +239,13 @@ public class Traffic : MonoBehaviour {
             }
             (car.near, car.nearR) = Child("detailed");
             (car.far, car.farR) = Child("simple");
+            (car.nearGlass, car.nearGlassR) = Child("detailedGlass");
+            (car.farGlass, car.farGlassR) = Child("simpleGlass");
+            foreach (var gr in new[] { car.nearGlassR, car.farGlassR }) {
+                gr.sharedMaterial = glassMat;
+                gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                gr.enabled = false;
+            }
             var (linerF, linerR) = Child("e6liner");
             linerF.sharedMesh = e6LinerMesh; linerR.sharedMaterial = e6LinerMat;
             linerR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -348,6 +366,7 @@ public class Traffic : MonoBehaviour {
                 L = 4.7f; W = 1.8f;
                 B(0, 0, 0.58f, 0, W, 0.56f, L);
                 B(k == Kind.Taxi ? 1 : 0, 0, 1.39f, -0.25f, 1.50f, 0.06f, 1.90f);
+                B(6, 0, 1.10f, -0.25f, 1.46f, 0.46f, 2.20f);   // dark cabin core behind the 0.5 glass
                 B(2, 0, 1.10f, -0.25f, 1.56f, 0.52f, 2.30f);
                 B(6, 0, 0.40f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.40f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
                 if (k == Kind.Taxi) B(1, 0, 1.50f, -0.1f, 0.55f, 0.16f, 0.25f);   // roof sign
@@ -356,6 +375,7 @@ public class Traffic : MonoBehaviour {
             case Kind.GtRival:   // far model only; near is the real GT100k
                 L = 4.85f; W = 2.03f;
                 B(0, 0, 0.52f, 0, W, 0.50f, L);
+                B(6, 0, 0.98f, -0.30f, 1.60f, 0.38f, 2.10f);
                 B(2, 0, 0.98f, -0.30f, 1.70f, 0.44f, 2.20f);
                 B(6, 0, 0.38f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.38f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
                 Wheels(0.88f, 0.35f, 1.55f, -1.55f); Lights(0.70f, 0.62f, L / 2);
@@ -364,7 +384,8 @@ public class Traffic : MonoBehaviour {
                 L = 4.56f; W = 1.82f;
                 B(0, 0, 0.62f, 0, W, 0.72f, L);
                 B(1, 0, 1.60f, -0.35f, 1.62f, 0.06f, 3.30f);          // white roof
-                B(2, 0, 1.28f, -0.35f, 1.74f, 0.54f, 3.45f);          // window band (dark interior, no glass)
+                B(6, 0, 1.28f, -0.35f, 1.64f, 0.48f, 3.35f);          // dark cabin core
+                B(2, 0, 1.28f, -0.35f, 1.74f, 0.54f, 3.45f);          // window band, alpha-0.5 glass
                 B(1, 0, 0.66f, 0, W + 0.02f, 0.09f, L - 0.5f);        // livery stripe
                 B(6, 0, 0.42f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.42f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
                 B(1, 0, 1.70f, -0.2f, 0.55f, 0.16f, 0.25f);           // roof sign
@@ -374,6 +395,7 @@ public class Traffic : MonoBehaviour {
                 L = 4.8f; W = 1.9f;
                 B(0, 0, 0.68f, 0, W, 0.76f, L);
                 B(0, 0, 1.69f, -0.15f, 1.72f, 0.06f, 3.0f);
+                B(6, 0, 1.36f, -0.15f, 1.66f, 0.54f, 3.00f);
                 B(2, 0, 1.36f, -0.15f, 1.76f, 0.60f, 3.10f);
                 B(6, 0, 0.45f, L / 2 - 0.02f, W - 0.04f, 0.24f, 0.06f); B(6, 0, 0.45f, -L / 2 + 0.02f, W - 0.04f, 0.24f, 0.06f);
                 Wheels(0.84f, 0.36f, 1.36f, -1.38f); Lights(0.64f, 0.86f, L / 2);
@@ -381,12 +403,14 @@ public class Traffic : MonoBehaviour {
             case Kind.Van:
                 L = 5.0f; W = 1.9f;
                 B(0, 0, 1.12f, 0, W, 1.64f, L);
+                B(6, 0, 1.55f, 0.3f, W - 0.08f, 0.49f, 3.9f);
                 B(2, 0, 1.55f, 0.3f, W + 0.02f, 0.55f, 4.0f);
                 Wheels(0.84f, 0.34f, 1.65f, -1.65f); Lights(0.66f, 0.80f, L / 2);
                 break;
             case Kind.Minibus:   // Hong Kong public light bus: cream body, green or red roof
                 L = 7.0f; W = 2.1f;
                 B(1, 0, 1.20f, 0, W, 1.80f, L);
+                B(6, 0, 1.80f, 0.2f, W - 0.08f, 0.56f, 6.1f);
                 B(2, 0, 1.80f, 0.2f, W + 0.02f, 0.62f, 6.2f);
                 B(0, 0, 2.38f, 0, W - 0.05f, 0.36f, L - 0.2f);
                 Wheels(0.92f, 0.38f, 2.4f, -2.3f); Lights(0.78f, 0.80f, L / 2);
@@ -394,7 +418,9 @@ public class Traffic : MonoBehaviour {
             case Kind.DoubleDecker:
                 L = 12.0f; W = 2.55f;
                 B(0, 0, 2.35f, 0, W, 4.10f, L);
+                B(6, 0, 1.75f, 0.3f, W - 0.08f, 0.89f, 10.7f);
                 B(2, 0, 1.75f, 0.3f, W + 0.02f, 0.95f, 10.8f);
+                B(6, 0, 3.55f, 0.0f, W - 0.08f, 0.89f, 11.1f);
                 B(2, 0, 3.55f, 0.0f, W + 0.02f, 0.95f, 11.2f);
                 B(1, 0, 2.65f, 0, W + 0.03f, 0.28f, L - 0.1f);
                 Wheels(1.12f, 0.5f, 3.6f, -2.6f); Lights(0.95f, 0.85f, L / 2);
@@ -402,6 +428,7 @@ public class Traffic : MonoBehaviour {
             case Kind.Bus:
                 L = 12.0f; W = 2.5f;
                 B(0, 0, 1.75f, 0, W, 2.90f, L);
+                B(6, 0, 2.15f, 0.2f, W - 0.08f, 1.04f, 11.1f);
                 B(2, 0, 2.15f, 0.2f, W + 0.02f, 1.10f, 11.2f);
                 B(1, 0, 0.95f, 0, W + 0.03f, 0.30f, L - 0.1f);
                 Wheels(1.1f, 0.5f, 3.8f, -2.8f); Lights(0.95f, 0.85f, L / 2);
@@ -409,6 +436,7 @@ public class Traffic : MonoBehaviour {
             case Kind.Truck:
                 L = 8.5f; W = 2.45f;
                 B(0, 0, 1.55f, 3.25f, W, 2.30f, 2.0f);
+                B(6, 0, 2.05f, 3.95f, W - 0.25f, 0.74f, 0.45f);
                 B(2, 0, 2.05f, 4.0f, W - 0.15f, 0.80f, 0.55f);
                 B(1, 0, 1.95f, -1.0f, W, 2.90f, 6.3f);
                 B(6, 0, 0.55f, -0.5f, 1.2f, 0.3f, L - 0.4f);
@@ -451,7 +479,8 @@ public class Traffic : MonoBehaviour {
         if (c.rival) {
             c.kind = Kind.GtRival;
             var rm = Models(Kind.Sedan, C(190, 25, 30), C(236, 236, 232), region != 0, region == 0, 0);
-            c.far.sharedMesh = rm.far; c.near.sharedMesh = null;
+            c.far.sharedMesh = rm.far; c.farGlass.sharedMesh = rm.farGlass;
+            c.near.sharedMesh = null; c.nearGlass.sharedMesh = null;
             c.nearR.sharedMaterials = normalMats; c.nearR.SetPropertyBlock(null);
             c.halfLen = 2.43f; c.halfW = 1.02f;
             return;
@@ -483,11 +512,13 @@ public class Traffic : MonoBehaviour {
         bool nev = region == 0 && c.kind != Kind.Truck && rnd.NextDouble() < 0.9;   // Shenzhen: 90% green NEV plates
         var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
+        c.nearGlass.sharedMesh = m.nearGlass; c.farGlass.sharedMesh = m.farGlass;
         bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
         bool hk = c.kind == Kind.Taxi && region != 0 && hkMesh != null;   // every HK taxi wears the Hunyuan model
         c.hkModel = hk;
         if (hk) {
             c.near.sharedMesh = hkMesh;
+            c.nearGlass.sharedMesh = null;   // HK taxi windows are openings with seats in the model
             if (c.hkMats == null) {
                 c.hkMats = new Material[3];
                 for (int i = 0; i < 3; i++) c.hkMats[i] = new Material(hkMats[i]);
@@ -526,18 +557,47 @@ public class Traffic : MonoBehaviour {
         c.halfLen = t.halfLen; c.halfW = t.halfW;
     }
 
-    // the detailed and the simple mesh of a kind in a livery, made on first use
-    (Mesh near, Mesh far) Models(Kind k, Color32 paint, Color32 accent, bool hk, bool nev, int plateVariant) {
+    // the detailed and the simple mesh of a kind in a livery, made on first use,
+    // each split into body + alpha-0.5 glass (lan 2026-12-29)
+    (Mesh near, Mesh far, Mesh nearGlass, Mesh farGlass) Models(Kind k, Color32 paint, Color32 accent, bool hk, bool nev, int plateVariant) {
         long key = ((long)k << 50) | ((long)paint.r << 42) | ((long)paint.g << 34) | ((long)paint.b << 26)
                  | ((long)accent.r << 18) | ((long)accent.g << 10) | ((long)accent.b << 2) | (hk ? 2L : 0L) | (nev ? 1L : 0L) | ((long)plateVariant << 54);
         if (models.TryGetValue(key, out var m)) return m;
-        var near = k == Kind.E6Taxi && e6Mesh != null ? e6Mesh
-            : VehicleModels.Detailed((int)k, paint, accent, hk, nev, plateVariant * 131 + (int)k * 17 + paint.r);
-        var far = SimpleModel(templates[k], (int)k, paint, accent, hk, nev);
+        Mesh near, nearGlass = null;
+        if (k == Kind.E6Taxi && e6Mesh != null) near = e6Mesh;   // its rear glass is its own submesh/material
+        else (near, nearGlass) = SplitGlass(VehicleModels.Detailed((int)k, paint, accent, hk, nev, plateVariant * 131 + (int)k * 17 + paint.r));
+        var (far, farGlass) = SplitGlass(SimpleModel(templates[k], (int)k, paint, accent, hk, nev));
         if (near != e6Mesh) near.UploadMeshData(true);
+        if (nearGlass != null) nearGlass.UploadMeshData(true);
         far.UploadMeshData(true);   // shared and static: no CPU copies
-        models[key] = m = (near, far);
+        if (farGlass != null) farGlass.UploadMeshData(true);
+        models[key] = m = (near, far, nearGlass, farGlass);
         return m;
+    }
+
+    // split a procedural vehicle mesh by the glass marker (uv0.z = -1,
+    // VehicleModels P.Glass): body tris stay on the opaque Vehicle
+    // material, glass tris go to a second mesh on the transparent
+    // alpha-0.5 E6Glass material. Same vertex arrays, subset triangles.
+    static (Mesh body, Mesh glass) SplitGlass(Mesh src) {
+        var uv = new List<Vector4>(); src.GetUVs(0, uv);
+        var tris = src.triangles;
+        var body = new List<int>(tris.Length); var glass = new List<int>();
+        for (int i = 0; i + 2 < tris.Length; i += 3) {
+            bool g = uv[tris[i]].z < -0.5f && uv[tris[i + 1]].z < -0.5f && uv[tris[i + 2]].z < -0.5f;
+            (g ? glass : body).Add(tris[i]); (g ? glass : body).Add(tris[i + 1]); (g ? glass : body).Add(tris[i + 2]);
+        }
+        Mesh Part(List<int> t, string name) {
+            if (t.Count == 0) return null;
+            var mm = new Mesh { name = src.name + name };
+            if (src.vertexCount > 65000) mm.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mm.vertices = src.vertices; mm.normals = src.normals; mm.colors32 = src.colors32;
+            mm.SetUVs(0, uv); mm.triangles = t.ToArray(); mm.bounds = src.bounds;
+            return mm;
+        }
+        var b = Part(body, " body"); var gl = Part(glass, " glass0.5");
+        Destroy(src);
+        return (b, gl);
     }
 
     // the box model (BuildTemplate) in the same colours and surfaces as the detailed one
@@ -555,7 +615,7 @@ public class Traffic : MonoBehaviour {
     }
 
 
-    // e6 interior liner (lan 2026-12-28 dark true glass alpha 0.70): 17
+    // e6 interior liner (dark true glass, alpha 0.5 since 2026-12-29): 17
     // dark boxes (tub, headliner, door/C-pillar linings, rear parcel,
     // rear bench + headrests, front seat backs + headrests) from the
     // Blender trial in workspace/e6-dark-glass, converted to Unity frame
@@ -761,6 +821,7 @@ public class Traffic : MonoBehaviour {
         c.v = c.vWant * 0.8f; c.stopT = 0; c.turnCool = 40f; c.flee = false; c.swerveT = 0; c.darting = false; c.holdT = 0;
         c.live = true; c.detailed = false;
         c.farR.enabled = true; c.nearR.enabled = false;
+        c.farGlassR.enabled = c.farGlass.sharedMesh != null; c.nearGlassR.enabled = false;
         if (c.model != null) c.model.SetActive(false);   // Update switches to the GT100k model inside 150 m
         c.go.SetActive(On);
         Place(c, 0, true);
@@ -1003,7 +1064,9 @@ public class Traffic : MonoBehaviour {
                                   : c.detailed ? away < 95f : away < 80f;
             if (detail != c.detailed) {
                 c.detailed = detail; c.farR.enabled = !detail;
+                c.farGlassR.enabled = !detail && c.farGlass.sharedMesh != null;
                 c.nearR.enabled = detail && !c.rival;
+                c.nearGlassR.enabled = detail && !c.rival && c.nearGlass.sharedMesh != null;
                 if (c.linerR != null) c.linerR.enabled = detail && c.kind == Kind.E6Taxi && e6Mesh != null;
                 if (c.model != null) c.model.SetActive(detail);
             }
