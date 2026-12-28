@@ -195,6 +195,19 @@ public partial class PeakRoadGame {
         return new Vector2(Hud.W / 2f + (w.x - mapCentre.x) * ppm, Hud.H / 2f - (w.y - mapCentre.y) * ppm);
     }
 
+    // tap near a paifang marker selects that group's road anchor, so the
+    // existing 导航/传送 buttons go there (lan 2026-12-29)
+    bool TrySelectLandmark(Vector2 px) {
+        var pt = px / Hud.S;
+        for (int i = 0; i < landmarkGroups.Count; i++) {
+            if (Vector2.Distance(pt, WorldToMapPt(landmarkGroups[i].paifang)) > 26f) continue;
+            mapSel = landmarkGroups[i].road; mapSelOn = true;
+            mapHint = $"牌坊{i + 1} · 点导航或传送去这里";
+            return true;
+        }
+        return false;
+    }
+
     // drag to pan, pinch to zoom, tap to pick a point (buttons go through Tap)
     void MapInput() {
         if (Input.GetKeyDown(KeyCode.Escape)) { SetMapOpen(false); return; }
@@ -218,7 +231,7 @@ public partial class PeakRoadGame {
                     mapCentre -= new Vector2((p.x - mapDragLast.x) / ppm, -(p.y - mapDragLast.y) / ppm);
                     mapDragLast = p;
                 } else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) {
-                    if (Vector2.Distance(p, mapDragStart) < 24f) { mapSel = MapToWorld(p); mapSelOn = true; mapHint = null; }
+                    if (Vector2.Distance(p, mapDragStart) < 24f && !TrySelectLandmark(p)) { mapSel = MapToWorld(p); mapSelOn = true; mapHint = null; }
                     mapFinger = -2;
                 }
             }
@@ -235,7 +248,7 @@ public partial class PeakRoadGame {
                 mapCentre -= new Vector2((p.x - mapDragLast.x) / ppm, -(p.y - mapDragLast.y) / ppm);
                 mapDragLast = p;
             } else if (mapFinger == -1 && Input.GetMouseButtonUp(0)) {
-                if (Vector2.Distance(p, mapDragStart) < 24f) { mapSel = MapToWorld(p); mapSelOn = true; mapHint = null; }
+                if (Vector2.Distance(p, mapDragStart) < 24f && !TrySelectLandmark(p)) { mapSel = MapToWorld(p); mapSelOn = true; mapHint = null; }
                 mapFinger = -2;
             }
         }
@@ -288,6 +301,18 @@ public partial class PeakRoadGame {
             Hud.Disc(dp.x, dp.y, 22f, Color.white);
             Hud.Disc(dp.x, dp.y, 17f, Hud.Red);
             Hud.Disc(dp.x, dp.y, 7f, Color.white);
+        }
+        // the 12 paifang/pavilion groups (lan 2026-12-29): gold 牌 markers,
+        // pavilion a smaller dot behind; tap one to select its road anchor
+        for (int i = 0; i < landmarkGroups.Count; i++) {
+            var pp = WorldToMapPt(landmarkGroups[i].paifang);
+            if (pp.x < -30 || pp.x > Hud.W + 30 || pp.y < -30 || pp.y > Hud.H + 30) continue;
+            var pv = WorldToMapPt(landmarkGroups[i].pavilion);
+            Hud.Disc(pv.x, pv.y, 9f, Color.white);
+            Hud.Disc(pv.x, pv.y, 6f, Hud.Green);
+            Hud.Disc(pp.x, pp.y, 24f, Color.white);
+            Hud.Disc(pp.x, pp.y, 19f, Hud.Yellow);
+            Hud.Text(pp.x, pp.y + 4.5f, "牌", Hud.Cjk, 11f, new Color(0.25f, 0.16f, 0.02f), 0);
         }
         if (mapSelOn) {
             var sp = WorldToMapPt(mapSel);

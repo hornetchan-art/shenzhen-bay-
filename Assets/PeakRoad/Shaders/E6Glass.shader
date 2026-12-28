@@ -8,6 +8,8 @@ Shader "PeakRoad/E6Glass" {
     Properties {
         _BaseColor ("Tint (a = face-on opacity)", Color) = (0.012, 0.018, 0.024, 0.50)
         _Smoothness ("Smoothness", Range(0, 1)) = 0.96
+        _ReflTint ("Reflection tint", Color) = (1, 1, 1, 1)
+        _ReflScale ("Reflection scale", Range(0, 1)) = 1
     }
     SubShader {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent+10" "RenderPipeline" = "UniversalPipeline" "IgnoreProjector" = "True" }
@@ -26,6 +28,8 @@ Shader "PeakRoad/E6Glass" {
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Smoothness;
+                half4 _ReflTint;
+                half _ReflScale;
             CBUFFER_END
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half fog : TEXCOORD2; };
@@ -50,7 +54,7 @@ Shader "PeakRoad/E6Glass" {
                 half3 h = SafeNormalize(light.direction + view);
                 half spec = pow(saturate(dot(n, h)), 400) * 6;
                 half3 col = _BaseColor.rgb * a * (SampleSH(n) + light.color * saturate(dot(n, light.direction)))
-                          + refl * (0.02 + 0.33 * fresnel) + light.color * spec * 0.4;
+                          + refl * _ReflTint.rgb * _ReflScale * (0.02 + 0.33 * fresnel) + light.color * _ReflTint.rgb * spec * 0.4 * _ReflScale;
                 return half4(MixFog(col, i.fog), a);
             }
             ENDHLSL

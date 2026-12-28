@@ -15,6 +15,11 @@ public partial class PeakRoadGame {
     // solid circles for the new landmarks: centre (world xz), radius, base/top y
     readonly List<(Vector2 c, float r, float y0, float y1)> landmarkObstacles =
         new List<(Vector2, float, float, float)>();
+    // the 12 paifang/pavilion groups for the fullscreen map markers
+    // (lan 2026-12-29: 地图上标出12组牌坊位置): paifang centre, pavilion
+    // centre, and the road anchor a tap navigates/teleports to
+    readonly List<(Vector2 paifang, Vector2 pavilion, Vector2 road)> landmarkGroups =
+        new List<(Vector2, Vector2, Vector2)>();
 
     void BuildChineseLandmarks() {
         if (world == null || worldRoot == null) return;
@@ -90,6 +95,7 @@ public partial class PeakRoadGame {
             if (!Empty(paifangC, 27f, 7f) || !Empty(pavilionC, 4.5f, 4.5f)) continue;
             if (gMax - gMin > 3.5f) continue;
             placed.Add(mid); groups++;
+            landmarkGroups.Add((paifangC, pavilionC, anchor));
             // holder +Z points away from the road (FBX front, nailong side, is -Z),
             // so both faces look at the road; width axis runs along the line
             float yaw = Mathf.Atan2(away.x, away.y) * Mathf.Rad2Deg;

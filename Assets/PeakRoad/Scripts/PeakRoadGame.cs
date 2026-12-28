@@ -1014,10 +1014,18 @@ public partial class PeakRoadGame : MonoBehaviour {
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
         var glassMat = Urp.E6Glass();   // Cull Off fresnel glass (see above)
         glassMat.name = holderName + "Glass";
+        // silver-blue, not white (lan 2026-12-29: 游戏里都是白的跟渲染
+        // 不一样): the Blender render is silver-blue glass; in game the
+        // untinted sky reflection + white specular washed it to white, so
+        // the base goes silver-blue and the reflection/specular are
+        // tinted the same way and scaled down. Alpha stays 0.5.
         if (glassMat.HasProperty("_BaseColor"))
             glassMat.SetColor("_BaseColor", holderName == "HKCEC"
-                ? new Color(0.08f, 0.19f, 0.28f, 0.50f)    // build-script tints
-                : new Color(0.10f, 0.20f, 0.32f, 0.50f));
+                ? new Color(0.30f, 0.44f, 0.56f, 0.50f)
+                : new Color(0.34f, 0.48f, 0.62f, 0.50f));
+        if (glassMat.HasProperty("_ReflTint"))
+            glassMat.SetColor("_ReflTint", new Color(0.55f, 0.68f, 0.85f, 1f));
+        if (glassMat.HasProperty("_ReflScale")) glassMat.SetFloat("_ReflScale", 0.55f);
         if (glassMat.HasProperty("_Smoothness")) glassMat.SetFloat("_Smoothness", 0.96f);
         var matCache = new System.Collections.Generic.Dictionary<string, Material>();
         foreach (var r in rends) {
