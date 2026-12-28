@@ -8,7 +8,7 @@ using UnityEngine;
 // player), stop for a while after being hit, and are moved ahead of the player again once they
 // are far away. Kinematic on the road polylines, no physics. Each vehicle is one mesh with its
 // colours and surfaces per vertex (PeakRoad/Vehicle): the detailed model (VehicleModels: rounded
-// body, cabin with window openings cut out (no glass on traffic cars, lan 2026-12-28), wheels
+// body, glasshouse with original black glass (lan 2026-12-28: 程序车回到最初的黑色玻璃), wheels
 // with rims, lights, plates, Hong Kong liveries) within ~80 m of the
 // player, a simple box model beyond; one draw call per vehicle. The meshes are shared by every
 // vehicle of the same kind and livery.
@@ -252,18 +252,9 @@ public class Traffic : MonoBehaviour {
             foreach (var col in rival.model.GetComponentsInChildren<Collider>()) Destroy(col);
             foreach (var tr in rival.model.GetComponentsInChildren<Transform>()) tr.gameObject.layer = Urp.NoReflectLayer;
             var paint = CarChoice.ApplyMaterials(rival.model, 3);
-            // no glass on traffic cars (lan 2026-12-28): the rival's glass
-            // slot becomes dark matte interior instead of transparent
-            // CarGlass (player GT100k keeps its glass - this instance only)
-            foreach (var r in rival.model.GetComponentsInChildren<Renderer>()) {
-                var ms = r.sharedMaterials; bool changed = false;
-                for (int i = 0; i < ms.Length; i++)
-                    if (ms[i] != null && ms[i].shader != null && ms[i].shader.name == "PeakRoad/CarGlass") {
-                        ms[i] = Urp.Lit(new Color(0.012f, 0.014f, 0.016f), 0f, 0.12f);
-                        ms[i].name = "rival_window_opening"; changed = true;
-                    }
-                if (changed) r.sharedMaterials = ms;
-            }
+            // rival glass stays the original CarGlass black glass
+            // (lan 2026-12-28: 对手车用回原来的玻璃, no Sculta thin-shell
+            // transparent version, do not change this car's glass)
             rival.wheelMats = CarChoice.WheelMaterials(rival.model);
             if (paint != null && paint.HasProperty("_PaintAmount")) {   // race red, distinct from the player
                 paint.SetFloat("_PaintAmount", 1f);
