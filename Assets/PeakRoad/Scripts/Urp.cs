@@ -61,6 +61,10 @@ public static class Urp {
     // The Henderson transparent glass shell: alpha 0.06 face-on, fresnel to 0.88
     public static Material HendersonGlass() => new Material(Template("HendersonGlass", "PeakRoad/HendersonGlass"));
 
+    // Shenzhen e6 rear dark true glass (lan 2026-12-28: 0.7 now): alpha
+    // 0.70 face-on, fresnel to 1.0, Cull Off single-sided shell
+    public static Material E6Glass() => new Material(Template("E6Glass", "PeakRoad/E6Glass"));
+
     // inside tunnels: lit by the tunnel lamps only (PeakRoad/Tunnel); texture on mesh UVs (null: white)
     public static Material Tunnel(Texture tex, float gloss) {
         var m = new Material(Template("Tunnel", "PeakRoad/Tunnel")) { name = "tunnel" };

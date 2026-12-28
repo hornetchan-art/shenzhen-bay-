@@ -26,7 +26,7 @@ public class Traffic : MonoBehaviour {
     class Template { public Vector3[] v, n; public int[] t; public byte[] part; public float halfLen, halfW; }
 
     class Car {
-        public GameObject go; public MeshFilter near, far; public MeshRenderer nearR, farR; public bool detailed;
+        public GameObject go; public MeshFilter near, far; public MeshRenderer nearR, farR, linerR; public bool detailed;
         public Kind kind;
         public int road, seg, dir;
         public float u;                     // metres along the current segment from its first point
@@ -78,7 +78,7 @@ public class Traffic : MonoBehaviour {
     readonly System.Random rnd = new System.Random(11);
     readonly Dictionary<long, (Mesh near, Mesh far)> models = new Dictionary<long, (Mesh, Mesh)>();
     Material mat;
-    Mesh e6Mesh; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
+    Mesh e6Mesh, e6LinerMesh; Material e6LinerMat; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     Mesh hkMesh; Material[] hkMats;   // Hong Kong red taxi near model; 3 part submeshes (body/wheelF/wheelR)
     Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
@@ -160,6 +160,10 @@ public class Traffic : MonoBehaviour {
         // e6 = body, rear glass, rear wheels, front wheels, plates (checked in the fix123 IPA)
         int[] e6Part = { 0, 3, 2, 1, 4 };
         for (int i = 0; i < 5; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, e6Part[i], e6Unit);
+        e6Mats[1] = Urp.E6Glass();   // submesh 1 = part 3 rear glass: dark true glass alpha 0.70 (lan 2026-12-28)
+        e6LinerMesh = BuildE6Liner();
+        e6LinerMat = Urp.Lit(new Color(0.030f, 0.035f, 0.045f), 0f, 0.1f);
+        e6LinerMat.name = "e6 interior liner";
         e6Plates = new Texture2D[4];
         for (int i = 0; i < 4; i++) e6Plates[i] = Resources.Load<Texture2D>("e6_plate_" + i);
         normalMats = new[] { mat };
@@ -224,6 +228,10 @@ public class Traffic : MonoBehaviour {
             }
             (car.near, car.nearR) = Child("detailed");
             (car.far, car.farR) = Child("simple");
+            var (linerF, linerR) = Child("e6liner");
+            linerF.sharedMesh = e6LinerMesh; linerR.sharedMaterial = e6LinerMat;
+            linerR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            linerR.enabled = false; car.linerR = linerR;
             car.nearR.enabled = false;
             car.go.SetActive(false);
             cars.Add(car);
@@ -518,6 +526,7 @@ public class Traffic : MonoBehaviour {
             if (plate != null) c.e6Mats[4].SetTexture("_PlateMap", plate);
         }
         c.nearR.sharedMaterials = e6 ? c.e6Mats : hk ? c.hkMats : normalMats;
+        if (c.linerR != null) c.linerR.enabled = false;
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
         c.nearR.SetPropertyBlock(null);
         c.near.transform.localPosition = e6 ? e6Pos : hk ? hkPos : Vector3.zero;
@@ -550,6 +559,56 @@ public class Traffic : MonoBehaviour {
         for (int i = 0; i < cols.Length; i++) { int p = (int)SimpleParts[t.part[i]]; cols[i] = col[p]; su.Add(surf[p]); }
         var m = new Mesh { name = "traffic simple " + kind };
         m.vertices = t.v; m.normals = t.n; m.colors32 = cols; m.SetUVs(0, su); m.triangles = t.t;
+        m.RecalculateBounds();
+        return m;
+    }
+
+
+    // e6 interior liner (lan 2026-12-28 dark true glass alpha 0.70): 17
+    // dark boxes (tub, headliner, door/C-pillar linings, rear parcel,
+    // rear bench + headrests, front seat backs + headrests) from the
+    // Blender trial in workspace/e6-dark-glass, converted to Unity frame
+    // (x width, y up, z front+; Blender y rear+ -> z=-y). One shared
+    // 204-tri mesh, opaque, drawn only with the detailed e6 so the
+    // transparent rear glass never shows a hollow shell.
+    static Mesh BuildE6Liner() {
+        var boxes = new List<(Vector3 c, Vector3 s, float rx)>();
+        void B(float x, float y, float z, float sx, float sy, float sz, float rx = 0f) =>
+            boxes.Add((new Vector3(x, z, -y), new Vector3(sx, sz, sy), -rx));
+        B(0, 0.75f, 0.50f, 1.40f, 1.85f, 0.16f);
+        B(0, 0.70f, 1.335f, 1.16f, 1.30f, 0.04f);
+        foreach (float sg in new[] { -1f, 1f }) {
+            B(sg * 0.71f, 0.75f, 0.79f, 0.05f, 1.70f, 0.46f);
+            B(sg * 0.60f, 1.48f, 1.10f, 0.06f, 0.34f, 0.36f, 18f);
+            B(sg * 0.34f, 0.58f, 0.64f, 0.64f, 0.52f, 0.14f);
+            B(sg * 0.34f, 0.90f, 0.94f, 0.64f, 0.16f, 0.58f, 10f);
+            B(sg * 0.34f, 0.99f, 1.29f, 0.30f, 0.11f, 0.17f);
+            B(sg * 0.36f, 0.02f, 0.93f, 0.56f, 0.16f, 0.66f, 8f);
+            B(sg * 0.36f, 0.10f, 1.32f, 0.28f, 0.11f, 0.16f);
+        }
+        B(0, 1.28f, 0.86f, 1.24f, 0.75f, 0.10f, -6f);
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>();
+        var faces = new[] {
+            (Vector3.right, Vector3.up), (Vector3.left, Vector3.up),
+            (Vector3.up, Vector3.forward), (Vector3.down, Vector3.forward),
+            (Vector3.forward, Vector3.up), (Vector3.back, Vector3.up) };
+        foreach (var (c, s, rx) in boxes) {
+            var rot = Quaternion.Euler(rx, 0, 0);
+            foreach (var (fn, up) in faces) {
+                var right = Vector3.Cross(up, fn);
+                var fc = c + Vector3.Scale(fn, s * 0.5f);
+                var hu = Vector3.Scale(up, s * 0.5f);
+                var hr = Vector3.Scale(right, s * 0.5f);
+                int b0 = v.Count;
+                foreach (var (a, b) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) }) {
+                    v.Add(c + rot * (fc - c + hr * a + hu * b));
+                    n.Add(rot * fn);
+                }
+                t.AddRange(new[] { b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3 });
+            }
+        }
+        var m = new Mesh { name = "e6 interior liner" };
+        m.vertices = v.ToArray(); m.normals = n.ToArray(); m.triangles = t.ToArray();
         m.RecalculateBounds();
         return m;
     }
@@ -954,6 +1013,7 @@ public class Traffic : MonoBehaviour {
             if (detail != c.detailed) {
                 c.detailed = detail; c.farR.enabled = !detail;
                 c.nearR.enabled = detail && !c.rival;
+                if (c.linerR != null) c.linerR.enabled = detail && c.kind == Kind.E6Taxi && e6Mesh != null;
                 if (c.model != null) c.model.SetActive(detail);
             }
             if (c.rival && c.wheelMats != null && c.wheelMats.Count > 0) {
