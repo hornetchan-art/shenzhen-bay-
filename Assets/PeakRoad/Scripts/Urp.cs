@@ -77,10 +77,21 @@ public static class Urp {
     // wheels rotated in the vertex shader by _WheelAngle (Traffic
     // property block). The FBX geometry is baked in Unity frame (front +z);
     // unitScale from the imported bounds matches mesh-local units.
-    public static Material E6Taxi(Texture tex, int part, float unitScale) {
-        var m = new Material(Template("E6Taxi", "PeakRoad/E6Taxi")) { name = "e6 taxi part " + part };
+    public static Material E6Taxi(Texture tex, int part, float unitScale) =>
+        TaxiModel(tex, part, unitScale, 1.3826f, 1.3640f, 0.3402f, 0.3424f, "e6 taxi part ");
+
+    // same shader for the Hong Kong red taxi near model (3 submeshes:
+    // body/wheelF/wheelR; its own measured axles/hub, lan 2026-12-28)
+    public static Material HkTaxi(Texture tex, int part, float unitScale) =>
+        TaxiModel(tex, part, unitScale, 1.4527f, 1.2447f, 0.2878f, 0.2878f, "hk taxi part ");
+
+    static Material TaxiModel(Texture tex, int part, float unitScale,
+                              float axleF, float axleR, float hubF, float hubR, string name) {
+        var m = new Material(Template("E6Taxi", "PeakRoad/E6Taxi")) { name = name + part };
         if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
         m.SetFloat("_Part", part); m.SetFloat("_UnitScale", unitScale);
+        m.SetFloat("_AxleF", axleF); m.SetFloat("_AxleR", axleR);
+        m.SetFloat("_HubF", hubF); m.SetFloat("_HubR", hubR);
         return m;
     }
 

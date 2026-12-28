@@ -36,6 +36,8 @@ public class Traffic : MonoBehaviour {
         public bool live;
         public float wheelAngle;            // e6 near model wheel rotation (shader)
         public Material[] e6Mats;           // per-car clones: angle set directly, no property block
+        public Material[] hkMats;           // Hong Kong red taxi near model clones (3 parts)
+        public bool hkModel;                // this spawn wears the HK taxi model (urban red taxi)
         public bool rival, flee;            // GT100k opponent: flees + swerves when approached
         public float swerveT, baseLat, cruiseV;
         public bool darting; public float holdT; public int lastDart;   // intermittent weave: dart, hold straight, dart
@@ -77,6 +79,8 @@ public class Traffic : MonoBehaviour {
     Material mat;
     Mesh e6Mesh; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
+    Mesh hkMesh; Material[] hkMats;   // Hong Kong red taxi near model; 3 part submeshes (body/wheelF/wheelR)
+    Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
     const float SpawnCell = 128f;
 
     static long Pack(int road, int idx) => ((long)road << 32) | (uint)idx;
@@ -153,6 +157,28 @@ public class Traffic : MonoBehaviour {
         e6Plates = new Texture2D[4];
         for (int i = 0; i < 4; i++) e6Plates[i] = Resources.Load<Texture2D>("e6_plate_" + i);
         normalMats = new[] { mat };
+        // Hong Kong red taxi near model (lan 2026-12-28, B-badge three-views
+        // -> Hunyuan low topology/UV/texture, 15,155 faces, 4.50 x 1.84 x
+        // 1.62 m baked in Unity frame front +z, wheels separate shells
+        // split body/wheelF/wheelR): urban (region 1) red taxis wear it
+        // within the detailed radius; New Territories green taxis and the
+        // far model stay procedural. Same loading pattern as the e6.
+        var hkGo = Resources.Load<GameObject>("hk_taxi_car");
+        var hkTex = Resources.Load<Texture2D>("hk_taxi_tex");
+        if (hkGo != null) {
+            var mf = hkGo.GetComponentInChildren<MeshFilter>();
+            if (mf != null) {
+                hkMesh = mf.sharedMesh;
+                hkPos = hkGo.transform.InverseTransformPoint(mf.transform.position);
+                hkRot = Quaternion.Inverse(hkGo.transform.rotation) * mf.transform.rotation;
+                hkScale = mf.transform.lossyScale;
+            }
+        }
+        float hkUnit = 1f;
+        if (hkMesh != null) hkUnit = hkMesh.bounds.size.z / 4.50f > 10f ? 100f : 1f;
+        hkMats = new Material[3];
+        for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, i, hkUnit);
+        Debug.Log($"Traffic: hk taxi FBX mesh {(hkMesh != null ? hkMesh.subMeshCount + " submeshes bounds " + hkMesh.bounds.size + " unit " + hkUnit.ToString("0.###") : "MISSING")}, tex {(hkTex != null ? "ok" : "MISSING")}");
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
@@ -255,6 +281,13 @@ public class Traffic : MonoBehaviour {
     public string ProbeE6(out bool ok) {
         ok = e6Mesh != null && e6Mats != null && e6Mesh.subMeshCount == 5;
         return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
+    }
+
+    // smoke probe: Hong Kong taxi near model loaded (body/wheelF/wheelR)
+    public string ProbeHkTaxi(out bool ok) {
+        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 3;
+        int tris = 0; if (hkMesh != null) for (int i = 0; i < hkMesh.subMeshCount; i++) tris += (int)(hkMesh.GetIndexCount(i) / 3);
+        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
     }
 
     // smoke probe: GT100k rival present with its model
@@ -430,6 +463,15 @@ public class Traffic : MonoBehaviour {
         var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
+        bool hk = c.kind == Kind.Taxi && region == 1 && hkMesh != null;   // urban red taxi wears the Hunyuan model
+        c.hkModel = hk;
+        if (hk) {
+            c.near.sharedMesh = hkMesh;
+            if (c.hkMats == null) {
+                c.hkMats = new Material[3];
+                for (int i = 0; i < 3; i++) c.hkMats[i] = new Material(hkMats[i]);
+            }
+        }
         if (e6 && c.e6Mats == null) {
             // per-car material clones, angle set on the materials like the
             // player cars. The old shared materials + MaterialPropertyBlock
@@ -443,12 +485,12 @@ public class Traffic : MonoBehaviour {
             var plate = e6Plates[rnd.Next(4)];
             if (plate != null) c.e6Mats[4].SetTexture("_PlateMap", plate);
         }
-        c.nearR.sharedMaterials = e6 ? c.e6Mats : normalMats;
+        c.nearR.sharedMaterials = e6 ? c.e6Mats : hk ? c.hkMats : normalMats;
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
         c.nearR.SetPropertyBlock(null);
-        c.near.transform.localPosition = e6 ? e6Pos : Vector3.zero;
-        c.near.transform.localRotation = e6 ? e6Rot : Quaternion.identity;
-        c.near.transform.localScale = e6 ? e6Scale : Vector3.one;
+        c.near.transform.localPosition = e6 ? e6Pos : hk ? hkPos : Vector3.zero;
+        c.near.transform.localRotation = e6 ? e6Rot : hk ? hkRot : Quaternion.identity;
+        c.near.transform.localScale = e6 ? e6Scale : hk ? hkScale : Vector3.one;
         c.halfLen = t.halfLen; c.halfW = t.halfW;
     }
 
@@ -833,6 +875,14 @@ public class Traffic : MonoBehaviour {
                 if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
                 c.e6Mats[1].SetFloat("_WheelAngle", c.wheelAngle);
                 c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);
+            }
+            if (detail && c.hkModel && c.hkMats != null) {
+                // Hong Kong taxi wheels: true rolling angle, no clamp (as e6);
+                // measured tyre radius ~0.30 m
+                c.wheelAngle += c.v / 0.30f * dt;
+                if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
+                c.hkMats[1].SetFloat("_WheelAngle", c.wheelAngle);
+                c.hkMats[2].SetFloat("_WheelAngle", c.wheelAngle);
             }
             float behind = -Vector2.Dot(new Vector2(c.pos.x, c.pos.z) - p2, pf);
             if (!ok || away > 1700f || (c.rival && behind > 220f) || (!c.rival && i >= cap && away > 400f)) {

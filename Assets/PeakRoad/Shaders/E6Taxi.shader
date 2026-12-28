@@ -17,6 +17,10 @@ Shader "PeakRoad/E6Taxi" {
         _WheelAngle ("Wheel angle", Float) = 0
         _Part ("Part 0 body 1 wheelF 2 wheelR 3 glass 4 plate", Float) = 0
         _UnitScale ("Mesh local units per metre", Float) = 1
+        _AxleF ("Front axle |z| m", Float) = 1.3826
+        _AxleR ("Rear axle |z| m", Float) = 1.3640
+        _HubF ("Front hub height m", Float) = 0.3402
+        _HubR ("Rear hub height m", Float) = 0.3424
         _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.92
     }
     SubShader {
@@ -32,6 +36,7 @@ Shader "PeakRoad/E6Taxi" {
             float _WheelAngle;
             float _Part;
             float _UnitScale;
+            float _AxleF; float _AxleR; float _HubF; float _HubR;
             half _ClearCoatSmoothness;
         CBUFFER_END
         struct Attributes {
@@ -56,8 +61,10 @@ Shader "PeakRoad/E6Taxi" {
             // part, sign from the vertex side: the pivot is exact whichever
             // way the FBX import orients z (fix115 took both from the side,
             // which put each pivot ~2 cm off its hub - a visible wobble).
-            float axleZ = (pos.z > 0 ? 1.0 : -1.0) * (_Part < 1.5 ? 1.3826 : 1.3640) * _UnitScale;
-            float h = (_Part < 1.5 ? 0.3402 : 0.3424) * _UnitScale;
+            // axle magnitudes are per-model uniforms (e6 defaults above;
+            // Hong Kong taxi sets its own measured 1.4527/1.2447, hub 0.2878)
+            float axleZ = (pos.z > 0 ? 1.0 : -1.0) * (_Part < 1.5 ? _AxleF : _AxleR) * _UnitScale;
+            float h = (_Part < 1.5 ? _HubF : _HubR) * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
             // rolling forward (+z): top of tyre moves +z, rotation about +x
             float2 d = float2(pos.y - h, pos.z - axleZ);
