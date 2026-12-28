@@ -1,10 +1,10 @@
-// Shenzhen taxi near model (Hunyuan 500k high -> topology/UV/texture low,
-// 28,127 faces): one mesh, five material submeshes (0 body, 1 front
-// wheels, 2 rear wheels, 3 rear glass, 4 plates; _Part per material,
-// set by Traffic). Glass is ONLY the rear window + rear side windows
-// (lan 2026-12-27 evening: 后车窗/后排车窗换玻璃) as dark fake glass;
-// the windscreen and front side windows keep the generated texture (he
-// rejected fitted panels there). Plates are added quads with a Shenzhen
+// Taxi near models (Shenzhen e6 Hunyuan low 27,478 faces; Hong Kong taxi
+// 15,155 faces): one mesh, material submeshes (0 body, 1 front wheels,
+// 2 rear wheels, 4 plates; _Part per material, set by Traffic). No glass
+// (lan 2026-12-28: traffic glass all cut out): both models' windows are
+// openings with interior - the e6's solid rear glass faces are deleted
+// from the FBX, the Hong Kong model's windows were already openings.
+// Plates are added quads with a Shenzhen
 // NEV green plate texture (the generated texture plates were blank). Wheel
 // vertices rotate in the vertex shader around their axle by
 // _WheelAngle (per-car MaterialPropertyBlock from Traffic, angle += speed / radius * dt),
@@ -15,7 +15,7 @@ Shader "PeakRoad/E6Taxi" {
         _BaseMap ("Livery", 2D) = "white" {}
         _PlateMap ("Plate", 2D) = "white" {}
         _WheelAngle ("Wheel angle", Float) = 0
-        _Part ("Part 0 body 1 wheelF 2 wheelR 3 glass 4 plate", Float) = 0
+        _Part ("Part 0 body 1 wheelF 2 wheelR 4 plate", Float) = 0
         _UnitScale ("Mesh local units per metre", Float) = 1
         _AxleF ("Front axle |z| m", Float) = 1.3826
         _AxleR ("Rear axle |z| m", Float) = 1.3640
@@ -83,7 +83,7 @@ Shader "PeakRoad/E6Taxi" {
         Pass {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
-            Cull Off   // window faces are single-sided shell: backface culling read as transparent holes on device (lan 2026-12-28)
+            Cull Off   // window openings show the single-sided interior shell; backface culling would see through the car
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex vert
@@ -127,7 +127,7 @@ Shader "PeakRoad/E6Taxi" {
                     // other-colour HK taxis use this model too): recolour
                     // only the saturated red paint texels (measured on
                     // hk_taxi_tex: paint is r >> g+b, ~25% of the atlas;
-                    // silver roof, glass, yellow plate, lights and TAXI
+                    // silver roof, interior, yellow plate, lights and TAXI
                     // lettering are near-neutral or yellow and stay).
                     // Shading survives via texel luminance over the red
                     // paint's mean luminance 0.164 (linear, measured).
@@ -144,12 +144,6 @@ Shader "PeakRoad/E6Taxi" {
                 if (_Part > 3.5) {          // plate quad: NEV green plate texture
                     s.albedo = SAMPLE_TEXTURE2D(_PlateMap, sampler_PlateMap, i.uv).rgb;
                     s.smoothness = 0.5; s.metallic = 0.0; s.clearCoatMask = 0;
-                } else if (_Part > 2.5) {   // rear glass: solid dark, NOT transparent
-                    // fix117's sky fresnel + clear coat read as see-through
-                    // glass on device (lan 2026-12-28: 后面透明玻璃？) - plain
-                    // near-black opaque now, no sky lerp, no clear coat
-                    s.albedo = half3(0.015, 0.02, 0.025);
-                    s.smoothness = 0.35; s.metallic = 0.0; s.clearCoatMask = 0;
                 }
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;
