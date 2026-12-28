@@ -194,15 +194,14 @@ public class SmokeTest : MonoBehaviour {
         int pRends = pFbx != null ? pFbx.GetComponentsInChildren<Renderer>(true).Length : 0;
         detail += $" pinganFbx={pFbx != null} pinganRenderers={pRends}";
         cars &= pFbx != null && pRends > 0;
-        // Chinese landmarks FBX must load (paifang/pavilion/lantern, lan 2026-12-28)
+        // Chinese landmarks FBX must load (paifang/pavilion, lan 2026-12-28;
+        // lanterns removed same day)
         var pfFbx = Resources.Load<GameObject>("paifang_gate");
         var pvFbx = Resources.Load<GameObject>("pavilion");
-        var lnFbx = Resources.Load<GameObject>("lantern");
-        bool chinese = pfFbx != null && pvFbx != null && lnFbx != null
+        bool chinese = pfFbx != null && pvFbx != null
             && pfFbx.GetComponentsInChildren<Renderer>(true).Length > 0
-            && pvFbx.GetComponentsInChildren<Renderer>(true).Length > 0
-            && lnFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
-        detail += $" paifangFbx={pfFbx != null} pavilionFbx={pvFbx != null} lanternFbx={lnFbx != null}";
+            && pvFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
+        detail += $" paifangFbx={pfFbx != null} pavilionFbx={pvFbx != null}";
         cars &= chinese;
         // ICC / HKCEC glass landmark FBX must load (lan 2026-12-28)
         var iccFbx = Resources.Load<GameObject>("icc_tower");

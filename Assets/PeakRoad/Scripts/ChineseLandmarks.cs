@@ -1,15 +1,16 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Chinese landmarks (lan 2026-12-28): paifang gate (奶蛙 + 湾速 plaque),
-// hexagonal pavilion and red lanterns scattered on empty land beside roads.
-// Placement rule, lan's words: 牌坊和凉亭在一条直线上, 距离和他们到马路边的
-// 距离相等, 随机分布在空地上. Each group: the line runs parallel to the road,
-// both centres sit D metres from the road edge, and the paifang-pavilion
-// spacing is also D. Fixed seed, so the scatter is reproducible. Assets are
-// Sculta-rough -> Blender-refined, decimated and merged by material offline
-// (paifang 37,036 -> 13,984 tris, pavilion 20,624 -> 9,497, lantern
-// 13,428 -> 6,992; lantern instances share the one prefab mesh).
+// Chinese landmarks (lan 2026-12-28): paifang gate (奶蛙 + 湾速 plaque) and
+// hexagonal pavilion scattered on empty land beside roads. Placement rule,
+// lan's words: 牌坊和凉亭在一条直线上, 距离和他们到马路边的距离相等,
+// 随机分布在空地上; then 牌坊后面是凉亭, 先把灯笼去掉. Each group: the
+// line runs perpendicular to the road - paifang in front, its centre D
+// metres from the road edge, pavilion behind it a further D metres (the
+// paifang-pavilion spacing equals the road-edge distance), no lanterns.
+// Fixed seed, so the scatter is reproducible. Assets are Sculta-rough ->
+// Blender-refined, decimated and merged by material offline (paifang
+// 37,036 -> 13,984 tris, pavilion 20,624 -> 9,497).
 public partial class PeakRoadGame {
     // solid circles for the new landmarks: centre (world xz), radius, base/top y
     readonly List<(Vector2 c, float r, float y0, float y1)> landmarkObstacles =
@@ -19,9 +20,8 @@ public partial class PeakRoadGame {
         if (world == null || worldRoot == null) return;
         var paifang = Resources.Load<GameObject>("paifang_gate");
         var pavilion = Resources.Load<GameObject>("pavilion");
-        var lantern = Resources.Load<GameObject>("lantern");
-        if (paifang == null || pavilion == null || lantern == null) {
-            Debug.LogWarning("ChineseLandmarks: FBX missing (paifang_gate/pavilion/lantern)");
+        if (paifang == null || pavilion == null) {
+            Debug.LogWarning("ChineseLandmarks: FBX missing (paifang_gate/pavilion)");
             return;
         }
         var rnd = new System.Random(20261228);
@@ -44,7 +44,7 @@ public partial class PeakRoadGame {
         }
         var placed = new List<Vector2>();
         const int WantGroups = 12;
-        int groups = 0, lanterns = 0, tries = 0;
+        int groups = 0, tries = 0;
         foreach (var (ri, idx) in cand) {
             if (groups >= WantGroups || tries > 4000) break;
             tries++;
@@ -59,10 +59,11 @@ public partial class PeakRoadGame {
             float side = rnd.NextDouble() < 0.5 ? -1f : 1f;
             var away = new Vector2(-dir.y, dir.x) * side;      // from road to the land
             float d = 38f + (float)rnd.NextDouble() * 27f;     // centre to road edge
-            var mid = anchor + away * (half + d);
-            bool flip = rnd.NextDouble() < 0.5;
-            var paifangC = mid + dir * (flip ? d / 2f : -d / 2f);
-            var pavilionC = mid + dir * (flip ? -d / 2f : d / 2f);
+            // paifang in front (centre d from the road edge), pavilion
+            // behind it on the same perpendicular line, spacing also d
+            var paifangC = anchor + away * (half + d);
+            var pavilionC = anchor + away * (half + 2f * d);
+            var mid = anchor + away * (half + 1.5f * d);
             bool far = true;
             foreach (var p in placed) if ((p - mid).sqrMagnitude < 350f * 350f) { far = false; break; }
             if (!far) continue;
@@ -115,25 +116,6 @@ public partial class PeakRoadGame {
             var pv = Place(pavilion, "Pavilion", pavilionC, 0.15f);
             pf.transform.SetParent(group.transform, true);
             pv.transform.SetParent(group.transform, true);
-            // lanterns: four under the paifang front beam, four at the pavilion
-            // eaves; one shared prefab mesh, origin at the hanging point
-            void Lantern(Vector2 c, float lx, float lz, float topY) {
-                var p = Local(c, lx, lz);
-                var holder = new GameObject("Lantern");
-                holder.transform.SetParent(group.transform, false);
-                holder.transform.localPosition =
-                    new Vector3(p.x, world.Ground(c) + topY, p.y);
-                holder.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-                var inst = Instantiate(lantern);
-                inst.transform.SetParent(holder.transform, false);
-                foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-                foreach (var rend in inst.GetComponentsInChildren<Renderer>())
-                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                lanterns++;
-            }
-            foreach (float lx in new[] { -20f, -8f, 8f, 20f }) Lantern(paifangC, lx, -5f, 15f);
-            foreach (float lx in new[] { -3f, 3f })
-            foreach (float lz in new[] { -3f, 3f }) Lantern(pavilionC, lx, lz, 5.4f);
             world.CullChunk(mid, 600f, group);
             // collision: paifang columns + nailong pair (clear span between the
             // inner columns stays open), pavilion base + columns
@@ -147,7 +129,7 @@ public partial class PeakRoadGame {
                       $"D {d:0.0} m (spacing = road-edge distance) paifang {paifangC.x:0},{paifangC.y:0} " +
                       $"pavilion {pavilionC.x:0},{pavilionC.y:0} ground {gMin:0.0}..{gMax:0.0}");
         }
-        Debug.Log($"ChineseLandmarks: {groups} groups, {lanterns} lanterns, " +
+        Debug.Log($"ChineseLandmarks: {groups} groups, no lanterns, " +
                   $"{landmarkObstacles.Count} obstacle circles from {tries} tries");
     }
 
