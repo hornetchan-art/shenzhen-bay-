@@ -16,7 +16,7 @@ public partial class PeakRoadGame {
     Rect bMap, bMapClose, bMapGo, bMapCar, bMapNav, bMapNavCancel, bNavCancel, bMapZoomIn, bMapZoomOut;
     NavRoute nav; bool navOn, navPlanning; Vector2 navDest; Vector2[] navPath; float[] navCum;
     int navSeg, navGen; float navRemain, navOff, navCheckT, navRerouteCool; string navText; int navTextKey = -1;
-    bool mapOpen, mapSelOn; Vector2 mapCentre, mapSel; float mapView = 1800f;
+    bool mapOpen, mapSelOn; Vector2 mapCentre, mapSel; float mapView = 11000f;
     string mapHint; int mapFinger = -2; Vector2 mapDragLast, mapDragStart; float mapPinchD;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
     readonly Rect[] bSwatch = new Rect[CarPaint.Names.Length];
@@ -121,7 +121,7 @@ public partial class PeakRoadGame {
         if (nav != null) nav.Poll();
         NavTick();
         if (miniMap == null || !hud) return;
-        if (mapOpen) miniMap.UpdateCentre(mapCentre, mapView * 0.75f, mapView);
+        if (mapOpen) miniMap.UpdateCentre(mapCentre, mapView * 0.58f, mapView);   // reach = half diagonal; 0.75 never fits the 16 km raster cap at the 11 km opening view and requeued forever
         else miniMap.Update(new Vector2(x, z), yaw, MapReachM);
     }
 
@@ -176,7 +176,10 @@ public partial class PeakRoadGame {
         if (mapOpen == on) return;
         mapOpen = on;
         if (on) {
-            mapCentre = new Vector2(x, z); mapView = 1800f; mapSelOn = false; mapHint = null; mapFinger = -2;
+            // open at the maximum extent (11 km across), pinch in from there
+            // (lan 2026-12-28: 地图从最大开始不是双指反向 - fix117 flipped the
+            // pinch on a misread; the pinch itself was never reversed)
+            mapCentre = new Vector2(x, z); mapView = 11000f; mapSelOn = false; mapHint = null; mapFinger = -2;
             inGas = inBrake = inLeft = inRight = false;
             Time.timeScale = 0f; AudioListener.pause = true;
         } else if (!paused) { Time.timeScale = 1f; AudioListener.pause = false; }
@@ -198,7 +201,7 @@ public partial class PeakRoadGame {
         if (Input.touchCount >= 2) {
             var a = Input.GetTouch(0); var b = Input.GetTouch(1);
             float d = Vector2.Distance(a.position, b.position);
-            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * d / mapPinchD, 250f, 11000f);   // lan 2026-12-27 device: 地图现在最大是最小 (pinch felt inverted on device) - ratio flipped from fix116, +/- buttons below are unambiguous
+            if (mapPinchD > 0f && d > 0f) mapView = Mathf.Clamp(mapView * mapPinchD / d, 250f, 11000f);   // spread = zoom in (standard); fix117 flipped this on a misread, lan 2026-12-28: 不是双指反向
             mapPinchD = d; mapFinger = -3;   // a pinch is not a tap
             return;
         }
@@ -222,7 +225,7 @@ public partial class PeakRoadGame {
         }
         if (Input.touchCount == 0) {
             float wheel = Input.GetAxis("Mouse ScrollWheel");
-            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 1.18f : 0.85f), 250f, 11000f);
+            if (wheel != 0f) mapView = Mathf.Clamp(mapView * (wheel > 0 ? 0.85f : 1.18f), 250f, 11000f);   // wheel up = zoom in, same standard direction as pinch
             var p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
             if (Input.GetMouseButtonDown(0)) {
                 if (Hud.Contains(bMapClose, p) || Hud.Contains(bMapGo, p) || Hud.Contains(bMapCar, p) || Hud.Contains(bMapNav, p) || Hud.Contains(bMapNavCancel, p) || Hud.Contains(bMapZoomIn, p) || Hud.Contains(bMapZoomOut, p)) Tap(p);

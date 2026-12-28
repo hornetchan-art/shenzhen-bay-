@@ -829,7 +829,7 @@ public class Traffic : MonoBehaviour {
             if (detail && c.kind == Kind.E6Taxi && c.e6Mats != null) {
                 // spinning wheels: angle on the car's own cloned materials
                 // (no property block - see the clone note at spawn)
-                c.wheelAngle += Mathf.Clamp(c.v / 0.34f * dt, -0.5f, 0.5f);   // measured taxi wheel radius 0.34 m
+                c.wheelAngle += c.v / 0.34f * dt;   // measured taxi wheel radius 0.34 m; NO per-frame clamp: fix112's 0.5 rad cap made the wheels turn slower than the car travels (at 15 m/s true is 0.74 rad/frame at 60 fps, more at 30), so spokes strobed against the road - lan 2026-12-28 轮子又乱转. True rolling angle matches ground speed.
                 if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
                 c.e6Mats[1].SetFloat("_WheelAngle", c.wheelAngle);
                 c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);

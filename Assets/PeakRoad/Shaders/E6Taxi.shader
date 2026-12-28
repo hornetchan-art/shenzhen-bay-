@@ -52,9 +52,11 @@ Shader "PeakRoad/E6Taxi" {
         void RotateWheel(inout float3 pos, inout float3 nrm) {
             if (_Part < 0.5 || _Part > 2.5) return;   // wheels only
             // exact wheel-submesh bbox centres on the shipped FBX (cm):
-            // front y34.02 z138.26, rear y34.24 z-136.40
-            // Unity's FBX import mirrors z against the raw file: take the axle from the vertex side
-            float axleZ = (pos.z > 0 ? 1.385 : -1.365) * _UnitScale;
+            // front y34.02 z138.26, rear y34.24 z-136.40. Magnitude from the
+            // part, sign from the vertex side: the pivot is exact whichever
+            // way the FBX import orients z (fix115 took both from the side,
+            // which put each pivot ~2 cm off its hub - a visible wobble).
+            float axleZ = (pos.z > 0 ? 1.0 : -1.0) * (_Part < 1.5 ? 1.3826 : 1.3640) * _UnitScale;
             float h = (_Part < 1.5 ? 0.3402 : 0.3424) * _UnitScale;
             float s = sin(_WheelAngle), c = cos(_WheelAngle);
             // rolling forward (+z): top of tyre moves +z, rotation about +x
@@ -70,6 +72,7 @@ Shader "PeakRoad/E6Taxi" {
         Pass {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
+            Cull Off   // window faces are single-sided shell: backface culling read as transparent holes on device (lan 2026-12-28)
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex vert
@@ -94,6 +97,7 @@ Shader "PeakRoad/E6Taxi" {
             }
             half4 frag(Varyings i) : SV_Target {
                 half3 n = normalize(i.normalWS);
+                if (dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0) n = -n;   // Cull Off backfaces lit like front faces
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.positionWS;
                 inputData.positionCS = i.positionCS;
@@ -109,18 +113,20 @@ Shader "PeakRoad/E6Taxi" {
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
                 s.smoothness = _Part > 0.5 ? 0.45 : 0.62;
                 s.metallic = 0.05;
+                s.clearCoatMask = 0.55h;
                 if (_Part > 3.5) {          // plate quad: NEV green plate texture
                     s.albedo = SAMPLE_TEXTURE2D(_PlateMap, sampler_PlateMap, i.uv).rgb;
-                    s.smoothness = 0.5; s.metallic = 0.0;
-                } else if (_Part > 2.5) {   // rear glass: dark fake glass, sky sheen
-                    float fres = pow(1.0 - saturate(dot(n, normalize(_WorldSpaceCameraPos - i.positionWS))), 3.0);
-                    s.albedo = lerp(half3(0.03, 0.05, 0.07), half3(0.35, 0.48, 0.60), fres);
-                    s.smoothness = 0.95; s.metallic = 0.1;
+                    s.smoothness = 0.5; s.metallic = 0.0; s.clearCoatMask = 0;
+                } else if (_Part > 2.5) {   // rear glass: solid dark, NOT transparent
+                    // fix117's sky fresnel + clear coat read as see-through
+                    // glass on device (lan 2026-12-28: 后面透明玻璃？) - plain
+                    // near-black opaque now, no sky lerp, no clear coat
+                    s.albedo = half3(0.015, 0.02, 0.025);
+                    s.smoothness = 0.35; s.metallic = 0.0; s.clearCoatMask = 0;
                 }
                 s.normalTS = half3(0, 0, 1);
                 s.occlusion = 1;
                 s.alpha = 1;
-                s.clearCoatMask = 0.55h;
                 s.clearCoatSmoothness = _ClearCoatSmoothness;
                 half4 c = UniversalFragmentPBR(inputData, s);
                 return half4(MixFog(c.rgb, i.fog), 1);
