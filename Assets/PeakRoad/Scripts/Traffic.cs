@@ -43,6 +43,7 @@ public class Traffic : MonoBehaviour {
         public float wheelAngle;            // e6 near model wheel rotation (shader)
         public Material[] e6Mats;           // per-car clones: angle set directly, no property block
         public Material[] hkMats;           // Hong Kong red taxi near model clones (3 parts)
+        public MeshRenderer hkDecalR; public Material[] hkDecalMats;   // door/roof/plate decals (2 submeshes)
         public bool hkModel;                // this spawn wears the HK taxi model (HK taxi, any livery)
         public bool rival, flee;            // GT100k opponent: flees + swerves when approached
         public float swerveT, baseLat, cruiseV;
@@ -87,6 +88,7 @@ public class Traffic : MonoBehaviour {
     Mesh e6Mesh, e6LinerMesh; Material e6LinerMat; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
     Mesh hkMesh; Material[] hkMats; Texture2D hkPaintMask;   // Hong Kong taxi near model; 3 part submeshes (body/wheelF/wheelR), solid paint + mask
+    Mesh hkDecalMesh; Material[] hkDecalMats; Texture2D hkDecalTex;   // 的士 TAXI door text, roof sign, random plates (one atlas)
     Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
     const float SpawnCell = 128f;
 
@@ -206,7 +208,28 @@ public class Traffic : MonoBehaviour {
         hkMats = new Material[3];
         int[] hkPart = { 0, 2, 1 };   // body, rear wheels, front wheels
         for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, hkPaintMask, hkPart[i], hkUnit);
-        Debug.Log($"Traffic: hk taxi FBX mesh {(hkMesh != null ? hkMesh.subMeshCount + " submeshes bounds " + hkMesh.bounds.size + " unit " + hkUnit.ToString("0.###") : "MISSING")}, tex {(hkTex != null ? "ok" : "MISSING")}, paintmask {(hkPaintMask != null ? "ok" : "MISSING")}");
+        // Decals (lan 2026-12-29, preview approved then "直接加游戏吧"): the
+        // solid three-views carried no lettering on the paint, so door
+        // 的士 TAXI, the roof sign face/sides/top and front/rear plates
+        // (4 random numbers, front white rear yellow, same number) are
+        // quads over the body from one atlas (hk_taxi_decal, layout in
+        // BuildHkDecalMesh). Two submeshes: door+roof, plates (per-taxi
+        // _BaseMap u offset picks the plate variant). Alpha-clipped Lit,
+        // opaque queue, no sorting; +2 draw calls per detailed HK taxi.
+        hkDecalTex = Resources.Load<Texture2D>("hk_taxi_decal");
+        if (hkMesh != null && hkDecalTex != null) {
+            hkDecalMesh = BuildHkDecalMesh(hkUnit);
+            hkDecalMats = new Material[2];
+            for (int i = 0; i < 2; i++) {
+                var dm = Urp.Lit(Color.white, 0f, 0.45f);
+                dm.name = "hk taxi decal " + i;
+                dm.SetTexture("_BaseMap", hkDecalTex); dm.mainTexture = hkDecalTex;
+                dm.SetFloat("_AlphaClip", 1f); dm.SetFloat("_Cutoff", 0.5f);
+                dm.EnableKeyword("_ALPHATEST_ON");
+                hkDecalMats[i] = dm;
+            }
+        }
+        Debug.Log($"Traffic: hk taxi FBX mesh {(hkMesh != null ? hkMesh.subMeshCount + " submeshes bounds " + hkMesh.bounds.size + " unit " + hkUnit.ToString("0.###") : "MISSING")}, tex {(hkTex != null ? "ok" : "MISSING")}, paintmask {(hkPaintMask != null ? "ok" : "MISSING")}, decal {(hkDecalMesh != null ? "ok" : "MISSING")}");
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
@@ -253,6 +276,10 @@ public class Traffic : MonoBehaviour {
             linerF.sharedMesh = e6LinerMesh; linerR.sharedMaterial = e6LinerMat;
             linerR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             linerR.enabled = false; car.linerR = linerR;
+            var (decalF, decalR) = Child("hkDecal");
+            decalF.sharedMesh = hkDecalMesh;
+            decalR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            decalR.enabled = false; car.hkDecalR = decalR;
             car.nearR.enabled = false;
             car.go.SetActive(false);
             cars.Add(car);
@@ -327,9 +354,9 @@ public class Traffic : MonoBehaviour {
 
     // smoke probe: Hong Kong taxi near model loaded (body/wheelF/wheelR + paintmask)
     public string ProbeHkTaxi(out bool ok) {
-        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 3 && hkPaintMask != null;
+        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 3 && hkPaintMask != null && hkDecalMesh != null && hkDecalMesh.subMeshCount == 2;
         int tris = 0; if (hkMesh != null) for (int i = 0; i < hkMesh.subMeshCount; i++) tris += (int)(hkMesh.GetIndexCount(i) / 3);
-        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} paintmask {(hkPaintMask != null ? "ok" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
+        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} paintmask {(hkPaintMask != null ? "ok" : "MISSING")} decal {(hkDecalMesh != null ? hkDecalMesh.subMeshCount + " submeshes" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
     }
 
     // smoke probe: GT100k rival present with its model
@@ -486,6 +513,7 @@ public class Traffic : MonoBehaviour {
             c.near.sharedMesh = null; c.nearGlass.sharedMesh = null;
             c.nearR.sharedMaterials = normalMats; c.nearR.SetPropertyBlock(null);
             c.halfLen = 2.43f; c.halfW = 1.02f;
+            c.hkModel = false; if (c.hkDecalR != null) c.hkDecalR.enabled = false;
             return;
         }
         c.kind = PickKind(region, cls);
@@ -533,6 +561,17 @@ public class Traffic : MonoBehaviour {
             // C(30,140,70), applied flat over the paint mask so near/far
             // match (silver roof/interior/plate/sign stay). A future
             // Lantau blue is the same one colour value.
+            if (hkDecalMats != null) {
+                if (c.hkDecalMats == null) {
+                    c.hkDecalMats = new Material[2];
+                    for (int i = 0; i < 2; i++) c.hkDecalMats[i] = new Material(hkDecalMats[i]);
+                }
+                // random plate per spawn: offset shifts front+rear together
+                var off = new Vector2(rnd.Next(4) * 0.125f, 0f);
+                c.hkDecalMats[1].SetTextureOffset("_BaseMap", off);
+                c.hkDecalMats[1].mainTextureOffset = off;
+                c.hkDecalR.sharedMaterials = c.hkDecalMats;
+            }
             float paintAmt = region == 2 ? 1f : 0f;
             foreach (var hm in c.hkMats) {
                 hm.SetFloat("_PaintAmount", paintAmt);
@@ -559,6 +598,11 @@ public class Traffic : MonoBehaviour {
         c.near.transform.localPosition = e6 ? e6Pos : hk ? hkPos : Vector3.zero;
         c.near.transform.localRotation = e6 ? e6Rot : hk ? hkRot : Quaternion.identity;
         c.near.transform.localScale = e6 ? e6Scale : hk ? hkScale : Vector3.one;
+        if (c.hkDecalR != null) {
+            var dt = c.hkDecalR.transform;
+            dt.localPosition = hkPos; dt.localRotation = hkRot; dt.localScale = hkScale;
+            c.hkDecalR.enabled = hk && c.detailed && hkDecalMesh != null;
+        }
         c.halfLen = t.halfLen; c.halfW = t.halfW;
     }
 
@@ -619,6 +663,53 @@ public class Traffic : MonoBehaviour {
         return m;
     }
 
+
+    // HK taxi decal quads in the near model's local frame (x width, y up,
+    // z length front +z; unit = hkUnit so cm geometry scales with the
+    // mesh). Positions measured on the shipped FBX in the approved
+    // Blender preview (workspace/hk-taxi/solid-preview, Blender y rear+
+    // -> Unity z=-y): door text x +-0.794, z -0.28..0.72, y 0.51..0.73;
+    // roof sign box x +-0.204, z -0.409..-0.196, y 1.494..1.627 (covers
+    // the texture's garbled sign lettering); front plate z 2.248,
+    // y 0.33..0.53; rear plate z -2.205, y 0.62..0.80; plates 0.46 wide.
+    // Atlas hk_taxi_decal 2048x1024 layout (image px, y down):
+    // door (0,0,1024,270), roof front (1024,0,1024,300),
+    // roof side (0,280,640,360), white (660,280,64,64),
+    // plate front i (i*256,896,256,128), rear i (1024+i*256,896,256,128).
+    // Submesh 0 door+roof, submesh 1 plates on variant 0 (offset per taxi).
+    static Mesh BuildHkDecalMesh(float unit) {
+        var v = new List<Vector3>(); var n = new List<Vector3>();
+        var uv = new List<Vector2>(); var t0 = new List<int>(); var t1 = new List<int>();
+        Vector2 U(float px, float py) => new Vector2(px / 2048f, 1f - py / 1024f);
+        // quad seen from outside: bl/br/tr/tl are texture bottom-left etc.
+        void Quad(List<int> t, Vector3 bl, Vector3 br, Vector3 tr, Vector3 tl,
+                  float rx, float ry, float rw, float rh) {
+            int b = v.Count;
+            var nor = Vector3.Cross(br - bl, tl - bl).normalized;
+            foreach (var p in new[] { bl, br, tr, tl }) { v.Add(p * unit); n.Add(nor); }
+            uv.Add(U(rx, ry + rh)); uv.Add(U(rx + rw, ry + rh));
+            uv.Add(U(rx + rw, ry)); uv.Add(U(rx, ry));
+            t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3);
+        }
+        Vector3 P(float x, float y, float z) => new Vector3(x, y, z);
+        // door text both sides, reading front-to-rear on +x, rear-to-front on -x
+        Quad(t0, P(0.794f, 0.51f, 0.72f), P(0.794f, 0.51f, -0.28f), P(0.794f, 0.73f, -0.28f), P(0.794f, 0.73f, 0.72f), 0, 0, 1024, 270);
+        Quad(t0, P(-0.794f, 0.51f, -0.28f), P(-0.794f, 0.51f, 0.72f), P(-0.794f, 0.73f, 0.72f), P(-0.794f, 0.73f, -0.28f), 0, 0, 1024, 270);
+        // roof sign: front/back 的士 TAXI, sides TAXI, top plain white
+        Quad(t0, P(-0.202f, 1.494f, -0.196f), P(0.202f, 1.494f, -0.196f), P(0.202f, 1.626f, -0.196f), P(-0.202f, 1.626f, -0.196f), 1024, 0, 1024, 300);
+        Quad(t0, P(0.202f, 1.494f, -0.409f), P(-0.202f, 1.494f, -0.409f), P(-0.202f, 1.626f, -0.409f), P(0.202f, 1.626f, -0.409f), 1024, 0, 1024, 300);
+        Quad(t0, P(0.204f, 1.494f, -0.196f), P(0.204f, 1.494f, -0.409f), P(0.204f, 1.626f, -0.409f), P(0.204f, 1.626f, -0.196f), 0, 280, 640, 360);
+        Quad(t0, P(-0.204f, 1.494f, -0.409f), P(-0.204f, 1.494f, -0.196f), P(-0.204f, 1.626f, -0.196f), P(-0.204f, 1.626f, -0.409f), 0, 280, 640, 360);
+        Quad(t0, P(-0.204f, 1.627f, -0.196f), P(0.204f, 1.627f, -0.196f), P(0.204f, 1.627f, -0.409f), P(-0.204f, 1.627f, -0.409f), 660, 280, 64, 64);
+        // plates variant 0; Dress offsets u by variant*0.125
+        Quad(t1, P(-0.23f, 0.33f, 2.248f), P(0.23f, 0.33f, 2.248f), P(0.23f, 0.53f, 2.248f), P(-0.23f, 0.53f, 2.248f), 0, 896, 256, 128);
+        Quad(t1, P(0.23f, 0.62f, -2.205f), P(-0.23f, 0.62f, -2.205f), P(-0.23f, 0.80f, -2.205f), P(0.23f, 0.80f, -2.205f), 1024, 896, 256, 128);
+        var m = new Mesh { name = "hk taxi decals" };
+        m.vertices = v.ToArray(); m.normals = n.ToArray(); m.uv = uv.ToArray();
+        m.subMeshCount = 2; m.SetTriangles(t0, 0); m.SetTriangles(t1, 1);
+        m.RecalculateBounds();
+        return m;
+    }
 
     // e6 interior liner (dark true glass, alpha 0.5 since 2026-12-29): 17
     // dark boxes (tub, headliner, door/C-pillar linings, rear parcel,
@@ -827,6 +918,7 @@ public class Traffic : MonoBehaviour {
         c.live = true; c.detailed = false;
         c.farR.enabled = true; c.nearR.enabled = false;
         c.farGlassR.enabled = c.farGlass.sharedMesh != null; c.nearGlassR.enabled = false;
+        if (c.hkDecalR != null) c.hkDecalR.enabled = false;
         if (c.model != null) c.model.SetActive(false);   // Update switches to the GT100k model inside 150 m
         c.go.SetActive(On);
         Place(c, 0, true);
@@ -1073,6 +1165,7 @@ public class Traffic : MonoBehaviour {
                 c.nearR.enabled = detail && !c.rival;
                 c.nearGlassR.enabled = detail && !c.rival && c.nearGlass.sharedMesh != null;
                 if (c.linerR != null) c.linerR.enabled = detail && c.kind == Kind.E6Taxi && e6Mesh != null;
+                if (c.hkDecalR != null) c.hkDecalR.enabled = detail && c.hkModel && hkDecalMesh != null;
                 if (c.model != null) c.model.SetActive(detail);
             }
             if (c.rival && c.wheelMats != null && c.wheelMats.Count > 0) {
