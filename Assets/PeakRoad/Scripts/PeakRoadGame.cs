@@ -177,6 +177,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("路灯", () => world.BuildLamps(p => LampBlocked(p) || InSign(p, 2))); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
             Stage("路牌", BuildSigns); yield return null;
+            Stage("牌坊凉亭", BuildChineseLandmarks); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -1410,6 +1411,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                : world.CollideBuildings(ref np, ys, CarHalfW + 0.2f);        // Hong Kong buildings (not in tunnels/on bridges)
         if (nb != Vector2.zero) { SolidHit(nb, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         var no = Airborne ? Vector2.zero : CollideObstacles(ref np, ys, fwd2);                           // bridge piers, tree trunks
+        if (!Airborne) { var nl = CollideLandmarks(ref np, ys, fwd2); if (nl != Vector2.zero) no = nl; } // paifang/pavilion
         if (no != Vector2.zero) { SolidHit(no, fwd2, Mathf.Abs(v)); hit = world.Query(np, ys, onStruct, 2.5f, curRoad, curLead); }
         if (traffic != null && !Airborne) {                                 // traffic
             var nt = traffic.CollidePlayer(ref np, ys, fwd2, v, out float impact);
