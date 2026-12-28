@@ -1770,6 +1770,20 @@ public partial class CorridorWorld : MonoBehaviour {
                 AddCollider(pts, baseY, top);
                 continue;
             }
+            // ICC: Sculta/Blender glass landmark stands here (Peak
+            // E17.5/N3974.2 = corridor ~12384,-10694), OSM original not
+            // drawn, footprint stays solid
+            if (h >= 100f && (centre - new Vector2(12384f, -10694f)).sqrMagnitude < 70f * 70f) {
+                AddCollider(pts, baseY, top);
+                continue;
+            }
+            // HKCEC: glass landmark on the Wan Chai waterfront (Peak
+            // E1517/N1815 = corridor ~13884,-12853, 304 m long), OSM
+            // originals under it not drawn, footprint stays solid
+            if (h < 80f && (centre - new Vector2(13884f, -12853f)).sqrMagnitude < 160f * 160f) {
+                AddCollider(pts, baseY, top);
+                continue;
+            }
             // Ping An Finance Centre: STL landmark model stands here
             // (corridor -6492,15041, lan editor placement 2026-12-26),
             // OSM original not drawn, stays solid

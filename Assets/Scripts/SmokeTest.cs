@@ -204,6 +204,14 @@ public class SmokeTest : MonoBehaviour {
             && lnFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
         detail += $" paifangFbx={pfFbx != null} pavilionFbx={pvFbx != null} lanternFbx={lnFbx != null}";
         cars &= chinese;
+        // ICC / HKCEC glass landmark FBX must load (lan 2026-12-28)
+        var iccFbx = Resources.Load<GameObject>("icc_tower");
+        var hkcecFbx = Resources.Load<GameObject>("hkcec");
+        bool glassLm = iccFbx != null && hkcecFbx != null
+            && iccFbx.GetComponentsInChildren<Renderer>(true).Length > 0
+            && hkcecFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
+        detail += $" iccFbx={iccFbx != null} hkcecFbx={hkcecFbx != null}";
+        cars &= glassLm;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;
     }

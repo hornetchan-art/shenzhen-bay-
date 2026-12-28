@@ -596,8 +596,16 @@ public partial class PeakRoadGame : MonoBehaviour {
         // in build_ifc_v2.py, crown/base white kept.
         BuildIfc(-315.6f, 1949.9f, 210f, 5f, "ifc_one", "ifc_one_far", "OneIFC");
         // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
-        // harbour, ground fallback ~10 m in this frame).
-        BuildLandmarkTower("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f);
+        // harbour, ground fallback ~10 m in this frame). Sculta-rough
+        // Blender-refined glass model (lan 2026-12-28, 3,620 tris) replaces
+        // the procedural tower at the same site.
+        BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f);
+        // Hong Kong Convention and Exhibition Centre: Wan Chai waterfront,
+        // site ~22.2839 N, 114.1747 E = Peak E1517/N1815, 304 m wide x
+        // ~50 m high wave roof, glass face to the harbour (north). Sculta
+        // rough + Blender glass (lan 2026-12-28, 6,674 tris). Yaw turns the
+        // long axis ENE along the shore and the entrance canopy south.
+        BuildGlassLandmark("hkcec", "HKCEC", 1517f, 1815f, 50f, 5f, 168f, tall: false, cullDist: 7000f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
         // Hunyuan model/texture, inner tower compressed 497,932 -> 120,000
         // faces welded decimate + texture file 4K -> 2K (lan 2026-12-27:
@@ -949,6 +957,84 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         var bf = Measure();
         Debug.Log($"{holderName}: at E{East} N{North} ground {groundY:0.0} m sink {sink:0} m, up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.###} worldCentre {bf.center} worldSize {bf.size} parent {(holder.parent != null ? holder.parent.name : "none")} renderers {rends.Length}");
+    }
+
+
+    // Sculta-rough Blender-refined glass landmarks (ICC / HKCEC, lan
+    // 2026-12-28): FBX parts already split - glass slots (material name
+    // contains glass_refl) wear the Henderson fresnel transparent glass
+    // (alpha 0.5 face-on here, the glass is the subject not a shell;
+    // GlossyEnvironmentReflection samples the sky / car reflection
+    // probe), liner stays opaque dark, frames/roof/stone opaque Lit with
+    // their FBX colours. Distance-culled whole (frustum alone leaves a
+    // 484 m tower submitting from Shenzhen).
+    void BuildGlassLandmark(string resource, string holderName, float East, float North,
+                            float Height, float fallbackGroundY, float yaw, bool tall, float cullDist) {
+        var asset = Resources.Load<GameObject>(resource);
+        if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
+        float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        var holder = new GameObject(holderName).transform;
+        holder.SetParent(world != null ? world.PeakRoot : transform, false);
+        holder.localPosition = new Vector3(East, groundY, North);
+        holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        var inst = Instantiate(asset);
+        inst.transform.SetParent(holder, false);
+        var rends = inst.GetComponentsInChildren<Renderer>();
+        if (rends.Length == 0) { Debug.LogWarning($"{holderName} model has no renderers"); Destroy(holder.gameObject); return; }
+        Bounds Measure() { var bb = rends[0].bounds; for (int i = 1; i < rends.Length; i++) bb.Encapsulate(rends[i].bounds); return bb; }
+        // FBX may import Y-up or Z-up: ICC keeps the tallest orientation,
+        // HKCEC (304 wide x 50 high) keeps the flattest.
+        Quaternion bestRot = Quaternion.identity; float bestScore = -1f;
+        foreach (var r in new[] { Quaternion.identity, Quaternion.Euler(-90, 0, 0), Quaternion.Euler(0, 0, 90) }) {
+            inst.transform.localRotation = r;
+            var bb = Measure();
+            float score = tall ? bb.size.y : 1f / Mathf.Max(1e-6f, bb.size.y);
+            if (score > bestScore) { bestScore = score; bestRot = r; }
+        }
+        inst.transform.localRotation = bestRot;
+        var b0 = Measure();
+        float sc = b0.size.y > 1e-6f ? Height / b0.size.y : 0f;
+        if (sc <= 0f || float.IsInfinity(sc)) {
+            Debug.LogWarning($"{holderName} model rejected (size {b0.size})"); Destroy(holder.gameObject); return;
+        }
+        inst.transform.localScale = inst.transform.localScale * sc;   // multiply, never assign (FBX unit scale)
+        var b1 = Measure();
+        var cLocal = holder.InverseTransformPoint(b1.center);
+        var minLocal = holder.InverseTransformPoint(b1.min);
+        inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
+        foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
+        var glassMat = Urp.HendersonGlass();
+        glassMat.name = holderName + "Glass";
+        if (glassMat.HasProperty("_BaseColor"))
+            glassMat.SetColor("_BaseColor", new Color(0.10f, 0.20f, 0.32f, 0.50f));
+        if (glassMat.HasProperty("_Smoothness")) glassMat.SetFloat("_Smoothness", 0.96f);
+        var matCache = new System.Collections.Generic.Dictionary<string, Material>();
+        foreach (var r in rends) {
+            var ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) {
+                var src = ms[i];
+                var nm = src != null ? src.name : "";
+                if (nm.IndexOf("glass_refl", System.StringComparison.OrdinalIgnoreCase) >= 0) { ms[i] = glassMat; continue; }
+                if (!matCache.TryGetValue(nm, out var m)) {
+                    var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
+                    col.a = 1f;
+                    bool liner = nm.IndexOf("liner", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    m = Urp.Lit(col, 0.1f, liner ? 0.3f : 0.55f);
+                    m.name = nm;
+                    ForceOpaque(m);
+                    matCache[nm] = m;
+                }
+                ms[i] = m;
+            }
+            r.sharedMaterials = ms;
+            r.enabled = true;
+            r.receiveShadows = false;
+            if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
+        }
+        var cull = holder.gameObject.AddComponent<LandmarkCull>();
+        cull.rends = rends; cull.dist = cullDist;
+        var bf = Measure();
+        Debug.Log($"{holderName}: at E{East} N{North} yaw {yaw} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
     }
 
     GameObject BuildHypercar() {
@@ -2185,5 +2271,23 @@ public class HendersonLod : MonoBehaviour {
                 for (int i = 0; i < ms.Length; i++) ms[i] = far ? texMat : glassMat;
                 r.sharedMaterials = ms;
             }
+    }
+}
+
+// Whole-landmark distance cull (ICC/HKCEC): beyond dist from the camera
+// the renderers switch off; no camera (editor aerial) stays visible.
+public class LandmarkCull : MonoBehaviour {
+    public Renderer[] rends;
+    public float dist = 8000f;
+    float nextCheck;
+    bool shown = true;
+    void Update() {
+        if (Time.time < nextCheck) return;
+        nextCheck = Time.time + 0.5f;
+        var cam = Camera.main;
+        bool want = cam == null || Vector3.Distance(cam.transform.position, transform.position) < dist;
+        if (want == shown) return;
+        shown = want;
+        if (rends != null) foreach (var r in rends) if (r != null) r.enabled = want;
     }
 }
