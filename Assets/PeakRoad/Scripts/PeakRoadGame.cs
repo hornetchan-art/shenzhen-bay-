@@ -600,6 +600,15 @@ public partial class PeakRoadGame : MonoBehaviour {
         // Blender-refined glass model (lan 2026-12-28, 3,620 tris) replaces
         // the procedural tower at the same site.
         BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f);
+        // Elements mall (圆方, lan 2026-12-29): the ICC podium, Sculta
+        // rough + Blender refined, 3,880 tris, 320 x 200 m, roof garden
+        // ~19 m (25 m to the tree tops the height scale keys on). Centre
+        // 105 m east / 45 m north of the tower axis, so the ICC stands
+        // on its southwest roof as built; entrance/sign face south.
+        // The OSM Union Square podium footprint is already suppressed
+        // (CorridorWorld: any footprint containing the ICC site point),
+        // so nothing overlaps it.
+        BuildGlassLandmark("elements", "Elements", 122.5f, 4019.2f, 25f, 10f, 0f, tall: false, cullDist: 7000f);
         // Hong Kong Convention and Exhibition Centre: Wan Chai waterfront,
         // 1 Expo Drive. Position re-checked 2026-12-29 (lan: 会议中心位置
         // 再确认一下): published coordinates cluster 22.2835-22.2840 N,
@@ -1012,21 +1021,34 @@ public partial class PeakRoadGame : MonoBehaviour {
         var minLocal = holder.InverseTransformPoint(b1.min);
         inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-        var glassMat = Urp.E6Glass();   // Cull Off fresnel glass (see above)
+        // Henderson route (lan 2026-12-29: 看 Henderson 怎么做): colour
+        // comes from the inner model, the glass shell only adds fresnel.
+        // Henderson's inner model carries a texture; ICC/HKCEC/Elements
+        // have no texture, only a plain liner - that is why they read
+        // white when the shell was asked to supply the colour from sky
+        // reflection. So the liner wears the silver-blue curtain
+        // (GlassFacade: procedural mullions/spandrels, silver-blue
+        // interior, no UVs needed) and the shell drops to alpha 0.06
+        // face-on, fresnel to 0.88 grazing, like Henderson's.
+        var glassMat = Urp.E6Glass();   // Cull Off fresnel shell (see above)
         glassMat.name = holderName + "Glass";
-        // silver-blue, not white (lan 2026-12-29: 游戏里都是白的跟渲染
-        // 不一样): the Blender render is silver-blue glass; in game the
-        // untinted sky reflection + white specular washed it to white, so
-        // the base goes silver-blue and the reflection/specular are
-        // tinted the same way and scaled down. Alpha stays 0.5.
         if (glassMat.HasProperty("_BaseColor"))
-            glassMat.SetColor("_BaseColor", holderName == "HKCEC"
-                ? new Color(0.30f, 0.44f, 0.56f, 0.50f)
-                : new Color(0.34f, 0.48f, 0.62f, 0.50f));
+            glassMat.SetColor("_BaseColor", new Color(0.10f, 0.16f, 0.24f, 0.06f));
+        if (glassMat.HasProperty("_FresnelMax")) glassMat.SetFloat("_FresnelMax", 0.88f);
         if (glassMat.HasProperty("_ReflTint"))
             glassMat.SetColor("_ReflTint", new Color(0.55f, 0.68f, 0.85f, 1f));
         if (glassMat.HasProperty("_ReflScale")) glassMat.SetFloat("_ReflScale", 0.55f);
         if (glassMat.HasProperty("_Smoothness")) glassMat.SetFloat("_Smoothness", 0.96f);
+        var linerMat = Urp.GlassFacade(false, twoSided: true);
+        linerMat.name = holderName + "Curtain";
+        bool pale = holderName == "Elements";   // 圆方下部淡蓝色 (lan)
+        linerMat.SetColor("_GlassTint", pale ? new Color(0.42f, 0.63f, 0.80f) : new Color(0.40f, 0.55f, 0.72f));
+        linerMat.SetColor("_Interior", pale ? new Color(0.30f, 0.47f, 0.62f) : new Color(0.20f, 0.32f, 0.46f));
+        linerMat.SetColor("_Frame", new Color(0.62f, 0.66f, 0.70f));
+        linerMat.SetFloat("_TintFromColour", 0f);
+        linerMat.SetFloat("_Reflectance", 0.22f);
+        linerMat.SetFloat("_Panel", pale ? 2.5f : 1.5f);
+        linerMat.SetFloat("_Floor", pale ? 4.5f : 3.8f);
         var matCache = new System.Collections.Generic.Dictionary<string, Material>();
         foreach (var r in rends) {
             var ms = r.sharedMaterials;
@@ -1034,7 +1056,8 @@ public partial class PeakRoadGame : MonoBehaviour {
                 var src = ms[i];
                 var nm = src != null ? src.name : "";
                 bool isLiner = nm.IndexOf("liner", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                if (!isLiner && nm.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0) { ms[i] = glassMat; continue; }
+                if (isLiner) { ms[i] = linerMat; continue; }
+                if (nm.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0) { ms[i] = glassMat; continue; }
                 if (!matCache.TryGetValue(nm, out var m)) {
                     var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
                     col.a = 1f;

@@ -206,10 +206,12 @@ public class SmokeTest : MonoBehaviour {
         // ICC / HKCEC glass landmark FBX must load (lan 2026-12-28)
         var iccFbx = Resources.Load<GameObject>("icc_tower");
         var hkcecFbx = Resources.Load<GameObject>("hkcec");
+        var elFbx = Resources.Load<GameObject>("elements");
         bool glassLm = iccFbx != null && hkcecFbx != null
             && iccFbx.GetComponentsInChildren<Renderer>(true).Length > 0
-            && hkcecFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
-        detail += $" iccFbx={iccFbx != null} hkcecFbx={hkcecFbx != null}";
+            && hkcecFbx.GetComponentsInChildren<Renderer>(true).Length > 0
+            && elFbx != null && elFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
+        detail += $" iccFbx={iccFbx != null} hkcecFbx={hkcecFbx != null} elementsFbx={elFbx != null}";
         cars &= glassLm;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;

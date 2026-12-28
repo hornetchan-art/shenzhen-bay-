@@ -10,6 +10,7 @@ Shader "PeakRoad/E6Glass" {
         _Smoothness ("Smoothness", Range(0, 1)) = 0.96
         _ReflTint ("Reflection tint", Color) = (1, 1, 1, 1)
         _ReflScale ("Reflection scale", Range(0, 1)) = 1
+        _FresnelMax ("Fresnel alpha max", Range(0, 1)) = 1
     }
     SubShader {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent+10" "RenderPipeline" = "UniversalPipeline" "IgnoreProjector" = "True" }
@@ -30,6 +31,7 @@ Shader "PeakRoad/E6Glass" {
                 half _Smoothness;
                 half4 _ReflTint;
                 half _ReflScale;
+                half _FresnelMax;
             CBUFFER_END
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half fog : TEXCOORD2; };
@@ -47,7 +49,7 @@ Shader "PeakRoad/E6Glass" {
                 if (dot(n, view) < 0) n = -n;
                 half nv = saturate(dot(n, view));
                 half fresnel = pow(1 - nv, 3);
-                half a = lerp(_BaseColor.a, 1.0, fresnel);
+                half a = lerp(_BaseColor.a, _FresnelMax, fresnel);
                 half roughness = PerceptualSmoothnessToPerceptualRoughness(_Smoothness);
                 half3 refl = GlossyEnvironmentReflection(reflect(-view, n), roughness, 1);
                 Light light = GetMainLight();
