@@ -14,6 +14,7 @@
 Shader "PeakRoad/E6Taxi" {
     Properties {
         _BaseMap ("Livery", 2D) = "white" {}
+        _PaintMask ("Paint mask (HK taxi)", 2D) = "black" {}
         _PlateMap ("Plate", 2D) = "white" {}
         _WheelAngle ("Wheel angle", Float) = 0
         _Part ("Part 0 body 1 wheelF 2 wheelR 3 glass 4 plate", Float) = 0
@@ -23,8 +24,8 @@ Shader "PeakRoad/E6Taxi" {
         _HubF ("Front hub height m", Float) = 0.3402
         _HubR ("Rear hub height m", Float) = 0.3424
         _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.92
-        _PaintColor ("Recolour paint (linear)", Color) = (0.013, 0.283, 0.061, 1)
-        _PaintAmount ("Recolour amount (HK NT green taxi)", Range(0, 1)) = 0
+        _PaintColor ("Recolour paint (linear)", Color) = (0.515, 0.010, 0.010, 1)
+        _PaintAmount ("Recolour amount (HK taxi liveries)", Range(0, 1)) = 0
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -32,9 +33,11 @@ Shader "PeakRoad/E6Taxi" {
         #define _CLEARCOAT 1
         #include "PeakRoadURP.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_PaintMask); SAMPLER(sampler_PaintMask);
         TEXTURE2D(_PlateMap); SAMPLER(sampler_PlateMap);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
+            float4 _PaintMask_ST;
             float4 _PlateMap_ST;
             float _WheelAngle;
             float _Part;
@@ -122,22 +125,25 @@ Shader "PeakRoad/E6Taxi" {
                 inputData.shadowMask = half4(1, 1, 1, 1);
 
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
+                half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
+                s.albedo = texel.rgb;
                 if (_PaintAmount > 0.001h && _Part < 0.5) {
-                    // HK taxi liveries share the red model (lan 2026-12-28:
-                    // other-colour HK taxis use this model too): recolour
-                    // only the saturated red paint texels (measured on
-                    // hk_taxi_tex: paint is r >> g+b, ~25% of the atlas;
-                    // silver roof, interior, yellow plate, lights and TAXI
-                    // lettering are near-neutral or yellow and stay).
-                    // Shading survives via texel luminance over the red
-                    // paint's mean luminance 0.164 (linear, measured).
-                    half3 tex = s.albedo;
-                    half ratio = tex.r / max(tex.g + tex.b, 0.0001h);
-                    half mask = smoothstep(2.0h, 4.0h, ratio) * smoothstep(0.01h, 0.04h, tex.r);
-                    half lum = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
-                    half3 paint = _PaintColor.rgb * clamp(lum / 0.164h, 0.30h, 1.30h);
-                    s.albedo = lerp(tex, paint, mask * _PaintAmount);
+                    // HK taxi solid-colour paint (lan 2026-12-29: pure
+                    // colour texture so recolouring is easy): hk_taxi_tex
+                    // paint texels are ONE flat red (190,25,25, same as
+                    // the procedural far model) and hk_taxi_paintmask is
+                    // the paint-coverage mask (large red components only -
+                    // body panels and the roof-sign lettering, which takes
+                    // the livery colour like the real sign; tail lights and
+                    // interior reds are not in it and keep their colour). A livery
+                    // is just _PaintColor: urban red amount 0 (texture
+                    // red), NT green amount 1, Lantau blue the same way
+                    // if a region is ever split out. No luminance factor:
+                    // the old hue-hunt multiplied paint by up to 1.3 and
+                    // the green read mint (lan 2026-12-29). The e6 has no
+                    // mask texture (black default) and its amount stays 0.
+                    half mask = SAMPLE_TEXTURE2D(_PaintMask, sampler_PaintMask, i.uv).r;
+                    s.albedo = lerp(texel.rgb, _PaintColor.rgb, mask * _PaintAmount);
                 }
                 s.smoothness = _Part > 0.5 ? 0.45 : 0.62;
                 s.metallic = 0.05;

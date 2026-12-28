@@ -86,7 +86,7 @@ public class Traffic : MonoBehaviour {
     Material mat, glassMat;   // procedural glass: E6Glass fresnel, alpha 0.5 face-on
     Mesh e6Mesh, e6LinerMesh; Material e6LinerMat; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
-    Mesh hkMesh; Material[] hkMats;   // Hong Kong red taxi near model; 3 part submeshes (body/wheelF/wheelR)
+    Mesh hkMesh; Material[] hkMats; Texture2D hkPaintMask;   // Hong Kong taxi near model; 3 part submeshes (body/wheelF/wheelR), solid paint + mask
     Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
     const float SpawnCell = 128f;
 
@@ -183,12 +183,15 @@ public class Traffic : MonoBehaviour {
         // 1.62 m baked in Unity frame front +z, wheels separate shells
         // split body/wheelF/wheelR): every Hong Kong taxi wears it within
         // the detailed radius (lan 2026-12-28: other-colour HK taxis use
-        // this model too) - urban region 1 in the baked red, New
-        // Territories region 2 recoloured green in the shader (red paint
-        // texels only); the far model stays procedural in livery colours.
+        // this model too). Solid-colour paint texture (lan 2026-12-29):
+        // paint texels are one flat red (190,25,25) and the texture alpha
+        // is the paint mask (hk_taxi_paintmask), so a livery is just _PaintColor in the
+        // shader - urban region 1 amount 0 (texture red), New Territories
+        // region 2 green; the far model stays procedural in livery colours.
         // Same loading pattern as the e6.
         var hkGo = Resources.Load<GameObject>("hk_taxi_car");
         var hkTex = Resources.Load<Texture2D>("hk_taxi_tex");
+        hkPaintMask = Resources.Load<Texture2D>("hk_taxi_paintmask");
         if (hkGo != null) {
             var mf = hkGo.GetComponentInChildren<MeshFilter>();
             if (mf != null) {
@@ -202,8 +205,8 @@ public class Traffic : MonoBehaviour {
         if (hkMesh != null) hkUnit = hkMesh.bounds.size.z / 4.50f > 10f ? 100f : 1f;
         hkMats = new Material[3];
         int[] hkPart = { 0, 2, 1 };   // body, rear wheels, front wheels
-        for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, hkPart[i], hkUnit);
-        Debug.Log($"Traffic: hk taxi FBX mesh {(hkMesh != null ? hkMesh.subMeshCount + " submeshes bounds " + hkMesh.bounds.size + " unit " + hkUnit.ToString("0.###") : "MISSING")}, tex {(hkTex != null ? "ok" : "MISSING")}");
+        for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, hkPaintMask, hkPart[i], hkUnit);
+        Debug.Log($"Traffic: hk taxi FBX mesh {(hkMesh != null ? hkMesh.subMeshCount + " submeshes bounds " + hkMesh.bounds.size + " unit " + hkUnit.ToString("0.###") : "MISSING")}, tex {(hkTex != null ? "ok" : "MISSING")}, paintmask {(hkPaintMask != null ? "ok" : "MISSING")}");
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
@@ -322,11 +325,11 @@ public class Traffic : MonoBehaviour {
         return $"e6 taxi near mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes" : "MISSING")} shader {(e6Mats != null ? e6Mats[0].shader.name : "MISSING")} ok={ok}";
     }
 
-    // smoke probe: Hong Kong taxi near model loaded (body/wheelF/wheelR)
+    // smoke probe: Hong Kong taxi near model loaded (body/wheelF/wheelR + paintmask)
     public string ProbeHkTaxi(out bool ok) {
-        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 3;
+        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 3 && hkPaintMask != null;
         int tris = 0; if (hkMesh != null) for (int i = 0; i < hkMesh.subMeshCount; i++) tris += (int)(hkMesh.GetIndexCount(i) / 3);
-        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
+        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} paintmask {(hkPaintMask != null ? "ok" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
     }
 
     // smoke probe: GT100k rival present with its model
@@ -524,10 +527,12 @@ public class Traffic : MonoBehaviour {
                 for (int i = 0; i < 3; i++) c.hkMats[i] = new Material(hkMats[i]);
             }
             // livery per spawn (clones are reused across respawns, so set
-            // it every Dress): region 1 urban keeps the baked red,
-            // region 2 New Territories recolours the red paint green
-            // (linear of the procedural far model's C(30,140,70), so
-            // near/far match; silver roof/interior/plate stay)
+            // it every Dress): region 1 urban amount 0 = the texture's
+            // solid red (190,25,25); region 2 New Territories amount 1
+            // with _PaintColor = linear of the procedural far model's
+            // C(30,140,70), applied flat over the paint mask so near/far
+            // match (silver roof/interior/plate/sign stay). A future
+            // Lantau blue is the same one colour value.
             float paintAmt = region == 2 ? 1f : 0f;
             foreach (var hm in c.hkMats) {
                 hm.SetFloat("_PaintAmount", paintAmt);
