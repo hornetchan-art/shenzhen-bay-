@@ -55,7 +55,7 @@ jobs:
           # the action still defaults to generation 3, which does not exist.
           containerRegistryImageVersion: '4'
           buildMethod: BuildScript.BuildIOS
-          customParameters: -logFile /github/workspace/unity.log
+          customParameters: -logFile unity.log
 
       - name: Surface Unity build errors
         if: failure()
