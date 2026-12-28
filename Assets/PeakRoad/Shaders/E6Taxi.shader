@@ -22,6 +22,8 @@ Shader "PeakRoad/E6Taxi" {
         _HubF ("Front hub height m", Float) = 0.3402
         _HubR ("Rear hub height m", Float) = 0.3424
         _ClearCoatSmoothness ("Clear coat smoothness", Range(0, 1)) = 0.92
+        _PaintColor ("Recolour paint (linear)", Color) = (0.013, 0.283, 0.061, 1)
+        _PaintAmount ("Recolour amount (HK NT green taxi)", Range(0, 1)) = 0
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -38,6 +40,8 @@ Shader "PeakRoad/E6Taxi" {
             float _UnitScale;
             float _AxleF; float _AxleR; float _HubF; float _HubR;
             half _ClearCoatSmoothness;
+            half4 _PaintColor;
+            half _PaintAmount;
         CBUFFER_END
         struct Attributes {
             float4 positionOS : POSITION; float3 normalOS : NORMAL;
@@ -118,6 +122,22 @@ Shader "PeakRoad/E6Taxi" {
 
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
+                if (_PaintAmount > 0.001h && _Part < 0.5) {
+                    // HK taxi liveries share the red model (lan 2026-12-28:
+                    // other-colour HK taxis use this model too): recolour
+                    // only the saturated red paint texels (measured on
+                    // hk_taxi_tex: paint is r >> g+b, ~25% of the atlas;
+                    // silver roof, glass, yellow plate, lights and TAXI
+                    // lettering are near-neutral or yellow and stay).
+                    // Shading survives via texel luminance over the red
+                    // paint's mean luminance 0.164 (linear, measured).
+                    half3 tex = s.albedo;
+                    half ratio = tex.r / max(tex.g + tex.b, 0.0001h);
+                    half mask = smoothstep(2.0h, 4.0h, ratio) * smoothstep(0.01h, 0.04h, tex.r);
+                    half lum = dot(tex, half3(0.3333h, 0.3333h, 0.3333h));
+                    half3 paint = _PaintColor.rgb * clamp(lum / 0.164h, 0.30h, 1.30h);
+                    s.albedo = lerp(tex, paint, mask * _PaintAmount);
+                }
                 s.smoothness = _Part > 0.5 ? 0.45 : 0.62;
                 s.metallic = 0.05;
                 s.clearCoatMask = 0.55h;

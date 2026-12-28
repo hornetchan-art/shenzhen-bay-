@@ -37,7 +37,7 @@ public class Traffic : MonoBehaviour {
         public float wheelAngle;            // e6 near model wheel rotation (shader)
         public Material[] e6Mats;           // per-car clones: angle set directly, no property block
         public Material[] hkMats;           // Hong Kong red taxi near model clones (3 parts)
-        public bool hkModel;                // this spawn wears the HK taxi model (urban red taxi)
+        public bool hkModel;                // this spawn wears the HK taxi model (HK taxi, any livery)
         public bool rival, flee;            // GT100k opponent: flees + swerves when approached
         public float swerveT, baseLat, cruiseV;
         public bool darting; public float holdT; public int lastDart;   // intermittent weave: dart, hold straight, dart
@@ -153,16 +153,22 @@ public class Traffic : MonoBehaviour {
         float e6Unit = 1f;
         if (e6Mesh != null) e6Unit = e6Mesh.bounds.size.z / 4.56f > 10f ? 100f : 1f;
         e6Mats = new Material[5];
-        for (int i = 0; i < 5; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, i, e6Unit);
+        // Unity orders submeshes by first use in the FBX, not by material number:
+        // e6 = body, rear glass, rear wheels, front wheels, plates (checked in the fix123 IPA)
+        int[] e6Part = { 0, 3, 2, 1, 4 };
+        for (int i = 0; i < 5; i++) e6Mats[i] = Urp.E6Taxi(e6Tex, e6Part[i], e6Unit);
         e6Plates = new Texture2D[4];
         for (int i = 0; i < 4; i++) e6Plates[i] = Resources.Load<Texture2D>("e6_plate_" + i);
         normalMats = new[] { mat };
         // Hong Kong red taxi near model (lan 2026-12-28, B-badge three-views
         // -> Hunyuan low topology/UV/texture, 15,155 faces, 4.50 x 1.84 x
         // 1.62 m baked in Unity frame front +z, wheels separate shells
-        // split body/wheelF/wheelR): urban (region 1) red taxis wear it
-        // within the detailed radius; New Territories green taxis and the
-        // far model stay procedural. Same loading pattern as the e6.
+        // split body/wheelF/wheelR): every Hong Kong taxi wears it within
+        // the detailed radius (lan 2026-12-28: other-colour HK taxis use
+        // this model too) - urban region 1 in the baked red, New
+        // Territories region 2 recoloured green in the shader (red paint
+        // texels only); the far model stays procedural in livery colours.
+        // Same loading pattern as the e6.
         var hkGo = Resources.Load<GameObject>("hk_taxi_car");
         var hkTex = Resources.Load<Texture2D>("hk_taxi_tex");
         if (hkGo != null) {
@@ -177,7 +183,8 @@ public class Traffic : MonoBehaviour {
         float hkUnit = 1f;
         if (hkMesh != null) hkUnit = hkMesh.bounds.size.z / 4.50f > 10f ? 100f : 1f;
         hkMats = new Material[3];
-        for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, i, hkUnit);
+        int[] hkPart = { 0, 2, 1 };   // body, rear wheels, front wheels
+        for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, hkPart[i], hkUnit);
         Debug.Log($"Traffic: hk taxi FBX mesh {(hkMesh != null ? hkMesh.subMeshCount + " submeshes bounds " + hkMesh.bounds.size + " unit " + hkUnit.ToString("0.###") : "MISSING")}, tex {(hkTex != null ? "ok" : "MISSING")}");
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
@@ -463,13 +470,23 @@ public class Traffic : MonoBehaviour {
         var m = Models(c.kind, paint, accent, region != 0, nev, rnd.Next(4));   // 4 random plate variants per livery
         c.near.sharedMesh = m.near; c.far.sharedMesh = m.far;
         bool e6 = c.kind == Kind.E6Taxi && e6Mesh != null;
-        bool hk = c.kind == Kind.Taxi && region == 1 && hkMesh != null;   // urban red taxi wears the Hunyuan model
+        bool hk = c.kind == Kind.Taxi && region != 0 && hkMesh != null;   // every HK taxi wears the Hunyuan model
         c.hkModel = hk;
         if (hk) {
             c.near.sharedMesh = hkMesh;
             if (c.hkMats == null) {
                 c.hkMats = new Material[3];
                 for (int i = 0; i < 3; i++) c.hkMats[i] = new Material(hkMats[i]);
+            }
+            // livery per spawn (clones are reused across respawns, so set
+            // it every Dress): region 1 urban keeps the baked red,
+            // region 2 New Territories recolours the red paint green
+            // (linear of the procedural far model's C(30,140,70), so
+            // near/far match; silver roof/glass/plate stay)
+            float paintAmt = region == 2 ? 1f : 0f;
+            foreach (var hm in c.hkMats) {
+                hm.SetFloat("_PaintAmount", paintAmt);
+                if (paintAmt > 0f) hm.SetColor("_PaintColor", new Color(0.013f, 0.283f, 0.061f));
             }
         }
         if (e6 && c.e6Mats == null) {
@@ -873,8 +890,8 @@ public class Traffic : MonoBehaviour {
                 // (no property block - see the clone note at spawn)
                 c.wheelAngle += c.v / 0.34f * dt;   // measured taxi wheel radius 0.34 m; NO per-frame clamp: fix112's 0.5 rad cap made the wheels turn slower than the car travels (at 15 m/s true is 0.74 rad/frame at 60 fps, more at 30), so spokes strobed against the road - lan 2026-12-28 轮子又乱转. True rolling angle matches ground speed.
                 if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
-                c.e6Mats[1].SetFloat("_WheelAngle", c.wheelAngle);
-                c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);
+                c.e6Mats[2].SetFloat("_WheelAngle", c.wheelAngle);   // rear wheels
+                c.e6Mats[3].SetFloat("_WheelAngle", c.wheelAngle);   // front wheels
             }
             if (detail && c.hkModel && c.hkMats != null) {
                 // Hong Kong taxi wheels: true rolling angle, no clamp (as e6);
