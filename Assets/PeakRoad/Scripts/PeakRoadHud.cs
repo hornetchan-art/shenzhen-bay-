@@ -12,7 +12,7 @@ using UnityEngine;
 public partial class PeakRoadGame {
     // touch areas, pixels (GUI space: origin top left), set while drawing
     Rect bLeft, bRight, bBrake, bGas, bReset, bView, bJump, bPause;
-    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
+    Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift, bDusk;
     Rect bMap, bMapClose, bMapGo, bMapCar, bMapNav, bMapNavCancel, bNavCancel, bMapZoomIn, bMapZoomOut;
     NavRoute nav; bool navOn, navPlanning; Vector2 navDest; Vector2[] navPath; float[] navCum;
     int navSeg, navGen; float navRemain, navOff, navCheckT, navRerouteCool, navOffT; string navText; int navTextKey = -1;
@@ -393,6 +393,7 @@ public partial class PeakRoadGame {
             else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // next track, no app jump
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
+            else if (Hud.Contains(bDusk, p)) { DuskMode = !DuskMode; ApplyLighting(); }
             else if (traffic != null && TrafficTap(p)) { }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
             else for (int i = 0; i < bSwatch.Length; i++)
@@ -711,7 +712,7 @@ public partial class PeakRoadGame {
         float e = 1f - (1f - sheetT) * (1f - sheetT);
         Hud.Dim(new Color(0f, 0f, 0f, 0.45f * e));
         bool hdrRow = Urp.HdrAvailable, trafficRow = traffic != null;
-        int rows = 3 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music + drift rows always
+        int rows = 4 + (trafficRow ? 1 : 0) + (hdrRow ? 1 : 0);   // sound + system music + drift + dusk rows always
         const float w = 340f;
         // with every row shown the sheet must still fit the 390 pt canvas:
         // compact spacing then, roomy spacing otherwise
@@ -733,6 +734,8 @@ public partial class PeakRoadGame {
         MusicRow(gx, ry, gw, rowH, "系统音乐", out bMusicToggle, out bMusicNext); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
         bDrift = SwitchRow(gx, ry, gw, rowH, "低速甩尾", LowSpeedDrift, true); ry += rowH;
+        Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
+        bDusk = SwitchRow(gx, ry, gw, rowH, "黄昏", DuskMode, true); ry += rowH;
         if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
         if (hdrRow) {
             Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);

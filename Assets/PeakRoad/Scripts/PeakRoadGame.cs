@@ -178,6 +178,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
             Stage("路牌", BuildSigns); yield return null;
             Stage("牌坊凉亭", BuildChineseLandmarks); yield return null;
+            Stage("街景", BuildStreetProps); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -301,6 +302,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         cam.fieldOfView = 60f;
 
         var sun = new GameObject("Sun").AddComponent<Light>();
+        sunLight = sun;
         sun.type = LightType.Directional;
         sun.intensity = 1.6f;                  // linear lighting + tone mapping (was 1.1 in gamma)
         sun.color = new Color(1f, 0.96f, 0.88f);
@@ -317,6 +319,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         RenderSettings.fogEndDistance = map.FogEnd;
         QualitySettings.shadowDistance = 60f;
         Urp.SetupCamera(cam, sun, sky);        // HDR, tone mapping, bloom, procedural sky, sky reflections
+        ApplyLighting();                       // day / dusk (pause-sheet switch)
     }
 
     // ------------------------------------------------------------ Shenzhen scenery
