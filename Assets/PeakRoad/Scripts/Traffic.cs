@@ -1243,8 +1243,14 @@ public class Traffic : MonoBehaviour {
                 // measured tyre radius ~0.30 m
                 c.wheelAngle += c.v / 0.30f * dt;
                 if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
-                c.hkMats[1].SetFloat("_WheelAngle", c.wheelAngle);
-                c.hkMats[2].SetFloat("_WheelAngle", c.wheelAngle);
+                // Verified against both FBXs (external fix154 patch,
+                // 2026-12-29): fix154 first-use order was body/glass/
+                // rear/front, so its wheel indices were 2 and 3. The
+                // restored original model has no glass submesh (panes
+                // are a separate mesh), first-use body/rear/front, so
+                // the same correction lands on indices 1 and 2 here.
+                c.hkMats[1].SetFloat("_WheelAngle", c.wheelAngle);   // rear wheels (submesh 1)
+                c.hkMats[2].SetFloat("_WheelAngle", c.wheelAngle);   // front wheels (submesh 2)
             }
             float behind = -Vector2.Dot(new Vector2(c.pos.x, c.pos.z) - p2, pf);
             if (!ok || away > 1700f || (c.rival && behind > 220f) || (!c.rival && i >= cap && away > 400f)) {
