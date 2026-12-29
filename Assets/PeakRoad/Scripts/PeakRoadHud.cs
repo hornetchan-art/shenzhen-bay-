@@ -127,10 +127,14 @@ public partial class PeakRoadGame {
 
     // ------------------------------------------------------------ navigation (A* over the road network)
     void StartNav() {
-        if (!mapSelOn || nav == null || navPlanning) return;
+        if (!mapSelOn || nav == null) return;
         // a new navigation kills the old route immediately (lan
-        // 2026-12-27: 有新导航旧路线就消掉) - not when the plan lands,
-        // and a failed plan does not bring the old route back
+        // 2026-12-27: 有新导航旧路线就消掉; 2026-12-29: 深港也可以重新
+        // 计算路线 重新导航旧路线消失) - not when the plan lands, a
+        // failed plan does not bring the old route back, and starting
+        // again while a plan is still running supersedes it (the graph
+        // is the merged Shenzhen+Hong Kong network, so a cross-border
+        // destination replans the same way)
         navOn = false; navPath = null; navCum = null; bNavCancel = new Rect();
         if (miniMap != null) miniMap.SetNavRoute(null);
         navDest = mapSel; navPlanning = true; mapHint = "规划中…"; int gen = ++navGen;
@@ -158,14 +162,23 @@ public partial class PeakRoadGame {
         navCheckT -= Time.deltaTime;
         if (navCheckT > 0f) return;
         navCheckT = 0.5f;
-        navSeg = NavRoute.Track(navPath, navCum, navSeg, new Vector2(x, z), out navOff, out navRemain);
-        if (navRemain < 40f) { ClearNav(); msg = "到达目的地"; return; }
-        if (navOff > 50f && navRerouteCool <= 0f && !navPlanning && nav != null) {
-            navRerouteCool = 8f; navPlanning = true;
+        if (navPath != null) {
+            navSeg = NavRoute.Track(navPath, navCum, navSeg, new Vector2(x, z), out navOff, out navRemain);
+            if (navRemain < 40f) { ClearNav(); msg = "到达目的地"; return; }
+        }
+        // off route (or a replan already cleared it): recalculate from
+        // here, Shenzhen<->Hong Kong included; the old route disappears
+        // the moment the replan starts (lan 2026-12-29), and a failed
+        // replan retries instead of resurrecting it
+        if ((navPath == null || navOff > 50f) && navRerouteCool <= 0f && !navPlanning && nav != null) {
+            navRerouteCool = 8f; navPlanning = true; int gen = ++navGen;
+            navPath = null; navCum = null; navTextKey = -1;
+            if (miniMap != null) miniMap.SetNavRoute(null);
             nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
                 navPlanning = false;
-                if (path == null || !navOn) return;   // keep the old route if the replan fails
-                navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0; navRemain = length; navTextKey = -1;
+                if (gen != navGen || !navOn) return;   // superseded by a new navigation / cancel
+                if (path == null) { navRerouteCool = 2f; return; }
+                navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0; navRemain = length; navOff = 0f; navTextKey = -1;
                 if (miniMap != null) miniMap.SetNavRoute(path);
             });
         }
@@ -342,7 +355,7 @@ public partial class PeakRoadGame {
         float bw = 140f, by = Hud.H - Hud.SafeB - 64f;
         int nb = navOn ? 3 : 2;
         float bx = Hud.W / 2f - (nb * bw + (nb - 1) * 12f) / 2f;
-        bMapNav = MapButton(bx, by, bw, "导航", mapSelOn && !navPlanning); bx += bw + 12f;
+        bMapNav = MapButton(bx, by, bw, "导航", mapSelOn); bx += bw + 12f;   // re-navigating supersedes a running plan
         bMapGo = MapButton(bx, by, bw, "传送", mapSelOn); bx += bw + 12f;
         bMapNavCancel = navOn ? MapButton(bx, by, bw, "取消导航", true) : new Rect();
     }
@@ -647,10 +660,10 @@ public partial class PeakRoadGame {
     // navigation state under the minimap; tap it to cancel
     void NavChip(float px, float py) {
         if (!navOn && !navPlanning) { bNavCancel = new Rect(); return; }
-        int key = navPlanning && !navOn ? -2 : Mathf.RoundToInt(navRemain / 100f);
+        int key = navPlanning ? -2 : Mathf.RoundToInt(navRemain / 100f);
         if (key != navTextKey) {
             navTextKey = key;
-            navText = key == -2 ? "规划中…" : navRemain >= 1000f ? $"导航 剩余 {navRemain / 1000f:0.0} km" : $"导航 剩余 {navRemain:0} m";
+            navText = key == -2 ? (navOn ? "重新规划中…" : "规划中…") : navRemain >= 1000f ? $"导航 剩余 {navRemain / 1000f:0.0} km" : $"导航 剩余 {navRemain:0} m";
         }
         Hud.Glass(px, py, CardW, 24f, 12f, Hud.Kind.Chip);
         Hud.Disc(px + 14f, py + 12f, 7f, Hud.Red);
