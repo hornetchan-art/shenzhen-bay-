@@ -460,7 +460,7 @@ public class CityBuilder : MonoBehaviour {
             inst.transform.SetParent(car.transform, false);
             foreach (var carCol in inst.GetComponentsInChildren<Collider>()) Destroy(carCol);
             CarChoice.ApplyMaterials(inst, ci);   // paint mask + glass, as in PeakRoadGame
-            // knight moto carries its rider (fix159)
+            // RR moto carries its rider (fix159)
         } else if (u9x != null) {
             var inst = Instantiate(u9x);
             NormalizeCarModel(inst, 4.97f); // real U9X length, metres

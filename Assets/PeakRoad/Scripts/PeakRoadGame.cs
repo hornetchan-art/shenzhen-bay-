@@ -1184,7 +1184,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             wheelMats = CarChoice.WheelMaterials(inst);   // rolling wheels (shader)
             wheelHub = CarChoice.WheelAxles[ci].hub; wheelAngle = 0;
             Debug.Log($"PeakRoad: wheel-spin materials {wheelMats.Count} hub {wheelHub:0.###}");
-            // knight motorcycle carries its rider in the model (fix159,
+            // RR motorcycle carries its rider in the model (fix159,
             // replaces the RR bike + procedural RiderFx)
             AddBlobShadow(root);
             Debug.Log($"PeakRoad: using BaySpeed car {CarChoice.Names[ci]}, colour {CarPaint.Name}");
@@ -2197,7 +2197,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             bool moto = CarChoice.MotorcycleSelected;
             want = carAbs + (moto ? Vector3.zero : -right * 0.40f)
                  + fwd * (moto ? -0.15f : -0.25f)
-                 + Vector3.up * (moto ? 1.52f : 1.18f);   // knight helmet height
+                 + Vector3.up * (moto ? 1.32f : 1.18f);   // helmet height, 1.56m model (fix161)
             float lookYaw = yaw + Mathf.Clamp(orbitYaw, -2.1f, 2.1f);
             var lfwd = new Vector3(Mathf.Sin(lookYaw), 0, Mathf.Cos(lookYaw));
             look = want + lfwd * 25f + Vector3.up * ((moto ? -1.6f : -1.1f) + orbitPitch * 18f)
