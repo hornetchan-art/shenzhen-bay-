@@ -1979,6 +1979,16 @@ public partial class CorridorWorld : MonoBehaviour {
         return false;
     }
 
+    // every Hong Kong building footprint edge (a, b, baseY, topY), footprints counter-clockwise
+    // so the outward normal of an edge is its right side; shop-sign placement (StreetProps)
+    public void BuildingEdges(System.Action<Vector2, Vector2, float, float> edge) {
+        for (int i = 0; i < blds.Count; i++) {
+            var poly = blds[i];
+            for (int j = 0; j < poly.Length; j++)
+                edge(poly[j], poly[(j + 1) % poly.Length], bldSpan[i].x, bldSpan[i].y);
+        }
+    }
+
     // The verge beside a road on the ground (BuildVerges): from the road edge down or up to the
     // terrain VergeW further out, for roads within 4 m of height y. False beyond every verge.
     public bool VergeHeight(Vector2 p, float y, out float h) {

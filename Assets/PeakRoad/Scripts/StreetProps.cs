@@ -1,15 +1,29 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Street props (lan 2026-12-29: 车站 栏杆 红绿灯好像不怎么深港): bus stops,
-// pedestrian railings and traffic lights in Shenzhen / Hong Kong styles,
-// scattered along ordinary ground roads of the merged world. Style follows
+// Street props (lan 2026-12-29: 车站 栏杆 红绿灯好像不怎么深港; 2026-12-30:
+// 你位置都是乱摆的 店招垃圾桶没看到): bus stops, pedestrian railings,
+// traffic lights, litter bins and shop signs in Shenzhen / Hong Kong styles
+// along ordinary ground roads of the merged world. Style follows
 // CorridorWorld.InShenzhen: Shenzhen = green/white bus shelter with glass
 // back and blue sign pole, black traffic-light housing with countdown box,
-// green-and-white railing; Hong Kong = yellow bus-stop pole with red band,
-// grey signal pole with pedestrian box and push button, dark-green railing.
-// Everything is merged into vertex-coloured kits per 512 m cell (one lit
-// draw + a few glow draws per cell), placed clear of the carriageway.
+// green-and-white railing, paired recycling bins, horizontal shop lightboxes;
+// Hong Kong = yellow bus-stop pole with red band, grey signal pole with
+// pedestrian box and push button, dark-green railing, cylindrical bin,
+// vertical neon blade signs. Everything is merged into vertex-coloured kits
+// per 512 m cell (one lit draw + a few glow draws per cell).
+//
+// Placement (fix164): a prop is only built when its whole ground footprint
+// (sampled corners/edges) is clear of EVERY carriageway (NearAnyRoad, not
+// just its own road — fix163 put signal poles and railings in medians and on
+// crossing roads at junctions), clear of buildings/water/photo ground, on
+// near-level ground, and with clear space behind it away from the road (a
+// median strip fails this: the other carriageway is right behind). Kerb
+// offsets put poles/railings/bins at the sidewalk edge, shelters back on the
+// sidewalk. Both sides and a few along-road shifts are tried before giving
+// up, and an occupancy grid stops parallel roads doubling props in one spot.
+// Shop signs sit on real building facades (Hong Kong footprints + lan's
+// Shenzhen buildings) whose edge faces a road within ~14 m.
 public partial class PeakRoadGame {
     public int StreetPropCount { get; private set; }
 
@@ -22,6 +36,8 @@ public partial class PeakRoadGame {
             new Color(1.6f, 0.85f, 0.1f),    // amber lamp
             new Color(0.15f, 1.5f, 0.35f),   // green lamp
             new Color(1.5f, 1.15f, 0.65f),   // warm sign / shelter light
+            new Color(1.7f, 0.35f, 0.9f),    // neon pink (HK blade signs)
+            new Color(0.2f, 1.3f, 1.6f),     // neon cyan
         };
         MeshKit Lit(Vector3 p) {
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
@@ -35,7 +51,54 @@ public partial class PeakRoadGame {
         }
 
         var rnd = new System.Random(20261229);
-        int bus = 0, sig = 0, rail = 0;
+        int bus = 0, sig = 0, rail = 0, bins = 0, rejected = 0;
+        var occupied = new HashSet<Vector2Int>();   // 8 m cells: no doubled props from parallel roads
+        // footprint of a prop in its local frame (x along road, z toward road):
+        // halfAlong/front/back extents, kerb offset from the carriageway edge,
+        // and clear space required behind it (median strips fail this)
+        bool TryPlace(Vector3 c, Vector3 dir3, Vector3 right3, float half, float sidewalk,
+                      float halfAlong, float front, float back, float kerb, float behind,
+                      System.Action<Vector3, Vector3, Vector3, bool> build) {
+            float firstSide = rnd.NextDouble() < 0.5 ? -1f : 1f;
+            foreach (float shift in new[] { 0f, 7f, -7f, 14f, -14f })
+            foreach (float side in new[] { firstSide, -firstSide }) {
+                var centre = c + dir3 * shift;
+                var toRoad = -right3 * side;
+                var basePos = centre + right3 * side * (half + kerb);
+                var cell = new Vector2Int(Mathf.FloorToInt(basePos.x / 8f), Mathf.FloorToInt(basePos.z / 8f));
+                if (occupied.Contains(cell)) continue;
+                bool ok = true;
+                float g0 = 0f; bool gSet = false;
+                int nx = halfAlong > 4f ? 5 : 3;
+                for (int ix = 0; ix < nx && ok; ix++) {
+                    float x = -halfAlong + 2f * halfAlong * ix / (nx - 1);
+                    foreach (float z in new[] { front, 0f, -back }) {
+                        var q = LP(basePos, dir3, toRoad, x, 0f, z);
+                        var q2 = new Vector2(q.x, q.z);
+                        if (!world.InBounds(q2) || world.IsWater(q2) || world.IsPhoto(q2)) { ok = false; break; }
+                        if (world.NearAnyRoad(q2, 0.22f)) { ok = false; break; }   // any carriageway, junctions included
+                        if (world.NearBuilding(q2, 0.25f) || world.InGarageArea(q2, 1f)) { ok = false; break; }
+                        float g = world.Ground(q2);
+                        if (Mathf.Abs(g - centre.y) > 1.6f) { ok = false; break; } // not on a bank / cutting wall
+                        if (!gSet) { g0 = g; gSet = true; }
+                        else if (Mathf.Abs(g - g0) > 1.2f) { ok = false; break; }  // near-level footprint
+                    }
+                }
+                if (!ok) continue;
+                // clear space behind, away from the road: on a median the other
+                // carriageway is there; at a junction corner the crossing road is
+                var behindPos = basePos - toRoad * (back + behind);
+                var b2 = new Vector2(behindPos.x, behindPos.z);
+                if (!world.InBounds(b2) || world.IsWater(b2) || world.NearAnyRoad(b2, 0.3f)) continue;
+                basePos.y = world.Ground(new Vector2(basePos.x, basePos.z));
+                occupied.Add(cell);
+                build(basePos, dir3, toRoad, CorridorWorld.InShenzhen(basePos));
+                StreetPropCount++;
+                return true;
+            }
+            rejected++;
+            return false;
+        }
         for (int ri = 0; ri < world.Roads.Count; ri++) {
             var r = world.Roads[ri];
             if (r.cls < 2 || r.cls > 4 || r.pts == null || r.pts.Length < 2) continue;
@@ -45,6 +108,7 @@ public partial class PeakRoadGame {
             float busNext = 120f + (float)rnd.NextDouble() * 500f;
             float sigNext = 80f + (float)rnd.NextDouble() * 420f;
             float railNext = 30f + (float)rnd.NextDouble() * 90f;
+            float binNext = 45f + (float)rnd.NextDouble() * 120f;
             float run = 0f;
             for (int i = 0; i + 1 < r.pts.Length; i++) {
                 var a = r.pts[i]; var b = r.pts[i + 1];
@@ -54,37 +118,42 @@ public partial class PeakRoadGame {
                 if (dir3.sqrMagnitude < 0.5f) { run += len; continue; }
                 dir3.Normalize();
                 var right3 = new Vector3(dir3.z, 0f, -dir3.x);   // road right (x east, z north)
-                void Place(float at, float spacing, System.Action<Vector3, Vector3, Vector3, bool> build) {
-                    float t = at / len;
-                    var c = Vector3.Lerp(a, b, t);
+                (Vector3 c, float half) At(float at) {
+                    float t = Mathf.Clamp01(at / len);
                     float half = r.halfs != null && i + 1 < r.halfs.Length
                         ? Mathf.Lerp(r.halfs[i], r.halfs[i + 1], t) : r.width / 2f;
-                    float side = rnd.NextDouble() < 0.5 ? -1f : 1f;
-                    var toRoad = -right3 * side;
-                    var basePos = c + right3 * side * (half + r.sidewalk * 0.55f + 0.7f);
-                    var p2 = new Vector2(basePos.x, basePos.z);
-                    if (!world.InBounds(p2) || world.IsWater(p2) || world.IsPhoto(p2)) return;
-                    if (world.NearBuilding(p2, 1.2f) || world.InGarageArea(p2, 1f)) return;
-                    basePos.y = world.Ground(p2);
-                    if (Mathf.Abs(basePos.y - c.y) > 2.5f) return;   // not on a bank / cutting wall
-                    build(basePos, dir3, toRoad, CorridorWorld.InShenzhen(basePos));
-                    StreetPropCount++;
+                    return (Vector3.Lerp(a, b, t), half);
                 }
+                float busKerb = r.sidewalk > 1.8f
+                    ? Mathf.Clamp(r.sidewalk * 0.65f, 1.25f, r.sidewalk - 0.5f) : 1.25f;
                 while (busNext < run + len) {
-                    Place(busNext - run, 700f, (p, d, tr, sz) => BusStop(Lit, Glow, p, d, tr, sz));
-                    bus++; busNext += 620f + (float)rnd.NextDouble() * 260f;
+                    var (c, half) = At(busNext - run);
+                    if (TryPlace(c, dir3, right3, half, r.sidewalk, 3.4f, 0.85f, 0.9f, busKerb, 1.4f,
+                                 (p, d, tr, sz) => BusStop(Lit, Glow, p, d, tr, sz))) bus++;
+                    busNext += 620f + (float)rnd.NextDouble() * 260f;
                 }
                 if (r.cls <= 3) while (sigNext < run + len) {
-                    Place(sigNext - run, 550f, (p, d, tr, sz) => TrafficLight(Lit, Glow, p, d, tr, sz));
-                    sig++; sigNext += 480f + (float)rnd.NextDouble() * 240f;
+                    var (c, half) = At(sigNext - run);
+                    if (TryPlace(c, dir3, right3, half, r.sidewalk, 0.35f, 0.1f, 0.35f, 0.6f, 3.2f,
+                                 (p, d, tr, sz) => TrafficLight(Lit, Glow, p, d, tr, sz))) sig++;
+                    sigNext += 480f + (float)rnd.NextDouble() * 240f;
                 }
                 while (railNext < run + len) {
-                    Place(railNext - run, 120f, (p, d, tr, sz) => Railing(Lit, p, d, tr, sz));
-                    rail++; railNext += 110f + (float)rnd.NextDouble() * 70f;
+                    var (c, half) = At(railNext - run);
+                    if (TryPlace(c, dir3, right3, half, r.sidewalk, 7.5f, 0.1f, 0.1f, 0.5f, 2.6f,
+                                 (p, d, tr, sz) => Railing(Lit, p, d, tr, sz))) rail++;
+                    railNext += 110f + (float)rnd.NextDouble() * 70f;
+                }
+                while (binNext < run + len) {
+                    var (c, half) = At(binNext - run);
+                    if (TryPlace(c, dir3, right3, half, r.sidewalk, 0.55f, 0.3f, 0.3f, 0.65f, 2.2f,
+                                 (p, d, tr, sz) => LitterBin(Lit, p, d, tr, sz))) bins++;
+                    binNext += 160f + (float)rnd.NextDouble() * 100f;
                 }
                 run += len;
             }
         }
+        int signs = BuildShopSigns(Lit, Glow, rnd);
 
         var holder = new GameObject("StreetProps");
         holder.transform.SetParent(worldRoot, false);
@@ -93,13 +162,15 @@ public partial class PeakRoadGame {
             var go = MeshKit.Object("StreetProps " + kv.Key, kv.Value.Build("street props"), litMat, holder.transform);
             go.GetComponent<MeshRenderer>().receiveShadows = true;
             Urp.NoReflect(go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
         }
         foreach (var kv in glow) {
             var go = MeshKit.Object("StreetGlow " + kv.Key.Item1, kv.Value.Build("street glow"),
                 MeshKit.Glow(glowColors[kv.Key.Item2]), holder.transform);
             Urp.NoReflect(go);
+            world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 900f, go);
         }
-        Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, {rail} railing runs, {lit.Count} cells");
+        Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, {rail} railing runs, {bins} litter bins, {signs} shop signs, {rejected} rejected placements, {lit.Count} cells");
     }
 
     // local frame for every prop: x along the road, y up, z toward the road
@@ -192,12 +263,130 @@ public partial class PeakRoadGame {
         const float len = 15f;
         PBox(k, o, along, toRoad, 0f, 1.02f, 0f, len, 0.09f, 0.09f, main);                 // top rail
         PBox(k, o, along, toRoad, 0f, 0.55f, 0f, len, 0.06f, 0.06f, sz ? CWhite : main);   // mid rail
-        for (int i = 0; i <= 10; i++) {
-            float x = -len / 2f + i * (len / 10f);
+        for (int i = 0; i <= 5; i++) {
+            float x = -len / 2f + i * (len / 5f);
             PBox(k, o, along, toRoad, x, 0.5f, 0f, 0.07f, 1.0f, 0.07f, main);              // posts
             if (sz && i % 2 == 0)
                 PBox(k, o, along, toRoad, x, 1.02f, 0.06f, 0.16f, 0.1f, 0.03f, CRed);      // reflector
         }
         if (!sz) PBox(k, o, along, toRoad, 0f, 0.12f, 0f, len, 0.24f, 0.05f, CGrey);       // HK kick plate
+    }
+
+    void LitterBin(System.Func<Vector3, MeshKit> lit, Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
+        var k = lit(o);
+        if (sz) {
+            // Shenzhen paired bins: blue recyclable + grey other-waste, shared frame
+            PBox(k, o, along, toRoad, -0.28f, 0.42f, 0f, 0.5f, 0.84f, 0.45f, CBlue);
+            PBox(k, o, along, toRoad, 0.28f, 0.42f, 0f, 0.5f, 0.84f, 0.45f, CGrey);
+            PBox(k, o, along, toRoad, -0.28f, 0.88f, 0f, 0.56f, 0.08f, 0.5f, CDark);
+            PBox(k, o, along, toRoad, 0.28f, 0.88f, 0f, 0.56f, 0.08f, 0.5f, CDark);
+            PBox(k, o, along, toRoad, -0.28f, 0.62f, 0.24f, 0.34f, 0.2f, 0.02f, CWhite);   // label
+            PBox(k, o, along, toRoad, 0.28f, 0.62f, 0.24f, 0.34f, 0.2f, 0.02f, CWhite);
+        } else {
+            // Hong Kong cylindrical street bin (octagonal approximation), dark green
+            var rot = Quaternion.LookRotation(toRoad, Vector3.up);
+            int from = k.VertexCount;
+            k.Box(LP(o, along, toRoad, 0f, 0.4f, 0f), new Vector3(0.55f, 0.8f, 0.55f), rot);
+            k.Box(LP(o, along, toRoad, 0f, 0.4f, 0f), new Vector3(0.55f, 0.8f, 0.55f),
+                  rot * Quaternion.Euler(0f, 45f, 0f));
+            k.SetColorFrom(from, CHkGreen);
+            PBox(k, o, along, toRoad, 0f, 0.84f, 0f, 0.62f, 0.08f, 0.62f, CDark);          // rim
+            PBox(k, o, along, toRoad, 0f, 0.55f, 0.29f, 0.3f, 0.18f, 0.02f, CYellow);      // label
+        }
+    }
+
+    // Shop signs on real facades: Hong Kong building footprints (CorridorWorld)
+    // and lan's Shenzhen buildings (city.data, transformed to world). An edge
+    // qualifies when it is long enough, the building is tall enough for a
+    // ground-floor shop, a carriageway lies within ~14 m in the outward
+    // direction, and the sign face itself is clear of the road. Shenzhen gets
+    // horizontal lightboxes; Hong Kong mostly those plus vertical neon blades.
+    int BuildShopSigns(System.Func<Vector3, MeshKit> lit, System.Func<Vector3, int, MeshKit> glow,
+                       System.Random rnd) {
+        var palette = new[] {
+            new Color32(205, 35, 40, 255), new Color32(0, 140, 150, 255),
+            new Color32(25, 85, 190, 255), new Color32(240, 130, 25, 255),
+            new Color32(20, 150, 80, 255), new Color32(150, 45, 160, 255),
+        };
+        var cells = new HashSet<Vector2Int>();   // 16 m: one sign per facade stretch
+        int signs = 0;
+        void Edge(Vector2 a, Vector2 b, float topY, System.Func<Vector2, bool> inside) {
+            if (signs >= 4500) return;
+            var ab = b - a;
+            float len = ab.magnitude;
+            if (len < 7f || len > 70f) return;
+            var mid = (a + b) * 0.5f;
+            if (!world.InBounds(mid) || world.IsWater(mid) || world.IsPhoto(mid)) return;
+            float ground = world.Ground(mid);
+            if (topY - ground < 6.5f) return;                    // no ground-floor shop height
+            var dir = ab / len;
+            var outward = new Vector2(dir.y, -dir.x);            // right of a CCW edge
+            if (inside(mid + outward * 1.5f) && !inside(mid - outward * 1.5f)) outward = -outward;
+            if (inside(mid + outward * 1.5f)) return;            // walled in by another building
+            bool roadNear = false;
+            foreach (float d in new[] { 2.5f, 5f, 8f, 11f, 14f }) {
+                var q = mid + outward * d;
+                if (world.NearAnyRoad(q, 0.4f)) { roadNear = true; break; }
+                if (inside(q)) return;                           // another building before the road
+            }
+            if (!roadNear) return;
+            var cell = new Vector2Int(Mathf.FloorToInt(mid.x / 16f), Mathf.FloorToInt(mid.y / 16f));
+            if (!cells.Add(cell)) return;
+            if (rnd.NextDouble() > 0.55) return;                 // not every facade is a shop
+            var along = new Vector3(dir.x, 0f, dir.y);
+            var toRoad = new Vector3(outward.x, 0f, outward.y);
+            var o = new Vector3(mid.x, ground, mid.y);
+            bool sz = CorridorWorld.InShenzhen(o);
+            var k = lit(o);
+            var face = palette[rnd.Next(palette.Length)];
+            if (!sz && rnd.NextDouble() < 0.35f) {
+                // Hong Kong vertical neon blade, perpendicular to the facade
+                float x = (float)(rnd.NextDouble() - 0.5) * Mathf.Min(len - 4f, 10f);
+                PBox(k, o, along, toRoad, x, 4.6f, 0.75f, 0.16f, 3.4f, 1.1f, CDark);
+                int neon = rnd.NextDouble() < 0.5 ? 4 : 5;
+                GBox(glow(o, neon), o, along, toRoad, x - 0.1f, 4.6f, 0.75f, 0.03f, 3.1f, 0.85f);
+                GBox(glow(o, neon), o, along, toRoad, x + 0.1f, 4.6f, 0.75f, 0.03f, 3.1f, 0.85f);
+                PBox(k, o, along, toRoad, x, 6.15f, 0.3f, 0.08f, 0.08f, 0.7f, CGrey);   // bracket
+            } else {
+                // horizontal lightbox tight on the facade, lit face toward the road
+                float w = Mathf.Min(len * 0.72f, 9f);
+                PBox(k, o, along, toRoad, 0f, 3.35f, 0.22f, w, 0.95f, 0.34f, face);
+                PBox(k, o, along, toRoad, 0f, 3.35f, 0.41f, w - 0.5f, 0.62f, 0.03f, CWhite);
+                GBox(glow(o, 3), o, along, toRoad, 0f, 3.35f, 0.44f, w - 0.9f, 0.34f, 0.02f);
+                PBox(k, o, along, toRoad, 0f, 2.55f, 0.1f, w, 0.14f, 0.5f, CDark);     // awning shadow line
+            }
+            signs++;
+            StreetPropCount++;
+        }
+        world.BuildingEdges((a, b, baseY, topY) => Edge(a, b, topY, q => world.NearBuilding(q, 0.05f)));
+        if (city != null && city.data != null && city.data.buildings != null && szCity != null) {
+            foreach (var bd in city.data.buildings) {
+                if (bd.p == null || bd.p.Count < 6 || bd.h < 9f) continue;
+                if (SeaCircuitArea.BuildingSuppressed(bd.p)) continue;
+                var pts = new List<Vector2>();
+                for (int i = 0; i + 1 < bd.p.Count; i += 2) {
+                    var q = new Vector2(bd.p[i], bd.p[i + 1]);
+                    if (pts.Count == 0 || (q - pts[pts.Count - 1]).sqrMagnitude > 1e-4f) pts.Add(q);
+                }
+                if (pts.Count > 1 && (pts[0] - pts[pts.Count - 1]).sqrMagnitude < 1e-4f) pts.RemoveAt(pts.Count - 1);
+                if (pts.Count < 3) continue;
+                float area = 0; for (int i = 0; i < pts.Count; i++) { var a0 = pts[i]; var c0 = pts[(i + 1) % pts.Count]; area += a0.x * c0.y - c0.x * a0.y; }
+                if (area < 0) pts.Reverse();
+                var wpts = new Vector2[pts.Count];
+                for (int i = 0; i < pts.Count; i++) {
+                    var w3 = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(pts[i].x, 0f, pts[i].y));
+                    wpts[i] = new Vector2(w3.x, w3.z);
+                }
+                float topY = 0f;
+                for (int i = 0; i < wpts.Length; i++) topY = Mathf.Max(topY, world.Ground(wpts[i]));
+                topY += bd.h;
+                for (int i = 0; i < wpts.Length; i++)
+                    Edge(wpts[i], wpts[(i + 1) % wpts.Length], topY, q => {
+                        var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(q.x, 0f, q.y));
+                        return szCity.InBuilding(new Vector2(l3.x, l3.z), 0.05f);
+                    });
+            }
+        }
+        return signs;
     }
 }
