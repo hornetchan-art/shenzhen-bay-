@@ -87,7 +87,7 @@ public class Traffic : MonoBehaviour {
     Material mat, glassMat;   // procedural glass: E6Glass fresnel, alpha 0.5 face-on
     Mesh e6Mesh, e6LinerMesh; Material e6LinerMat; Material[] e6Mats, normalMats; Texture2D[] e6Plates;   // Hunyuan taxi low model, near only; 5 part submeshes (body/wheelF/wheelR/rear glass/plates)
     Vector3 e6Pos, e6Scale = Vector3.one; Quaternion e6Rot = Quaternion.identity;
-    Mesh hkMesh; Material[] hkMats; Texture2D hkPaintMask; Mesh hkLinerMesh;   // Hong Kong taxi near model; 4 submeshes by first face use (body/glass/wheelR/wheelF, fix150 no roof sign, alpha-0.5 glass), solid paint + mask
+    Mesh hkMesh; Material[] hkMats; Texture2D hkPaintMask; Mesh hkGlassMesh;   // Hong Kong taxi near model; 3 submeshes by first face use (body/wheelR/wheelF, no roof sign), solid paint + mask; window openings get separate alpha-0.5 panes
     Mesh hkDecalMesh; Material[] hkDecalMats; Texture2D hkDecalTex;   // 的士 TAXI door text, roof sign, random plates (one atlas)
     Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
     const float SpawnCell = 128f;
@@ -205,19 +205,18 @@ public class Traffic : MonoBehaviour {
         }
         float hkUnit = 1f;
         if (hkMesh != null) hkUnit = hkMesh.bounds.size.z / 4.50f > 10f ? 100f : 1f;
-        // fix150 (lan: 香港的士不要你那个灯 要0.5玻璃): roof-sign geometry
-        // deleted from the FBX (155 faces, roof now 1.49 m) and the dark
-        // glasshouse faces split into hk_glass (1,783 faces). Unity orders
-        // packaged submeshes by first face use: body, glass, rear wheels,
-        // front wheels (verified by FBX readback) - glass wears the same
-        // alpha-0.5 true-glass material as the procedural cars, with a
-        // black cabin liner behind it.
-        hkMats = new Material[4];
-        hkMats[0] = Urp.HkTaxi(hkTex, hkPaintMask, 0, hkUnit);
-        hkMats[1] = glassMat;
-        hkMats[2] = Urp.HkTaxi(hkTex, hkPaintMask, 2, hkUnit);   // rear wheels
-        hkMats[3] = Urp.HkTaxi(hkTex, hkPaintMask, 1, hkUnit);   // front wheels
-        hkLinerMesh = BuildHkLiner();
+        // Hong Kong taxi glass (lan 2026-12-29: 窗应该都是空的 直接加玻璃
+        // 就行了): the downloaded model's window openings are empty, so
+        // do not split/recolour its faces and do not add a liner box.
+        // The FBX is back to its original 3 material parts (body/rear
+        // wheels/front wheels by first face use; roof sign still removed
+        // at lan's earlier word), wearing only the solid-colour texture,
+        // paint-mask recolour and door/plate decals. Separate fitted
+        // alpha-0.5 panes (BuildHkGlassMesh) sit in the empty openings.
+        hkMats = new Material[3];
+        int[] hkPart = { 0, 2, 1 };   // body, rear wheels, front wheels
+        for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, hkPaintMask, hkPart[i], hkUnit);
+        hkGlassMesh = BuildHkGlassMesh(hkUnit);
         // Decals (lan 2026-12-29, preview approved then "直接加游戏吧"): the
         // solid three-views carried no lettering on the paint, so door
         // 的士 TAXI and front/rear plates (roof sign removed fix150)
@@ -364,9 +363,9 @@ public class Traffic : MonoBehaviour {
 
     // smoke probe: Hong Kong taxi near model loaded (body/wheelF/wheelR + paintmask)
     public string ProbeHkTaxi(out bool ok) {
-        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 4 && hkPaintMask != null && hkDecalMesh != null && hkDecalMesh.subMeshCount == 2;
+        ok = hkMesh != null && hkMats != null && hkMesh.subMeshCount == 3 && hkPaintMask != null && hkGlassMesh != null && hkDecalMesh != null && hkDecalMesh.subMeshCount == 2;
         int tris = 0; if (hkMesh != null) for (int i = 0; i < hkMesh.subMeshCount; i++) tris += (int)(hkMesh.GetIndexCount(i) / 3);
-        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} paintmask {(hkPaintMask != null ? "ok" : "MISSING")} decal {(hkDecalMesh != null ? hkDecalMesh.subMeshCount + " submeshes" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
+        return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} paintmask {(hkPaintMask != null ? "ok" : "MISSING")} glassPanes {(hkGlassMesh != null ? hkGlassMesh.triangles.Length / 3 + " tris" : "MISSING")} decal {(hkDecalMesh != null ? hkDecalMesh.subMeshCount + " submeshes" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
     }
 
     // smoke probe: GT100k rival present with its model
@@ -559,10 +558,10 @@ public class Traffic : MonoBehaviour {
         c.hkModel = hk;
         if (hk) {
             c.near.sharedMesh = hkMesh;
-            c.nearGlass.sharedMesh = null;   // HK taxi glass is submesh 1 of the model (alpha 0.5, fix150)
+            c.nearGlass.sharedMesh = hkGlassMesh;   // fitted panes in the model's empty window openings
             if (c.hkMats == null) {
-                c.hkMats = new Material[4];
-                for (int i = 0; i < 4; i++) c.hkMats[i] = new Material(hkMats[i]);
+                c.hkMats = new Material[3];
+                for (int i = 0; i < 3; i++) c.hkMats[i] = new Material(hkMats[i]);
             }
             // livery per spawn (clones are reused across respawns, so set
             // it every Dress): region 1 urban amount 0 = the texture's
@@ -605,13 +604,16 @@ public class Traffic : MonoBehaviour {
         if (c.linerR != null) {
             c.linerR.enabled = false;
             var lf = c.linerR.GetComponent<MeshFilter>();
-            if (lf != null) lf.sharedMesh = hk ? hkLinerMesh : e6LinerMesh;
+            if (lf != null) lf.sharedMesh = e6LinerMesh;   // HK taxi: no liner box (lan 2026-12-29)
         }
         c.wheelAngle = (float)(rnd.NextDouble() * Math.PI * 2);
         c.nearR.SetPropertyBlock(null);
         c.near.transform.localPosition = e6 ? e6Pos : hk ? hkPos : Vector3.zero;
         c.near.transform.localRotation = e6 ? e6Rot : hk ? hkRot : Quaternion.identity;
         c.near.transform.localScale = e6 ? e6Scale : hk ? hkScale : Vector3.one;
+        c.nearGlass.transform.localPosition = hk ? hkPos : Vector3.zero;
+        c.nearGlass.transform.localRotation = hk ? hkRot : Quaternion.identity;
+        c.nearGlass.transform.localScale = hk ? hkScale : Vector3.one;
         if (c.hkDecalR != null) {
             var dt = c.hkDecalR.transform;
             dt.localPosition = hkPos; dt.localRotation = hkRot; dt.localScale = hkScale;
@@ -723,32 +725,36 @@ public class Traffic : MonoBehaviour {
         return m;
     }
 
-    // HK taxi cabin liner (fix150): black core behind the alpha-0.5
-    // glasshouse so the windows never show a hollow shell.
-    static Mesh BuildHkLiner() {
-        var boxes = new[] {
-            (new Vector3(0f, 1.10f, -0.10f), new Vector3(1.30f, 0.58f, 2.05f)),
-            (new Vector3(0f, 0.78f, 0.55f), new Vector3(1.36f, 0.30f, 0.55f)),
-            (new Vector3(0f, 0.82f, -0.85f), new Vector3(1.36f, 0.42f, 0.45f)),
-        };
+    // HK taxi glass panes (lan 2026-12-29): the downloaded model's
+    // windows are empty openings with the interior behind them, so add
+    // plain fitted panes only - no face splitting, no liner box. Six
+    // quads (windscreen, rear window, front/rear side windows both
+    // sides) measured against the shipped FBX and checked in a Blender
+    // readback render; local frame x width, y up, z front+, unit scales
+    // with the mesh (cm). Wears the shared alpha-0.5 glassMat (Cull Off).
+    static Mesh BuildHkGlassMesh(float unit) {
         var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>();
-        var faces = new[] {
-            (Vector3.right, Vector3.up), (Vector3.left, Vector3.up),
-            (Vector3.up, Vector3.forward), (Vector3.down, Vector3.forward),
-            (Vector3.forward, Vector3.up), (Vector3.back, Vector3.up) };
-        foreach (var (c, sz) in boxes)
-            foreach (var (fn, up) in faces) {
-                var right = Vector3.Cross(up, fn);
-                var fc = c + Vector3.Scale(fn, sz * 0.5f);
-                var hu = Vector3.Scale(up, sz * 0.5f);
-                var hr = Vector3.Scale(right, sz * 0.5f);
-                int b0 = v.Count;
-                foreach (var (a, b) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) }) {
-                    v.Add(fc + hr * a + hu * b); n.Add(fn);
-                }
-                t.AddRange(new[] { b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3 });
-            }
-        var m = new Mesh { name = "hk taxi liner" };
+        void Pane(Vector3 a, Vector3 b, Vector3 c, Vector3 d) {
+            int b0 = v.Count;
+            var nor = Vector3.Cross(b - a, d - a).normalized;
+            foreach (var p in new[] { a, b, c, d }) { v.Add(p * unit); n.Add(nor); }
+            t.Add(b0); t.Add(b0 + 1); t.Add(b0 + 2); t.Add(b0); t.Add(b0 + 2); t.Add(b0 + 3);
+        }
+        Vector3 P(float x, float y, float z) => new Vector3(x, y, z);
+        foreach (float sd in new[] { -1f, 1f }) {
+            // front side window (A-pillar slope at the front edge)
+            Pane(P(sd * 0.67f, 0.98f, 0.62f), P(sd * 0.67f, 0.98f, -0.08f),
+                 P(sd * 0.60f, 1.39f, -0.08f), P(sd * 0.60f, 1.39f, 0.34f));
+            // rear side window (C-pillar slope at the rear edge)
+            Pane(P(sd * 0.67f, 0.98f, -0.18f), P(sd * 0.67f, 0.98f, -0.88f),
+                 P(sd * 0.60f, 1.39f, -0.72f), P(sd * 0.60f, 1.39f, -0.20f));
+        }
+        // windscreen and rear window
+        Pane(P(-0.64f, 0.97f, 0.88f), P(0.64f, 0.97f, 0.88f),
+             P(0.54f, 1.42f, 0.42f), P(-0.54f, 1.42f, 0.42f));
+        Pane(P(0.62f, 1.00f, -1.28f), P(-0.62f, 1.00f, -1.28f),
+             P(-0.56f, 1.42f, -0.86f), P(0.56f, 1.42f, -0.86f));
+        var m = new Mesh { name = "hk taxi glass panes" };
         m.vertices = v.ToArray(); m.normals = n.ToArray(); m.triangles = t.ToArray();
         m.RecalculateBounds();
         return m;
@@ -1215,7 +1221,7 @@ public class Traffic : MonoBehaviour {
                 c.farGlassR.enabled = !detail && c.farGlass.sharedMesh != null;
                 c.nearR.enabled = detail && !c.rival;
                 c.nearGlassR.enabled = detail && !c.rival && c.nearGlass.sharedMesh != null;
-                if (c.linerR != null) c.linerR.enabled = detail && ((c.kind == Kind.E6Taxi && e6Mesh != null) || c.hkModel);
+                if (c.linerR != null) c.linerR.enabled = detail && c.kind == Kind.E6Taxi && e6Mesh != null;
                 if (c.hkDecalR != null) c.hkDecalR.enabled = detail && c.hkModel && hkDecalMesh != null;
                 if (c.model != null) c.model.SetActive(detail);
             }

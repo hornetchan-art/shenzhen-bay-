@@ -15,7 +15,7 @@ public partial class PeakRoadGame {
     Rect bSheet, bSound, bHdr, bExit, bResume, bBuild, bMusicNext, bMusicToggle, bDrift;
     Rect bMap, bMapClose, bMapGo, bMapCar, bMapNav, bMapNavCancel, bNavCancel, bMapZoomIn, bMapZoomOut;
     NavRoute nav; bool navOn, navPlanning; Vector2 navDest; Vector2[] navPath; float[] navCum;
-    int navSeg, navGen; float navRemain, navOff, navCheckT, navRerouteCool; string navText; int navTextKey = -1;
+    int navSeg, navGen; float navRemain, navOff, navCheckT, navRerouteCool, navOffT; string navText; int navTextKey = -1;
     bool mapOpen, mapSelOn; Vector2 mapCentre, mapSel; float mapView = 11000f;
     string mapHint; int mapFinger = -2; Vector2 mapDragLast, mapDragStart; float mapPinchD;
     readonly Rect[] bTraffic = new Rect[4];   // 车流: 关 / 低 / 中 / 高
@@ -137,48 +137,54 @@ public partial class PeakRoadGame {
         // destination replans the same way)
         navOn = false; navPath = null; navCum = null; bNavCancel = new Rect();
         if (miniMap != null) miniMap.SetNavRoute(null);
-        navDest = mapSel; navPlanning = true; mapHint = "规划中…"; int gen = ++navGen;
+        navDest = mapSel; navPlanning = true; navOffT = 0f; mapHint = "规划中…"; int gen = ++navGen;
         nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
-            navPlanning = false;
             if (gen != navGen) return;   // cancelled or superseded while planning
+            navPlanning = false;
             if (path == null) { mapHint = err ?? "没有路线"; return; }
             navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0;
-            navRemain = length; navOff = 0f; navOn = true; navTextKey = -1;
+            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 3f; navOn = true; navTextKey = -1;
             if (miniMap != null) miniMap.SetNavRoute(path);
             SetMapOpen(false);
         });
     }
 
     void ClearNav() {
-        navGen++; navOn = false; navPath = null; navCum = null; bNavCancel = new Rect();
+        navGen++; navOn = false; navPlanning = false; navOffT = 0f; navPath = null; navCum = null; bNavCancel = new Rect();
         if (miniMap != null) miniMap.SetNavRoute(null);
     }
 
-    // follow the route: remaining distance for the chip, arrival, and a fresh plan when the car
-    // leaves the route by more than about 50 m (checked twice a second, at most one replan per 8 s)
+    // 重新计算路线 (lan 2026-12-29) means deviation-triggered replanning:
+    // follow the route, and when the car has clearly left it (>35 m from
+    // the line for ~0.75 s, so a wide carriageway or a lane change does
+    // not trigger it), drop the old route at once and plan a new one
+    // from here to the same destination - Shenzhen<->Hong Kong included,
+    // the graph is the merged network. Checked 4x a second; a short
+    // grace after a route lands stops snap jitter replanning in a loop,
+    // and a failed replan retries instead of resurrecting the old route.
     void NavTick() {
         if (!navOn || mapOpen || paused) return;
         navRerouteCool -= Time.deltaTime;
         navCheckT -= Time.deltaTime;
         if (navCheckT > 0f) return;
-        navCheckT = 0.5f;
+        navCheckT = 0.25f;
         if (navPath != null) {
             navSeg = NavRoute.Track(navPath, navCum, navSeg, new Vector2(x, z), out navOff, out navRemain);
-            if (navRemain < 40f) { ClearNav(); msg = "到达目的地"; return; }
+            if (navRemain < 40f && navOff < 35f) { ClearNav(); msg = "到达目的地"; return; }
+            navOffT = navOff > 35f ? navOffT + 0.25f : 0f;
         }
-        // off route (or a replan already cleared it): recalculate from
-        // here, Shenzhen<->Hong Kong included; the old route disappears
-        // the moment the replan starts (lan 2026-12-29), and a failed
-        // replan retries instead of resurrecting it
-        if ((navPath == null || navOff > 50f) && navRerouteCool <= 0f && !navPlanning && nav != null) {
-            navRerouteCool = 8f; navPlanning = true; int gen = ++navGen;
-            navPath = null; navCum = null; navTextKey = -1;
+        bool deviated = navPath != null && navOffT >= 0.75f && navRerouteCool <= 0f;
+        if ((navPath == null || deviated) && !navPlanning && nav != null &&
+            (navPath != null || navRerouteCool <= 0f)) {
+            navPlanning = true; navOffT = 0f; int gen = ++navGen;
+            navPath = null; navCum = null; navTextKey = -1;   // old route gone now
             if (miniMap != null) miniMap.SetNavRoute(null);
             nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
-                navPlanning = false;
                 if (gen != navGen || !navOn) return;   // superseded by a new navigation / cancel
+                navPlanning = false;
                 if (path == null) { navRerouteCool = 2f; return; }
-                navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0; navRemain = length; navOff = 0f; navTextKey = -1;
+                navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0; navRemain = length;
+                navOff = 0f; navOffT = 0f; navRerouteCool = 3f; navTextKey = -1;
                 if (miniMap != null) miniMap.SetNavRoute(path);
             });
         }
