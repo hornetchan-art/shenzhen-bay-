@@ -653,6 +653,52 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", -6492f, 15041f, 599f, -10.956f, worldFrame: true, fixedY: -10.956f, yaw: 0f);
     }
 
+    // FBX material colour (fix151, lan device: ICC/HKCEC everything but
+    // the glass white, unlike the Blender renders). Unity imports FBX
+    // materials as URP Lit, whose colour property is _BaseColor - there
+    // is no _Color, so reading _Color fell back to white for every
+    // frame/roof/stone slot. Read _BaseColor first, then _Color, then
+    // Material.color; if that still comes back white for a known
+    // ICC/HKCEC/Elements part, use the colour read back from the FBX
+    // itself (Blender principled base colour, 2026-12-29).
+    static Color FbxMaterialColor(Material src, string nm) {
+        Color col = Color.white;
+        if (src != null) {
+            if (src.HasProperty("_BaseColor")) col = src.GetColor("_BaseColor");
+            else if (src.HasProperty("_Color")) col = src.GetColor("_Color");
+            else col = src.color;
+        }
+        bool white = col.r > 0.98f && col.g > 0.98f && col.b > 0.98f;
+        if (white && nm.Length > 0) {
+            string n = nm.ToLowerInvariant();
+            Color C(float r, float g, float b) => new Color(r, g, b, 1f);
+            if (n.Contains("icc_band")) col = C(0.147f, 0.253f, 0.367f);
+            else if (n.Contains("icc_crown")) col = C(0.214f, 0.342f, 0.477f);
+            else if (n.Contains("icc_groove")) col = C(0.022f, 0.055f, 0.107f);
+            else if (n.Contains("icc_mullion")) col = C(0.064f, 0.133f, 0.214f);
+            else if (n.Contains("icc_podium")) col = C(0.263f, 0.296f, 0.319f);
+            else if (n.Contains("hkcec_band")) col = C(0.263f, 0.380f, 0.448f);
+            else if (n.Contains("hkcec_canopy")) col = C(0.604f, 0.621f, 0.638f);
+            else if (n.Contains("hkcec_col")) col = C(0.380f, 0.406f, 0.434f);
+            else if (n.Contains("hkcec_mullion")) col = C(0.100f, 0.171f, 0.233f);
+            else if (n.Contains("hkcec_rib")) col = C(0.296f, 0.342f, 0.393f);
+            else if (n.Contains("hkcec_roof")) col = C(0.477f, 0.523f, 0.570f);
+            else if (n.Contains("hkcec_stone2")) col = C(0.448f, 0.420f, 0.367f);
+            else if (n.Contains("hkcec_stone")) col = C(0.538f, 0.507f, 0.448f);
+            else if (n.Contains("hkcec_wall")) col = C(0.570f, 0.538f, 0.477f);
+            else if (n.StartsWith("band")) col = C(0.450f, 0.500f, 0.540f);
+            else if (n.StartsWith("dark")) col = C(0.060f, 0.090f, 0.120f);
+            else if (n.StartsWith("garden")) col = C(0.320f, 0.520f, 0.300f);
+            else if (n.StartsWith("gold")) col = C(0.850f, 0.680f, 0.300f);
+            else if (n.StartsWith("metal")) col = C(0.350f, 0.400f, 0.450f);
+            else if (n.StartsWith("stone")) col = C(0.740f, 0.720f, 0.680f);
+            else if (n.StartsWith("tree")) col = C(0.200f, 0.420f, 0.220f);
+            else if (n.StartsWith("trunk")) col = C(0.350f, 0.250f, 0.180f);
+            else if (n.StartsWith("wall")) col = C(0.800f, 0.770f, 0.720f);
+        }
+        return col;   // alpha preserved; callers force opaque
+    }
+
     // Force a URP Lit material fully opaque and double-sided: alpha 1,
     // surface type opaque, no blending, depth write, cull off, opaque queue.
     static void ForceOpaque(Material m) {
@@ -964,7 +1010,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 var nm = src != null ? src.name : "";
                 bool glass = nm.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                              nm.IndexOf("Roof", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
+                var col = FbxMaterialColor(src, nm);
                 if (glass && col.a < 0.99f) col = new Color(0.54f, 0.64f, 0.70f, 1f);
                 // Ping An silver-grey-white (lan 2026-12-26): its FBX glass
                 // colour is blue (0.45,0.62,0.72); override, grid texture stays
@@ -1075,7 +1121,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 if (isLiner) { ms[i] = linerMat; continue; }
                 if (nm.IndexOf("glass", System.StringComparison.OrdinalIgnoreCase) >= 0) { ms[i] = glassMat; continue; }
                 if (!matCache.TryGetValue(nm, out var m)) {
-                    var col = src != null && src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white;
+                    var col = FbxMaterialColor(src, nm);
                     col.a = 1f;
                     m = Urp.Lit(col, 0.1f, isLiner ? 0.3f : 0.55f);
                     m.name = nm;
