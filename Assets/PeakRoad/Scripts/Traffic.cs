@@ -132,7 +132,7 @@ public class Traffic : MonoBehaviour {
         mat = Urp.Vehicle();
         glassMat = Urp.E6Glass();
         glassMat.name = "traffic glass alpha0.5";
-        glassMat.SetColor("_BaseColor", new Color(0.012f, 0.018f, 0.024f, 0.50f));
+        glassMat.SetColor("_BaseColor", new Color(0.05f, 0.09f, 0.13f, 0.50f));   // upper glass layer reads blue-grey over the black underlayer, not whole black (lan 2026-12-29)
         glassMat.SetFloat("_Smoothness", 0.96f);
         // Shenzhen taxi near model: Hunyuan 500k high model -> low topology
         // (28,127 faces, TAXI lettering in its 2K texture; dark fake glass

@@ -599,7 +599,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // harbour, ground fallback ~10 m in this frame). Sculta-rough
         // Blender-refined glass model (lan 2026-12-28, 3,620 tris) replaces
         // the procedural tower at the same site.
-        BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f);
+        BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f, hidePodium: true);
         // Elements mall (圆方, lan 2026-12-29): the ICC podium, Sculta
         // rough + Blender refined, 3,880 tris, 320 x 200 m, roof garden
         // ~19 m (25 m to the tree tops the height scale keys on). Centre
@@ -608,7 +608,14 @@ public partial class PeakRoadGame : MonoBehaviour {
         // The OSM Union Square podium footprint is already suppressed
         // (CorridorWorld: any footprint containing the ICC site point),
         // so nothing overlaps it.
-        BuildGlassLandmark("elements", "Elements", 122.5f, 4019.2f, 25f, 10f, 0f, tall: false, cullDist: 7000f);
+        // fix150 (lan device: icc圆方 会展都压到路了): the Z-up FBX stands
+        // up rotated 180 in plan, so yaw 180 puts the entrance/sign south
+        // and the ICC plinth back on the southwest roof; centre moved
+        // 20 m east and the footprint scaled to 238 x 180 m (was
+        // 330 x 219) so the west wall clears the elevated Nga Cheung /
+        // Austin Road West carriageways (road-overlap probe on
+        // roads.bytes: 530 m of road under the footprint -> 5 m).
+        BuildGlassLandmark("elements", "Elements", 142.5f, 4019.2f, 25f, 10f, 180f, tall: false, cullDist: 7000f, scaleX: 0.72f, scaleZ: 0.82f);
         // Hong Kong Convention and Exhibition Centre: Wan Chai waterfront,
         // 1 Expo Drive. Position re-checked 2026-12-29 (lan: 会议中心位置
         // 再确认一下): published coordinates cluster 22.2835-22.2840 N,
@@ -619,7 +626,13 @@ public partial class PeakRoadGame : MonoBehaviour {
         // roof, glass face to the harbour (north). Sculta rough +
         // Blender glass (lan 2026-12-28, 6,674 tris). Yaw turns the long
         // axis along the shore and the entrance canopy south.
-        BuildGlassLandmark("hkcec", "HKCEC", 1350f, 1800f, 50f, 5f, 168f, tall: false, cullDist: 7000f);
+        // fix150: yaw 168 -> 180 (long axis east-west, entrance canopy
+        // south after the Z-up plan flip; lan: 会展是不是方向问题),
+        // centre 40 m west / 50 m north toward the harbour and footprint
+        // scaled to 290 x 100 m (was 304 x 125) so the south wall clears
+        // Expo Drive / Harbour Road (road-overlap probe: 700 m -> 195 m,
+        // major-road overlap 90 m -> 0).
+        BuildGlassLandmark("hkcec", "HKCEC", 1310f, 1850f, 50f, 5f, 180f, tall: false, cullDist: 7000f, scaleX: 0.95f, scaleZ: 0.80f);
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
         // Hunyuan model/texture, inner tower compressed 497,932 -> 120,000
         // faces welded decimate + texture file 4K -> 2K (lan 2026-12-27:
@@ -987,7 +1000,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     // Distance-culled whole (frustum alone leaves a 484 m tower
     // submitting from Shenzhen).
     void BuildGlassLandmark(string resource, string holderName, float East, float North,
-                            float Height, float fallbackGroundY, float yaw, bool tall, float cullDist) {
+                            float Height, float fallbackGroundY, float yaw, bool tall, float cullDist,
+                            float scaleX = 1f, float scaleZ = 1f, bool hidePodium = false) {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
@@ -995,6 +1009,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
         holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        holder.localScale = new Vector3(scaleX, 1f, scaleZ);   // footprint fit (fix150 road clearance)
         var inst = Instantiate(asset);
         inst.transform.SetParent(holder, false);
         var rends = inst.GetComponentsInChildren<Renderer>();
@@ -1074,8 +1089,17 @@ public partial class PeakRoadGame : MonoBehaviour {
             r.receiveShadows = false;
             if (r is MeshRenderer mr) mr.allowOcclusionWhenDynamic = false;
         }
+        // ICC's own 86 m podium slab sat over the roads west/south of the
+        // tower (fix150); Elements is the podium now, so hide that part
+        // (tower footprint 65 m has no road overlap) and keep it out of
+        // the cull list so distance culling cannot switch it back on
+        var shownRends = new System.Collections.Generic.List<Renderer>();
+        foreach (var r in rends) {
+            if (hidePodium && r.name.IndexOf("podium", System.StringComparison.OrdinalIgnoreCase) >= 0) { r.enabled = false; continue; }
+            shownRends.Add(r);
+        }
         var cull = holder.gameObject.AddComponent<LandmarkCull>();
-        cull.rends = rends; cull.dist = cullDist;
+        cull.rends = shownRends.ToArray(); cull.dist = cullDist;
         var bf = Measure();
         Debug.Log($"{holderName}: at E{East} N{North} yaw {yaw} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
     }

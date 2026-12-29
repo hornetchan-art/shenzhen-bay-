@@ -560,7 +560,7 @@ public static class VehicleModels {
         Func<float, float> hwBody = y => s.hw;
         Func<float, float> hwGlass = y => Mathf.Lerp(s.gBelt, s.gRoof, Mathf.InverseLerp(s.yBelt, s.yRoof, y));
         Extrude(k, s.body, hwBody, P.Paint);
-        var gside = Extrude(k, s.glass, hwGlass, isTaxi ? P.Roof : P.Paint);
+        var gside = Extrude(k, s.glass, hwGlass, P.Black);   // cut-out window: black underlayer, glass pane is the upper layer (lan 2026-12-29)
         // dark cabin core behind the alpha-0.5 windscreen / rear window:
         // the glasshouse profile inset 7 cm, extruded 4.5 cm narrower,
         // all black - through the glass you see this, not a hollow shell
@@ -578,10 +578,9 @@ public static class VehicleModels {
         foreach (float sg in new[] { 1f, -1f }) {
             for (int i = 0; i + 1 < cuts.Count; i++) {
                 var piece = ClipZ(win, cuts[i + 1] + (i + 1 < cuts.Count - 1 ? 0.05f : 0), cuts[i] - (i > 0 ? 0.05f : 0));
-                SidePoly(k, piece, sg, hwGlass, P.Black, 0.003f);   // dark backing under the 0.5 glass
-                SidePoly(k, piece, sg, hwGlass, P.Glass, 0.006f);
+                SidePoly(k, piece, sg, hwGlass, P.Glass, 0.012f);   // upper glass layer over the black glasshouse side
             }
-            foreach (var z in s.pillars) SideRect(k, z - 0.05f, z + 0.05f, s.yBelt + 0.02f, s.yRoof - 0.09f, sg, hwGlass, P.Trim, 0.007f);
+            foreach (var z in s.pillars) SideRect(k, z - 0.05f, z + 0.05f, s.yBelt + 0.02f, s.yRoof - 0.09f, sg, hwGlass, P.Trim, 0.014f);
             // door lines, sill trim, a door handle per door
             float dz0 = EndZ(gProfile, s.yBelt + 0.03f, true) - 0.02f;
             var doors = new List<float> { dz0 }; doors.AddRange(s.pillars);
@@ -664,15 +663,15 @@ public static class VehicleModels {
         float w = (z1 - z0) / n;
         for (int i = 0; i < n; i++) {
             if (part == P.Glass)   // dark backing under the alpha-0.5 pane (paint side is behind it)
-                SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, P.Black, 0.004f);
-            SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, part);
+                SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, P.Black, 0.004f);   // black underlayer
+            SideRect(k, z0 + i * w + 0.06f, z0 + (i + 1) * w - 0.06f, y0, y1, side, hw, part, part == P.Glass ? 0.016f : 0.008f);
         }
     }
 
     // an end window: dark backing rect, then the alpha-0.5 glass rect over it
     static void EndGlass(Kit k, IList<Vector2> profile, bool front, float x0, float x1, float y0, float y1) {
-        EndRect(k, profile, front, x0, x1, y0, y1, P.Black, 0.005f);
-        EndRect(k, profile, front, x0, x1, y0, y1, P.Glass);
+        EndRect(k, profile, front, x0, x1, y0, y1, P.Black, 0.004f);   // black underlayer
+        EndRect(k, profile, front, x0, x1, y0, y1, P.Glass, 0.016f);   // upper glass layer
     }
 
     // a livery band along a side, broken at the wheel arches
@@ -742,10 +741,10 @@ public static class VehicleModels {
             if (doors) {   // front door and the exit door in the middle, on the kerb side
                 float top = decker ? 2.22f : 2.55f;
                 SideRect(k, 4.45f, 5.62f, 0.45f, top, sg, fw, P.Black, 0.006f);
-                SideRect(k, 4.45f, 5.62f, 0.45f, top, sg, fw, P.Glass, 0.012f);
+                SideRect(k, 4.45f, 5.62f, 0.45f, top, sg, fw, P.Glass, 0.018f);
                 SideRect(k, 5.02f, 5.05f, 0.45f, top, sg, fw, P.Black, 0.016f);
                 SideRect(k, 0.10f, 1.25f, 0.45f, top, sg, fw, P.Black, 0.006f);
-                SideRect(k, 0.10f, 1.25f, 0.45f, top, sg, fw, P.Glass, 0.012f);
+                SideRect(k, 0.10f, 1.25f, 0.45f, top, sg, fw, P.Glass, 0.018f);
                 SideRect(k, 0.66f, 0.69f, 0.45f, top, sg, fw, P.Black, 0.016f);
             }
             k.Box(new Vector3(sg * (hw + 0.12f), 2.05f, 5.75f), new Vector3(0.06f, 0.36f, 0.16f), P.Black);   // mirrors
@@ -792,7 +791,7 @@ public static class VehicleModels {
         Plate(k, c2, true, 0.68f, 0.80f);
         foreach (float sg in new[] { 1f, -1f }) {
             SideRect(k, 2.40f, 3.88f, 1.86f, 2.72f, sg, fw, P.Black, 0.004f);
-            SideRect(k, 2.40f, 3.88f, 1.86f, 2.72f, sg, fw, P.Glass);
+            SideRect(k, 2.40f, 3.88f, 1.86f, 2.72f, sg, fw, P.Glass, 0.016f);
             SideRect(k, 2.26f, 2.28f, 0.70f, 2.80f, sg, fw, P.Black, 0.004f);
             k.Box(new Vector3(sg * (hw + 0.14f), 2.20f, 3.98f), new Vector3(0.06f, 0.42f, 0.18f), P.Black);
             k.Box(new Vector3(sg * (hw - 0.22f), 0.70f, 1.55f), new Vector3(0.40f, 0.20f, 0.80f), P.Trim);   // step / tank
