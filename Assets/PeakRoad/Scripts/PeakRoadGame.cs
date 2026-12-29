@@ -1049,6 +1049,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         linerMat.SetFloat("_Reflectance", 0.22f);
         linerMat.SetFloat("_Panel", pale ? 2.5f : 1.5f);
         linerMat.SetFloat("_Floor", pale ? 4.5f : 3.8f);
+        linerMat.SetFloat("_ZUp", 1f);   // FBX local space is Z-up (fix149)
         var matCache = new System.Collections.Generic.Dictionary<string, Material>();
         foreach (var r in rends) {
             var ms = r.sharedMaterials;

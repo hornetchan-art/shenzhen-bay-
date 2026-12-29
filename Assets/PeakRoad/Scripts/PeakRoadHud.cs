@@ -198,14 +198,20 @@ public partial class PeakRoadGame {
     // tap near a paifang marker selects that group's road anchor, so the
     // existing 导航/传送 buttons go there (lan 2026-12-29)
     bool TrySelectLandmark(Vector2 px) {
+        // nearest marker within a tight radius (fix149): first-match at
+        // 26 pt picked the wrong group at maximum map extent, where
+        // 26 pt is ~700 m and groups can sit 350 m apart; the marker
+        // disc itself is 24 pt across, so 16 pt still covers it
         var pt = px / Hud.S;
+        int best = -1; float bestD = 16f;
         for (int i = 0; i < landmarkGroups.Count; i++) {
-            if (Vector2.Distance(pt, WorldToMapPt(landmarkGroups[i].paifang)) > 26f) continue;
-            mapSel = landmarkGroups[i].road; mapSelOn = true;
-            mapHint = $"牌坊{i + 1} · 点导航或传送去这里";
-            return true;
+            float d = Vector2.Distance(pt, WorldToMapPt(landmarkGroups[i].paifang));
+            if (d < bestD) { bestD = d; best = i; }
         }
-        return false;
+        if (best < 0) return false;
+        mapSel = landmarkGroups[best].road; mapSelOn = true;
+        mapHint = $"牌坊{best + 1} · 点导航或传送去这里";
+        return true;
     }
 
     // drag to pan, pinch to zoom, tap to pick a point (buttons go through Tap)

@@ -30,6 +30,7 @@ Shader "PeakRoad/GlassFacade" {
         _Near ("Photomesh from (m)", Float) = 190
         _Band ("Cross-fade half width (m)", Float) = 25
         _Fade ("Has a photomesh model", Float) = 0
+        _ZUp ("Mesh local space is Z-up (FBX landmarks)", Float) = 0
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -39,7 +40,7 @@ Shader "PeakRoad/GlassFacade" {
         CBUFFER_START(UnityPerMaterial)
             half4 _GlassTint, _Interior, _Frame;
             half _TintFromColour, _Reflectance;
-            float _Panel, _Floor, _Mullion, _Spandrel, _Wobble, _Cull, _Near, _Band, _Fade;
+            float _Panel, _Floor, _Mullion, _Spandrel, _Wobble, _Cull, _Near, _Band, _Fade, _ZUp;
         CBUFFER_END
         float _PR_PhotoFar;
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 centre : TEXCOORD1; half4 color : COLOR; };
@@ -95,11 +96,22 @@ Shader "PeakRoad/GlassFacade" {
                 float3 nOS = normalize(cross(ddy(i.positionOS), ddx(i.positionOS)));
                 float3 camOS = TransformWorldToObject(_WorldSpaceCameraPos);
                 nOS = dot(nOS, camOS - i.positionOS) < 0 ? -nOS : nOS;
-                // facade coordinates in panels (x, along the wall) and floors (y)
-                float2 along = normalize(float2(-nOS.z, nOS.x) + float2(1e-5, 0));
-                float2 cell = float2(dot(i.positionOS.xz, along) / _Panel, i.positionOS.y / _Floor);
+                // facade coordinates in panels (x, along the wall) and floors (y).
+                // _ZUp: the ICC/HKCEC/Elements FBX meshes are Z-up in local
+                // space (raw vertices: height on z, the node rotation stands
+                // them up), so height is positionOS.z and the ground plane
+                // is xy - reading y as height misjudged the north/south
+                // main facades as roofs and turned the east/west grid 90
+                // degrees (fix149). Procedural Y-up walls keep _ZUp = 0.
+                bool zUp = _ZUp > 0.5;
+                float2 groundPos = zUp ? i.positionOS.xy : i.positionOS.xz;
+                float2 nGround = zUp ? nOS.xy : nOS.xz;
+                float heightOS = zUp ? i.positionOS.z : i.positionOS.y;
+                float nUp = zUp ? nOS.z : nOS.y;
+                float2 along = normalize(float2(-nGround.y, nGround.x) + float2(1e-5, 0));
+                float2 cell = float2(dot(groundPos, along) / _Panel, heightOS / _Floor);
                 float2 fw = fwidth(cell);
-                bool roof = abs(nOS.y) > 0.7;
+                bool roof = abs(nUp) > 0.7;
 
                 half3 nRoofWS = TransformObjectToWorldNormal(nOS);
                 if (roof) {
@@ -121,8 +133,9 @@ Shader "PeakRoad/GlassFacade" {
                 float4 r = PR_Hash42(id + 0.5);
                 float4 rf = PR_Hash42(float2(id.y * 1.37 + 0.5, 91.7));
                 half detail = saturate((1 / max(max(fw.x, fw.y), 1e-4) - 1.5) * 0.5);
-                float3 tOS = float3(along.x, 0, along.y);
-                float3 nPanel = normalize(nOS + (tOS * (r.x - 0.5) + float3(0, 1, 0) * (r.y - 0.5)) * (2 * _Wobble * detail));
+                float3 tOS = zUp ? float3(along.x, along.y, 0) : float3(along.x, 0, along.y);
+                float3 upOS = zUp ? float3(0, 0, 1) : float3(0, 1, 0);
+                float3 nPanel = normalize(nOS + (tOS * (r.x - 0.5) + upOS * (r.y - 0.5)) * (2 * _Wobble * detail));
                 half3 interior = _Interior.rgb * lerp(1, lerp(0.75, 1.35, r.z) * lerp(0.85, 1.15, rf.x), detail);
 
                 half3 vc = i.color.rgb;

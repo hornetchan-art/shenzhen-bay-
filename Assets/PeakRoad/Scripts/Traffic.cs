@@ -682,13 +682,17 @@ public class Traffic : MonoBehaviour {
         var uv = new List<Vector2>(); var t0 = new List<int>(); var t1 = new List<int>();
         Vector2 U(float px, float py) => new Vector2(px / 2048f, 1f - py / 1024f);
         // quad seen from outside: bl/br/tr/tl are texture bottom-left etc.
+        // u is flipped within each atlas region (fix149): in Unity's
+        // left-handed frame the bl->br direction reads right-to-left from
+        // outside the car, so unflipped u mirrored every door/roof/plate
+        // text on device (the atlas and the Blender preview were correct).
         void Quad(List<int> t, Vector3 bl, Vector3 br, Vector3 tr, Vector3 tl,
                   float rx, float ry, float rw, float rh) {
             int b = v.Count;
             var nor = Vector3.Cross(br - bl, tl - bl).normalized;
             foreach (var p in new[] { bl, br, tr, tl }) { v.Add(p * unit); n.Add(nor); }
-            uv.Add(U(rx, ry + rh)); uv.Add(U(rx + rw, ry + rh));
-            uv.Add(U(rx + rw, ry)); uv.Add(U(rx, ry));
+            uv.Add(U(rx + rw, ry + rh)); uv.Add(U(rx, ry + rh));
+            uv.Add(U(rx, ry)); uv.Add(U(rx + rw, ry));
             t.Add(b); t.Add(b + 1); t.Add(b + 2); t.Add(b); t.Add(b + 2); t.Add(b + 3);
         }
         Vector3 P(float x, float y, float z) => new Vector3(x, y, z);
