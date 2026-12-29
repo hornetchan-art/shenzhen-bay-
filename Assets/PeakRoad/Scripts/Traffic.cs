@@ -805,8 +805,16 @@ public class Traffic : MonoBehaviour {
 
     float WantSpeed(Car c) {
         var r = net.Roads[c.road];
+        // class speed doubles as the road's speed limit (no per-road
+        // maxspeed data): cls0 90, cls1 76, cls2 54, cls3 47, cls4 40 km/h
         float v = (r.flags & CorridorWorld.LinkFlag) != 0 ? 14f : r.cls switch { 0 => 25f, 1 => 21f, 2 => 15f, 3 => 13f, 4 => 11f, _ => 9f };
         if (c.kind == Kind.DoubleDecker || c.kind == Kind.Bus || c.kind == Kind.Truck || c.kind == Kind.Minibus) v *= 0.82f;
+        // Taxis run at the limit (lan 2026-12-29: 的士都是压着限速跑的):
+        // Shenzhen e6 and Hong Kong taxis take the top of the range and
+        // do not crawl with rush-hour density; following-distance
+        // braking still slows them behind slower traffic.
+        if (c.kind == Kind.Taxi || c.kind == Kind.E6Taxi)
+            return v * (1.0f + 0.08f * (float)rnd.NextDouble());
         if (Density == 2) v *= 0.72f;   // rush hour crawls
         return v * (0.88f + 0.24f * (float)rnd.NextDouble());
     }
