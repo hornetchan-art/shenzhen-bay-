@@ -7,10 +7,10 @@ using UnityEngine;
 // through a per-car paint mask (PeakRoad/CarPaintMask): swatch 0 keeps the baked paint,
 // the other swatches paint any colour inside the mask only.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "skyGT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神", "深海蓝GT 500k", "白色棱角", "天蓝描块", "天蓝拆件", "UX500e" };
-    public static readonly string[] Models = { "bayspeed_car", "deepblue_gt_low_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "", "deepblue_gt_car", "white_angular_car", "skyblue_car", "skyblue_comp_car", "ux500e_car" };   // 女武神: bundled GLB, no FBX (lan: 不转)
-    public static readonly string[] Textures = { "bayspeed_car_tex", "deepblue_gt_low_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "moto_car_tex", "", "", "huracan_ext_tex", "", "", "", "white_angular_tex", "skyblue_tex", "", "ux500e_tex" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "deepblue_gt_low_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "moto_car_paintmask", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask", "skyblue_paintmask", "", "" };
+    public static readonly string[] Names = { "极光绿跑", "skyGT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "女骑士摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神", "深海蓝GT 500k", "白色棱角", "天蓝描块", "天蓝拆件", "UX500e" };
+    public static readonly string[] Models = { "bayspeed_car", "deepblue_gt_low_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "knight_moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "", "deepblue_gt_car", "white_angular_car", "skyblue_car", "skyblue_comp_car", "ux500e_car" };   // 女武神: bundled GLB, no FBX (lan: 不转)
+    public static readonly string[] Textures = { "bayspeed_car_tex", "deepblue_gt_low_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "knight_moto_tex", "", "", "huracan_ext_tex", "", "", "", "white_angular_tex", "skyblue_tex", "", "ux500e_tex" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "deepblue_gt_low_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask", "skyblue_paintmask", "", "" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
@@ -24,7 +24,7 @@ public static class CarChoice {
         new Color(0.20f, 0.32f, 0.48f),   // steel blue GT100k (100k-face, glass separated)
         new Color(0.93f, 0.94f, 0.95f),   // pearl white flying Roadster (200k-face)
         new Color(0.22f, 0.20f, 0.25f),   // U9X purple-grey (Ddiaz Design, CC BY-NC-SA)
-        new Color(0.93f, 0.94f, 0.95f),   // pearl white RR motorcycle (100k-face)
+        new Color(0.75f, 0.78f, 0.80f),   // silver armour female knight on cyber motorcycle (Hunyuan 2M -> 28.5k low, tyres subdivided/projected fix159)
         new Color(0.93f, 0.94f, 0.95f),   // white U9X race car (2M Hunyuan rebuilt to 100k, glass separated)
         new Color(1.0f, 0.84f, 0.09f),    // Carrera 4S yellow (007, CC BY)
         new Color(0.35f, 0.75f, 0.95f),   // Huracán STO light blue (Galaxy Car Showroom, CC BY)
@@ -87,7 +87,7 @@ public static class CarChoice {
         (1.401f, 1.446f, 0.368f),   // 3 GT100k (also the rival)
         (1.203f, 1.794f, 0.371f),   // 4 Roadster
         (0f, 0f, 0.36f),            // 5 U9X: not split
-        (0.714f, 0.631f, 0.340f),   // 6 motorcycle
+        (0f, 0f, 0.35f),            // 6 knight motorcycle: rider+bike one mesh, no wheel split
         (1.394f, 1.512f, 0.380f),   // 7 U9X race
         (1.231f, 1.203f, 0.357f),   // 8 Carrera 4S
         (1.176f, 1.447f, 0.353f),   // 9 Huracan STO

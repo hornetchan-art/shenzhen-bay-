@@ -213,6 +213,9 @@ public class Traffic : MonoBehaviour {
         // at lan's earlier word), wearing only the solid-colour texture,
         // paint-mask recolour and door/plate decals. Separate fitted
         // alpha-0.5 panes (BuildHkGlassMesh) sit in the empty openings.
+        // Roof sign: the ORIGINAL model's own sign geometry is back
+        // (fix159, lan: 去掉你弄的那个顶灯 保留原来的) - the assistant-added
+        // decal sign quads stay removed, only the model sign shows.
         hkMats = new Material[3];
         int[] hkPart = { 0, 2, 1 };   // body, rear wheels, front wheels
         for (int i = 0; i < 3; i++) hkMats[i] = Urp.HkTaxi(hkTex, hkPaintMask, hkPart[i], hkUnit);
@@ -230,11 +233,18 @@ public class Traffic : MonoBehaviour {
             hkDecalMesh = BuildHkDecalMesh(hkUnit);
             hkDecalMats = new Material[2];
             for (int i = 0; i < 2; i++) {
-                var dm = Urp.Lit(Color.white, 0f, 0.45f);
+                // NOT URP Lit + _ALPHATEST_ON: no template material uses
+                // that variant, so the player build strips it and the
+                // transparent (black RGB) atlas background rendered as a
+                // black box behind 的士 TAXI on device (fix159). The
+                // CarPaintMask shader clips on _AlphaClip as a plain
+                // uniform - no keyword variant to strip.
+                var dm = Urp.CarPaintMask(hkDecalTex, null, 0.8f);
                 dm.name = "hk taxi decal " + i;
-                dm.SetTexture("_BaseMap", hkDecalTex); dm.mainTexture = hkDecalTex;
+                dm.mainTexture = hkDecalTex;
                 dm.SetFloat("_AlphaClip", 1f); dm.SetFloat("_Cutoff", 0.5f);
-                dm.EnableKeyword("_ALPHATEST_ON");
+                dm.SetFloat("_PaintAmount", 0f); dm.SetFloat("_Metallic", 0f);
+                dm.SetFloat("_Smoothness", 0.45f); dm.SetFloat("_ClearCoatMask", 0f);
                 hkDecalMats[i] = dm;
             }
         }
@@ -408,7 +418,7 @@ public class Traffic : MonoBehaviour {
                 B(6, 0, 1.10f, -0.25f, 1.46f, 0.46f, 2.20f);   // dark cabin core behind the 0.5 glass
                 B(2, 0, 1.10f, -0.25f, 1.56f, 0.52f, 2.30f);
                 B(6, 0, 0.40f, L / 2 - 0.02f, W - 0.04f, 0.2f, 0.06f); B(6, 0, 0.40f, -L / 2 + 0.02f, W - 0.04f, 0.2f, 0.06f);
-                // HK taxi: no roof sign (lan fix150)
+                if (k == Kind.Taxi) B(1, 0, 1.50f, -0.1f, 0.55f, 0.16f, 0.25f);   // roof sign (original model's, fix159)
                 Wheels(0.80f, 0.33f, 1.42f, -1.42f); Lights(0.62f, 0.70f, L / 2);
                 break;
             case Kind.GtRival:   // far model only; near is the real GT100k
@@ -742,18 +752,21 @@ public class Traffic : MonoBehaviour {
         }
         Vector3 P(float x, float y, float z) => new Vector3(x, y, z);
         foreach (float sd in new[] { -1f, 1f }) {
-            // front side window (A-pillar slope at the front edge)
-            Pane(P(sd * 0.67f, 0.98f, 0.62f), P(sd * 0.67f, 0.98f, -0.08f),
-                 P(sd * 0.60f, 1.39f, -0.08f), P(sd * 0.60f, 1.39f, 0.34f));
-            // rear side window (C-pillar slope at the rear edge)
-            Pane(P(sd * 0.67f, 0.98f, -0.18f), P(sd * 0.67f, 0.98f, -0.88f),
-                 P(sd * 0.60f, 1.39f, -0.72f), P(sd * 0.60f, 1.39f, -0.20f));
+            // front side window: bottom edge down to the beltline
+            // (y 0.94, was 0.98 - black gap strip on device), A-pillar
+            // slope z 0.80 -> 0.42, top y 1.44 tucked under the roof rail
+            Pane(P(sd * 0.69f, 0.94f, 0.80f), P(sd * 0.69f, 0.94f, -0.14f),
+                 P(sd * 0.62f, 1.44f, -0.14f), P(sd * 0.62f, 1.44f, 0.42f));
+            // rear side window: C-pillar slope z -1.08 -> -0.88
+            // (was -0.88 -> -0.72, short of the opening on device)
+            Pane(P(sd * 0.69f, 0.94f, -0.22f), P(sd * 0.69f, 0.94f, -1.08f),
+                 P(sd * 0.62f, 1.44f, -0.88f), P(sd * 0.62f, 1.44f, -0.24f));
         }
-        // windscreen and rear window
-        Pane(P(-0.64f, 0.97f, 0.88f), P(0.64f, 0.97f, 0.88f),
-             P(0.54f, 1.42f, 0.42f), P(-0.54f, 1.42f, 0.42f));
-        Pane(P(0.62f, 1.00f, -1.28f), P(-0.62f, 1.00f, -1.28f),
-             P(-0.56f, 1.42f, -0.86f), P(0.56f, 1.42f, -0.86f));
+        // windscreen and rear window, edges pushed into the pillars
+        Pane(P(-0.65f, 0.94f, 0.94f), P(0.65f, 0.94f, 0.94f),
+             P(0.52f, 1.42f, 0.44f), P(-0.52f, 1.42f, 0.44f));
+        Pane(P(0.66f, 0.94f, -1.44f), P(-0.66f, 0.94f, -1.44f),
+             P(-0.58f, 1.43f, -0.84f), P(0.58f, 1.43f, -0.84f));
         var m = new Mesh { name = "hk taxi glass panes" };
         m.vertices = v.ToArray(); m.normals = n.ToArray(); m.triangles = t.ToArray();
         m.RecalculateBounds();

@@ -257,7 +257,15 @@ public class NavRoute {
     public static int Track(Vector2[] path, float[] cum, int seg, Vector2 p, out float off, out float remain) {
         off = float.MaxValue; remain = 0f;
         if (path == null || path.Length < 2) return 0;
-        int lo = Mathf.Max(0, seg - 30), hi = Mathf.Min(path.Length - 2, seg + 400);
+        // window by DISTANCE along the route, not point count (fix159):
+        // +400 points can be kilometres on a cross-border route, so a
+        // deviating car matched a later leg of its own route, off read
+        // small and deviation replanning never fired (lan: 深港全程
+        // 偏离不会重新计算). -150 m .. +300 m around progress only.
+        seg = Mathf.Clamp(seg, 0, path.Length - 2);
+        int lo = seg, hi = lo;
+        while (lo > 0 && cum[seg] - cum[lo] < 150f) lo--;
+        while (hi < path.Length - 2 && cum[hi] - cum[seg] < 300f) hi++;
         int bestSeg = seg; float bestAlong = 0f;
         for (int i = lo; i <= hi; i++) {
             var a = path[i]; var e = path[i + 1] - a;
@@ -266,8 +274,12 @@ public class NavRoute {
             float d = Vector2.Distance(p, a + e * t);
             if (d < off) { off = d; bestSeg = i; bestAlong = t * Mathf.Sqrt(l2); }
         }
-        // far from the window (teleported, or the window fell behind): search the whole path once
+        // far from the window (teleported): search the whole path once,
+        // but only accept a match that is actually ON the route (<25 m);
+        // otherwise keep the window distance so deviation replanning
+        // fires instead of progress snapping to a distant leg (fix159)
         if (off > 200f && (lo > 0 || hi < path.Length - 2)) {
+            float winOff = off; int winSeg = bestSeg; float winAlong = bestAlong;
             for (int i = 0; i + 1 < path.Length; i++) {
                 if (i >= lo && i <= hi) continue;
                 var a = path[i]; var e = path[i + 1] - a;
@@ -276,6 +288,7 @@ public class NavRoute {
                 float d = Vector2.Distance(p, a + e * t);
                 if (d < off) { off = d; bestSeg = i; bestAlong = t * Mathf.Sqrt(l2); }
             }
+            if (off >= 25f) { off = winOff; bestSeg = winSeg; bestAlong = winAlong; }
         }
         remain = Mathf.Max(0f, cum[cum.Length - 1] - cum[bestSeg] - bestAlong);
         return bestSeg;

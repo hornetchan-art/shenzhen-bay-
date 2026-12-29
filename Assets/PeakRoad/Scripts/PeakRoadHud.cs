@@ -143,7 +143,7 @@ public partial class PeakRoadGame {
             navPlanning = false;
             if (path == null) { mapHint = err ?? "没有路线"; return; }
             navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0;
-            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 3f; navOn = true; navTextKey = -1;
+            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 1.5f; navOn = true; navTextKey = -1;
             if (miniMap != null) miniMap.SetNavRoute(path);
             SetMapOpen(false);
         });
@@ -155,8 +155,9 @@ public partial class PeakRoadGame {
     }
 
     // 重新计算路线 (lan 2026-12-29) means deviation-triggered replanning:
-    // follow the route, and when the car has clearly left it (>35 m from
-    // the line for ~0.75 s, so a wide carriageway or a lane change does
+    // follow the route, and when the car has clearly left it (>22 m from
+    // the line for ~0.5 s, so a wide carriageway or a lane change does
+    // (fix159: 35 m/0.75 s never fired on parallel HK streets)
     // not trigger it), drop the old route at once and plan a new one
     // from here to the same destination - Shenzhen<->Hong Kong included,
     // the graph is the merged network. Checked 4x a second; a short
@@ -170,10 +171,10 @@ public partial class PeakRoadGame {
         navCheckT = 0.25f;
         if (navPath != null) {
             navSeg = NavRoute.Track(navPath, navCum, navSeg, new Vector2(x, z), out navOff, out navRemain);
-            if (navRemain < 40f && navOff < 35f) { ClearNav(); msg = "到达目的地"; return; }
-            navOffT = navOff > 35f ? navOffT + 0.25f : 0f;
+            if (navRemain < 40f && navOff < 22f) { ClearNav(); msg = "到达目的地"; return; }
+            navOffT = navOff > 22f ? navOffT + 0.25f : 0f;
         }
-        bool deviated = navPath != null && navOffT >= 0.75f && navRerouteCool <= 0f;
+        bool deviated = navPath != null && navOffT >= 0.5f && navRerouteCool <= 0f;
         if ((navPath == null || deviated) && !navPlanning && nav != null &&
             (navPath != null || navRerouteCool <= 0f)) {
             navPlanning = true; navOffT = 0f; int gen = ++navGen;
@@ -184,7 +185,7 @@ public partial class PeakRoadGame {
                 navPlanning = false;
                 if (path == null) { navRerouteCool = 2f; return; }
                 navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0; navRemain = length;
-                navOff = 0f; navOffT = 0f; navRerouteCool = 3f; navTextKey = -1;
+                navOff = 0f; navOffT = 0f; navRerouteCool = 1.5f; navTextKey = -1;
                 if (miniMap != null) miniMap.SetNavRoute(path);
             });
         }

@@ -138,7 +138,7 @@ public class GarageShowroom : MonoBehaviour {
         inst.transform.SetParent(carHolder.transform, false);
         foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
         paintMat = CarChoice.ApplyMaterials(inst, ci);   // paint mask + glass + cockpit
-        if (ci == CarChoice.MotoIndex) RiderFx.Attach(carHolder.transform);
+        // knight moto carries its rider (fix159)
         foreach (var t in carHolder.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Urp.CarLayer;
         // near-fullscreen fit: the bike is half a car's length, so it comes closer
         radius = ci == CarChoice.MotoIndex ? 2.9f : Mathf.Clamp(CarChoice.Lengths[ci] * 0.88f, 3.9f, 4.7f);

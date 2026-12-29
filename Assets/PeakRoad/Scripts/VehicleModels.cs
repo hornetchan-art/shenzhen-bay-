@@ -614,7 +614,7 @@ public static class VehicleModels {
         }
         if (kind == Suv)    // roof rails
             foreach (float sg in new[] { 1f, -1f }) k.Box(new Vector3(sg * (s.gRoof - 0.1f), s.yRoof + 0.035f, -0.85f), new Vector3(0.05f, 0.05f, 2.1f), P.Trim);
-        if (kind == E6Taxi) {  // roof sign (HK taxi: none, lan fix150)
+        if (isTaxi) {  // roof sign (HK original model's sign back, fix159)
             k.Box(new Vector3(0, s.yRoof + 0.08f, -0.22f), new Vector3(0.58f, 0.13f, 0.26f), P.Sign);
             k.Box(new Vector3(0, s.yRoof + 0.01f, -0.22f), new Vector3(0.40f, 0.03f, 0.18f), P.Trim);
         }

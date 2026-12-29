@@ -110,7 +110,7 @@ public class GameMenu : MonoBehaviour {
     // one entry per CarChoice.Names car (17 since UX500e joined; 16 since skyGT replaced the original deep blue GT;
     // a short array here threw IndexOutOfRange in Garage() and hid the last car)
     internal static readonly string[] carInfo = {
-        "电动超跑 · 4.68m", "描块GT · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 2.10m", "赛车 · 4.97m",
+        "电动超跑 · 4.68m", "描块GT · 4.85m", "硬派SUV · 5.28m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "女骑士摩托 · 2.10m", "赛车 · 4.97m",
         "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m", "GT跑车 · 4.70m", "超跑 · 4.85m", "描块超跑 · 4.85m", "拆件超跑 · 4.85m", "GT赛车 · 4.90m" };
     GarageShowroom showroom;
 
