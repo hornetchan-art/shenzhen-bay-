@@ -7,9 +7,9 @@ using UnityEngine;
 // along ordinary ground roads of the merged world. Style follows
 // CorridorWorld.InShenzhen: Shenzhen = green/white bus shelter with glass
 // back and blue sign pole, black traffic-light housing with countdown box,
-// green-and-white railing, paired recycling bins, horizontal shop lightboxes;
+// white-grey vertical-bar railing, paired recycling bins, horizontal shop lightboxes;
 // Hong Kong = yellow bus-stop pole with red band, grey signal pole with
-// pedestrian box and push button, dark-green railing, cylindrical bin,
+// pedestrian box and push button, white-grey vertical-bar railing, cylindrical bin,
 // vertical neon blade signs. Everything is merged into vertex-coloured kits
 // per 512 m cell (one lit draw + a few glow draws per cell).
 //
@@ -258,18 +258,21 @@ public partial class PeakRoadGame {
     }
 
     void Railing(System.Func<Vector3, MeshKit> lit, Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
+        // white-grey vertical-bar pedestrian railing (lan 2026-12-30: 栏杆是白灰色的竖排)
         var k = lit(o);
-        var main = sz ? CSzGreen : CHkGreen;
+        var rail = new Color32(205, 210, 214, 255);    // light grey rails
+        var bar = new Color32(232, 235, 238, 255);     // near-white vertical bars
         const float len = 15f;
-        PBox(k, o, along, toRoad, 0f, 1.02f, 0f, len, 0.09f, 0.09f, main);                 // top rail
-        PBox(k, o, along, toRoad, 0f, 0.55f, 0f, len, 0.06f, 0.06f, sz ? CWhite : main);   // mid rail
-        for (int i = 0; i <= 5; i++) {
-            float x = -len / 2f + i * (len / 5f);
-            PBox(k, o, along, toRoad, x, 0.5f, 0f, 0.07f, 1.0f, 0.07f, main);              // posts
-            if (sz && i % 2 == 0)
-                PBox(k, o, along, toRoad, x, 1.02f, 0.06f, 0.16f, 0.1f, 0.03f, CRed);      // reflector
+        PBox(k, o, along, toRoad, 0f, 1.05f, 0f, len, 0.08f, 0.08f, rail);                // top rail
+        PBox(k, o, along, toRoad, 0f, 0.18f, 0f, len, 0.06f, 0.06f, rail);                // bottom rail
+        for (int i = 0; i <= 20; i++) {                                                     // vertical bars every 0.75 m
+            float x = -len / 2f + i * (len / 20f);
+            bool post = i % 5 == 0;
+            PBox(k, o, along, toRoad, x, 0.55f, 0f, post ? 0.09f : 0.045f, 1.1f, post ? 0.09f : 0.045f,
+                 post ? rail : bar);
+            if (sz && post)
+                PBox(k, o, along, toRoad, x, 1.05f, 0.06f, 0.16f, 0.1f, 0.03f, CRed);      // SZ reflector
         }
-        if (!sz) PBox(k, o, along, toRoad, 0f, 0.12f, 0f, len, 0.24f, 0.05f, CGrey);       // HK kick plate
     }
 
     void LitterBin(System.Func<Vector3, MeshKit> lit, Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
