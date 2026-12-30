@@ -362,26 +362,29 @@ public static class Urp {
     }
 
     // ------------------------------------------------------------ frame-rate guard
-    // Frame rate is not capped at 60 (fix177, lan: 不锁60帧更好): targetFrameRate -1,
-    // the panel refresh decides; slow-frame judgement still uses a 60 fps yardstick.
-    // Every 2 s: if more than 1 frame in 10 took over 20 ms, one rung
-    // down the ladder below; after 20 s without slow frames, one rung back up. Frame timing (CPU
-    // main/render thread and GPU time per frame) tells which side is the limit: where it is the
-    // CPU, rungs that only lighten the GPU's pixel work (render scale, MSAA) are skipped; where
-    // neither is busy for most of the frame, something else holds the frame rate (iOS, Low Power
-    // Mode) and lowering the quality would not help, so it stays. A hot phone (iOS thermal state
-    // "serious") is held at rung 3 or lower; at "critical" at rung 5 and 30 fps.
+    // Frame rate is never capped (fix177/fix188, lan: 不用限60帧，能跑多少跑多少):
+    // targetFrameRate stays -1 at every thermal state, no 30 fps cap; the guard
+    // only sheds GPU/CPU load (MSAA, detail, reflections, shadow distance),
+    // never render scale below 80 % and never the frame rate itself.
+    // fix188 root cause of the fix184 30 fps: vsync halves to 30, so the full
+    // frame reads ~33 ms and GPU 17-23 ms looked "mostly idle" (<60 % of full),
+    // SystemCapped stayed true and the guard never left rung 0 (80 %/4x/HDR,
+    // shadows 90 m, reflections live, street props culled at 900 m). Idle now
+    // needs real headroom on both sides (<12 ms); GPU over 15 ms is GPU-bound
+    // whatever fraction of a vsync-stretched frame it is.
     // Detail 1 / 2: photomesh buildings to 750 / 550 m (the boxes beyond), forest, street trees,
     // lamps, lane markings and traffic cars at 75 / 55 % (Detail, DetailScale, PhotoFar).
     struct Rung { public float scale; public int msaa, detail; public bool reflections, cpu; public float shadows; }
+    // scale pinned at 0.80 on every rung (never below 80 %); load is shed
+    // through MSAA, detail distance, reflections and shadow distance instead
     static readonly Rung[] Ladder = {
         new Rung { scale = 0.80f, msaa = 4, detail = 0, reflections = true,  shadows = 90f },
-        new Rung { scale = 0.75f, msaa = 4, detail = 0, reflections = true,  shadows = 90f },
-        new Rung { scale = 0.75f, msaa = 4, detail = 1, reflections = true,  shadows = 90f, cpu = true },
-        new Rung { scale = 0.70f, msaa = 2, detail = 1, reflections = false, shadows = 90f, cpu = true },
-        new Rung { scale = 0.70f, msaa = 2, detail = 2, reflections = false, shadows = 60f, cpu = true },
-        new Rung { scale = 0.65f, msaa = 2, detail = 2, reflections = false, shadows = 60f },
-        new Rung { scale = 0.60f, msaa = 1, detail = 2, reflections = false, shadows = 60f },
+        new Rung { scale = 0.80f, msaa = 2, detail = 0, reflections = true,  shadows = 75f },
+        new Rung { scale = 0.80f, msaa = 2, detail = 1, reflections = true,  shadows = 60f, cpu = true },
+        new Rung { scale = 0.80f, msaa = 2, detail = 1, reflections = false, shadows = 60f, cpu = true },
+        new Rung { scale = 0.80f, msaa = 1, detail = 2, reflections = false, shadows = 50f, cpu = true },
+        new Rung { scale = 0.80f, msaa = 1, detail = 2, reflections = false, shadows = 40f },
+        new Rung { scale = 0.80f, msaa = 1, detail = 2, reflections = false, shadows = 40f },
     };
     public static int Level { get; private set; }
     public static int Detail { get; private set; }
@@ -454,20 +457,22 @@ public static class Urp {
         if (timed > 0) {
             CpuMs = (float)(cpuSum / timed); GpuMs = (float)(gpuSum / timed);
             float full = (float)(fullSum / timed), near = full * 0.8f;
-            bool gpuLimit = GpuMs <= 0 || (GpuMs > near && CpuMs < near);   // no GPU time: assume the GPU
-            cpuLimit = GpuMs > 0 && CpuMs > near && GpuMs < near;
-            idle = GpuMs > 0 && CpuMs < full * 0.6f && GpuMs < full * 0.6f && full > 22f;
+            bool gpuLimit = GpuMs <= 0 || GpuMs > 15f || (GpuMs > near && CpuMs < near);   // no GPU time: assume the GPU
+            cpuLimit = GpuMs > 0 && GpuMs <= 15f && CpuMs > near && GpuMs < near;
+            // fix188: fraction-of-full misreads a vsync-halved 30 fps frame
+            // (full ~33 ms, GPU 17-23 ms) as idle; idle needs both sides
+            // under 12 ms, i.e. real headroom against a 60 fps budget
+            idle = GpuMs > 0 && CpuMs < 12f && GpuMs < 12f && full > 22f;
             Bound = cpuLimit ? "CPU" : gpuLimit ? "GPU" : "";
         }
         cpuSum = gpuSum = fullSum = 0; timed = 0;
         int heat = Thermal;
         int floor = heat >= 3 ? 5 : heat >= 2 ? 3 : 0;
-        // critical thermal only: 30 fps, as iOS is about to slow everything
-        // down anyway; otherwise uncapped (fpsWanted -1, fix177)
-        int fps = heat >= 3 ? 30 : fpsWanted;
-        if (Application.targetFrameRate != fps) Application.targetFrameRate = fps;
+        // never cap the frame rate (lan fix188: 能跑多少跑多少), not even
+        // at critical thermal - the rung floor sheds the load instead
+        if (Application.targetFrameRate != -1) Application.targetFrameRate = -1;
         bool dropping = slow * 10 > frames;
-        SystemCapped = dropping && idle && fps == fpsWanted;
+        SystemCapped = dropping && idle;
         // fix177 (lan: 不用锁画质和之前一样): the rung guard is back, as
         // before fix175's lock, but with stronger anti-flicker hysteresis
         // than fix170 - a drop needs 3 consecutive slow windows (6 s) and
@@ -478,7 +483,7 @@ public static class Urp {
         // floors (serious rung 3, critical rung 5) still apply at once.
         int level = Level;
         dropStreak = dropping && !SystemCapped ? dropStreak + 1 : 0;
-        if (dropping && !SystemCapped && dropStreak >= 3 && now - lastChange >= 10f) {
+        if (dropping && !SystemCapped && dropStreak >= (GpuMs > 20f ? 2 : 3) && now - lastChange >= 10f) {
             int next = level + 1;
             if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
             if (next < Ladder.Length) level = next;
@@ -510,6 +515,6 @@ public static class Urp {
     // for the HUD: " · HDR · 80% · 4x · 档 0 · 正常", then "CPU 9.1 GPU 12.4* · 812 绘制 · 1.42M 三角 · 1234 MB"
     // (* = the side that limits the frame rate; 系统限帧 = slow frames with CPU and GPU mostly idle)
     public static string QualityTag => (HdrActive ? " · HDR" : "") + $" · {Mathf.RoundToInt(RenderScale * 100)}% · {Msaa}x · 档 {Level} · {ThermalName}"
-        + (LowPower ? " · 省电模式" : "") + (SystemCapped ? " · 系统限帧" : "") + (Thermal >= 3 ? " · 30fps" : "");
+        + (LowPower ? " · 省电模式" : "") + (SystemCapped ? " · 系统限帧" : "");
     public static string DiagLine => (CpuMs > 0 ? $"CPU {CpuMs:0.0}{(Bound == "CPU" ? "*" : "")} GPU {GpuMs:0.0}{(Bound == "GPU" ? "*" : "")}" : "CPU/GPU -") + Stats;
 }

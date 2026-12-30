@@ -214,7 +214,7 @@ public partial class PeakRoadGame {
             lr.receiveShadows = true;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // fix170: thin bars/plates acne-shimmer; RoadSigns precedent
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
         }
         foreach (var kv in glow) {
             var mesh = kv.Value.Build("street glow", true, false); streetVerts += mesh.vertexCount; streetTris += mesh.triangles.Length / 3;
@@ -223,7 +223,7 @@ public partial class PeakRoadGame {
                 MeshKit.Glow(glowColors[kv.Key.Item2]), holder.transform);
             go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 900f, go);
+            world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 500f, go);
         }
         var lampMat = Urp.TrafficLamp();
         foreach (var kv in lamp) {
@@ -232,7 +232,7 @@ public partial class PeakRoadGame {
             var go = MeshKit.Object("TrafficLamps " + kv.Key, mesh, lampMat, holder.transform);
             go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
         }
         var glassMat = Urp.E6Glass();
         glassMat.name = "shelter glass";
@@ -245,7 +245,7 @@ public partial class PeakRoadGame {
             gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // transparent glass cast a solid shadow
             gr.receiveShadows = false;
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
         }
         var signTex = Resources.Load<Texture2D>("PeakRoad/signs/shop_sign_atlas");
         if (signTex != null) {
@@ -256,7 +256,7 @@ public partial class PeakRoadGame {
                 var go = MeshKit.Object("ShopSigns " + kv.Key, mesh, signMat, holder.transform);
                 go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 Urp.NoReflect(go);
-                world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
+                world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
             }
         }
         Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, {rail} railing runs, {bins} litter bins, {signs} shop signs, {rejected} rejected placements, {lit.Count} cells, {streetVerts} verts, {streetTris} tris, ~{streetVerts * 28 / 1048576} MB vertex data");
