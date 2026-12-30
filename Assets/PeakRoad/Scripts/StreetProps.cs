@@ -22,6 +22,8 @@ using UnityEngine;
 // offsets put poles/railings/bins at the sidewalk edge, shelters back on the
 // sidewalk. Both sides and a few along-road shifts are tried before giving
 // up, and an occupancy grid stops parallel roads doubling props in one spot.
+// fix167: sign cap split HK/SZ, one traffic lamp lit, transparent shelter
+// glass kit, bin labels face the sidewalk, meshes drop their CPU copy.
 // Shop signs sit on real building facades (Hong Kong footprints + lan's
 // Shenzhen buildings) whose edge faces a road within ~14 m.
 public partial class PeakRoadGame {
@@ -31,6 +33,7 @@ public partial class PeakRoadGame {
         if (world == null || worldRoot == null) return;
         var lit = new Dictionary<Vector2Int, MeshKit>();
         var glow = new Dictionary<(Vector2Int, int), MeshKit>();
+        var glass = new Dictionary<Vector2Int, MeshKit>();   // transparent shelter glass (fix167)
         var glowColors = new[] {
             new Color(1.6f, 0.15f, 0.08f),   // red lamp
             new Color(1.6f, 0.85f, 0.1f),    // amber lamp
@@ -42,6 +45,11 @@ public partial class PeakRoadGame {
         MeshKit Lit(Vector3 p) {
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
             if (!lit.TryGetValue(cell, out var k)) lit[cell] = k = new MeshKit();
+            return k;
+        }
+        MeshKit Glass(Vector3 p) {
+            var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
+            if (!glass.TryGetValue(cell, out var k)) glass[cell] = k = new MeshKit();
             return k;
         }
         MeshKit Glow(Vector3 p, int c) {
@@ -129,7 +137,7 @@ public partial class PeakRoadGame {
                 while (busNext < run + len) {
                     var (c, half) = At(busNext - run);
                     if (TryPlace(c, dir3, right3, half, r.sidewalk, 3.4f, 0.85f, 0.9f, busKerb, 1.4f,
-                                 (p, d, tr, sz) => BusStop(Lit, Glow, p, d, tr, sz))) bus++;
+                                 (p, d, tr, sz) => BusStop(Lit, Glow, Glass, p, d, tr, sz))) bus++;
                     busNext += 620f + (float)rnd.NextDouble() * 260f;
                 }
                 if (r.cls <= 3) while (sigNext < run + len) {
@@ -159,16 +167,30 @@ public partial class PeakRoadGame {
         holder.transform.SetParent(worldRoot, false);
         var litMat = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
         foreach (var kv in lit) {
-            var go = MeshKit.Object("StreetProps " + kv.Key, kv.Value.Build("street props"), litMat, holder.transform);
+            var mesh = kv.Value.Build("street props");
+            mesh.UploadMeshData(true);   // static: drop the CPU copy (fix167, iPhone 13 memory)
+            var go = MeshKit.Object("StreetProps " + kv.Key, mesh, litMat, holder.transform);
             go.GetComponent<MeshRenderer>().receiveShadows = true;
             Urp.NoReflect(go);
             world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
         }
         foreach (var kv in glow) {
-            var go = MeshKit.Object("StreetGlow " + kv.Key.Item1, kv.Value.Build("street glow"),
+            var mesh = kv.Value.Build("street glow");
+            mesh.UploadMeshData(true);
+            var go = MeshKit.Object("StreetGlow " + kv.Key.Item1, mesh,
                 MeshKit.Glow(glowColors[kv.Key.Item2]), holder.transform);
             Urp.NoReflect(go);
             world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 900f, go);
+        }
+        var glassMat = Urp.E6Glass();
+        glassMat.name = "shelter glass";
+        glassMat.SetColor("_BaseColor", new Color(0.55f, 0.75f, 0.85f, 0.35f));   // pale transparent shelter glass
+        foreach (var kv in glass) {
+            var mesh = kv.Value.Build("shelter glass");
+            mesh.UploadMeshData(true);
+            var go = MeshKit.Object("StreetGlass " + kv.Key, mesh, glassMat, holder.transform);
+            Urp.NoReflect(go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
         }
         Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, {rail} railing runs, {bins} litter bins, {signs} shop signs, {rejected} rejected placements, {lit.Count} cells");
     }
@@ -202,7 +224,7 @@ public partial class PeakRoadGame {
     static readonly Color32 CGlass = new Color32(150, 190, 205, 255);
 
     void BusStop(System.Func<Vector3, MeshKit> lit, System.Func<Vector3, int, MeshKit> glow,
-                 Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
+                 System.Func<Vector3, MeshKit> glass, Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
         var k = lit(o);
         if (sz) {
             // Shenzhen: green/white shelter, glass back, bench, blue sign pole
@@ -211,7 +233,7 @@ public partial class PeakRoadGame {
             GBox(glow(o, 3), o, along, toRoad, 0f, 2.42f, 0.85f, 5.6f, 0.1f, 0.03f);       // lit name strip
             foreach (float px in new[] { -3f, 3f })
                 PBox(k, o, along, toRoad, px, 1.25f, -0.7f, 0.14f, 2.5f, 0.14f, CGrey);    // posts
-            PBox(k, o, along, toRoad, 0f, 1.25f, -0.72f, 6.0f, 1.7f, 0.05f, CGlass);       // glass back
+            GBox(glass(o), o, along, toRoad, 0f, 1.25f, -0.72f, 6.0f, 1.7f, 0.05f);        // glass back (transparent kit, fix167)
             PBox(k, o, along, toRoad, 0f, 0.5f, -0.35f, 5.4f, 0.08f, 0.45f, CGrey);        // bench
             PBox(k, o, along, toRoad, 3.9f, 1.6f, 0.3f, 0.1f, 3.2f, 0.1f, CBlue);          // sign pole
             PBox(k, o, along, toRoad, 3.9f, 2.9f, 0.3f, 0.9f, 0.7f, 0.06f, CBlue);         // sign board
@@ -239,19 +261,26 @@ public partial class PeakRoadGame {
         PBox(k, o, along, toRoad, 0f, 2.9f, 0f, 0.16f, 5.8f, 0.16f, housing);              // pole
         PBox(k, o, along, toRoad, 0f, 5.55f, 1.5f, 0.12f, 0.12f, 3.0f, housing);           // arm over road
         PBox(k, o, along, toRoad, 0f, 4.85f, 2.9f, 0.42f, 1.25f, 0.3f, housing);           // head
-        for (int i = 0; i < 3; i++) {                                                       // lamps face back along -along? face traffic: -x
+        // one lamp lit at a time (fix167: all three glowed). Deterministic
+        // per pole: mostly green, some red, amber rare. Unlit lamps are
+        // dark tinted lenses in the lit kit.
+        int hash = Mathf.Abs((int)(o.x * 12.9898f + o.z * 78.233f)) % 100;
+        int litLamp = hash < 62 ? 2 : hash < 94 ? 0 : 1;   // 0 red, 1 amber, 2 green
+        var lens = new[] { new Color32(70, 18, 16, 255), new Color32(80, 55, 14, 255), new Color32(14, 60, 28, 255) };
+        for (int i = 0; i < 3; i++) {                                                       // lamps face traffic: -x
             float y = 5.28f - i * 0.42f;
-            GBox(glow(o, i), o, along, toRoad, -0.22f, y, 2.9f, 0.03f, 0.3f, 0.3f);
+            if (i == litLamp) GBox(glow(o, i), o, along, toRoad, -0.22f, y, 2.9f, 0.03f, 0.3f, 0.3f);
+            else PBox(k, o, along, toRoad, -0.22f, y, 2.9f, 0.03f, 0.3f, 0.3f, lens[i]);
             PBox(k, o, along, toRoad, -0.26f, y + 0.18f, 2.9f, 0.22f, 0.04f, 0.36f, housing); // visor
         }
         if (sz) {
             PBox(k, o, along, toRoad, 0f, 4.0f, 2.9f, 0.5f, 0.42f, 0.28f, CDark);          // countdown box
-            GBox(glow(o, 0), o, along, toRoad, -0.26f, 4.0f, 2.9f, 0.03f, 0.3f, 0.34f);
+            GBox(glow(o, litLamp == 2 ? 2 : 0), o, along, toRoad, -0.26f, 4.0f, 2.9f, 0.03f, 0.3f, 0.34f);   // countdown matches vehicle lamp
             PBox(k, o, along, toRoad, 0f, 2.6f, 0.25f, 0.34f, 0.8f, 0.14f, CDark);         // ped signal
-            GBox(glow(o, 2), o, along, toRoad, 0f, 2.45f, 0.33f, 0.24f, 0.24f, 0.03f);
+            GBox(glow(o, litLamp == 2 ? 0 : 2), o, along, toRoad, 0f, 2.45f, 0.33f, 0.24f, 0.24f, 0.03f);   // ped opposite vehicle
         } else {
             PBox(k, o, along, toRoad, 0f, 2.7f, 0.22f, 0.36f, 0.62f, 0.16f, CYellow);      // ped box
-            GBox(glow(o, 0), o, along, toRoad, 0f, 2.86f, 0.31f, 0.24f, 0.2f, 0.03f);
+            GBox(glow(o, litLamp == 2 ? 0 : 2), o, along, toRoad, 0f, 2.86f, 0.31f, 0.24f, 0.2f, 0.03f);   // ped opposite vehicle
             PBox(k, o, along, toRoad, 0f, 1.35f, 0.18f, 0.22f, 0.34f, 0.12f, CYellow);     // push button
             PBox(k, o, along, toRoad, 0f, 0.5f, 0f, 0.5f, 1.0f, 0.4f, CGrey);              // controller cabinet
         }
@@ -283,8 +312,8 @@ public partial class PeakRoadGame {
             PBox(k, o, along, toRoad, 0.28f, 0.42f, 0f, 0.5f, 0.84f, 0.45f, CGrey);
             PBox(k, o, along, toRoad, -0.28f, 0.88f, 0f, 0.56f, 0.08f, 0.5f, CDark);
             PBox(k, o, along, toRoad, 0.28f, 0.88f, 0f, 0.56f, 0.08f, 0.5f, CDark);
-            PBox(k, o, along, toRoad, -0.28f, 0.62f, 0.24f, 0.34f, 0.2f, 0.02f, CWhite);   // label
-            PBox(k, o, along, toRoad, 0.28f, 0.62f, 0.24f, 0.34f, 0.2f, 0.02f, CWhite);
+            PBox(k, o, along, toRoad, -0.28f, 0.62f, -0.24f, 0.34f, 0.2f, 0.02f, CWhite);  // label faces sidewalk (fix167)
+            PBox(k, o, along, toRoad, 0.28f, 0.62f, -0.24f, 0.34f, 0.2f, 0.02f, CWhite);
         } else {
             // Hong Kong cylindrical street bin (octagonal approximation), dark green
             var rot = Quaternion.LookRotation(toRoad, Vector3.up);
@@ -294,7 +323,7 @@ public partial class PeakRoadGame {
                   rot * Quaternion.Euler(0f, 45f, 0f));
             k.SetColorFrom(from, CHkGreen);
             PBox(k, o, along, toRoad, 0f, 0.84f, 0f, 0.62f, 0.08f, 0.62f, CDark);          // rim
-            PBox(k, o, along, toRoad, 0f, 0.55f, 0.29f, 0.3f, 0.18f, 0.02f, CYellow);      // label
+            PBox(k, o, along, toRoad, 0f, 0.55f, -0.29f, 0.3f, 0.18f, 0.02f, CYellow);     // label faces sidewalk (fix167)
         }
     }
 
@@ -312,13 +341,18 @@ public partial class PeakRoadGame {
             new Color32(20, 150, 80, 255), new Color32(150, 45, 160, 255),
         };
         var cells = new HashSet<Vector2Int>();   // 16 m: one sign per facade stretch
-        int signs = 0;
+        int signs = 0, signsHk = 0;
+        // fix167: Hong Kong edges enumerate first and ate the whole 4,500
+        // cap, leaving Shenzhen streets sign-less. HK is capped at half;
+        // Shenzhen (enumerated second) may fill the rest of the total.
+        const int HkSignCap = 2250;
         void Edge(Vector2 a, Vector2 b, float topY, System.Func<Vector2, bool> inside) {
             if (signs >= 4500) return;
             var ab = b - a;
             float len = ab.magnitude;
             if (len < 7f || len > 70f) return;
             var mid = (a + b) * 0.5f;
+            if (signsHk >= HkSignCap && !CorridorWorld.InShenzhen(new Vector3(mid.x, 0f, mid.y))) return;
             if (!world.InBounds(mid) || world.IsWater(mid) || world.IsPhoto(mid)) return;
             float ground = world.Ground(mid);
             if (topY - ground < 6.5f) return;                    // no ground-floor shop height
@@ -359,6 +393,7 @@ public partial class PeakRoadGame {
                 PBox(k, o, along, toRoad, 0f, 2.55f, 0.1f, w, 0.14f, 0.5f, CDark);     // awning shadow line
             }
             signs++;
+            if (!sz) signsHk++;
             StreetPropCount++;
         }
         world.BuildingEdges((a, b, baseY, topY) => Edge(a, b, topY, q => world.NearBuilding(q, 0.05f)));
@@ -390,6 +425,7 @@ public partial class PeakRoadGame {
                     });
             }
         }
+        Debug.Log($"StreetProps signs: {signs - signsHk} Shenzhen, {signsHk} Hong Kong");
         return signs;
     }
 }
