@@ -37,6 +37,9 @@ using UnityEngine;
 // less alias shimmer), railing runs sparser, bins sparser, sign cap
 // 4,500 -> 3,000, and street meshes carry no uv channel (white texture /
 // unlit glow / glass shaders read none).
+// fix189 (lan: 栏杆去掉 刚才还看到了): pedestrian railings and HK queue
+// rails removed entirely; street cull 500 -> 400 m lit / 350 m glow+glass+signs
+// (props already merged per 512 m cell, cast no shadows since fix170).
 // fix176 (lan: 店招没有随机字 栏杆去掉乱摆的 有随机红灯吗): shop-sign
 // faces carry random names from shop_sign_atlas.png (own artwork, 16 SZ
 // simplified + 16 HK traditional, unlit so they read at dusk); railing
@@ -94,7 +97,7 @@ public partial class PeakRoadGame {
         }
 
         var rnd = new System.Random(20261229);
-        int bus = 0, sig = 0, rail = 0, bins = 0, rejected = 0;
+        int bus = 0, sig = 0, bins = 0, rejected = 0;
         var occupied = new HashSet<Vector2Int>();   // 8 m cells: no doubled props from parallel roads
         // footprint of a prop in its local frame (x along road, z toward road):
         // halfAlong/front/back extents, kerb offset from the carriageway edge,
@@ -154,7 +157,6 @@ public partial class PeakRoadGame {
                             CorridorWorld.ExpresswayFlag)) != 0) continue;
             float busNext = 120f + (float)rnd.NextDouble() * 500f;
             float sigNext = 80f + (float)rnd.NextDouble() * 420f;
-            float railNext = 30f + (float)rnd.NextDouble() * 90f;
             float binNext = 45f + (float)rnd.NextDouble() * 120f;
             float run = 0f;
             for (int i = 0; i + 1 < r.pts.Length; i++) {
@@ -185,12 +187,6 @@ public partial class PeakRoadGame {
                                  (p, d, tr, sz) => TrafficLight(Lit, Lamp, p, d, tr, sz))) sig++;
                     sigNext += 480f + (float)rnd.NextDouble() * 240f;
                 }
-                while (railNext < run + len) {
-                    var (c, half) = At(railNext - run);
-                    if (TryPlace(c, dir3, right3, half, r.sidewalk, 7.5f, 0.1f, 0.1f, 0.5f, 2.6f,
-                                 (p, d, tr, sz) => Railing(Lit, p, d, tr, sz))) rail++;
-                    railNext += 260f + (float)rnd.NextDouble() * 120f;   // fix175: was 110-180 m, ~6,900 runs dominated memory
-                }
                 while (binNext < run + len) {
                     var (c, half) = At(binNext - run);
                     if (TryPlace(c, dir3, right3, half, r.sidewalk, 0.55f, 0.3f, 0.3f, 0.65f, 2.2f,
@@ -214,7 +210,7 @@ public partial class PeakRoadGame {
             lr.receiveShadows = true;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // fix170: thin bars/plates acne-shimmer; RoadSigns precedent
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 400f, go);
         }
         foreach (var kv in glow) {
             var mesh = kv.Value.Build("street glow", true, false); streetVerts += mesh.vertexCount; streetTris += mesh.triangles.Length / 3;
@@ -223,7 +219,7 @@ public partial class PeakRoadGame {
                 MeshKit.Glow(glowColors[kv.Key.Item2]), holder.transform);
             go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 500f, go);
+            world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 350f, go);
         }
         var lampMat = Urp.TrafficLamp();
         foreach (var kv in lamp) {
@@ -232,7 +228,7 @@ public partial class PeakRoadGame {
             var go = MeshKit.Object("TrafficLamps " + kv.Key, mesh, lampMat, holder.transform);
             go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 350f, go);
         }
         var glassMat = Urp.E6Glass();
         glassMat.name = "shelter glass";
@@ -245,7 +241,7 @@ public partial class PeakRoadGame {
             gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // transparent glass cast a solid shadow
             gr.receiveShadows = false;
             Urp.NoReflect(go);
-            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 350f, go);
         }
         var signTex = Resources.Load<Texture2D>("PeakRoad/signs/shop_sign_atlas");
         if (signTex != null) {
@@ -256,10 +252,10 @@ public partial class PeakRoadGame {
                 var go = MeshKit.Object("ShopSigns " + kv.Key, mesh, signMat, holder.transform);
                 go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 Urp.NoReflect(go);
-                world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 500f, go);
+                world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 350f, go);
             }
         }
-        Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, {rail} railing runs, {bins} litter bins, {signs} shop signs, {rejected} rejected placements, {lit.Count} cells, {streetVerts} verts, {streetTris} tris, ~{streetVerts * 28 / 1048576} MB vertex data");
+        Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, 0 railing runs (fix189 removed), {bins} litter bins, {signs} shop signs, {rejected} rejected placements, {lit.Count} cells, {streetVerts} verts, {streetTris} tris, ~{streetVerts * 28 / 1048576} MB vertex data");
     }
 
     // local frame for every prop: x along the road, y up, z toward the road
@@ -314,7 +310,7 @@ public partial class PeakRoadGame {
             PBox(k, o, along, toRoad, 3.9f, 2.9f, 0.3f, 0.9f, 0.7f, 0.06f, CBlue);         // sign board
             PBox(k, o, along, toRoad, 3.9f, 2.9f, 0.38f, 0.74f, 0.5f, 0.03f, CWhite);
         } else {
-            // Hong Kong: yellow pole, round sign with red band, queue rail, small shelter
+            // Hong Kong: yellow pole, round sign with red band, small shelter (queue rail removed fix189)
             PBox(k, o, along, toRoad, 0f, 1.7f, 0.2f, 0.09f, 3.4f, 0.09f, CYellow);        // pole
             PBox(k, o, along, toRoad, 0f, 3.25f, 0.2f, 0.78f, 0.78f, 0.05f, CYellow);      // sign disc (box)
             PBox(k, o, along, toRoad, 0f, 3.25f, 0.27f, 0.78f, 0.24f, 0.03f, CRed);        // red band
@@ -323,9 +319,6 @@ public partial class PeakRoadGame {
             foreach (float px in new[] { 0.5f, 4.7f })
                 PBox(k, o, along, toRoad, px, 1.25f, -0.85f, 0.12f, 2.5f, 0.12f, CGrey);
             PBox(k, o, along, toRoad, 2.6f, 0.5f, -0.5f, 4.2f, 0.08f, 0.4f, CGrey);        // bench
-            for (int i = 0; i < 5; i++)                                                     // queue rail
-                PBox(k, o, along, toRoad, -2.4f + i * 1.1f, 0.45f, 0.75f, 0.06f, 0.9f, 0.06f, CHkGreen);
-            PBox(k, o, along, toRoad, -0.2f, 0.88f, 0.75f, 4.6f, 0.06f, 0.06f, CHkGreen);
         }
     }
 
@@ -372,34 +365,6 @@ public partial class PeakRoadGame {
             LBox(lk, o, along, toRoad, 0f, 2.58f, 0.35f, 0.24f, 0.2f, 0.04f, phase, 4);     // ped green
             PBox(k, o, along, toRoad, 0f, 1.35f, 0.18f, 0.22f, 0.34f, 0.12f, CYellow);     // push button
             PBox(k, o, along, toRoad, 0f, 0.5f, 0f, 0.5f, 1.0f, 0.4f, CGrey);              // controller cabinet
-        }
-    }
-
-    void Railing(System.Func<Vector3, MeshKit> lit, Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
-        // white-grey vertical-bar pedestrian railing (lan 2026-12-30: 栏杆是白灰色的竖排)
-        // fix175: bars/rails are double-sided quads (8 verts) not boxes
-        // (24) — 6,900 runs of boxes were ~180k boxes / ~4.3M verts alone.
-        // Bars 0.07 m wide (was 0.045) so they alias-shimmer less at 80%.
-        var k = lit(o);
-        var rail = new Color32(205, 210, 214, 255);    // light grey rails
-        var bar = new Color32(226, 230, 234, 255);     // near-white vertical bars
-        const float len = 15f;
-        void Plate(float x, float y, float w, float h, Color32 c, float z = 0f) {
-            int from = k.VertexCount;
-            // front quad facing the road, back quad facing the sidewalk
-            k.Face(LP(o, along, toRoad, x - w / 2, y - h / 2, z + 0.012f), LP(o, along, toRoad, x + w / 2, y - h / 2, z + 0.012f),
-                   LP(o, along, toRoad, x - w / 2, y + h / 2, z + 0.012f), LP(o, along, toRoad, x + w / 2, y + h / 2, z + 0.012f));
-            k.Face(LP(o, along, toRoad, x + w / 2, y - h / 2, z - 0.012f), LP(o, along, toRoad, x - w / 2, y - h / 2, z - 0.012f),
-                   LP(o, along, toRoad, x + w / 2, y + h / 2, z - 0.012f), LP(o, along, toRoad, x - w / 2, y + h / 2, z - 0.012f));
-            k.SetColorFrom(from, c);
-        }
-        Plate(0f, 1.05f, len, 0.09f, rail);                // top rail
-        Plate(0f, 0.18f, len, 0.07f, rail);                // bottom rail
-        for (int i = 0; i <= 20; i++) {                    // vertical bars every 0.75 m
-            float x = -len / 2f + i * (len / 20f);
-            bool post = i % 5 == 0;
-            Plate(x, 0.55f, post ? 0.11f : 0.07f, 1.1f, post ? rail : bar);
-            if (sz && post) Plate(x, 1.05f, 0.18f, 0.11f, CRed, 0.03f);   // SZ reflector (front plate, z-fight offset in Plate)
         }
     }
 
