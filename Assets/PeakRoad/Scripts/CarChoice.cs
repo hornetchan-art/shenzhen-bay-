@@ -14,7 +14,7 @@ public static class CarChoice {
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.614f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f, 0.09f };
+    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.745f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f, 0.09f };
     public static readonly float[] Lengths = { 4.68f, 4.85f, 5.28f, 4.85f, 4.72f, 4.97f, 1.75f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f, 4.85f, 4.85f, 4.90f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
@@ -83,7 +83,7 @@ public static class CarChoice {
     public static readonly (float f, float r, float hub)[] WheelAxles = {
         (1.248f, 1.453f, 0.338f),   // 0 acid green
         (1.401f, 1.500f, 0.345f),   // 1 skyGT
-        (1.607f, 1.571f, 0.440f),   // 2 U8
+        (1.708f, 1.583f, 0.439f),   // 2 U8 new 28k low (fix184, measured axles/hub)
         (1.401f, 1.446f, 0.368f),   // 3 GT100k (also the rival)
         (1.203f, 1.794f, 0.371f),   // 4 Roadster
         (0f, 0f, 0.36f),            // 5 U9X: not split
@@ -159,7 +159,7 @@ public static class CarChoice {
         Material For(string name) {
             if (cache.TryGetValue(name, out var m)) return m;
             string n = name.ToLowerInvariant();
-            if (n.Contains("glass") && (ci == SkyGtIndex || ci == SkyBlueIndex || ci == Ux500eIndex)) {
+            if (n.Contains("glass") && (ci == SkyGtIndex || ci == SkyBlueIndex || ci == Ux500eIndex || ci == 2)) {
                 // lan: 深色半透明玻璃, 后面一样的玻璃 - glass faces in
                 // their own GlassTint slot, one material for front, side
                 // and rear glass on both cars (skyGT traced glass split;
@@ -168,7 +168,9 @@ public static class CarChoice {
                 // shader (transparent premultiplied, fresnel reflection),
                 // dark tint opacity 0.82 on both (lan 2026-12-24).
                 m = Urp.CarGlass();
-                m.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, 0.82f));
+                // U8 (fix184 new 28k low model): alpha 0.5 dark glass
+                // over the modelled interior liner; others 0.82.
+                m.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, ci == 2 ? 0.5f : 0.82f));
                 m.name = "GlassTint";
             }
             else if (n.Contains("glass")) m = Urp.CarGlass();

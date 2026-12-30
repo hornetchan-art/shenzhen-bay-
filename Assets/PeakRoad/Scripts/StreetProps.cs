@@ -43,8 +43,9 @@ using UnityEngine;
 // placement samples its whole 15 m run every ~1.5 m and checks clear
 // space behind both ends, so runs crossing side roads / junction mouths
 // between the old 5 sample points are rejected instead of misplaced.
-// Traffic lamps were already random per pole (fix167 hash: 62% green,
-// 32% red, 6% amber, ped opposite) - kept as is.
+// Traffic lamps were random per pole (fix167) until fix184: live
+// 30 s cycle green 15 / flashing yellow 5 / red 10, random phase per
+// pole (TrafficLamp shader + TrafficSignals registry; traffic stops).
 // Shop signs sit on real building facades (Hong Kong footprints + lan's
 // Shenzhen buildings) whose edge faces a road within ~14 m.
 public partial class PeakRoadGame {
@@ -56,6 +57,8 @@ public partial class PeakRoadGame {
         var glow = new Dictionary<(Vector2Int, int), MeshKit>();
         var glass = new Dictionary<Vector2Int, MeshKit>();   // transparent shelter glass (fix167)
         var signFace = new Dictionary<Vector2Int, MeshKit>();   // shop-sign name faces with uv (fix176)
+        var lamp = new Dictionary<Vector2Int, MeshKit>();   // traffic lamps, uv1 = phase/kind (fix184)
+        TrafficSignals.Clear();
         var glowColors = new[] {
             new Color(1.6f, 0.15f, 0.08f),   // red lamp
             new Color(1.6f, 0.85f, 0.1f),    // amber lamp
@@ -77,6 +80,11 @@ public partial class PeakRoadGame {
         MeshKit SignFace(Vector3 p) {
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
             if (!signFace.TryGetValue(cell, out var k)) signFace[cell] = k = new MeshKit();
+            return k;
+        }
+        MeshKit Lamp(Vector3 p) {
+            var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
+            if (!lamp.TryGetValue(cell, out var k)) lamp[cell] = k = new MeshKit();
             return k;
         }
         MeshKit Glow(Vector3 p, int c) {
@@ -174,7 +182,7 @@ public partial class PeakRoadGame {
                 if (r.cls <= 3) while (sigNext < run + len) {
                     var (c, half) = At(sigNext - run);
                     if (TryPlace(c, dir3, right3, half, r.sidewalk, 0.35f, 0.1f, 0.35f, 0.6f, 3.2f,
-                                 (p, d, tr, sz) => TrafficLight(Lit, Glow, p, d, tr, sz))) sig++;
+                                 (p, d, tr, sz) => TrafficLight(Lit, Lamp, p, d, tr, sz))) sig++;
                     sigNext += 480f + (float)rnd.NextDouble() * 240f;
                 }
                 while (railNext < run + len) {
@@ -216,6 +224,15 @@ public partial class PeakRoadGame {
             go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Urp.NoReflect(go);
             world.CullChunk(new Vector2(kv.Key.Item1.x * 512f + 256f, kv.Key.Item1.y * 512f + 256f), 900f, go);
+        }
+        var lampMat = Urp.TrafficLamp();
+        foreach (var kv in lamp) {
+            var mesh = kv.Value.Build("traffic lamps", false, false); streetVerts += mesh.vertexCount; streetTris += mesh.triangles.Length / 3;
+            mesh.UploadMeshData(true);
+            var go = MeshKit.Object("TrafficLamps " + kv.Key, mesh, lampMat, holder.transform);
+            go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Urp.NoReflect(go);
+            world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
         }
         var glassMat = Urp.E6Glass();
         glassMat.name = "shelter glass";
@@ -312,33 +329,47 @@ public partial class PeakRoadGame {
         }
     }
 
-    void TrafficLight(System.Func<Vector3, MeshKit> lit, System.Func<Vector3, int, MeshKit> glow,
+    // lamp box into the TrafficLamp kit: uv1 = (phase, kind)
+    // kind: 0 red, 1 amber, 2 green, 3 ped-red, 4 ped-green, 5 countdown
+    static void LBox(MeshKit k, Vector3 o, Vector3 along, Vector3 toRoad,
+                     float x, float y, float z, float sx, float sy, float sz2,
+                     float phase, int kind) {
+        int from = k.VertexCount;
+        var rot = Quaternion.LookRotation(toRoad, Vector3.up);
+        k.Box(LP(o, along, toRoad, x, y, z), new Vector3(sx, sy, sz2), rot);
+        k.SetUv1From(from, new Vector2(phase, kind));
+    }
+
+    void TrafficLight(System.Func<Vector3, MeshKit> lit, System.Func<Vector3, MeshKit> lamp,
                       Vector3 o, Vector3 along, Vector3 toRoad, bool sz) {
         var k = lit(o);
+        var lk = lamp(o);
         var housing = sz ? CDark : new Color32(70, 76, 80, 255);
         PBox(k, o, along, toRoad, 0f, 2.9f, 0f, 0.16f, 5.8f, 0.16f, housing);              // pole
         PBox(k, o, along, toRoad, 0f, 5.55f, 1.5f, 0.12f, 0.12f, 3.0f, housing);           // arm over road
         PBox(k, o, along, toRoad, 0f, 4.85f, 2.9f, 0.42f, 1.25f, 0.3f, housing);           // head
-        // one lamp lit at a time (fix167: all three glowed). Deterministic
-        // per pole: mostly green, some red, amber rare. Unlit lamps are
-        // dark tinted lenses in the lit kit.
-        int hash = Mathf.Abs((int)(o.x * 12.9898f + o.z * 78.233f)) % 100;
-        int litLamp = hash < 62 ? 2 : hash < 94 ? 0 : 1;   // 0 red, 1 amber, 2 green
-        var lens = new[] { new Color32(70, 18, 16, 255), new Color32(80, 55, 14, 255), new Color32(14, 60, 28, 255) };
+        // fix184 (lan: 随机黄灯闪烁5秒 红灯10秒 车会停): live cycle,
+        // green 15 s -> flashing yellow 5 s -> red 10 s, random phase
+        // per pole. All three lamps live in the lamp kit; the shader
+        // lights one at a time and dims the rest to dark lenses.
+        // Traffic cars stop at the registered stop line (Traffic.cs).
+        float phase = TrafficSignals.PhaseFor(o);
+        TrafficSignals.Register(o, along, phase);
         for (int i = 0; i < 3; i++) {                                                       // lamps face traffic: -x
             float y = 5.28f - i * 0.42f;
-            if (i == litLamp) GBox(glow(o, i), o, along, toRoad, -0.25f, y, 2.9f, 0.04f, 0.3f, 0.3f);
-            else PBox(k, o, along, toRoad, -0.25f, y, 2.9f, 0.04f, 0.3f, 0.3f, lens[i]);
+            LBox(lk, o, along, toRoad, -0.25f, y, 2.9f, 0.04f, 0.3f, 0.3f, phase, i);
             PBox(k, o, along, toRoad, -0.26f, y + 0.18f, 2.9f, 0.22f, 0.04f, 0.36f, housing); // visor
         }
         if (sz) {
             PBox(k, o, along, toRoad, 0f, 4.0f, 2.9f, 0.5f, 0.42f, 0.28f, CDark);          // countdown box
-            GBox(glow(o, litLamp == 2 ? 2 : 0), o, along, toRoad, -0.29f, 4.0f, 2.9f, 0.04f, 0.3f, 0.34f);   // countdown matches vehicle lamp
+            LBox(lk, o, along, toRoad, -0.29f, 4.0f, 2.9f, 0.04f, 0.3f, 0.34f, phase, 5);   // countdown: green/red
             PBox(k, o, along, toRoad, 0f, 2.6f, 0.25f, 0.34f, 0.8f, 0.14f, CDark);         // ped signal
-            GBox(glow(o, litLamp == 2 ? 0 : 2), o, along, toRoad, 0f, 2.45f, 0.36f, 0.24f, 0.24f, 0.04f);   // ped opposite vehicle
+            LBox(lk, o, along, toRoad, 0f, 2.72f, 0.36f, 0.24f, 0.24f, 0.04f, phase, 3);    // ped red (vehicle green)
+            LBox(lk, o, along, toRoad, 0f, 2.45f, 0.36f, 0.24f, 0.24f, 0.04f, phase, 4);    // ped green (vehicle stopped)
         } else {
             PBox(k, o, along, toRoad, 0f, 2.7f, 0.22f, 0.36f, 0.62f, 0.16f, CYellow);      // ped box
-            GBox(glow(o, litLamp == 2 ? 0 : 2), o, along, toRoad, 0f, 2.86f, 0.35f, 0.24f, 0.2f, 0.04f);   // ped opposite vehicle
+            LBox(lk, o, along, toRoad, 0f, 2.86f, 0.35f, 0.24f, 0.2f, 0.04f, phase, 3);     // ped red
+            LBox(lk, o, along, toRoad, 0f, 2.58f, 0.35f, 0.24f, 0.2f, 0.04f, phase, 4);     // ped green
             PBox(k, o, along, toRoad, 0f, 1.35f, 0.18f, 0.22f, 0.34f, 0.12f, CYellow);     // push button
             PBox(k, o, along, toRoad, 0f, 0.5f, 0f, 0.5f, 1.0f, 0.4f, CGrey);              // controller cabinet
         }

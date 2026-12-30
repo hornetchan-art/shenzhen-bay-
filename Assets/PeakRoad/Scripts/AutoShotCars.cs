@@ -86,6 +86,56 @@ public partial class AutoShot {
             Destroy(root);
             yield return Frames(1);
         }
+        // fix184: new amphibious SUV (28k low) + wake visibility.
+        // Parked front/rear at swatch 0/3 (main paint only recolours,
+        // dark alpha-0.5 glass, snorkel on the vehicle right), then
+        // WakeFx ticked at speed on the waterline behind it - the
+        // foam must read in the shot (was invisible at +0.06/alpha .55).
+        {
+            var root = new GameObject("U8Suv");
+            root.transform.position = car.position + f * 11f + rgt * 3.4f;
+            root.transform.rotation = Quaternion.LookRotation(f);
+            var prefab = Resources.Load<GameObject>(CarChoice.Models[2]);
+            if (prefab != null) {
+                var inst = Instantiate(prefab);
+                CityBuilder.NormalizeCarModel(inst, CarChoice.Lengths[2]);
+                inst.transform.SetParent(root.transform, false);
+                foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
+                var paint = CarChoice.ApplyMaterials(inst, 2);
+                yield return Frames(2);
+                var centre = root.transform.position + Vector3.up * 0.8f;
+                void CamAt2(Vector3 local) {
+                    cam.transform.position = root.transform.TransformPoint(local);
+                    cam.transform.LookAt(centre);
+                }
+                foreach (int sw in new[] { 0, 3 }) {
+                    CarPaint.Index = sw;
+                    if (paint != null) CarPaint.Apply(new List<Material> { paint });
+                    yield return Frames(2);
+                    CamAt2(new Vector3(5.2f, 2.2f, 5.8f));
+                    yield return Frames(2);
+                    yield return Shot(dir, $"car_u8_sw{sw}_front", game, log, clock);
+                    CamAt2(new Vector3(5.2f, 2.6f, -5.8f));
+                    yield return Frames(2);
+                    yield return Shot(dir, $"car_u8_sw{sw}_rear", game, log, clock);
+                }
+                CarPaint.Index = 0;
+                if (paint != null) CarPaint.Apply(new List<Material> { paint });
+                var wake = new GameObject("WakeShot").AddComponent<WakeFx>();
+                for (int i = 0; i < 100; i++) {
+                    wake.Tick(1f / 60f, true, root.transform.position, f, 15f,
+                              root.transform.position.y, Vector3.zero);
+                    yield return Frames(1);
+                }
+                CamAt2(new Vector3(6.5f, 3.2f, -8.5f));   // rear 3/4: stern + V wake
+                yield return Frames(2);
+                yield return Shot(dir, "car_u8_wake", game, log, clock);
+                log.WriteLine("u8 wake shot done");
+                Destroy(wake.gameObject);
+            } else log.WriteLine("u8: model missing");
+            Destroy(root);
+            yield return Frames(1);
+        }
         CarPaint.Index = origPaint;
         foreach (var r in car.GetComponentsInChildren<Renderer>()) r.enabled = true;
         game.enabled = true;
