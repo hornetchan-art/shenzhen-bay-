@@ -132,15 +132,17 @@ public class MeshKit {
         return !(neg && pos);
     }
 
-    public Mesh Build(string name, bool normals = true) {
+    public Mesh Build(string name, bool normals = true, bool uv0 = true) {
         var m = new Mesh { name = name };
         if (v.Count > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-        m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0);
+        m.SetVertices(v); if (uv0) m.SetUVs(0, uv); m.SetTriangles(t, 0);   // uv0:false drops 8 B/vertex where the shader reads no uv (street props, fix175)
         if (hasColors) m.SetColors(col);
         if (hasUv1) m.SetUVs(1, uv1);
         if (hasUv2) m.SetUVs(2, uv2);
         if (normals) m.RecalculateNormals();
         m.RecalculateBounds();
+        v.Clear(); uv.Clear(); col.Clear(); uv1.Clear(); uv2.Clear(); t.Clear();
+        v.TrimExcess(); uv.TrimExcess(); col.TrimExcess(); uv1.TrimExcess(); uv2.TrimExcess(); t.TrimExcess();
         return m;
     }
 

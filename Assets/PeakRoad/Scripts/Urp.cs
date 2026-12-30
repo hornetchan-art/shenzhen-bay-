@@ -320,10 +320,10 @@ public static class Urp {
             if (id >= 0 && !probe.IsFinishedRendering(id)) return;     // keep the position while rendering
             float now = Time.unscaledTime;
             var at = car.position + Vector3.up * 1.2f;
-            bool moved = (at - last).sqrMagnitude > 120f * 120f;
+            bool moved = (at - last).sqrMagnitude > 200f * 200f;
             if (first || (ReflectionsLive && now >= next - (moved ? 2f : 0f))) {
                 probe.transform.position = at; last = at; first = false;
-                id = probe.RenderProbe(); next = now + 3f;
+                id = probe.RenderProbe(); next = now + 6f;   // fix175: cubemap swap pop every 3 s read as flicker on glass
             }
         }
     }
@@ -444,28 +444,21 @@ public static class Urp {
         }
         cpuSum = gpuSum = fullSum = 0; timed = 0;
         int heat = Thermal;
-        int floor = heat >= 3 ? 5 : heat >= 2 ? 3 : 0;
         // critical: 30 fps, as iOS is about to slow everything down anyway; otherwise what the game asked for
         int fps = heat >= 3 && fpsWanted > 30 ? 30 : fpsWanted;
         if (fpsWanted > 0 && Application.targetFrameRate != fps) Application.targetFrameRate = fps;
         bool dropping = slow * 10 > frames;
         SystemCapped = dropping && idle && fps == fpsWanted;
-        int level = Level;
-        // anti-yoyo (fix170, lan: 都跳闪了): one slow window (a chunk
-        // activation hitch) no longer drops a rung, and climbing back
-        // needs real headroom, not just a clean window at the edge —
-        // rung changes move render scale / MSAA / detail culling /
-        // shadows together, which reads as the whole scene flickering
-        dropStreak = dropping && !SystemCapped ? dropStreak + 1 : 0;
-        if (dropping && !SystemCapped && (dropStreak >= 2 || level < floor)) {
-            int next = level + 1;
-            if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
-            if (next < Ladder.Length) level = next;
-            lastChange = now;
-        } else if (slow > 0) lastChange = now;
-        else if (now - lastChange > 20f && level > floor && CpuMs < 11f && GpuMs < 11f) { level--; lastChange = now; }
-        level = Mathf.Max(level, floor);
-        if (level != Level) Apply(a, level);
+        // fix175 (lan: 还是跳闪 你降了画质？): quality is LOCKED at rung 0
+        // (80% render scale, 4x MSAA, detail 0, reflections on, 90 m
+        // shadows). The guard no longer drops rungs for slow frames or
+        // heat: every rung change moved scale/MSAA/detail-culling/
+        // shadows/reflections together, which is exactly the whole-scene
+        // flicker lan saw, and the lower rungs broke the never-below-80%
+        // rule. Slow-frame stats still feed the HUD diagnostics; only
+        // critical thermal state caps fps (above), never visual quality.
+        dropStreak = 0;
+        if (Level != 0) Apply(a, 0);
         frames = slow = 0; windowStart = now;
     }
 
