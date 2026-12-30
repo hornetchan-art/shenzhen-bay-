@@ -37,6 +37,7 @@ public class Traffic : MonoBehaviour {
         public float u;                     // metres along the current segment from its first point
         public float lat, latWant;          // lateral offset, + = right of the direction of travel
         public float v, vWant, stopT, halfLen, halfW;
+        public float sigT, sigGap = float.MaxValue; public int sigState;   // cached signal query (fix188: 5 Hz, not per frame)
         public float turnCool;              // metres before the car may turn again
         public Vector3 pos; public Vector2 fwd;
         public bool live;
@@ -1213,11 +1214,21 @@ public class Traffic : MonoBehaviour {
             // brake to the stop line on red; on flashing yellow stop
             // only if it can do so comfortably, else carry through.
             // The GT100k rival ignores lights (it is fleeing).
-            if (!c.rival && c.stopT <= 0 &&
-                TrafficSignals.StopAhead(c.pos, c.fwd, c.halfLen, look, Time.time,
-                                         out float sigGap, out int sigState)) {
-                if (sigState == 2 || sigGap >= c.v * c.v / 10f + 4f)
-                    vt = Mathf.Min(vt, Mathf.Sqrt(10f * Mathf.Max(0f, sigGap - 0.5f)));
+            if (!c.rival && c.stopT <= 0) {
+                // cached at 5 Hz (fix188): the grid query scans up to 9x9
+                // cells; per car per frame it was pure CPU waste on the
+                // 60 fps fix162 base, the stop line does not move
+                // between queries
+                c.sigT -= dt;
+                if (c.sigT <= 0f) {
+                    c.sigT = 0.2f;
+                    if (!TrafficSignals.StopAhead(c.pos, c.fwd, c.halfLen, look, Time.time,
+                                                  out c.sigGap, out c.sigState))
+                        c.sigGap = float.MaxValue;
+                } else if (c.sigGap < float.MaxValue) c.sigGap -= c.v * dt;
+                if (c.sigGap < float.MaxValue && c.sigGap > -2f &&
+                    (c.sigState == 2 || c.sigGap >= c.v * c.v / 10f + 4f))
+                    vt = Mathf.Min(vt, Mathf.Sqrt(10f * Mathf.Max(0f, c.sigGap - 0.5f)));
             }
             c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : c.flee ? 9f : 2.5f) * dt);
             c.stopT -= dt;
