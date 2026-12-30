@@ -119,7 +119,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     }
 
     System.Collections.IEnumerator Start() {
-        Application.targetFrameRate = 60;
+        Application.targetFrameRate = -1;   // fix177 (lan: 不锁60帧更好): device refresh rate, no 60 cap (iPhone 13 panel is 60 Hz; ProMotion can go higher)
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Shader.SetGlobalVector("_WorldOrigin", Vector3.zero);
         SetupWorld();                                  // camera first, so the loading screen renders

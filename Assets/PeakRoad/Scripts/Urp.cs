@@ -352,7 +352,9 @@ public static class Urp {
     }
 
     // ------------------------------------------------------------ frame-rate guard
-    // The game runs at 60 fps. Every 2 s: if more than 1 frame in 10 took over 20 ms, one rung
+    // Frame rate is not capped at 60 (fix177, lan: 不锁60帧更好): targetFrameRate -1,
+    // the panel refresh decides; slow-frame judgement still uses a 60 fps yardstick.
+    // Every 2 s: if more than 1 frame in 10 took over 20 ms, one rung
     // down the ladder below; after 20 s without slow frames, one rung back up. Frame timing (CPU
     // main/render thread and GPU time per frame) tells which side is the limit: where it is the
     // CPU, rungs that only lighten the GPU's pixel work (render scale, MSAA) are skipped; where
@@ -449,21 +451,32 @@ public static class Urp {
         }
         cpuSum = gpuSum = fullSum = 0; timed = 0;
         int heat = Thermal;
-        // critical: 30 fps, as iOS is about to slow everything down anyway; otherwise what the game asked for
-        int fps = heat >= 3 && fpsWanted > 30 ? 30 : fpsWanted;
-        if (fpsWanted > 0 && Application.targetFrameRate != fps) Application.targetFrameRate = fps;
+        int floor = heat >= 3 ? 5 : heat >= 2 ? 3 : 0;
+        // critical thermal only: 30 fps, as iOS is about to slow everything
+        // down anyway; otherwise uncapped (fpsWanted -1, fix177)
+        int fps = heat >= 3 ? 30 : fpsWanted;
+        if (Application.targetFrameRate != fps) Application.targetFrameRate = fps;
         bool dropping = slow * 10 > frames;
         SystemCapped = dropping && idle && fps == fpsWanted;
-        // fix175 (lan: 还是跳闪 你降了画质？): quality is LOCKED at rung 0
-        // (80% render scale, 4x MSAA, detail 0, reflections on, 90 m
-        // shadows). The guard no longer drops rungs for slow frames or
-        // heat: every rung change moved scale/MSAA/detail-culling/
-        // shadows/reflections together, which is exactly the whole-scene
-        // flicker lan saw, and the lower rungs broke the never-below-80%
-        // rule. Slow-frame stats still feed the HUD diagnostics; only
-        // critical thermal state caps fps (above), never visual quality.
-        dropStreak = 0;
-        if (Level != 0) Apply(a, 0);
+        // fix177 (lan: 不用锁画质和之前一样): the rung guard is back, as
+        // before fix175's lock, but with stronger anti-flicker hysteresis
+        // than fix170 - a drop needs 3 consecutive slow windows (6 s) and
+        // at least 10 s since the last change, climbing back needs 30 s
+        // clean plus real CPU/GPU headroom. Rung changes move scale/MSAA/
+        // detail/shadows together, so they must be rare and one-way for a
+        // while, never yoyo (that was the whole-scene flicker). Thermal
+        // floors (serious rung 3, critical rung 5) still apply at once.
+        int level = Level;
+        dropStreak = dropping && !SystemCapped ? dropStreak + 1 : 0;
+        if (dropping && !SystemCapped && dropStreak >= 3 && now - lastChange >= 10f) {
+            int next = level + 1;
+            if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
+            if (next < Ladder.Length) level = next;
+            lastChange = now; dropStreak = 0;
+        } else if (slow > 0) lastChange = now;
+        else if (now - lastChange > 30f && level > floor && CpuMs < 11f && GpuMs < 11f) { level--; lastChange = now; }
+        level = Mathf.Max(level, floor);
+        if (level != Level) Apply(a, level);
         frames = slow = 0; windowStart = now;
     }
 
