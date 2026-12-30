@@ -1209,6 +1209,16 @@ public class Traffic : MonoBehaviour {
                 float brake = Mathf.Max(0, aheadV) + Mathf.Sqrt(10f * Mathf.Max(0, gap - margin));
                 vt = Mathf.Min(vt, brake);
             }
+            // red lights (lan 2026-12-30: 黄灯闪烁5秒 红灯10秒 车会停):
+            // brake to the stop line on red; on flashing yellow stop
+            // only if it can do so comfortably, else carry through.
+            // The GT100k rival ignores lights (it is fleeing).
+            if (!c.rival && c.stopT <= 0 &&
+                TrafficSignals.StopAhead(c.pos, c.fwd, c.halfLen, look, Time.time,
+                                         out float sigGap, out int sigState)) {
+                if (sigState == 2 || sigGap >= c.v * c.v / 10f + 4f)
+                    vt = Mathf.Min(vt, Mathf.Sqrt(10f * Mathf.Max(0f, sigGap - 0.5f)));
+            }
             c.v = Mathf.MoveTowards(c.v, vt, (vt < c.v ? 7f : c.flee ? 9f : 2.5f) * dt);
             c.stopT -= dt;
         }

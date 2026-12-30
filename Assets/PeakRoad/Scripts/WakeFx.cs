@@ -37,7 +37,7 @@ public class WakeFx : MonoBehaviour {
         mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         mat.SetInt("_ZWrite", 0);
         mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        mat.renderQueue = 3000;
+        mat.renderQueue = 3100;   // after the opaque water + transparent glass (fix184: wake was invisible)
         patches = new Transform[Pool]; absPos = new Vector3[Pool];
         age = new float[Pool]; life = new float[Pool]; size0 = new float[Pool]; grow = new float[Pool];
         var quad = new Mesh();
@@ -79,16 +79,16 @@ public class WakeFx : MonoBehaviour {
                 var right = new Vector3(fwd.z, 0, -fwd.x);
                 float sp = Mathf.Clamp01(speed / 27.8f);
                 // stern churn
-                Spawn(new Vector3(abs.x, waterY, abs.z) - fwd * 2.6f,
+                Spawn(new Vector3(abs.x, waterY, abs.z) - fwd * 2.34f,   // stern, scaled with the 4.743 m hull
                       1.6f + 2.2f * sp, 2.6f + 3f * sp, 2.2f);
                 // V-wake arms
-                Spawn(new Vector3(abs.x, waterY, abs.z) - fwd * 1.2f + right * 1.1f,
+                Spawn(new Vector3(abs.x, waterY, abs.z) - fwd * 1.08f + right * 0.99f,
                       1.0f + 1.4f * sp, 2.0f + 2.4f * sp, 2.6f);
-                Spawn(new Vector3(abs.x, waterY, abs.z) - fwd * 1.2f - right * 1.1f,
+                Spawn(new Vector3(abs.x, waterY, abs.z) - fwd * 1.08f - right * 0.99f,
                       1.0f + 1.4f * sp, 2.0f + 2.4f * sp, 2.6f);
                 // bow spray at speed
                 if (speed > 8f)
-                    Spawn(new Vector3(abs.x, waterY, abs.z) + fwd * 2.4f,
+                    Spawn(new Vector3(abs.x, waterY, abs.z) + fwd * 2.16f,
                           1.2f + 1.6f * sp, 3.2f, 1.4f);
             }
         }
@@ -97,13 +97,13 @@ public class WakeFx : MonoBehaviour {
             age[i] += dt;
             float t = Mathf.Clamp01(age[i] / life[i]);
             float s = size0[i] + grow[i] * age[i];
-            patches[i].position = absPos[i] - origin + Vector3.up * 0.06f;
+            patches[i].position = absPos[i] - origin + Vector3.up * 0.15f;   // at the half-wheel waterline, clear of the water surface (fix184)
             patches[i].localScale = new Vector3(s, 1f, s * 1.35f);
             // per-patch fade via scale is not enough; use material property block
             var mpb = new MaterialPropertyBlock();
-            float a = (1f - t) * 0.55f;
-            mpb.SetColor("_BaseColor", new Color(1, 1, 1, a));
-            mpb.SetColor("_Color", new Color(1, 1, 1, a));
+            float a = (1f - t) * 0.85f;   // was 0.55: foam vanished against bright water (fix184)
+            mpb.SetColor("_BaseColor", new Color(1.25f, 1.25f, 1.25f, a));
+            mpb.SetColor("_Color", new Color(1.25f, 1.25f, 1.25f, a));
             patches[i].GetComponent<MeshRenderer>().SetPropertyBlock(mpb);
         }
     }

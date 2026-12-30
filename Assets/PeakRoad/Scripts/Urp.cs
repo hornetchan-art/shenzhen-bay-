@@ -58,6 +58,9 @@ public static class Urp {
 
     public static Material CarGlass() => new Material(Template("CarGlass", "PeakRoad/CarGlass"));
 
+    // traffic-light lamps: cycle state from _Time.y + uv1 phase/kind
+    public static Material TrafficLamp() => new Material(Template("TrafficLamp", "PeakRoad/TrafficLamp"));
+
     // The Henderson transparent glass shell: alpha 0.06 face-on, fresnel to 0.88
     public static Material HendersonGlass() => new Material(Template("HendersonGlass", "PeakRoad/HendersonGlass"));
 

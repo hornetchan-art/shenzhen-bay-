@@ -178,6 +178,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
             Stage("路牌", BuildSigns); yield return null;
             Stage("牌坊凉亭", BuildChineseLandmarks); yield return null;
+            Stage("红绿灯", BuildTrafficLights); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }
         if (map.MergedWorld) { /* roads, terrain and trees were built above */ }
         else if (!map.OpenNetwork) {
@@ -1477,7 +1478,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (EditorSurface(new Vector2(x, z), h1, out float edH, out _)) h1 = edH;
         bool floating = CarChoice.AmphibiousSelected && !open.OnRoad(new Vector2(x, z)) && open.IsWater(new Vector2(x, z));
         floatingNow = floating; waterYNow = 0f;
-        if (floating) h1 = -0.36f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged + bob
+        if (floating) h1 = -0.395f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged + bob (hub 0.394 at 2.20 m width)
         y = Mathf.Lerp(y, h1 - PeakTrack.RoadLift, 1 - Mathf.Exp(-dt * (floating ? 3f : 20f)));
         grade = Mathf.Abs(v * dt) > 1e-3f ? (h1 - h0) / (v * dt) : 0;
 
@@ -1630,7 +1631,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         floatingNow = !garageStep && CarChoice.AmphibiousSelected && !hit.ok && world.IsWater(np);
         waterYNow = floatingNow ? world.SeaLevel(np) : 0f;
         if (floatingNow)
-            ty = world.SeaLevel(np) - 0.36f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged
+            ty = world.SeaLevel(np) - 0.395f + Mathf.Sin(Time.time * 1.7f) * 0.05f;   // half the wheel submerged (hub 0.394 at 2.20 m width)
         // another road, or another road leading the at-grade blend (a road joins it at full weight
         // where the car crosses the end of its last segment: 2 cm in one frame beside Mosque
         // Street on Robinson Road, s 48,857, which made the smoke probe at 0.90 2.8 mm)
