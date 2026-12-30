@@ -1,0 +1,12 @@
+Kyrie Shenzhen landmark models (TRIAL ONLY, lan 2026-12-30: 先放游戏里试试)
+Source: KyrieAI-Lab/interactive-3d-city-sandbox (Kyrie的AI实验室)
+Licence: AGPL-3.0-only for the original program and self-made model project.
+These models are in this branch for an on-device quality trial only.
+They must NOT ship in an App Store / commercial release unless the whole
+game source is offered under AGPL-3.0 or separate permission is obtained.
+Remove kyrie_*.bytes and CityBuilder.BuildKyrieTrial before release.
+Models used: spring (中国华润大厦, decimated 270740 -> ~70k tris),
+tencent (腾讯滨海大厦, decimated 72562 -> ~45k), stadium (深圳湾体育中心),
+plaza (深圳湾文化广场), qianhai (前海国际会议中心),
+seaarts (海上世界文化艺术中心). Facade reference photos per upstream
+THIRD_PARTY_NOTICES (CC0 / CC BY-SA items listed there).

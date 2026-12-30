@@ -17,6 +17,7 @@ using UnityEngine;
 
 public class CityBuilder : MonoBehaviour {
     public MapData data;
+    GameObject kyrieReplaceSpring, kyrieReplaceStadium;   // hidden once the Kyrie trial models load
     public static CityBuilder Instance;
     // Set by the track game (PeakRoadGame + MapConfig.Binhai): build only the city scenery;
     // the track game brings its own ground, road, car, camera, light and race.
@@ -306,6 +307,7 @@ public class CityBuilder : MonoBehaviour {
                     var b1 = Measure();
                     float baseY = HeightAt(cx, cy);
                     inst.transform.position = new Vector3(cx - b1.center.x, baseY - b1.min.y, cy - b1.center.z);
+                    kyrieReplaceSpring = inst;
                     Debug.Log($"Chunsun model: up={bestRot.eulerAngles} raw {b0.size} scale {sc:0.##}");
                 }
             }
@@ -320,6 +322,7 @@ public class CityBuilder : MonoBehaviour {
         var dm = Mat("stadium", Color.white, 0.4f);
         dm.mainTextureScale = new Vector2(6, 3);
         dome.GetComponent<Renderer>().material = dm;
+        kyrieReplaceStadium = dome;
 
         // Bay Glory Ferris wheel, 128m, rotating
         var wheel = new GameObject("FerrisWheel");
@@ -334,8 +337,94 @@ public class CityBuilder : MonoBehaviour {
             cab.GetComponent<Renderer>().material = white;
         }
         wheel.AddComponent<WheelSpin>();
+        BuildKyrieTrial();
         BuildRoads();
         BuildProps();
+    }
+
+    // Kyrie Shenzhen landmarks, TRIAL ONLY (lan 2026-12-30: 先放游戏里试试).
+    // Source KyrieAI-Lab/interactive-3d-city-sandbox, AGPL-3.0-only - see
+    // Resources/kyrie_credits.txt. Must be removed (or separately licensed)
+    // before any App Store release. GLBs ship as Resources/kyrie_*.bytes and
+    // load through glTFast like the bundled Valkyrie car; spring/tencent were
+    // decimated in Blender (270740 -> ~70k, 72562 -> ~45k tris), the rest are
+    // as downloaded. Models are real metres, Y-up, centred, base at y=0.
+    // Positions are this frame's metres (x east, z north): spring/stadium at
+    // the existing OSM spots, the rest from published lat/lon against the
+    // frame origin (~22.52504 N, 113.93495 E) - approximate, yaw unverified.
+    // The old Chunsun FBX / stadium dome stay as fallback until their Kyrie
+    // replacement has actually loaded, then hide.
+    static readonly List<GLTFast.GltfImport> kyrieKeepAlive = new List<GLTFast.GltfImport>();
+    void BuildKyrieTrial() {
+        LoadKyrie("kyrie_spring", "KyrieSpring", data.chunsun[0], data.chunsun[1], 0f, kyrieReplaceSpring);
+        LoadKyrie("kyrie_stadium", "KyrieStadium", data.stadium.cx + 30, data.stadium.cy - 10, 12f, kyrieReplaceStadium);
+        LoadKyrie("kyrie_plaza", "KyriePlaza", 1085f, -1167f, 0f, null);        // 深圳湾文化广场 ~22.5145,113.9455
+        LoadKyrie("kyrie_tencent", "KyrieTencent", -427f, 970f, 0f, null);     // 腾讯滨海大厦 ~22.5338,113.9308
+        LoadKyrie("kyrie_qianhai", "KyrieQianhai", -3440f, -27f, 0f, null);    // 前海国际会议中心 ~22.5248,113.9015
+        LoadKyrie("kyrie_seaarts", "KyrieSeaArts", -2000f, -4633f, 0f, null);  // 海上世界文化艺术中心 ~22.4832,113.9155
+    }
+
+    async void LoadKyrie(string resource, string holderName, float x, float z, float yaw, GameObject replaces) {
+        try {
+            var asset = Resources.Load<TextAsset>(resource);
+            if (asset == null) { Debug.LogWarning($"Kyrie trial: {resource}.bytes missing"); return; }
+            var holder = new GameObject(holderName);
+            holder.transform.position = new Vector3(x, HeightAt(x, z), z);
+            holder.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            var gltf = new GLTFast.GltfImport();
+            if (!await gltf.Load(asset.bytes)) { Debug.LogWarning($"Kyrie trial: {resource} GLB parse failed"); Destroy(holder); return; }
+            kyrieKeepAlive.Add(gltf);
+            if (!await gltf.InstantiateMainSceneAsync(holder.transform)) {
+                Debug.LogWarning($"Kyrie trial: {resource} scene failed"); Destroy(holder); return;
+            }
+            if (holder == null) return;
+            int tris = 0, textured = 0;
+            var pending = new List<(Material src, Material dst)>();
+            foreach (var r in holder.GetComponentsInChildren<Renderer>(true)) {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // trial: keep GPU cost down
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) tris += (int)(mf.sharedMesh.GetIndexCount(0) / 3);
+                var ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++) {
+                    if (ms[i] == null) continue;
+                    var src = ms[i];
+                    Color col = src.HasProperty("baseColorFactor") ? src.GetColor("baseColorFactor")
+                        : src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : src.color;
+                    col.a = 1f;
+                    float metallic = src.HasProperty("_Metallic") ? Mathf.Clamp(src.GetFloat("_Metallic"), 0f, 0.85f) : 0.1f;
+                    var m = Urp.Lit(col, metallic, 0.55f);
+                    m.name = src.name;
+                    if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);
+                    Texture tex = KyrieTex(src);
+                    if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; textured++; }
+                    else pending.Add((src, m));
+                    ms[i] = m;
+                }
+                r.sharedMaterials = ms;
+            }
+            if (replaces != null) replaces.SetActive(false);
+            Debug.Log($"Kyrie trial: {holderName} loaded, {tris} tris, {textured} textured slots, {pending.Count} pending tex");
+            // glTFast may assign base textures after instantiation (car path
+            // hit this): re-check the untextured slots a few times.
+            for (int k = 0; k < 4 && pending.Count > 0; k++) {
+                await System.Threading.Tasks.Task.Delay(700);
+                if (holder == null) return;
+                for (int i = pending.Count - 1; i >= 0; i--) {
+                    Texture tex = KyrieTex(pending[i].src);
+                    if (tex == null) continue;
+                    pending[i].dst.SetTexture("_BaseMap", tex);
+                    pending[i].dst.mainTexture = tex;
+                    pending.RemoveAt(i);
+                }
+            }
+            if (pending.Count > 0) Debug.LogWarning($"Kyrie trial: {holderName} {pending.Count} slots never got a texture");
+        } catch (Exception ex) { Debug.LogWarning($"Kyrie trial {resource}: {ex}"); }
+    }
+
+    static Texture KyrieTex(Material src) {
+        foreach (var p in new[] { "baseColorTexture", "_BaseMap", "_MainTex" })
+            if (src.HasProperty(p) && src.GetTexture(p) != null) return src.GetTexture(p);
+        return null;
     }
 
     // Road ribbons over the satellite ground: real ambientCG CC0 road
