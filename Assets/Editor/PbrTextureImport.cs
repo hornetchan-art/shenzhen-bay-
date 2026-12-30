@@ -8,7 +8,7 @@ using UnityEngine;
 // All with mipmaps, trilinear and 8x anisotropic filtering (road surfaces are seen at grazing
 // angles) and high-quality compression (ASTC 4x4 on iOS).
 public class PbrTextureImport : AssetPostprocessor {
-    public override uint GetVersion() => 2;
+    public override uint GetVersion() => 3;   // fix176: asphalt colour 2048 -> 1024
 
     void OnPreprocessTexture() {
         if (!assetPath.Replace('\\', '/').Contains("/Resources/PeakRoad/pbr/")) return;
@@ -18,7 +18,7 @@ public class PbrTextureImport : AssetPostprocessor {
         ti.filterMode = FilterMode.Trilinear;
         ti.anisoLevel = 8;
         ti.wrapMode = TextureWrapMode.Repeat;
-        ti.maxTextureSize = n.EndsWith("_color") ? 2048 : 1024;   // normal/mask: 3 m tile, 1024 enough; halves their ASTC memory
+        ti.maxTextureSize = 1024;   // fix176 (lan: 高速贴图降档): 3 m tile, 1024 = 341 px/m, colour too; asphalt set resident ~1/4 of the 2048 colour version
         ti.textureCompression = TextureImporterCompression.CompressedHQ;
         if (n.EndsWith("_normal")) ti.textureType = TextureImporterType.NormalMap;
         else {

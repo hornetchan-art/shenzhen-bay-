@@ -37,6 +37,14 @@ using UnityEngine;
 // less alias shimmer), railing runs sparser, bins sparser, sign cap
 // 4,500 -> 3,000, and street meshes carry no uv channel (white texture /
 // unlit glow / glass shaders read none).
+// fix176 (lan: 店招没有随机字 栏杆去掉乱摆的 有随机红灯吗): shop-sign
+// faces carry random names from shop_sign_atlas.png (own artwork, 16 SZ
+// simplified + 16 HK traditional, unlit so they read at dusk); railing
+// placement samples its whole 15 m run every ~1.5 m and checks clear
+// space behind both ends, so runs crossing side roads / junction mouths
+// between the old 5 sample points are rejected instead of misplaced.
+// Traffic lamps were already random per pole (fix167 hash: 62% green,
+// 32% red, 6% amber, ped opposite) - kept as is.
 // Shop signs sit on real building facades (Hong Kong footprints + lan's
 // Shenzhen buildings) whose edge faces a road within ~14 m.
 public partial class PeakRoadGame {
@@ -47,6 +55,7 @@ public partial class PeakRoadGame {
         var lit = new Dictionary<Vector2Int, MeshKit>();
         var glow = new Dictionary<(Vector2Int, int), MeshKit>();
         var glass = new Dictionary<Vector2Int, MeshKit>();   // transparent shelter glass (fix167)
+        var signFace = new Dictionary<Vector2Int, MeshKit>();   // shop-sign name faces with uv (fix176)
         var glowColors = new[] {
             new Color(1.6f, 0.15f, 0.08f),   // red lamp
             new Color(1.6f, 0.85f, 0.1f),    // amber lamp
@@ -63,6 +72,11 @@ public partial class PeakRoadGame {
         MeshKit Glass(Vector3 p) {
             var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
             if (!glass.TryGetValue(cell, out var k)) glass[cell] = k = new MeshKit();
+            return k;
+        }
+        MeshKit SignFace(Vector3 p) {
+            var cell = new Vector2Int(Mathf.FloorToInt(p.x / 512f), Mathf.FloorToInt(p.z / 512f));
+            if (!signFace.TryGetValue(cell, out var k)) signFace[cell] = k = new MeshKit();
             return k;
         }
         MeshKit Glow(Vector3 p, int c) {
@@ -90,7 +104,7 @@ public partial class PeakRoadGame {
                 if (occupied.Contains(cell)) continue;
                 bool ok = true;
                 float g0 = 0f; bool gSet = false;
-                int nx = halfAlong > 4f ? 5 : 3;
+                int nx = Mathf.Clamp(Mathf.CeilToInt(2f * halfAlong / 1.5f) + 1, 3, 21);   // fix176: sample long runs (railings) every ~1.5 m, not 5 points over 15 m
                 for (int ix = 0; ix < nx && ok; ix++) {
                     float x = -halfAlong + 2f * halfAlong * ix / (nx - 1);
                     foreach (float z in new[] { front, 0f, -back }) {
@@ -108,9 +122,13 @@ public partial class PeakRoadGame {
                 if (!ok) continue;
                 // clear space behind, away from the road: on a median the other
                 // carriageway is there; at a junction corner the crossing road is
-                var behindPos = basePos - toRoad * (back + behind);
-                var b2 = new Vector2(behindPos.x, behindPos.z);
-                if (!world.InBounds(b2) || world.IsWater(b2) || world.NearAnyRoad(b2, 0.3f)) continue;
+                bool behindOk = true;
+                foreach (float bx in new[] { -halfAlong, 0f, halfAlong }) {   // fix176: ends too, not just centre
+                    var bp = LP(basePos, dir3, toRoad, bx, 0f, -(back + behind));
+                    var b2 = new Vector2(bp.x, bp.z);
+                    if (!world.InBounds(b2) || world.IsWater(b2) || world.NearAnyRoad(b2, 0.3f)) { behindOk = false; break; }
+                }
+                if (!behindOk) continue;
                 basePos.y = world.Ground(new Vector2(basePos.x, basePos.z));
                 occupied.Add(cell);
                 build(basePos, dir3, toRoad, CorridorWorld.InShenzhen(basePos));
@@ -174,7 +192,7 @@ public partial class PeakRoadGame {
                 run += len;
             }
         }
-        int signs = BuildShopSigns(Lit, Glow, rnd);
+        int signs = BuildShopSigns(Lit, Glow, SignFace, rnd);
 
         long streetVerts = 0, streetTris = 0;
         var holder = new GameObject("StreetProps");
@@ -211,6 +229,18 @@ public partial class PeakRoadGame {
             gr.receiveShadows = false;
             Urp.NoReflect(go);
             world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
+        }
+        var signTex = Resources.Load<Texture2D>("PeakRoad/signs/shop_sign_atlas");
+        if (signTex != null) {
+            var signMat = Urp.Unlit(new Color(1.12f, 1.12f, 1.12f), signTex);   // lit lightbox face, reads at dusk
+            foreach (var kv in signFace) {
+                var mesh = kv.Value.Build("shop sign faces", true, true); streetVerts += mesh.vertexCount; streetTris += mesh.triangles.Length / 3;
+                mesh.UploadMeshData(true);
+                var go = MeshKit.Object("ShopSigns " + kv.Key, mesh, signMat, holder.transform);
+                go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                Urp.NoReflect(go);
+                world.CullChunk(new Vector2(kv.Key.x * 512f + 256f, kv.Key.y * 512f + 256f), 900f, go);
+            }
         }
         Debug.Log($"StreetProps: {bus} bus stops, {sig} traffic lights, {rail} railing runs, {bins} litter bins, {signs} shop signs, {rejected} rejected placements, {lit.Count} cells, {streetVerts} verts, {streetTris} tris, ~{streetVerts * 28 / 1048576} MB vertex data");
     }
@@ -372,7 +402,7 @@ public partial class PeakRoadGame {
     // direction, and the sign face itself is clear of the road. Shenzhen gets
     // horizontal lightboxes; Hong Kong mostly those plus vertical neon blades.
     int BuildShopSigns(System.Func<Vector3, MeshKit> lit, System.Func<Vector3, int, MeshKit> glow,
-                       System.Random rnd) {
+                       System.Func<Vector3, MeshKit> signFace, System.Random rnd) {
         var palette = new[] {
             new Color32(205, 35, 40, 255), new Color32(0, 140, 150, 255),
             new Color32(25, 85, 190, 255), new Color32(240, 130, 25, 255),
@@ -426,8 +456,24 @@ public partial class PeakRoadGame {
                 // horizontal lightbox tight on the facade, lit face toward the road
                 float w = Mathf.Min(len * 0.72f, 9f);
                 PBox(k, o, along, toRoad, 0f, 3.35f, 0.22f, w, 0.95f, 0.34f, face);
-                PBox(k, o, along, toRoad, 0f, 3.35f, 0.45f, w - 0.5f, 0.62f, 0.04f, CWhite);
-                GBox(glow(o, 3), o, along, toRoad, 0f, 3.35f, 0.52f, w - 0.9f, 0.34f, 0.04f);
+                // random shop name from the atlas (fix176): rows 0-3 SZ, 4-7 HK,
+                // 4 cols; cell inset 2 px against mip bleed. Face quad stands
+                // 4 cm proud of the box front (z-fight rule, fix170).
+                int cellIdx = (sz ? 0 : 16) + rnd.Next(16);
+                float u0 = (cellIdx % 4) / 4f + 0.001f, u1 = (cellIdx % 4 + 1) / 4f - 0.001f;
+                float v1 = 1f - (cellIdx / 4) / 8f - 0.002f, v0 = 1f - (cellIdx / 4 + 1) / 8f + 0.002f;
+                var fk = signFace(o);
+                float fw = w - 0.3f, fh = 0.78f;
+                // text unmirrored from the road: u grows toward the viewer's
+                // right (-Cross(up, toRoad)); winding must face toRoad (URP
+                // Unlit culls back faces), so flip triangles when needed
+                float sx = Vector3.Dot(along, -Vector3.Cross(Vector3.up, toRoad)) >= 0 ? 1f : -1f;
+                int a = fk.Vertex(LP(o, along, toRoad, -sx * fw / 2, 3.35f - fh / 2, 0.43f), new Vector2(u0, v0));
+                int bq = fk.Vertex(LP(o, along, toRoad, sx * fw / 2, 3.35f - fh / 2, 0.43f), new Vector2(u1, v0));
+                int cq = fk.Vertex(LP(o, along, toRoad, -sx * fw / 2, 3.35f + fh / 2, 0.43f), new Vector2(u0, v1));
+                int dq = fk.Vertex(LP(o, along, toRoad, sx * fw / 2, 3.35f + fh / 2, 0.43f), new Vector2(u1, v1));
+                if (Vector3.Dot(Vector3.Cross(along * sx, Vector3.up), toRoad) >= 0) fk.Quad(a, bq, cq, dq);
+                else { fk.Tri(a, cq, bq); fk.Tri(bq, cq, dq); }
                 PBox(k, o, along, toRoad, 0f, 2.55f, 0.1f, w, 0.14f, 0.5f, CDark);     // awning shadow line
             }
             signs++;

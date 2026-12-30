@@ -169,10 +169,15 @@ public static class Urp {
 
     // road surfaces with a CC0 PBR texture set from Resources/PeakRoad/pbr (<set>_color,
     // <set>_normal, <set>_mask); tiling in metres per texture tile; falls back to URP Lit
-    public static Material PbrSurface(string set, Color tint, float tiling, float smoothMin, float smoothMax, float normalScale = 1f, bool garageClipBox = true) {
+    // mipBias > 0 samples one mip coarser (fix176, lan: 高速贴图降档省GPU内存带宽):
+    // bandwidth/cache saving on the big road surfaces; resident memory is the
+    // import cap's job (PbrTextureImport). Bias is per-texture, so it applies
+    // wherever the set is used.
+    public static Material PbrSurface(string set, Color tint, float tiling, float smoothMin, float smoothMax, float normalScale = 1f, bool garageClipBox = true, float mipBias = 0f) {
         var col = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_color");
         var nrm = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_normal");
         var mask = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_mask");
+        if (mipBias != 0f) foreach (var t in new[] { col, nrm, mask }) if (t != null) t.mipMapBias = mipBias;
         var t = Template("PBRSurface", "PeakRoad/PBRSurface");
         if (col == null || nrm == null || mask == null || t == null) {
             Debug.LogWarning($"URP: PBR set {set} incomplete, plain material");
