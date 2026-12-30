@@ -376,6 +376,7 @@ public static class Urp {
     public static void SetDetailForTest(int d) { Detail = Mathf.Clamp(d, 0, 2); ApplyDetail(); }
 
     static float windowStart, lastChange = -1;
+    static int dropStreak;   // consecutive slow windows before a rung drop (fix170)
     static int frames, slow, timed;
     static float scaleMax = -1, shadowMax = 90f; static int msaaMax = 4;
     static double cpuSum, gpuSum, fullSum;
@@ -450,13 +451,19 @@ public static class Urp {
         bool dropping = slow * 10 > frames;
         SystemCapped = dropping && idle && fps == fpsWanted;
         int level = Level;
-        if (dropping && !SystemCapped) {
+        // anti-yoyo (fix170, lan: 都跳闪了): one slow window (a chunk
+        // activation hitch) no longer drops a rung, and climbing back
+        // needs real headroom, not just a clean window at the edge —
+        // rung changes move render scale / MSAA / detail culling /
+        // shadows together, which reads as the whole scene flickering
+        dropStreak = dropping && !SystemCapped ? dropStreak + 1 : 0;
+        if (dropping && !SystemCapped && (dropStreak >= 2 || level < floor)) {
             int next = level + 1;
             if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
             if (next < Ladder.Length) level = next;
             lastChange = now;
         } else if (slow > 0) lastChange = now;
-        else if (now - lastChange > 20f && level > floor) { level--; lastChange = now; }
+        else if (now - lastChange > 20f && level > floor && CpuMs < 11f && GpuMs < 11f) { level--; lastChange = now; }
         level = Mathf.Max(level, floor);
         if (level != Level) Apply(a, level);
         frames = slow = 0; windowStart = now;

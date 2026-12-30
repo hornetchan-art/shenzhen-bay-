@@ -2391,6 +2391,10 @@ public partial class CorridorWorld : MonoBehaviour {
         float scale = Urp.DetailScale, half = idxChunk * 0.71f;
         foreach (var c in culled) {
             float r = (c.detail ? c.r * scale : c.r) + half;
+            // hysteresis (fix170, lan: 都跳闪了): a chunk on the boundary
+            // (or a DetailScale rung change moving the boundary onto it)
+            // toggled every cull tick; once on it stays until 60 m past
+            if (c.go.activeSelf) r += 60f;
             bool on = (c.c - p).sqrMagnitude < r * r;
             if (c.go.activeSelf != on) c.go.SetActive(on);
         }
