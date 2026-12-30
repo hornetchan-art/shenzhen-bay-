@@ -169,15 +169,22 @@ public static class Urp {
 
     // road surfaces with a CC0 PBR texture set from Resources/PeakRoad/pbr (<set>_color,
     // <set>_normal, <set>_mask); tiling in metres per texture tile; falls back to URP Lit
-    // mipBias > 0 samples one mip coarser (fix176, lan: 高速贴图降档省GPU内存带宽):
-    // bandwidth/cache saving on the big road surfaces; resident memory is the
-    // import cap's job (PbrTextureImport). Bias is per-texture, so it applies
-    // wherever the set is used.
+    // Speed-triggered mip bias (lan rule: 100 km/h half, 200 half again, gradual):
+    // asphalt+concrete sets register here, bias 0 at low speed, +1 by 120, +2 by 220.
+    static readonly List<Texture2D> roadMipTex = new List<Texture2D>();
+    static float roadMipKmh, roadMipBias = -1f;
+    public static void UpdateRoadMipBias(float kmh) {
+        roadMipKmh = Mathf.Lerp(roadMipKmh, kmh, 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.5f));
+        float b = Mathf.Clamp01((roadMipKmh - 80f) / 40f) + Mathf.Clamp01((roadMipKmh - 180f) / 40f);
+        if (Mathf.Abs(b - roadMipBias) < 0.01f) return;
+        roadMipBias = b;
+        foreach (var tx in roadMipTex) if (tx != null) tx.mipMapBias = b;
+    }
     public static Material PbrSurface(string set, Color tint, float tiling, float smoothMin, float smoothMax, float normalScale = 1f, bool garageClipBox = true, float mipBias = 0f) {
         var col = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_color");
         var nrm = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_normal");
         var mask = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_mask");
-        if (mipBias != 0f) foreach (var tx in new[] { col, nrm, mask }) if (tx != null) tx.mipMapBias = mipBias;
+        if (mipBias != 0f) foreach (var tx in new[] { col, nrm, mask }) if (tx != null && !roadMipTex.Contains(tx)) { tx.mipMapBias = 0f; roadMipTex.Add(tx); }
         var t = Template("PBRSurface", "PeakRoad/PBRSurface");
         if (col == null || nrm == null || mask == null || t == null) {
             Debug.LogWarning($"URP: PBR set {set} incomplete, plain material");

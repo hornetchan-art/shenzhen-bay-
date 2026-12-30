@@ -2239,7 +2239,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     void Update() {
         if (!ready) return;
         if (Time.unscaledDeltaTime > 0) fps = Mathf.Lerp(fps, 1f / Time.unscaledDeltaTime, 0.05f);
-        if (fixedStep <= 0) Urp.UpdateFrameGuard();        // lower the render scale if frames drop
+        if (fixedStep <= 0) { Urp.UpdateFrameGuard(); Urp.UpdateRoadMipBias(Mathf.Abs(v) * 3.6f); }
         AutoShot.phase = "update";
         if (building) EditorInput(); else ReadInput();
         float dt = paused || mapOpen ? 0f : fixedStep > 0 ? fixedStep : Mathf.Min(0.1f, Time.deltaTime);   // (time scale 0 while paused)
