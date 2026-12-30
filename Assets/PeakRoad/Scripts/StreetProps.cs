@@ -468,12 +468,12 @@ public partial class PeakRoadGame {
                 // right (-Cross(up, toRoad)); winding must face toRoad (URP
                 // Unlit culls back faces), so flip triangles when needed
                 float sx = Vector3.Dot(along, -Vector3.Cross(Vector3.up, toRoad)) >= 0 ? 1f : -1f;
-                int a = fk.Vertex(LP(o, along, toRoad, -sx * fw / 2, 3.35f - fh / 2, 0.43f), new Vector2(u0, v0));
+                int aq = fk.Vertex(LP(o, along, toRoad, -sx * fw / 2, 3.35f - fh / 2, 0.43f), new Vector2(u0, v0));
                 int bq = fk.Vertex(LP(o, along, toRoad, sx * fw / 2, 3.35f - fh / 2, 0.43f), new Vector2(u1, v0));
                 int cq = fk.Vertex(LP(o, along, toRoad, -sx * fw / 2, 3.35f + fh / 2, 0.43f), new Vector2(u0, v1));
                 int dq = fk.Vertex(LP(o, along, toRoad, sx * fw / 2, 3.35f + fh / 2, 0.43f), new Vector2(u1, v1));
-                if (Vector3.Dot(Vector3.Cross(along * sx, Vector3.up), toRoad) >= 0) fk.Quad(a, bq, cq, dq);
-                else { fk.Tri(a, cq, bq); fk.Tri(bq, cq, dq); }
+                if (Vector3.Dot(Vector3.Cross(along * sx, Vector3.up), toRoad) >= 0) fk.Quad(aq, bq, cq, dq);
+                else { fk.Tri(aq, cq, bq); fk.Tri(bq, cq, dq); }
                 PBox(k, o, along, toRoad, 0f, 2.55f, 0.1f, w, 0.14f, 0.5f, CDark);     // awning shadow line
             }
             signs++;

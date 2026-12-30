@@ -177,7 +177,7 @@ public static class Urp {
         var col = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_color");
         var nrm = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_normal");
         var mask = Resources.Load<Texture2D>($"PeakRoad/pbr/{set}_mask");
-        if (mipBias != 0f) foreach (var t in new[] { col, nrm, mask }) if (t != null) t.mipMapBias = mipBias;
+        if (mipBias != 0f) foreach (var tx in new[] { col, nrm, mask }) if (tx != null) tx.mipMapBias = mipBias;
         var t = Template("PBRSurface", "PeakRoad/PBRSurface");
         if (col == null || nrm == null || mask == null || t == null) {
             Debug.LogWarning($"URP: PBR set {set} incomplete, plain material");
