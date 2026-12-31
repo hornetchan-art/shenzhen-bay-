@@ -2,53 +2,69 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-// Dusk mode (lan 2026-12-29: 游戏里可以黄昏吗; 2026-12-30: 黄昏可以亮一点吗
-// — brighter exposure/ambient/sky than fix163, still warm): low warm sun, orange fog and
-// sky tint, dimmer blue ambient, stronger bloom so lamps / signs / traffic
-// lights glow. Pause-sheet switch, saved in PlayerPrefs. Day values are the
-// originals from SetupWorld / Urp.SetupCamera, restored exactly when off.
+// Time of day (lan 2026-12-31: 黄昏不加灯 夜晚加; 黄昏别过橙): three modes
+// cycled from the pause sheet -- 0 day, 1 dusk (warm low sun only, NO window
+// lights), 2 night (dark blue, facade window/shop emissive via _PR_Night).
+// Saved in PlayerPrefs; the old dusk.on bool migrates to mode 1.
 public partial class PeakRoadGame {
     Light sunLight;
-    static bool duskLoaded, duskOn;
-    public static bool DuskMode {
-        get { if (!duskLoaded) { duskOn = PlayerPrefs.GetInt("dusk.on", 0) == 1; duskLoaded = true; } return duskOn; }
-        set { duskOn = value; duskLoaded = true; PlayerPrefs.SetInt("dusk.on", value ? 1 : 0); PlayerPrefs.Save(); }
+    static bool lightLoaded; static int lightMode;
+    public static int LightMode {
+        get {
+            if (!lightLoaded) {
+                lightMode = PlayerPrefs.GetInt("light.mode", PlayerPrefs.GetInt("dusk.on", 0) == 1 ? 1 : 0);
+                lightLoaded = true;
+            }
+            return Mathf.Clamp(lightMode, 0, 2);
+        }
+        set { lightMode = Mathf.Clamp(value, 0, 2); lightLoaded = true; PlayerPrefs.SetInt("light.mode", lightMode); PlayerPrefs.Save(); }
     }
+    public static string LightModeName => LightMode == 1 ? "黄昏" : LightMode == 2 ? "晚间" : "白天";
 
     void ApplyLighting() {
-        bool dusk = DuskMode;
+        int mode = LightMode;
+        bool dusk = mode == 1, night = mode == 2;
         if (sunLight != null) {
-            sunLight.intensity = dusk ? 1.8f : 1.6f;
-            sunLight.color = dusk ? new Color(1f, 0.55f, 0.28f) : new Color(1f, 0.96f, 0.88f);
-            sunLight.transform.rotation = Quaternion.Euler(dusk ? 14f : 48f, 135f, 0f);
+            sunLight.intensity = night ? 0.35f : dusk ? 1.45f : 1.6f;
+            sunLight.color = night ? new Color(0.55f, 0.65f, 0.95f)
+                           : dusk ? new Color(1f, 0.74f, 0.52f) : new Color(1f, 0.96f, 0.88f);
+            sunLight.transform.rotation = Quaternion.Euler(night ? 38f : dusk ? 16f : 48f, 135f, 0f);
         }
-        var horizon = dusk ? new Color(0.95f, 0.62f, 0.42f) : new Color(0.74f, 0.82f, 0.89f);
+        var horizon = night ? new Color(0.05f, 0.08f, 0.16f)
+                    : dusk ? new Color(0.86f, 0.68f, 0.58f) : new Color(0.74f, 0.82f, 0.89f);
         if (cam != null) cam.backgroundColor = horizon;
-        RenderSettings.ambientSkyColor = dusk ? new Color(0.58f, 0.54f, 0.70f) : new Color(0.78f, 0.84f, 0.92f);
-        RenderSettings.ambientEquatorColor = dusk ? new Color(0.66f, 0.52f, 0.44f) : new Color(0.62f, 0.66f, 0.66f);
-        RenderSettings.ambientGroundColor = dusk ? new Color(0.34f, 0.27f, 0.23f) : new Color(0.36f, 0.4f, 0.32f);
+        RenderSettings.ambientSkyColor = night ? new Color(0.10f, 0.13f, 0.22f)
+            : dusk ? new Color(0.56f, 0.55f, 0.66f) : new Color(0.78f, 0.84f, 0.92f);
+        RenderSettings.ambientEquatorColor = night ? new Color(0.08f, 0.09f, 0.14f)
+            : dusk ? new Color(0.60f, 0.54f, 0.48f) : new Color(0.62f, 0.66f, 0.66f);
+        RenderSettings.ambientGroundColor = night ? new Color(0.04f, 0.04f, 0.06f)
+            : dusk ? new Color(0.34f, 0.30f, 0.27f) : new Color(0.36f, 0.4f, 0.32f);
         RenderSettings.fogColor = horizon;
         var sky = RenderSettings.skybox;
         if (sky != null && sky.HasProperty("_SkyTint")) {
-            sky.SetColor("_SkyTint", dusk ? new Color(0.62f, 0.44f, 0.56f) : new Color(0.52f, 0.56f, 0.62f));
-            sky.SetColor("_GroundColor", dusk ? new Color(0.44f, 0.32f, 0.29f) : new Color(0.42f, 0.44f, 0.44f));
-            sky.SetFloat("_AtmosphereThickness", dusk ? 1.6f : 0.85f);
-            sky.SetFloat("_Exposure", dusk ? 1.25f : 1.15f);
-            sky.SetFloat("_SunSize", dusk ? 0.06f : 0.035f);
+            sky.SetColor("_SkyTint", night ? new Color(0.08f, 0.10f, 0.20f)
+                : dusk ? new Color(0.58f, 0.50f, 0.58f) : new Color(0.52f, 0.56f, 0.62f));
+            sky.SetColor("_GroundColor", night ? new Color(0.03f, 0.03f, 0.05f)
+                : dusk ? new Color(0.42f, 0.36f, 0.33f) : new Color(0.42f, 0.44f, 0.44f));
+            sky.SetFloat("_AtmosphereThickness", night ? 0.4f : dusk ? 1.25f : 0.85f);
+            sky.SetFloat("_Exposure", night ? 0.55f : dusk ? 1.1f : 1.15f);
+            sky.SetFloat("_SunSize", dusk ? 0.05f : 0.035f);
         }
         var profile = Urp.Profile;
         if (profile != null) {
             if (profile.TryGet<Bloom>(out var bloom)) {
-                bloom.intensity.Override(dusk ? 0.65f : 0.35f);
-                bloom.threshold.Override(dusk ? 0.75f : 1.0f);
+                bloom.intensity.Override(night ? 0.8f : dusk ? 0.45f : 0.35f);
+                bloom.threshold.Override(night ? 0.6f : dusk ? 0.9f : 1.0f);
             }
             if (profile.TryGet<ColorAdjustments>(out var ca)) {
-                ca.postExposure.Override(dusk ? 0.65f : 0.5f);
-                ca.saturation.Override(dusk ? 16f : 8f);
-                ca.colorFilter.Override(dusk ? new Color(1f, 0.88f, 0.78f) : Color.white);
+                ca.postExposure.Override(night ? 0.35f : dusk ? 0.55f : 0.5f);
+                ca.saturation.Override(night ? 4f : dusk ? 8f : 8f);
+                ca.colorFilter.Override(night ? new Color(0.85f, 0.90f, 1f)
+                    : dusk ? new Color(1f, 0.94f, 0.90f) : Color.white);
             }
         }
-        Shader.SetGlobalFloat("_PR_Night", dusk ? 1f : 0f);   // facade window/shop emissive (no extra draws)
-        Debug.Log($"Lighting: dusk={dusk}");
+        // window/shop lights at night only -- dusk is just warm sunlight
+        Shader.SetGlobalFloat("_PR_Night", night ? 1f : 0f);
+        Debug.Log($"Lighting: mode={mode}");
     }
 }

@@ -393,7 +393,7 @@ public partial class PeakRoadGame {
             else if (Hud.Contains(bMusicNext, p)) SystemMusic.Next();   // next track, no app jump
             else if (Hud.Contains(bSound, p)) CarAudio.Muted = !CarAudio.Muted;
             else if (Hud.Contains(bDrift, p)) LowSpeedDrift = !LowSpeedDrift;   // low-speed steering+throttle drift
-            else if (Hud.Contains(bDusk, p)) { DuskMode = !DuskMode; ApplyLighting(); }
+            else if (Hud.Contains(bDusk, p)) { LightMode = (LightMode + 1) % 3; ApplyLighting(); }
             else if (traffic != null && TrafficTap(p)) { }
             else if (Urp.HdrSwitchable && Hud.Contains(bHdr, p)) Urp.HdrWanted = !Urp.HdrWanted;
             else for (int i = 0; i < bSwatch.Length; i++)
@@ -735,7 +735,7 @@ public partial class PeakRoadGame {
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
         bDrift = SwitchRow(gx, ry, gw, rowH, "低速甩尾", LowSpeedDrift, true); ry += rowH;
         Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
-        bDusk = SwitchRow(gx, ry, gw, rowH, "黄昏", DuskMode, true); ry += rowH;
+        bDusk = CycleRow(gx, ry, gw, rowH, "时段", LightModeName); ry += rowH;
         if (trafficRow) { Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator); TrafficRow(gx, ry, gw, rowH); ry += rowH; }
         if (hdrRow) {
             Hud.Round(gx + 16f, ry - 0.5f, gw - 16f, 1f, 0.5f, Hud.Separator);
@@ -810,6 +810,14 @@ public partial class PeakRoadGame {
             return true;
         }
         return false;
+    }
+
+    // a list row whose value cycles on tap (time of day: 白天/黄昏/晚间)
+    Rect CycleRow(float x, float y, float w, float h, string label, string value) {
+        Hud.Text(x + 16f, y + h / 2f + 5.5f, label, Hud.Cjk, 15f, Hud.Label);
+        Hud.Capsule(x + w - 16f - 76f, y + (h - 32f) / 2f, 76f, 32f, Hud.Alpha(Color.white, 0.14f));
+        Hud.Text(x + w - 16f - 38f, y + h / 2f + 5.5f, value, Hud.Cjk, 14f, Hud.Label, 0);
+        return Hud.Px(x, y, w, h);
     }
 
     // a list row with a label and an iOS-style switch (or, if it cannot change here, the state as text)

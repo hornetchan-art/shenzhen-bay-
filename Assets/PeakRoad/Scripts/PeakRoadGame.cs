@@ -1731,6 +1731,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     float stepOff;             // body offset easing out a step between road levels
     float surfaceVy;           // vertical speed of the surface under the car (m/s, StepCorridor)
     float pitch1, pitch2, roll1;   // body pitch/roll filters (suspension feel)
+    float flipT;                   // time spent upside down (auto-right)
     Traffic traffic;
     List<Material> paintMats;
     List<Material> wheelMats; float wheelAngle, wheelHub = 0.36f;   // rolling wheels
@@ -2135,17 +2136,36 @@ public partial class PeakRoadGame : MonoBehaviour {
             pitchT = Mathf.Sin(Time.time * 1.7f) * 1.6f - Mathf.Clamp01(Mathf.Abs(v) / 27.8f) * 2.5f;
             rollT += Mathf.Sin(Time.time * 1.3f + 1.1f) * 2.2f;
         }
-        if (snap) { pitch1 = pitch2 = pitchT; roll1 = rollT; stepOff = 0; surfaceVy = 0; }
+        // body attitude is presentation only and must never flip the car
+        // (lan 2026-12-31 车反了轮乱转): clamp pitch/roll targets and the
+        // filters themselves, and if the rendered up vector still ends up
+        // pointing down for a moment, auto-right in place.
+        pitchT = Mathf.Clamp(pitchT, -32f, 32f);
+        rollT = Mathf.Clamp(rollT, CarChoice.MotorcycleSelected ? -45f : -8f,
+                                     CarChoice.MotorcycleSelected ? 45f : 8f);
+        if (snap) { pitch1 = pitch2 = pitchT; roll1 = rollT; stepOff = 0; surfaceVy = 0; flipT = 0; }
         else {
             float k = 1 - Mathf.Exp(-dt * 12f);
-            pitch1 += (pitchT - pitch1) * k; pitch2 += (pitch1 - pitch2) * k;
-            roll1 += (rollT - roll1) * (1 - Mathf.Exp(-dt * 6f));
+            pitch1 = Mathf.Clamp(pitch1 + (pitchT - pitch1) * k, -35f, 35f);
+            pitch2 = Mathf.Clamp(pitch2 + (pitch1 - pitch2) * k, -35f, 35f);
+            roll1 = Mathf.Clamp(roll1 + (rollT - roll1) * (1 - Mathf.Exp(-dt * 6f)), -48f, 48f);
             stepOff *= Mathf.Exp(-dt * 7f);
         }
         var carAbs = new Vector3(x, yc + 0.02f + stepOff, z);   // world coordinates; rendered at carAbs - origin
         car.position = carAbs - origin;
         car.rotation = Quaternion.Euler(pitch2, yaw * Mathf.Rad2Deg, roll1);
-        foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
+        if (!snap && car.up.y < 0.25f) {
+            flipT += dt;
+            if (flipT > 0.6f) {   // upside down: right it here, stop, wheels stop
+                pitch1 = pitch2 = roll1 = 0; v = 0; flipT = 0;
+                car.rotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
+                Debug.Log("PeakRoad: car was upside down, auto-righted");
+            }
+        } else flipT = 0;
+        // wheels turn only with the tyres on the ground (not airborne/flying)
+        bool wheelsGrounded = flyAlt <= 0.1f && car.up.y > 0.5f;
+        if (wheelsGrounded)
+            foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
         if (wheelMats != null && wheelMats.Count > 0) {
             // angle from the distance the car actually travelled this frame
             // (signed along its heading), not v*dt: Step substeps, collisions
@@ -2154,7 +2174,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             // "我的轮子正常就是有点抖"). Wrap at 2pi, not 100 turns, so the
             // float angle never loses the small low-speed increments.
             var xz = new Vector2(x, z);
-            if (wheelPrevOk && !snap) {
+            if (wheelPrevOk && !snap && wheelsGrounded) {
                 float dist = Vector2.Dot(xz - wheelPrev, new Vector2(fwd.x, fwd.z));
                 if (Mathf.Abs(dist) < 5f)   // teleport/recentre: no spin
                     wheelAngle += Mathf.Clamp(dist / Mathf.Max(0.1f, wheelHub), -0.5f, 0.5f);   // max 29 deg a frame: no strobing
