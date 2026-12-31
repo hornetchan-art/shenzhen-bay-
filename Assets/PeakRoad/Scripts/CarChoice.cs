@@ -146,9 +146,10 @@ public static class CarChoice {
         // behind a 0.01 file scale, or metres): snap to 100 or 1 like e6
         float unit = 100f;
         var mf = rend != null ? rend.GetComponent<MeshFilter>() : null;
-        if (mf != null && mf.sharedMesh != null)
+        if (mf != null && mf.sharedMesh != null) {
             float ratio = mf.sharedMesh.bounds.size.z / Lengths[ci];
             unit = ratio > 10f ? 100f : ratio < 0.1f ? 0.01f : 1f;   // Roadster: metre geometry + node scale 100 -> local cm/100
+        }
         m.SetFloat("_UnitScale", unit);
         return m;
     }
