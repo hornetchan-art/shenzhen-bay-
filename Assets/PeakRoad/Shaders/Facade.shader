@@ -28,6 +28,7 @@ Shader "PeakRoad/Facade" {
             float _Albedo, _Near, _Band, _Fade;
         CBUFFER_END
         float _PR_PhotoFar;
+        float _PR_Night;   // 0 day, 1 dusk: window/shop emissive in the same draw
         struct Attributes {
             float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0;
             float2 centre : TEXCOORD1; float2 slice : TEXCOORD2; half4 color : COLOR;
@@ -82,7 +83,8 @@ Shader "PeakRoad/Facade" {
             }
             half4 frag(Varyings i) : SV_Target {
                 FacadeClip(i.photo, i.positionCS.xy);
-                half3 albedo = SAMPLE_TEXTURE2D_ARRAY(_Colors, sampler_Colors, i.uv, i.slice).rgb * i.tint;
+                half3 raw = SAMPLE_TEXTURE2D_ARRAY(_Colors, sampler_Colors, i.uv, i.slice).rgb;
+                half3 albedo = raw * i.tint;
                 half gloss = SAMPLE_TEXTURE2D_ARRAY(_Masks, sampler_Masks, i.uv, i.slice).r;
                 half3 n = normalize(i.normalWS);
                 half3 c;
@@ -92,6 +94,20 @@ Shader "PeakRoad/Facade" {
                     half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
                     half glass = saturate((gloss - 0.5) * 2.5);
                     c = PR_Reflective(albedo, lerp(0.04, 0.09, glass).xxx, gloss, n, v, i.positionWS, 0.4, false);
+                }
+                if (_PR_Night > 0.01) {
+                    // lit windows only, never the whole building: glass (gloss mask)
+                    // that is dark in the facade photo, ~35% of window cells by hash
+                    float2 cell = floor(i.uv * float2(6, 4) + i.slice * 17.0);
+                    float h = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
+                    half lum = dot(raw, half3(0.299, 0.587, 0.114));
+                    half win = step(0.55, gloss) * step(lum, 0.32) * step(h, 0.35);
+                    half3 warm = lerp(half3(1.0, 0.62, 0.28), half3(1.0, 0.85, 0.58), frac(h * 7.0));
+                    c += warm * win * 1.6 * _PR_Night;
+                    // ground-floor shopfront slice (22): saturated sign colours glow
+                    half sat = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
+                    half shop = step(21.5, i.slice) * step(i.slice, 22.5);
+                    c += raw * shop * smoothstep(0.18, 0.45, sat) * 1.8 * _PR_Night;
                 }
                 return half4(MixFog(c, i.fog), 1);
             }

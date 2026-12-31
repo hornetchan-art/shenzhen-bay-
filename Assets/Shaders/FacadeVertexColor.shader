@@ -11,6 +11,7 @@ Shader "ShenzhenBay/FacadeVertexColor" {
         CBUFFER_START(UnityPerMaterial)
             float4 _MainTex_ST;
         CBUFFER_END
+        float _PR_Night;
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
         ENDHLSL
 
@@ -40,8 +41,18 @@ Shader "ShenzhenBay/FacadeVertexColor" {
             }
             half4 frag(Varyings i) : SV_Target {
                 PR_GarageClip(i.positionWS + _WorldOrigin.xyz);
-                half3 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb * i.color.rgb;
-                return half4(MixFog(PR_Lambert(albedo, i.positionWS, normalize(i.normalWS)), i.fog), 1);
+                half3 raw = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).rgb;
+                half3 albedo = raw * i.color.rgb;
+                half3 c = PR_Lambert(albedo, i.positionWS, normalize(i.normalWS));
+                if (_PR_Night > 0.01) {
+                    // Shenzhen facade textures: dark window panes, ~35% lit warm
+                    float2 cell = floor(i.uv * float2(18, 18));
+                    float h = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
+                    half lum = dot(raw, half3(0.299, 0.587, 0.114));
+                    half win = step(lum, 0.16) * step(raw.b, raw.r + 0.12) * step(h, 0.35);
+                    c += half3(1.0, 0.72, 0.42) * win * 1.4 * _PR_Night;
+                }
+                return half4(MixFog(c, i.fog), 1);
             }
             ENDHLSL
         }
