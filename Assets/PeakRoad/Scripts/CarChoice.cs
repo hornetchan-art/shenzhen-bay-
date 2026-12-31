@@ -14,12 +14,12 @@ public static class CarChoice {
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.745f, 0.135f, 0.761f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f, 0.09f };
+    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.745f, 0.135f, 0.784f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f, 0.09f };
     // index 2 (amphibious SUV, fix184 28k low model): original proportions
     // 5.28 long / 2.449 wide / 2.040 high, uniformly scaled to 2.20 m wide
     // (x0.8983) instead of fix189b's X-only squeeze to 2.02 - so 4.743 long,
     // 1.833 high; the FBX vertices carry the same scale
-    public static readonly float[] Lengths = { 4.68f, 4.85f, 4.743f, 4.85f, 4.72f, 4.97f, 1.75f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f, 4.85f, 4.85f, 4.90f };   // metres
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 4.743f, 4.85f, 4.52f, 4.97f, 1.75f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f, 4.85f, 4.85f, 4.90f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
@@ -89,7 +89,7 @@ public static class CarChoice {
         (1.401f, 1.500f, 0.345f),   // 1 skyGT
         (1.534f, 1.422f, 0.394f),   // 2 U8 new 28k low, axles/hub scaled x0.8983 with the 2.20 m width
         (1.401f, 1.446f, 0.368f),   // 3 GT100k (also the rival)
-        (1.203f, 1.794f, 0.371f),   // 4 Roadster
+        (1.294f, 1.348f, 0.326f),   // 4 Roadster wedge 29k textured low, equal-proportion 4.52 long
         (0f, 0f, 0.36f),            // 5 U9X: not split
         (0f, 0f, 0.35f),            // 6 RR motorcycle: rider+bike one mesh, no wheel split
         (1.394f, 1.512f, 0.380f),   // 7 U9X race
@@ -179,6 +179,8 @@ public static class CarChoice {
             }
             else if (n.Contains("glass")) m = Urp.CarGlass();
             else if (n.Contains("cockpit")) m = CockpitMaterial(n);
+            else if (n.Contains("driverskin")) m = Urp.Lit(new Color(0.72f, 0.50f, 0.38f), 0f, 0.35f);
+            else if (n.Contains("driver")) m = Urp.Lit(new Color(0.03f, 0.03f, 0.05f), 0f, 0.2f);
             else m = mat;
             cache[name] = m;
             return m;
