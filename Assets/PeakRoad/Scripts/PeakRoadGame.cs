@@ -2163,7 +2163,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         } else flipT = 0;
         // wheels turn only with the tyres on the ground (not airborne/flying)
-        bool wheelsGrounded = flyAlt <= 0.1f && car.up.y > 0.5f;
+        bool wheelsGrounded = flyAlt <= 0.1f && !floatingNow && car.up.y > 0.5f;   // SUV in water / flipped: wheels stop (lan 2027-01-01)
         if (wheelsGrounded)
             foreach (var w in wheels) w.GetChild(1).Rotate(Vector3.right, v * dt / 0.355f * Mathf.Rad2Deg, Space.Self);
         if (wheelMats != null && wheelMats.Count > 0) {

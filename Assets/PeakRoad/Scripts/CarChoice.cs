@@ -89,7 +89,7 @@ public static class CarChoice {
         (1.401f, 1.500f, 0.345f),   // 1 skyGT
         (1.534f, 1.422f, 0.394f),   // 2 U8 new 28k low, axles/hub scaled x0.8983 with the 2.20 m width
         (1.401f, 1.446f, 0.368f),   // 3 GT100k (also the rival)
-        (1.294f, 1.348f, 0.326f),   // 4 Roadster wedge 29k textured low, equal-proportion 4.52 long
+        (1.3212f, 1.3205f, 0.326f), // 4 Roadster wedge: geometry-frame axles (FBX metre geometry + node scale 100)
         (0f, 0f, 0.36f),            // 5 U9X: not split
         (0f, 0f, 0.35f),            // 6 RR motorcycle: rider+bike one mesh, no wheel split
         (1.394f, 1.512f, 0.380f),   // 7 U9X race
@@ -147,7 +147,8 @@ public static class CarChoice {
         float unit = 100f;
         var mf = rend != null ? rend.GetComponent<MeshFilter>() : null;
         if (mf != null && mf.sharedMesh != null)
-            unit = mf.sharedMesh.bounds.size.z / Lengths[ci] > 10f ? 100f : 1f;
+            float ratio = mf.sharedMesh.bounds.size.z / Lengths[ci];
+            unit = ratio > 10f ? 100f : ratio < 0.1f ? 0.01f : 1f;   // Roadster: metre geometry + node scale 100 -> local cm/100
         m.SetFloat("_UnitScale", unit);
         return m;
     }

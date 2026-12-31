@@ -48,7 +48,7 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                     // Shenzhen facade textures: dark panes, irregular lit subset
                     // (per-pane on/off, skewed-dim brightness, warm..cool tint,
                     // curtain coverage -- no uniform lit blocks)
-                    float2 g = i.uv * float2(44, 44);
+                    float2 g = i.uv * float2(88, 88);
                     float2 cell = floor(g);
                     float h1 = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
                     float h2 = frac(sin(dot(cell, float2(269.5, 183.3))) * 28001.8384);
@@ -58,8 +58,8 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                     half win = step(lum, 0.16) * step(raw.b, raw.r + 0.12) * step(h1, 0.30);
                     float2 sub = frac(g);
                     half curtain = step(sub.x, 0.25 + 0.75 * h4) * step(0.15 * h3, sub.y);
-                    half bright = 0.15 + 1.05 * h2 * h2;
-                    half3 tint = lerp(half3(1.0, 0.58, 0.26), half3(0.82, 0.90, 1.0), h3 * h3);
+                    half bright = 0.35 + 1.55 * h2 * h2;
+                    half3 tint = lerp(half3(1.0, 0.62, 0.30), half3(0.90, 0.92, 1.0), h3 * h3 * h3);
                     c += tint * win * curtain * bright * _PR_Night;
                 }
                 return half4(MixFog(c, i.fog), 1);
