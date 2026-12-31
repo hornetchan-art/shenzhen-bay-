@@ -364,3 +364,7 @@ lan 要求：以 fix162（c245dec，最后正常 60 帧；街景小件 fix163 �
 2) 红绿灯停行：fix162 无红绿灯，只移植 fix184 活周期（TrafficSignals.cs、TrafficLamp shader/mat、Traffic.cs 停行：绿 15s→黄闪 5s→红 10s 随机相位、行人灯相反、深圳倒计时，车流红灯停线前刹停、黄闪能停则停、GT 对手不理灯；停行查询另加 fix188 的 5Hz 缓存护帧率），杆放置最小化新 TrafficLights.cs（参考 fix184 StreetProps 放置校验：避所有车行道/建筑/水/实景区、背后净空防中央分隔带，cls 2-3 地面路每 480-720m，512m 分块合并 mesh、不投阴影、NoReflect、500m 剔除——fix184 街景整套是 900m，单杆不需要），店招/垃圾桶/公交站/栏杆全不要。
 3) 去栏杆：fix162 本无行人栏杆（fix163 才加，grep 确认无 StreetProps/pedestrian railing），无需做；桥栏杆为 fix162 前既有，未动。
 验证：cscheck 通过（仅既有 2 个 FrameTiming 错误忽略）；推送新分支 bayspeed-fix162-u8（66ead9d+c43ecda+触发 21666aa）+ tag ios-bayspeed-fix162-u8 触发 CI（run 52803230643，Unity+Xcode 成功；首个 run 因补 5Hz 缓存被 concurrency 取消），publish 后 Release tag 为 ios-ios-bayspeed-fix162-u8（双 ios- 前缀）。IPA 512,568,854 字节，SHA-256 4dc4e99950de0cd1a1ac8a8612a1afa26f33fd344f88d42ff6c29ebfdf543d0d，下载核对与 Release .sha256 一致、unzip -t 全验无错（52 files），链接 https://github.com/hornetchan-art/shenzhen-bay-/releases/download/ios-ios-bayspeed-fix162-u8/ShenzhenBay-unsigned.ipa 。main 与 bayspeed-signs-rf2 未动。真机待验：fps 是否回到 fix162 水平、新 SUV 尺寸/玻璃/改色/轮子/浮水水花、红绿灯停行与杆位置、内存。
+
+## 2027-01-01 蛇口海上世界补齐第一期（bayspeed-fix162-u8）
+
+lan：海上世界和香港全境补齐，一样的建造方法。审计：海上世界被深圳 bbox 南界切掉，香港缺九龙/新界/大屿山（全实景不可行，方块楼+分块流式，分期）。第一期蛇口：Overpass OSM（lat22.452-22.502 lon113.862-113.958）同格式转换追加 game_data（质心在旧覆盖以南、18m 去重）：建筑+836（10,397）、道路+700条/155km（3,082，宽按等级12/15/19/22/24）；bbox 南界 -4422→-8015，DEM 129x97→129x136，南延39行 Copernicus GLO-30 采样平滑、旧行 exact 平移。建筑1km分块合并、路网 OpenRoads 网格，绘制/内存增量小。平面图验证蛇口半岛/海上世界/赤湾/妈湾港区。main 未动。
