@@ -59,7 +59,27 @@
   {"en": "Pier", "zh": "碼頭", "note": "OSM HK pier names (…碼頭)"},
   {"en": "Road", "zh": "道", "note": "HK road names (…道 / Road); last resort for unmatched road destinations"},
   {"en": "Street", "zh": "街", "note": "HK street names (…街 / Street)"},
-  {"en": "Highway", "zh": "公路", "note": "HK highway names (…公路 / Highway)"}
+  {"en": "Highway", "zh": "公路", "note": "HK highway names (…公路 / Highway)"},
+  {"en": "Tseung Kwan O", "zh": "將軍澳", "note": "official place name; OSM destination misspells it Tseun Kwan O (fix_en) (Kowloon signs, night11)"},
+  {"en": "Tsim Sha Tsui East", "zh": "尖沙咀東", "note": "official place name (Kowloon signs, night11)"},
+  {"en": "Ho Man Tin", "zh": "何文田", "note": "official place name (Kowloon signs, night11)"},
+  {"en": "Sha Tin", "zh": "沙田", "note": "official place name (Kowloon signs, night11)"},
+  {"en": "Hung Hom", "zh": "紅磡", "note": "official place name (Kowloon signs, night11)"},
+  {"en": "Kwun Tong", "zh": "觀塘", "note": "official place name (Kowloon signs, night11)"},
+  {"en": "Whampoa", "zh": "黃埔", "note": "Whampoa Garden 黃埔花園 area, Hung Hom (Kowloon signs, night11)"},
+  {"en": "Ferry Concourse", "zh": "渡輪碼頭", "note": "Tsim Sha Tsui Ferry Pier concourse (Kowloon signs, night11)"},
+  {"en": "Container Port", "zh": "貨櫃碼頭", "note": "Kwai Tsing Container Terminals (Kowloon signs, night11)"},
+  {"en": "Lai King", "zh": "荔景", "note": "official place name (Kowloon signs, night11)"},
+  {"en": "Ngong Shuen Chau", "zh": "昂船洲", "note": "official place name, Stonecutters Island (Kowloon signs, night11)"},
+  {"en": "Kowloon (C)", "zh": "九龍(中)", "note": "TD signs, Kowloon (Central) (Kowloon signs, night11)"},
+  {"en": "Hong Kong East", "zh": "香港東", "note": "TD signs for eastern Hong Kong Island (Kowloon signs, night11)"},
+  {"en": "Cruise Terminal", "zh": "郵輪碼頭", "note": "Kai Tak Cruise Terminal 啟德郵輪碼頭 (Kowloon signs, night11)"},
+  {"en": "Hung Hom Bay", "zh": "紅磡灣", "note": "official place name; OSM writes HungHom Bay (fix_en) (Kowloon signs, night11)"},
+  {"en": "Tsz Wan Shan", "zh": "慈雲山", "note": "official place name; OSM writes Taz Wan Shan (fix_en) (Kowloon signs, night11)"},
+  {"en": "Ping On Road", "zh": "平安路", "note": "street name, Hang Hau area, Cantonese romanisation (Kowloon signs, night11)"},
+  {"en": "Ho Man Tin Sha Tin", "zh": "何文田及沙田", "note": "OSM destination joins two places without a connector (Kowloon signs, night11)"},
+  {"en": "Hung Hom Kwun Tong", "zh": "紅磡及觀塘", "note": "OSM destination joins two places without a connector (Kowloon signs, night11)"},
+  {"en": "Sha Tin (via Lion Rock Tunnel)", "zh": "沙田(經獅子山隧道)", "note": "TD signs route Sha Tin traffic via Lion Rock Tunnel 獅子山隧道 (Kowloon signs, night11)"}
  ],
  "fix_en": [
   {"en": "Lanlau", "fixed": "Lantau", "note": "OSM typo on the Tsing Long Highway destination (Lanlau;Tsing Yi;Kowloon); the real sign reads Lantau"},
@@ -68,7 +88,10 @@
   {"en": "Kawloon", "fixed": "Kowloon", "note": "OSM typo in 'destination' of the Aberdeen Tunnel ways (Wan Chai;Kawloon)"},
   {"en": "Wan Chan", "fixed": "Wan Chai", "note": "OSM typo; the district is 灣仔 Wan Chai"},
   {"en": "Ap Lei Chan", "fixed": "Ap Lei Chau", "note": "OSM typo; the island is 鴨脷洲 Ap Lei Chau"},
-  {"en": "Western District & Kowloon (w)", "fixed": "Western District & Kowloon (W)", "note": "OSM lower-case qualifier in the destination of way 28110741 (Western District & Kowloon (w);airport)"}
+  {"en": "Western District & Kowloon (w)", "fixed": "Western District & Kowloon (W)", "note": "OSM lower-case qualifier in the destination of way 28110741 (Western District & Kowloon (w);airport)"},
+  {"en": "Tseun Kwan O", "fixed": "Tseung Kwan O", "note": "OSM typo in Kowloon destinations; the place is 將軍澳 Tseung Kwan O"},
+  {"en": "HungHom Bay", "fixed": "Hung Hom Bay", "note": "OSM missing space; 紅磡灣 Hung Hom Bay"},
+  {"en": "Taz Wan Shan", "fixed": "Tsz Wan Shan", "note": "OSM typo; 慈雲山 Tsz Wan Shan"}
  ],
  "fix_zh": [
   {"zh": "深云村三号路w", "fixed": "深云村三号路", "note": "OSM typo in 'destination' of sz_east way 52113186 (a stray Latin 'w' after the name)"},

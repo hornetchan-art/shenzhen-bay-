@@ -53,7 +53,7 @@ def to_world(lat, lon, h=0.0):            # -> (e=x, n=z) ; u dropped (h=0)
     return p[..., 0], p[..., 1]
 
 def in_shenzhen(x, z):                     # CorridorWorld.InShenzhen
-    return z > 12500.0 or (x < -6000.0 and z > 7800.0)
+    return z > 12500.0 or (x < -6000.0 and z > 5200.0)   # incl. Shekou/Sea World, as CorridorWorld.InShenzhen
 
 # ---------------------------------------------------------------- readers
 def gunzip(path):
@@ -305,7 +305,8 @@ def _point_in_or_near(poly, x, z, r):
     return inside
 
 # ---------------------------------------------------------------- OSM
-WAY_FILES = ['corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json']
+WAY_FILES = ['corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json',
+             'sz_shekou_osm.json', 'kl_roads_osm.json']   # + Shekou/Sea World (night9), Kowloon (night10)
 
 def load_ways(osm_dir):
     ways = []
@@ -500,6 +501,7 @@ class Terms:
         self.qual = {e['en']: e['zh'] for e in d.get('qualifiers', [])}
         self.conn = {e['en']: e['zh'] for e in d.get('connectors', [])}
         self.terms = {e['en'].lower(): e['zh'] for e in d.get('terms', [])}
+        self.rev = {e['zh']: e['en'] for e in d.get('terms', [])}
         self.fix_en = {e['en']: e['fixed'] for e in d.get('fix_en', [])}
         self.fix_zh = {e['zh']: e['fixed'] for e in d.get('fix_zh', [])}
         # direction qualifiers by the bracket's inner text: English letter <-> Chinese character
@@ -646,6 +648,11 @@ def en_for_zh(zh, lex, terms, pinyin_ok):
     e = lex.en_for(zh)
     if e:
         return e, 'osm_other'
+    if zh in terms.rev:
+        return terms.rev[zh], 'manual'
+    m = re.match(r'^(\d+(?:-\d+)?)號貨櫃碼頭$', zh or '')
+    if m:
+        return f'Container Terminals {m.group(1)}', 'manual'
     base, q = split_qualifier(zh)
     if q:
         eb, sb = en_for_zh(base, lex, terms, pinyin_ok)
@@ -1506,7 +1513,7 @@ class SignBuilder:
             for (lx, lz, rr) in s['legs']:
                 wx, wz = self.leg_world(s, lx, lz)
                 foot = s['footy']; top = s['top']
-                if self.hit_road(wx, wz, 0.0 if on_deck else rr, foot - 0.5, top + 0.5, own_road):
+                if self.hit_road(wx, wz, 0.0 if on_deck else rr + 0.2, foot - 0.5, top + 0.5, own_road):   # +0.2 as panel samples: quad bulge at bends
                     return False, 'road'
                 if not on_deck and self.hit_deck(wx, wz, rr, foot, top):
                     return False, 'deck'
@@ -1517,7 +1524,7 @@ class SignBuilder:
                     return False, 'road'
             else:
                 for q in self.panel_samples(p):
-                    if self.hit_road(q[0], q[1], 0.0, p['bottom'] - 0.5, p['bottom'] + p['h'] + 0.5, own_road):
+                    if self.hit_road(q[0], q[1], 0.2, p['bottom'] - 0.5, p['bottom'] + p['h'] + 0.5, own_road):   # 0.2: signscan's carriageway quads bulge past the segment capsule at bends (night11 Anchor Street)
                         return False, 'road'
         # tunnel tubes: legs over [foot, top], panel samples over [bottom, top]
         for samp, ylo, yhi, rr in self.tube_samples(cand):
