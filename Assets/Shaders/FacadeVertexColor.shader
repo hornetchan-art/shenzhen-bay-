@@ -59,7 +59,7 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                     float along = abs(n.x) > abs(n.z) ? wp.z : wp.x;
                     float seed = dot(i.color.rgb, float3(17.13, 31.71, 47.37));
                     float2 g = float2(along / 1.5, wp.y / 3.0) + seed;
-                    float2 cell = mod(floor(g), 512.0);   // wrap: hash frac() dies at world-scale coords
+                    float2 cell = floor(g) - 512.0 * floor(floor(g) / 512.0);   // wrap (no mod() in HLSL): hash frac() dies at world-scale coords
                     float2 sub = frac(g);
                     // hash without sin (sin banded into stripes at metre scale)
                     float h1 = frac((cell.x * 0.1031 + cell.y * 0.1030) * (cell.x * 0.1031 + cell.y * 0.1030 + 33.33));
@@ -67,11 +67,11 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                     float h3 = frac((cell.x * 0.1271 + cell.y * 0.3117) * (cell.x * 0.1271 + cell.y * 0.3117 + 13.73));
                     float h4 = frac((cell.x * 0.2695 + cell.y * 0.1833) * (cell.x * 0.2695 + cell.y * 0.1833 + 27.91));
                     half lum = dot(raw, half3(0.299, 0.587, 0.114));
-                    half win = smoothstep(0.22, 0.08, lum) * step(raw.b, raw.r + 0.12);
+                    half win = (1.0 - smoothstep(0.08, 0.22, lum)) * step(raw.b, raw.r + 0.12);
                     half wall = step(abs(n.y), 0.6);
                     // pane inset: dark frame around each lit window
-                    half pane = smoothstep(0.14, 0.24, sub.x) * smoothstep(0.90, 0.80, sub.x)
-                              * smoothstep(0.18, 0.30, sub.y) * smoothstep(0.92, 0.82, sub.y);
+                    half pane = smoothstep(0.14, 0.24, sub.x) * (1.0 - smoothstep(0.80, 0.90, sub.x))
+                              * smoothstep(0.18, 0.30, sub.y) * (1.0 - smoothstep(0.82, 0.92, sub.y));
                     half curtain = step(sub.x, 0.30 + 0.70 * h4);
                     half lit = step(h1, 0.24) * pane * curtain;
                     half bright = 0.25 + 0.75 * h2 * h2;      // skewed dim, capped
@@ -80,8 +80,9 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                     // sub-pixel panes: fade to the statistical average
                     float fw = max(fwidth(g.x), fwidth(g.y));
                     half fade = smoothstep(0.35, 1.2, fw);
-                    emis = lerp(emis, half3(1.0, 0.70, 0.40) * 0.055, fade);
-                    c += emis * win * wall * _PR_Night;
+                    emis = lerp(emis, half3(1.0, 0.70, 0.40) * 0.11, fade);
+                    c += albedo * half3(0.10, 0.12, 0.18) * _PR_Night;   // moonlit fill: silhouette reads at night
+                    c += emis * win * wall * 1.5 * _PR_Night;
                 }
                 return half4(MixFog(c, i.fog), 1);
             }

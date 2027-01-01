@@ -103,17 +103,17 @@ Shader "PeakRoad/Facade" {
                     // sub-pixel panes fade to the average glow.
                     float seed = dot(i.centre, float2(0.371, 0.733));
                     float2 g = i.uv * float2(28, 20) + i.slice * 31.7 + seed;
-                    float2 cell = mod(floor(g), 512.0);   // wrap: hash frac() dies at world-scale coords
+                    float2 cell = floor(g) - 512.0 * floor(floor(g) / 512.0);   // wrap (no mod() in HLSL): hash frac() dies at world-scale coords
                     float2 sub = frac(g);
                     float h1 = frac((cell.x * 0.1031 + cell.y * 0.1030) * (cell.x * 0.1031 + cell.y * 0.1030 + 33.33));
                     float h2 = frac((cell.x * 0.1137 + cell.y * 0.0973) * (cell.x * 0.1137 + cell.y * 0.0973 + 21.17));
                     float h3 = frac((cell.x * 0.1271 + cell.y * 0.3117) * (cell.x * 0.1271 + cell.y * 0.3117 + 13.73));
                     float h4 = frac((cell.x * 0.2695 + cell.y * 0.1833) * (cell.x * 0.2695 + cell.y * 0.1833 + 27.91));
                     half lum = dot(raw, half3(0.299, 0.587, 0.114));
-                    half win = step(0.55, gloss) * smoothstep(0.40, 0.18, lum);
+                    half win = step(0.55, gloss) * (1.0 - smoothstep(0.18, 0.40, lum));
                     half wall = step(abs(n.y), 0.6);
-                    half pane = smoothstep(0.14, 0.24, sub.x) * smoothstep(0.90, 0.80, sub.x)
-                              * smoothstep(0.18, 0.30, sub.y) * smoothstep(0.92, 0.82, sub.y);
+                    half pane = smoothstep(0.14, 0.24, sub.x) * (1.0 - smoothstep(0.80, 0.90, sub.x))
+                              * smoothstep(0.18, 0.30, sub.y) * (1.0 - smoothstep(0.82, 0.92, sub.y));
                     half curtain = step(sub.x, 0.30 + 0.70 * h4);
                     half lit = step(h1, 0.24) * pane * curtain;
                     half bright = 0.25 + 0.75 * h2 * h2;
@@ -121,8 +121,9 @@ Shader "PeakRoad/Facade" {
                     half3 emis = tint * lit * bright;
                     float fw = max(fwidth(g.x), fwidth(g.y));
                     half fade = smoothstep(0.35, 1.2, fw);
-                    emis = lerp(emis, half3(1.0, 0.70, 0.40) * 0.055, fade);
-                    c += emis * win * wall * _PR_Night;
+                    emis = lerp(emis, half3(1.0, 0.70, 0.40) * 0.11, fade);
+                    c += albedo * half3(0.10, 0.12, 0.18) * _PR_Night;   // moonlit fill: silhouette reads at night
+                    c += emis * win * wall * 1.5 * _PR_Night;
                     // ground-floor shopfront slice (22): saturated sign colours glow
                     half sat = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
                     half shop = step(21.5, i.slice) * step(i.slice, 22.5);
