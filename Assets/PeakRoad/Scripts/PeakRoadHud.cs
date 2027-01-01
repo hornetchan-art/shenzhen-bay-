@@ -143,13 +143,13 @@ public partial class PeakRoadGame {
             navPlanning = false;
             if (path == null) { mapHint = err ?? "没有路线"; return; }
             navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0;
-            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 1.5f; navOn = true; navTextKey = -1;
+            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 1.5f; navOn = true; autoNavOn = true; navTextKey = -1;
             if (miniMap != null) miniMap.SetNavRoute(path);
             SetMapOpen(false);
         });
     }
 
-    void ClearNav() {
+    void ClearNav() { autoNavOn = false;
         navGen++; navOn = false; navPlanning = false; navOffT = 0f; navPath = null; navCum = null; bNavCancel = new Rect();
         if (miniMap != null) miniMap.SetNavRoute(null);
     }
@@ -163,7 +163,36 @@ public partial class PeakRoadGame {
     // the graph is the merged network. Checked 4x a second; a short
     // grace after a route lands stops snap jitter replanning in a loop,
     // and a failed replan retries instead of resurrecting the old route.
+    // off the fixed route (free drive AND the Shenzhen-Hong Kong timed race,
+    // lan 2027-01-01: 港深计时赛偏离也要重新计算导航): navigate to the next
+    // checkpoint (the finish once every checkpoint is passed). Deviation
+    // from that nav route replans in NavTick as usual. Cancelling it keeps
+    // it off until the car is back on the route.
+    bool autoNavBlocked; float autoNavOffT; bool autoNavOn;
+    void AutoNavTick() {
+        if (world == null || nav == null || checkpoints == null || mapOpen || paused) return;
+        if (routeOff < 25f) { autoNavBlocked = false; autoNavOffT = 0f; return; }
+        if (navOn || navPlanning || autoNavBlocked || Mathf.Abs(v) < 3f) return;
+        autoNavOffT += Time.deltaTime;
+        if (autoNavOffT < 1f) return;
+        autoNavOffT = 0f;
+        int k = state == State.Run ? cp : 0;   // timed race: the next unpassed checkpoint
+        if (state != State.Run) while (k < checkpoints.Length && checkpoints[k] <= s) k++;
+        float targetS = k < checkpoints.Length ? checkpoints[k] : finishS;
+        var p = track.P[track.IndexAt(targetS)];
+        navDest = new Vector2(p.x, p.z); navPlanning = true; int gen = ++navGen;
+        nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
+            if (gen != navGen) return;
+            navPlanning = false;
+            if (path == null) { autoNavBlocked = true; return; }
+            navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0;
+            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 1.5f; navOn = true; autoNavOn = true; navTextKey = -1;
+            if (miniMap != null) miniMap.SetNavRoute(path);
+        });
+    }
+
     void NavTick() {
+        AutoNavTick();
         if (!navOn || mapOpen || paused) return;
         navRerouteCool -= Time.deltaTime;
         navCheckT -= Time.deltaTime;
@@ -171,7 +200,7 @@ public partial class PeakRoadGame {
         navCheckT = 0.25f;
         if (navPath != null) {
             navSeg = NavRoute.Track(navPath, navCum, navSeg, new Vector2(x, z), out navOff, out navRemain);
-            if (navRemain < 40f && navOff < 22f) { ClearNav(); msg = "到达目的地"; return; }
+            if (navRemain < 40f && navOff < 22f) { bool wasAuto = autoNavOn; ClearNav(); if (!wasAuto) msg = "到达目的地"; return; }
             navOffT = navOff > 22f ? navOffT + 0.25f : 0f;
         }
         bool deviated = navPath != null && navOffT >= 0.5f && navRerouteCool <= 0f;
@@ -404,7 +433,7 @@ public partial class PeakRoadGame {
         else if (Hud.Contains(bView, p)) { view = (view + 1) % 3; PlaceCar(0, true); }
         else if (world != null && Hud.Contains(bJump, p)) JumpNext();
         else if (Hud.Contains(bPause, p)) SetPaused(true);
-        else if (navOn && Hud.Contains(bNavCancel, p)) ClearNav();
+        else if (navOn && Hud.Contains(bNavCancel, p)) { ClearNav(); autoNavBlocked = true; }
         else if (world != null && Hud.Contains(bMap, p)) SetMapOpen(true);
     }
 
@@ -774,6 +803,14 @@ public partial class PeakRoadGame {
     void MusicRow(float x, float y, float w, float h, string label, out Rect toggle, out Rect next) {
         bool narrow = label.Length > 4;
         Hud.Text(x + 16f, y + h / 2f + 5.5f, label, Hud.Cjk, narrow ? 13f : 15f, Hud.Label);
+        // Spotify not connected: one explicit button, so play/next never jump away by surprise
+        if (SystemMusic.NeedsConnect) {
+            float cw = 130f, cx = x + w - 16f - cw;
+            Hud.Capsule(cx, y + (h - 32f) / 2f, cw, 32f, Hud.Alpha(Color.white, 0.14f));
+            Hud.Text(cx + cw / 2f, y + h / 2f + 5.5f, "连接 Spotify", Hud.Cjk, 14f, Hud.Label, 0);
+            toggle = Hud.Px(cx, y, cw, h); next = new Rect();
+            return;
+        }
         float bw = narrow ? 76f : 92f, bx = x + w - 16f - bw;
         Hud.Capsule(bx, y + (h - 32f) / 2f, bw, 32f, Hud.Alpha(Color.white, 0.14f));
         Hud.Text(bx + bw / 2f, y + h / 2f + 5.5f, "下一首", Hud.Cjk, 14f, Hud.Label, 0);

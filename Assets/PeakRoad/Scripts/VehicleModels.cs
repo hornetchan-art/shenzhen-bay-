@@ -20,7 +20,7 @@ using UnityEngine;
 // centre. Traffic draws these near the camera and its simple box models further away.
 public static class VehicleModels {
     // kinds, in the order of Traffic.Kind
-    public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7, E6Taxi = 8;   // BYD e6 wagon/MPV taxi (Shenzhen)
+    public const int Sedan = 0, Suv = 1, Taxi = 2, Van = 3, Minibus = 4, DoubleDecker = 5, Bus = 6, Truck = 7, E6Taxi = 8, Mpv = 9;   // E6Taxi: BYD e6 (Shenzhen); Mpv: 湾速MPV private MPV (lan 2027-01-01: MPV加入车流车)
     public enum P { Paint, Accent, Roof, Glass, Tyre, Rim, Hub, Head, Tail, Amber, Trim, Black, Chrome, Plate, PlateRear, Display, Sign, PlateText, PlateTop, PlateMid, Count }
 
     static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
@@ -555,6 +555,28 @@ public static class VehicleModels {
         return s;
     }
 
+    // 湾速MPV far/procedural shape (near model is the real Hunyuan MPV):
+    // 4.763 m long, 2.20 m wide, 1.686 m tall, short nose, long flat roof
+    // to a near-vertical tailgate, three side windows, no taxi sign/stripe.
+    static CarShape MpvShape() {
+        var s = new CarShape { hw = 1.10f, R = 0.319f, axles = new[] { -1.339f, 1.495f } };
+        var b = new List<Pt> { new Pt(-2.34f, 0.40f, P.Black, 0.10f) };
+        Bottom(b, -2.10f, 2.10f, 0.32f, s.R, s.axles);
+        b.AddRange(new[] {
+            new Pt(2.34f, 0.40f, P.Paint, 0.12f), new Pt(2.40f, 0.56f, P.Paint, 0.15f), new Pt(2.38f, 0.74f, P.Paint, 0.14f),
+            new Pt(2.24f, 0.90f, P.Paint, 0.09f), new Pt(1.88f, 0.99f, P.Paint, 0.06f), new Pt(1.38f, 1.04f, P.Paint, 0.04f),
+            new Pt(-2.14f, 1.06f, P.Paint, 0.04f), new Pt(-2.33f, 1.02f, P.Paint, 0.09f), new Pt(-2.39f, 0.84f, P.Paint, 0.13f),
+            new Pt(-2.39f, 0.50f, P.Paint, 0.13f) });
+        s.body = b;
+        s.glass = new List<Pt> {
+            new Pt(-2.26f, 1.02f, P.Paint, 0.02f), new Pt(1.36f, 1.01f, P.Glass, 0.03f), new Pt(0.58f, 1.64f, P.Roof, 0.07f),
+            new Pt(-0.42f, 1.68f, P.Roof, 0.08f), new Pt(-1.96f, 1.68f, P.Roof, 0.08f), new Pt(-2.24f, 1.60f, P.Glass, 0.06f) };
+        s.yBelt = 1.02f; s.yRoof = 1.68f; s.gBelt = 1.02f; s.gRoof = 0.94f;
+        s.pillars = new[] { 0.02f, -1.12f };
+        s.headY0 = 0.70f; s.headY1 = 0.84f; s.tailY0 = 0.86f; s.tailY1 = 1.00f; s.plateY = 0.46f; s.track = 0.28f;
+        return s;
+    }
+
     static void Car(Kit k, CarShape s, int kind) {
         bool isTaxi = kind == Taxi || kind == E6Taxi;
         Func<float, float> hwBody = y => s.hw;
@@ -826,7 +848,7 @@ public static class VehicleModels {
     // the second colour (taxi roof, minibus body, bus skirt and stripes, truck box)
     // a kind's palette: private cars in metallic paint, taxis, buses and trucks in solid colours
     public static void KindPalette(int kind, Color32 paint, Color32 accent, bool hk, bool nev, out Color32[] col, out Vector4[] surf) {
-        bool large = kind >= Minibus && kind != E6Taxi, solid = kind == Taxi || kind == E6Taxi || large;
+        bool large = kind >= Minibus && kind != E6Taxi && kind != Mpv, solid = kind == Taxi || kind == E6Taxi || large;
         Palette(paint, accent, kind == Taxi || kind == E6Taxi ? accent : paint, hk, large, nev, solid ? 0.05f : 0.45f, large ? 0.5f : 1f, out col, out surf);
     }
 
@@ -838,6 +860,7 @@ public static class VehicleModels {
             case Sedan: Car(k, SedanShape(false), kind); break;
             case Taxi: Car(k, SedanShape(true), kind); break;
             case E6Taxi: Car(k, E6Shape(), kind); break;
+            case Mpv: Car(k, MpvShape(), kind); break;
             case Suv: Car(k, SuvShape(), kind); break;
             case Van: Car(k, VanShape(), kind); break;
             case Minibus: MinibusBody(k, hk); break;

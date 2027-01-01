@@ -306,7 +306,7 @@ def _point_in_or_near(poly, x, z, r):
 
 # ---------------------------------------------------------------- OSM
 WAY_FILES = ['corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json',
-             'sz_shekou_osm.json', 'kl_roads_osm.json']   # + Shekou/Sea World (night9), Kowloon (night10)
+             'sz_shekou_osm.json', 'kl_roads_osm.json', 'tm_roads_osm.json']   # + Shekou/Sea World (night9), Kowloon (night10), Tuen Mun
 
 def load_ways(osm_dir):
     ways = []

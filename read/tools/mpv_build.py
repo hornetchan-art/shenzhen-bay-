@@ -27,6 +27,36 @@ for f in faces:
             m=mm
     mats.append(m)
 print("wheel faces",collections.Counter(mats))
+# rear window: cut the original dark rear-window faces out first, then add a
+# glass pane + black liner (lan 2027-01-01: 后玻璃要先抠掉再加; front
+# windscreen has no real glass, leave it - 前玻璃没有就不用加). Faces are
+# picked by position/normal AND dark non-blue texture colour so the blue
+# tailgate and red tail lights stay.
+uvs0=find('UV').props[0][1][1]; UV0=[uvs0[i:i+2] for i in range(0,len(uvs0),2)]
+uvidx0=find('UVIndex').props[0][1][1]
+tex0=Image.open("/home/hatch/workspace/hunyuan-bayspeed-mpv/render/texture_pbr_20260108.jpeg").convert('RGB')
+TW,TH=tex0.size; TP=tex0.load()
+cut=set(); k=0
+for fi,f in enumerate(faces):
+    fuv=[UV0[uvidx0[k+j]] for j in range(len(f))]; k+=len(f)
+    c=[sum(V[i][a] for i in f)/len(f) for a in range(3)]
+    a,b,d=[V[f[0]],V[f[1]],V[f[2]]]
+    uu=[b[i]-a[i] for i in range(3)]; vv=[d[i]-a[i] for i in range(3)]
+    nz=uu[0]*vv[1]-uu[1]*vv[0]; nl=math.sqrt(sum(x*x for x in [uu[1]*vv[2]-uu[2]*vv[1],uu[2]*vv[0]-uu[0]*vv[2],nz])) or 1
+    uu_=sum(q[0] for q in fuv)/len(fuv)%1; vv_=sum(q[1] for q in fuv)/len(fuv)%1
+    r,g,bb=TP[int(uu_*(TW-1)),int((1-vv_)*(TH-1))]
+    if -0.195<c[0]<0.19 and 0.275<c[1]<0.372 and c[2]<-0.52 and nz/nl<-0.4 and r<75 and g<85 and bb<100 and bb-r<35:
+        cut.add(fi)
+print("rear window faces cut",len(cut))
+# per-polygon-vertex normal/uv index slices, kept faces only
+nidx0=find('NormalsIndex').props[0][1][1]
+kept=[]; kept_mats=[]; kept_nidx=[]; kept_uvidx=[]; k=0
+for fi,f in enumerate(faces):
+    if fi not in cut:
+        kept.append(f); kept_mats.append(mats[fi])
+        kept_nidx+=nidx0[k:k+len(f)]; kept_uvidx+=uvidx0[k:k+len(f)]
+    k+=len(f)
+faces, mats = kept, kept_mats
 # glass panes both sides + black liner inside
 # polygon (z,y,xabs): rear-bottom, rear-top, top-front, slope, front-bottom
 shape=[(0.030,0.258,0.204),(0.030,0.362,0.184),(0.165,0.362,0.184),(0.235,0.272,0.200),(0.225,0.258,0.204)]
@@ -47,6 +77,17 @@ for side in (1,-1):
             nx=uu[1]*vv[2]-uu[2]*vv[1]
             if nx*side<0: t=(t[0],t[2],t[1])
             new_faces.append(list(t)); new_mats.append(mat)
+# rear glass pane + liner over the cut opening (trapezoid, slight rake)
+rear=[(-0.193,0.272,-0.556),(0.187,0.272,-0.556),(0.172,0.374,-0.552),(-0.178,0.374,-0.552)]
+for layer,mat,dz in ((0,1,0.0),(1,4,0.012)):
+    pts=[]
+    for x,y,z in rear:
+        pts.append(len(V)); V.append([x,y,z+dz])
+    for t in [(pts[0],pts[1],pts[2]),(pts[0],pts[2],pts[3])]:
+        a,b,c=[V[i] for i in t]
+        uu=[b[i]-a[i] for i in range(3)]; vv=[c[i]-a[i] for i in range(3)]
+        if uu[0]*vv[1]-uu[1]*vv[0]>0: t=(t[0],t[2],t[1])   # normal must face -z (rear)
+        new_faces.append(list(t)); new_mats.append(mat)
 print("glass+liner faces",len(new_faces))
 all_faces=faces+new_faces; all_mats=mats+new_mats
 # write vertices scaled
@@ -58,7 +99,7 @@ for f in all_faces:
 idx_node.props[0]=('i',(1,pvi))
 # normals: append per new polygon-vertex
 norm_node=find('Normals'); normals=norm_node.props[0][1][1]
-nidx_node=find('NormalsIndex'); nidx=nidx_node.props[0][1][1]
+nidx_node=find('NormalsIndex'); nidx=list(kept_nidx)
 for f in new_faces:
     a,b,c=[V[i] for i in f]
     uu=[b[i]-a[i] for i in range(3)]; vv=[c[i]-a[i] for i in range(3)]
@@ -75,7 +116,7 @@ for c in geo0.children:
         c.children=[le for le in c.children if not any(pr[1] in ('LayerElementBinormal','LayerElementTangent') for ch in le.children for pr in ch.props)]
 # UV append (0,0)
 uv_node=find('UV'); uvs=uv_node.props[0][1][1]
-uvidx_node=find('UVIndex'); uvidx=uvidx_node.props[0][1][1]
+uvidx_node=find('UVIndex'); uvidx=list(kept_uvidx)
 base_uv=len(uvs)//2; uvs+=[0.0,0.0]; uvidx+=[base_uv]*(len(new_faces)*3)
 uv_node.props[0]=('d',(1,uvs)); uvidx_node.props[0]=('i',(1,uvidx))
 # material layer ByPolygon

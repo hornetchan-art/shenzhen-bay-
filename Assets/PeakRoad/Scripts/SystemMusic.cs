@@ -103,6 +103,18 @@ public static class SystemMusic {
 
     // resume the current track, or pause it if it is playing
     // (Spotify in-game when installed, Apple Music queue otherwise)
+    // Spotify installed but not connected (any action now would switch apps)
+    public static bool NeedsConnect {
+        get {
+#if UNITY_IOS && !UNITY_EDITOR
+            try { ConfigureSpotify(); return PR_SpotifyStatus() == 1; }
+            catch { return false; }
+#else
+            return false;
+#endif
+        }
+    }
+
     public static int Toggle() {
         if (UseSpotify) return SpotifyToggle();
 #if UNITY_IOS && !UNITY_EDITOR
