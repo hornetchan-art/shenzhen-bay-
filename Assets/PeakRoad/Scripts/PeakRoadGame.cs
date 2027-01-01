@@ -190,7 +190,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             Stage("行道树", PlantStreetTrees);
         }
         Stage("拱门", BuildGates); yield return null;
-        if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); ApplyLighting();   // headlights on the built car })) yield break;
+        if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); ApplyLighting(); }))   // headlights on the built car yield break;
         if (map.Photomesh) Stage("香港地标", BuildHongKongLandmarks);   // HK maps only, before URP conversion below
         // lan's city (and anything else) still on the built-in Standard shader: URP Lit
         int urpConverted = 0;
