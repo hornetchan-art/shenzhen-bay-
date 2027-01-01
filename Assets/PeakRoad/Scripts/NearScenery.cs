@@ -55,6 +55,7 @@ public class NearScenery : MonoBehaviour {
             m.vertices = v; m.colors32 = c; m.triangles = t;
             m.RecalculateNormals(); m.RecalculateBounds();
             var go = MeshKit.Object("Terrain" + k, m, mat, transform);
+            m.UploadMeshData(true);   // static terrain: drop the CPU copy (night18 memory)
             go.GetComponent<MeshRenderer>().receiveShadows = true;
         }
     }

@@ -1907,7 +1907,7 @@ public partial class CorridorWorld : MonoBehaviour {
             for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i], cullRadius: 6000f);
         if (arr) for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++)
             Emit(fkits[f, hh2, t], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : "") + " t" + t,
-                 Facades.Material(f == 1, hh2 == 1), cullRadius: t == 0 ? 2600f : t == 1 ? 4200f : 6000f, chunkSize: 512f);
+                 Facades.Material(f == 1, hh2 == 1), cullRadius: t == 0 ? 1900f : t == 1 ? 3200f : 6000f, chunkSize: 512f);
         var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
         Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}, roadside {roadside} full / {nonRoadside} half-size");
     }
@@ -2378,8 +2378,8 @@ public partial class CorridorWorld : MonoBehaviour {
                 // the ground, the asphalt and the sidewalks cast no shadows worth drawing (each
                 // 960 m chunk would be drawn into both shadow cascades); kerbs and walls do
                 if (q <= 3) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                if (q >= 3) culled.Add((cc, 2000f, go, false, idxChunk * 0.71f));          // sidewalks, kerbs: within 2 km
-                else if (q == 2) culled.Add((cc, 3500f, go, true, idxChunk * 0.71f));      // asphalt detail: ground beneath stays
+                if (q >= 3) culled.Add((cc, 1600f, go, false, idxChunk * 0.71f));          // sidewalks, kerbs: within 1.6 km (night18)
+                else if (q == 2) culled.Add((cc, 2800f, go, true, idxChunk * 0.71f));      // asphalt detail: ground beneath stays (night18)
                 else culled.Add((cc, 6000f, go, true, idxChunk * 0.71f));                  // ground: within 6 km (horizon)
             }
             m.UploadMeshData(true);
@@ -2399,6 +2399,10 @@ public partial class CorridorWorld : MonoBehaviour {
         float scale = Urp.DetailScale;
         foreach (var c in culled) {
             float r = (c.detail ? c.r * scale : c.r) + c.half;   // per-chunk half-diagonal (512 m building chunks: 362, not 682)
+            // hysteresis (night18, lan flicker): a chunk on the boundary toggled every
+            // 0.25 s check as the car/camera jittered across the exact radius. Once on,
+            // stay on until 90 m past the radius; turn on at the radius as before.
+            if (c.go.activeSelf) r += 90f;
             bool on = (c.c - p).sqrMagnitude < r * r;
             if (c.go.activeSelf != on) c.go.SetActive(on);
         }

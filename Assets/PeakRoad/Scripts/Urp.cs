@@ -366,8 +366,10 @@ public static class Urp {
         new Rung { scale = 0.75f, msaa = 4, detail = 1, reflections = true,  shadows = 90f, cpu = true },
         new Rung { scale = 0.70f, msaa = 2, detail = 1, reflections = false, shadows = 90f, cpu = true },
         new Rung { scale = 0.70f, msaa = 2, detail = 2, reflections = false, shadows = 60f, cpu = true },
-        new Rung { scale = 0.65f, msaa = 2, detail = 2, reflections = false, shadows = 60f },
-        new Rung { scale = 0.60f, msaa = 1, detail = 2, reflections = false, shadows = 60f },
+        // night18 (lan flicker): pixel floor 70%/2x - 65%/60%/1x shimmered badly on
+        // facades/railings; the last rungs cut shadows/detail instead of pixels.
+        new Rung { scale = 0.70f, msaa = 2, detail = 2, reflections = false, shadows = 45f },
+        new Rung { scale = 0.70f, msaa = 2, detail = 2, reflections = false, shadows = 35f },
     };
     public static int Level { get; private set; }
     public static int Detail { get; private set; }
@@ -378,7 +380,7 @@ public static class Urp {
     public static void ApplyDetail() => Shader.SetGlobalFloat(PhotoFarId, PhotoFar);
     public static void SetDetailForTest(int d) { Detail = Mathf.Clamp(d, 0, 2); ApplyDetail(); }
 
-    static float windowStart, lastChange = -1;
+    static float windowStart, lastChange = -1; static int dropStreak;   // night18 anti-oscillation
     static int frames, slow, timed;
     static float scaleMax = -1, shadowMax = 90f; static int msaaMax = 4;
     static double cpuSum, gpuSum, fullSum;
@@ -453,13 +455,18 @@ public static class Urp {
         bool dropping = slow * 10 > frames;
         SystemCapped = dropping && idle && fps == fpsWanted;
         int level = Level;
-        if (dropping && !SystemCapped) {
+        // night18 anti-oscillation (lan flicker): one bad 2 s window (a dense junction,
+        // a teleport settle) used to drop a rung - scale/MSAA/detail all jumped, then
+        // 20 s later it climbed back and repeated. Now: two consecutive dropping
+        // windows to go down (thermal floor still applies at once), 45 s clean to go up.
+        dropStreak = dropping && !SystemCapped ? dropStreak + 1 : 0;
+        if (dropping && !SystemCapped && dropStreak >= 2) {
             int next = level + 1;
             if (cpuLimit) while (next < Ladder.Length && !Ladder[next].cpu) next++;   // pixels are not the problem
             if (next < Ladder.Length) level = next;
-            lastChange = now;
+            lastChange = now; dropStreak = 0;
         } else if (slow > 0) lastChange = now;
-        else if (now - lastChange > 20f && level > floor) { level--; lastChange = now; }
+        else if (now - lastChange > 45f && level > floor) { level--; lastChange = now; }
         level = Mathf.Max(level, floor);
         if (level != Level) Apply(a, level);
         frames = slow = 0; windowStart = now;

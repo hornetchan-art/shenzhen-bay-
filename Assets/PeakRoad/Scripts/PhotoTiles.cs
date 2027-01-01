@@ -124,6 +124,7 @@ public class PhotoTiles : MonoBehaviour {
         var go = new GameObject(t.id);
         go.transform.SetParent(transform, false);
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        mesh.UploadMeshData(true);   // static tile: drop the CPU copy (night18 memory)
         var mat = ClipTemplate != null && ClipIntersects(t) ? new Material(ClipTemplate)
                 : Template != null ? new Material(Template) : Urp.Unlit(Color.white);   // the photo already contains the light
         if (t.tex != null) {

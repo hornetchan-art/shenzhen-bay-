@@ -261,6 +261,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         }
         Resources.UnloadUnusedAssets();   // garage browsing loaded every browsed car's model/textures; free the unused ones
+        System.GC.Collect();   // night18: loading-stage garbage (gunzip buffers, bake lists) out before driving, not mid-frame
         engine = car.gameObject.AddComponent<CarAudio>();
         PlaceCar(0, true);
         Stage("车流", () => {
@@ -1924,9 +1925,9 @@ public partial class PeakRoadGame : MonoBehaviour {
                 var mesh = kv.Value.Build("Shenzhen buildings");
                 var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}" + (hh2 == 1 ? " half" : "") + " t" + t, mesh, mat, frame);
                 go.GetComponent<MeshRenderer>().receiveShadows = true;
-                if (world != null) {   // 512 m chunk, height-tier cull (low 2.6 km / mid 4.2 km / towers 6 km)
+                if (world != null) {   // 512 m chunk, height-tier cull (low 1.9 km / mid 3.2 km / towers 6 km (night18: Tuen Mun density, flicker/memory))
                     var wc = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(kv.Key.x * 512f + 256f, 0f, kv.Key.y * 512f + 256f));
-                    world.CullChunk(new Vector2(wc.x, wc.z), t == 0 ? 2600f : t == 1 ? 4200f : 6000f, go, 362f);
+                    world.CullChunk(new Vector2(wc.x, wc.z), t == 0 ? 1900f : t == 1 ? 3200f : 6000f, go, 362f);
                 }
                 mesh.UploadMeshData(true);
             }
