@@ -147,7 +147,10 @@ public static class CarChoice {
         float unit = 100f;
         var mf = rend != null ? rend.GetComponent<MeshFilter>() : null;
         if (mf != null && mf.sharedMesh != null) {
-            float ratio = mf.sharedMesh.bounds.size.z / Lengths[ci];
+            var size = mf.sharedMesh.bounds.size;
+            bool zUp = size.y > size.z * 1.5f;   // length along local y
+            m.SetFloat("_ZUp", zUp ? 1f : 0f);
+            float ratio = (zUp ? size.y : size.z) / Lengths[ci];
             unit = ratio > 10f ? 100f : ratio < 0.1f ? 0.01f : 1f;   // Roadster: metre geometry + node scale 100 -> local cm/100
         }
         m.SetFloat("_UnitScale", unit);

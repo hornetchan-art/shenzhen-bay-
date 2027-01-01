@@ -64,14 +64,30 @@ public partial class PeakRoadGame {
     void BuildMiniMap() {
         try {
             Vector3[][] rs = null; bool[] major = null;
+            var shekouRoads = new System.Collections.Generic.List<CorridorWorld.RoadInfo>();
             System.Func<Vector2, bool> sea = null;
             if (world != null) {
-                int n = world.Roads.Count;
+                // Shekou/Sea World (game_data south of the old bbox) is not in the baked
+                // corridor network: merge its roads, transformed to world, into the
+                // minimap + nav graph so teleport/navigation reach the port (2027-01-01)
+                var shekou = shekouRoads;
+                if (city != null && city.data != null)
+                    foreach (var r in city.data.roads) {
+                        if (r.p == null || r.p.Count < 4) continue;
+                        float minY = float.MaxValue;
+                        for (int i = 1; i < r.p.Count; i += 2) minY = Mathf.Min(minY, r.p[i]);
+                        if (minY > -4422f) continue;
+                        var pts = new Vector3[r.p.Count / 2];
+                        for (int i = 0; i < pts.Length; i++)
+                            pts[i] = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(r.p[2 * i], 0, r.p[2 * i + 1]));
+                        shekou.Add(new CorridorWorld.RoadInfo { cls = (byte)(r.w >= 20 ? 2 : r.w >= 12 ? 3 : 4), width = r.w, pts = pts });
+                    }
+                int n = world.Roads.Count + shekou.Count;
                 var pitLines = SeaPitMinimapPts();   // pit lane / ramp / parking
                 int extra = 1 + (pitLines != null ? pitLines.Length : 0);
                 rs = new Vector3[n + extra][]; major = new bool[n + extra];
                 for (int i = 0; i < n; i++) {
-                    var ri = world.Roads[i];
+                    var ri = i < world.Roads.Count ? world.Roads[i] : shekou[i - world.Roads.Count];
                     rs[i] = ri.pts; major[i] = ri.cls <= 2 || (ri.flags & CorridorWorld.ExpresswayFlag) != 0;
                 }
                 rs[n] = SeaMinimapPts(); major[n] = true;   // sea circuit loop
@@ -83,7 +99,11 @@ public partial class PeakRoadGame {
                 sea = p => w.IsWater(p);
             }
             miniMap = new MiniMap(rs, major, track.P, sea);
-            if (world != null) nav = new NavRoute(world.Roads);   // graph builds on a worker thread
+            if (world != null) {
+                var all = new System.Collections.Generic.List<CorridorWorld.RoadInfo>(world.Roads);
+                all.AddRange(shekouRoads);
+                nav = new NavRoute(all);   // graph builds on a worker thread
+            }
         } catch (System.Exception e) { Debug.LogException(e); miniMap = null; }
     }
     public string MiniMapCheck() => miniMap == null ? "none" : (miniMap.CanDraw ? "material ok, " : "material MISSING, ") + miniMap.BuildNow(new Vector2(x, z));

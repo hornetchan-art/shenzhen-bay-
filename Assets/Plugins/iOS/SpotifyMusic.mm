@@ -40,6 +40,7 @@ static NSString *const PRSpotifyLegacyTokenKey = @"PRSpotifyAccessToken";
 static SPTAppRemote *g_remote;
 static SPTSessionManager *g_sessionManager;
 static NSString *g_clientId;
+static NSString *const PRSpotifyUrlTokenKey = @"PRSpotifyUrlToken";   // token from authorizeAndPlayURI
 static int g_pending;          // 0 none, 1 toggle, 2 next: run once connected
 static BOOL g_triedAuth;       // one authorize/wake jump per tap, no loop
 static BOOL g_renewing;        // a silent refresh is already in flight
@@ -153,6 +154,12 @@ static void PR_ConnectOrAuthorize(void) {
         }
         return;
     }
+    NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:PRSpotifyUrlTokenKey];
+    if (saved.length > 0 && !g_triedAuth) {
+        g_remote.connectionParameters.accessToken = saved;
+        [g_remote connect];   // on failure the delegate wakes / authorizes once
+        return;
+    }
     PR_AuthorizeOnce();
 }
 
@@ -248,6 +255,7 @@ extern "C" int PR_SpotifyHandleURL(const char *urlUtf8) {
     NSString *token = params[SPTAppRemoteAccessTokenKey];
     if (token.length > 0) {
         g_remote.connectionParameters.accessToken = token;
+        [NSUserDefaults.standardUserDefaults setObject:token forKey:PRSpotifyUrlTokenKey];
         [g_remote connect];   // pending action runs on connect
     } else {
         NSLog(@"Spotify authorization returned no token: %@",
@@ -289,6 +297,12 @@ extern "C" void PR_SpotifyConnectIfAuthorized(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         PR_EnsureRemote();
         if (!g_remote || g_remote.isConnected) return;
+        NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:PRSpotifyUrlTokenKey];
+        if (saved.length > 0 && !PR_SessionFresh() && g_sessionManager.session.refreshToken.length == 0) {
+            g_remote.connectionParameters.accessToken = saved;
+            [g_remote connect];
+            return;
+        }
         if (PR_SessionFresh()) {
             g_remote.connectionParameters.accessToken =
                 g_sessionManager.session.accessToken;

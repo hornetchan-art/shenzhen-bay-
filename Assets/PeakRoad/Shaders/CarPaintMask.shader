@@ -30,6 +30,7 @@ Shader "PeakRoad/CarPaintMask" {
         _AxleR ("Rear axle z (m, rear -z)", Float) = 1.45
         _HubY ("Hub height (m)", Float) = 0.36
         _UnitScale ("Mesh local units per metre", Float) = 100
+        _ZUp ("Mesh stored Z-up", Float) = 0
     }
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
@@ -42,7 +43,7 @@ Shader "PeakRoad/CarPaintMask" {
             half _PaintAmount, _PaintLum, _AutoMask, _AccentAmount;
             half4 _Tint;
             half _AlphaClip, _Cutoff;
-            float _WheelAngle, _WheelPart, _AxleF, _AxleR, _HubY, _UnitScale;
+            float _WheelAngle, _WheelPart, _AxleF, _AxleR, _HubY, _UnitScale, _ZUp;
         CBUFFER_END
         // Rolling wheels (lan 2026-12-27 "对手车和我的轮子也要转"): wheel
         // faces were split offline into wheelspin_f_*/wheelspin_r_* material
@@ -58,12 +59,18 @@ Shader "PeakRoad/CarPaintMask" {
             float axleZ = (_WheelPart < 1.5 ? _AxleF : -_AxleR) * _UnitScale;
             float h = _HubY * _UnitScale;
             float sn = sin(_WheelAngle), cs = cos(_WheelAngle);
+            // U8 mesh is stored Z-up (y length, -z height) behind a 90 degree node: work in the car frame
+            bool zUp = _ZUp > 0.5;
+            if (zUp) { pos = float3(pos.x, -pos.z, pos.y); nrm = float3(nrm.x, -nrm.z, nrm.y); }
             float2 d = float2(pos.y - h, pos.z - axleZ);
+            // arch faces caught in the wheel split lie outside the tyre: leave them still
+            if (zUp && length(d) > h * 1.04) { pos = float3(pos.x, pos.z, -pos.y); nrm = float3(nrm.x, nrm.z, -nrm.y); return; }
             pos.y = h + d.x * cs - d.y * sn;
             pos.z = axleZ + d.x * sn + d.y * cs;
             float2 nd = float2(nrm.y, nrm.z);
             nrm.y = nd.x * cs - nd.y * sn;
             nrm.z = nd.x * sn + nd.y * cs;
+            if (zUp) { pos = float3(pos.x, pos.z, -pos.y); nrm = float3(nrm.x, nrm.z, -nrm.y); }
         }
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_PaintMask); SAMPLER(sampler_PaintMask);

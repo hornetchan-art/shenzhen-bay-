@@ -153,8 +153,10 @@ public class CityBuilder : MonoBehaviour {
             if (area2 < 0) pts.Reverse();
             float h = b.h;
             float ccx = 0, ccy = 0; foreach (var q in pts) { ccx += q.x; ccy += q.y; }
-            float baseY = CityBuilder.Instance != null
-                ? CityBuilder.Instance.HeightAt(ccx / pts.Count, ccy / pts.Count) - 2f : 0;
+            float groundY = CityBuilder.Instance != null
+                ? CityBuilder.Instance.HeightAt(ccx / pts.Count, ccy / pts.Count) : 2f;
+            // port/quay buildings on DEM water (Shekou): sit on the quay, not flooded
+            float baseY = groundY <= 0.05f ? -0.5f : groundY - 2f;
             // roof color sampled from the real satellite image at this
             // building's centroid (precomputed into game_data.json "c")
             Color roof = (b.c != null && b.c.Count >= 3)

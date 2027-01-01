@@ -1882,6 +1882,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             area *= 0.5f;
             var centre = Vector2.zero; foreach (var q in pts) centre += q; centre /= pts.Count;
             float g = float.MaxValue; foreach (var q in pts) g = Mathf.Min(g, world.LocalGround(frame, q.x, q.y));
+            if (centre.y < -4422f && g < 0.5f) g = 0.5f;   // Shekou quay buildings: DEM water, not flooded
             float h = Mathf.Max(3f, b.h), top = g + h - 0.5f, baseY = g - 1.5f;
             uint hh = Facades.Hash(centre.x, centre.y);
             float pick = (hh % 1000) / 1000f;
