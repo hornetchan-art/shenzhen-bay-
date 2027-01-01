@@ -21,11 +21,39 @@ public partial class PeakRoadGame {
     }
     public static string LightModeName => LightMode == 1 ? "黄昏" : LightMode == 2 ? "晚间" : "白天";
 
+    Light[] headlights;
+    // Night headlights (lan 2027-01-01: 晚上前车灯向前照光): two real
+    // spotlights on the player car nose, forward and slightly down, no
+    // shadows (perf). Road PBR shader compiles _ADDITIONAL_LIGHTS and the
+    // URP asset allows 2 additional lights per object for these.
+    void UpdateHeadlights(bool night) {
+        if (car == null) return;
+        if (headlights == null) {
+            headlights = new Light[2];
+            for (int i = 0; i < 2; i++) {
+                var go = new GameObject(i == 0 ? "HeadlightL" : "HeadlightR");
+                go.transform.SetParent(car, false);
+                go.transform.localPosition = new Vector3(i == 0 ? -0.65f : 0.65f, 0.68f, 2.15f);
+                go.transform.localRotation = Quaternion.Euler(7f, i == 0 ? -3f : 3f, 0f);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Spot;
+                l.color = new Color(1f, 0.93f, 0.80f);
+                l.intensity = 650f;
+                l.range = 60f;
+                l.spotAngle = 42f;
+                l.innerSpotAngle = 20f;
+                l.shadows = LightShadows.None;
+                headlights[i] = l;
+            }
+        }
+        foreach (var l in headlights) if (l != null) l.enabled = night;
+    }
+
     void ApplyLighting() {
         int mode = LightMode;
         bool dusk = mode == 1, night = mode == 2;
         if (sunLight != null) {
-            sunLight.intensity = night ? 0.45f : dusk ? 1.45f : 1.6f;   // night: moonlight
+            sunLight.intensity = night ? 0.68f : dusk ? 1.45f : 1.6f;   // night: moonlight
             sunLight.color = night ? new Color(0.55f, 0.65f, 0.95f)
                            : dusk ? new Color(1f, 0.74f, 0.52f) : new Color(1f, 0.96f, 0.88f);
             sunLight.transform.rotation = Quaternion.Euler(night ? 38f : dusk ? 16f : 48f, 135f, 0f);
@@ -33,9 +61,9 @@ public partial class PeakRoadGame {
         var horizon = night ? new Color(0.05f, 0.08f, 0.16f)
                     : dusk ? new Color(0.86f, 0.68f, 0.58f) : new Color(0.74f, 0.82f, 0.89f);
         if (cam != null) cam.backgroundColor = horizon;
-        RenderSettings.ambientSkyColor = night ? new Color(0.12f, 0.15f, 0.24f)
+        RenderSettings.ambientSkyColor = night ? new Color(0.17f, 0.21f, 0.32f)
             : dusk ? new Color(0.56f, 0.55f, 0.66f) : new Color(0.78f, 0.84f, 0.92f);
-        RenderSettings.ambientEquatorColor = night ? new Color(0.08f, 0.09f, 0.14f)
+        RenderSettings.ambientEquatorColor = night ? new Color(0.11f, 0.13f, 0.19f)
             : dusk ? new Color(0.60f, 0.54f, 0.48f) : new Color(0.62f, 0.66f, 0.66f);
         RenderSettings.ambientGroundColor = night ? new Color(0.04f, 0.04f, 0.06f)
             : dusk ? new Color(0.34f, 0.30f, 0.27f) : new Color(0.36f, 0.4f, 0.32f);
@@ -57,7 +85,7 @@ public partial class PeakRoadGame {
                 bloom.threshold.Override(night ? 0.6f : dusk ? 0.9f : 1.0f);
             }
             if (profile.TryGet<ColorAdjustments>(out var ca)) {
-                ca.postExposure.Override(night ? 0.35f : dusk ? 0.55f : 0.5f);
+                ca.postExposure.Override(night ? 0.45f : dusk ? 0.55f : 0.5f);
                 ca.saturation.Override(night ? 4f : dusk ? 8f : 8f);
                 ca.colorFilter.Override(night ? new Color(0.85f, 0.90f, 1f)
                     : dusk ? new Color(1f, 0.94f, 0.90f) : Color.white);
@@ -65,6 +93,7 @@ public partial class PeakRoadGame {
         }
         // window/shop lights at night only -- dusk is just warm sunlight
         Shader.SetGlobalFloat("_PR_Night", night ? 1f : 0f);
+        UpdateHeadlights(night);
         Debug.Log($"Lighting: mode={mode}");
     }
 }
