@@ -1,0 +1,47 @@
+// Street-lamp light pool (lan 2027-01-01: 路灯不会照亮路面): the lamp
+// heads only glowed, the asphalt stayed black. One instanced additive
+// ellipse under each lamp head (same matrices as pole/head, CorridorWorld),
+// radial falloff in uv, on at night only via the _PR_Night global.
+// Fake light: no per-lamp Unity lights, one extra instanced draw.
+Shader "PeakRoad/LampPool" {
+    Properties { }
+    SubShader {
+        Tags { "RenderType" = "Transparent" "Queue" = "Transparent-10" "RenderPipeline" = "UniversalPipeline" "IgnoreProjector" = "True" }
+        Pass {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+            Blend One One
+            ZWrite Off
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #include "PeakRoadURP.hlsl"
+            float _PR_Night;
+            struct Attributes {
+                float4 positionOS : POSITION; float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half fog : TEXCOORD1; };
+            Varyings vert(Attributes v) {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                o.positionCS = p.positionCS; o.uv = v.uv;
+                o.fog = ComputeFogFactor(p.positionCS.z);
+                return o;
+            }
+            half4 frag(Varyings i) : SV_Target {
+                float r = length(i.uv * 2.0 - 1.0);
+                float fall = saturate(1.0 - r);
+                fall *= fall;
+                half3 col = half3(1.0, 0.72, 0.42) * fall * 0.34 * _PR_Night;
+                return half4(MixFog(col, i.fog), 1.0);
+            }
+            ENDHLSL
+        }
+    }
+}

@@ -185,7 +185,7 @@ public partial class CorridorWorld : MonoBehaviour {
         oneway ? Mathf.Clamp(lanes, 1, 4) - 1 : (shenzhen ? 4 : 6) + (lanes >= 4 ? 1 : 0);
     // the Shenzhen side of the border, roughly: north of the Shenzhen River and Deep Bay, and the
     // Shenzhen Bay Bridge north of mid-span
-    public static bool InShenzhen(Vector3 p) => p.z > 12500f || (p.x < -6000f && p.z > 7800f);
+    public static bool InShenzhen(Vector3 p) => p.z > 12500f || (p.x < -6000f && p.z > 5200f);   // incl. Shekou/Sea World (2027-01-01)
     public float LiftAt(int road, int i) => roadLift[road][i];
     public Vector3 RightAt(int road, int i) => roadRight[road][i];
 
@@ -1532,7 +1532,7 @@ public partial class CorridorWorld : MonoBehaviour {
     // every 45 m on alternating sides, arm over the road. ~14,000 lamps: drawn instanced within
     // 1.5 km of the car instead of being kept as meshes.
     readonly Dictionary<Vector2Int, List<Matrix4x4>> lampCells = new Dictionary<Vector2Int, List<Matrix4x4>>();
-    Mesh lampPole, lampHead; Material lampPoleMat, lampHeadMat; bool lampsOn;
+    Mesh lampPole, lampHead, lampPool; Material lampPoleMat, lampHeadMat, lampPoolMat; bool lampsOn;
     readonly Matrix4x4[] lampBuf = new Matrix4x4[1023];
     const float LampCell = 256f;
     public int LampCount { get; private set; }
@@ -1590,6 +1590,18 @@ public partial class CorridorWorld : MonoBehaviour {
             // material assets with GPU instancing enabled, so the instanced variants are in the build
             lampPoleMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampPole")) { enableInstancing = true };
             lampHeadMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampHead")) { enableInstancing = true };
+            // light pool on the asphalt under the head (lan 2027-01-01):
+            // additive ellipse, long along the road, night only
+            var pool = new MeshKit();
+            int pc = pool.Vertex(new Vector3(0, 0.06f, 1.9f), new Vector2(0.5f, 0.5f));
+            for (int i = 0; i <= 24; i++) {
+                float a = Mathf.PI * 2 * i / 24;
+                pool.Vertex(new Vector3(Mathf.Cos(a) * 11f, 0.06f, 1.9f + Mathf.Sin(a) * 8f),
+                            new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
+                if (i > 0) pool.Tri(pc, pc + i, pc + i + 1);
+            }
+            lampPool = pool.Build("lamp pool", false);
+            lampPoolMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampPool")) { enableInstancing = true };
         }
         Debug.Log($"CorridorWorld: {LampCount} street lamps (instanced: {lampsOn}); skipped: other road {r1}, under a deck {r2}, building {r3}, pier {r4}");
     }
@@ -1652,6 +1664,8 @@ public partial class CorridorWorld : MonoBehaviour {
     void DrawLamps(int n) {
         Graphics.DrawMeshInstanced(lampPole, 0, lampPoleMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
         Graphics.DrawMeshInstanced(lampHead, 0, lampHeadMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
+        if (PeakRoadGame.LightMode == 2)
+            Graphics.DrawMeshInstanced(lampPool, 0, lampPoolMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
     }
 
     // ------------------------------------------------------------ Hong Kong buildings

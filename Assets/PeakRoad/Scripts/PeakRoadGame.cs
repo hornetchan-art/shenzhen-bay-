@@ -515,7 +515,7 @@ public partial class PeakRoadGame : MonoBehaviour {
 
     // ------------------------------------------------------------ 4. lamps, gates
     static void BuildLamps(PeakTrack track, Transform parent, bool[] openL, bool[] openR) {
-        var pole = new MeshKit(); var head = new MeshKit();
+        var pole = new MeshKit(); var head = new MeshKit(); var pool = new MeshKit();
         for (int i = 9, k = 0; i < track.Count - 9; i += 18, k++) {
             float side = k % 2 == 1 ? 1f : -1f;
             var gaps = side < 0 ? openL : openR;
@@ -526,9 +526,20 @@ public partial class PeakRoadGame : MonoBehaviour {
             pole.Box(p + Vector3.up * 3.75f, new Vector3(0.18f, 7.5f, 0.18f), rot);
             pole.Box(p + Vector3.up * 7.4f + toRoad * 0.8f, new Vector3(0.1f, 0.1f, 1.6f), rot);
             head.Box(p + Vector3.up * 7.3f + toRoad * 1.55f, new Vector3(0.35f, 0.16f, 0.6f), rot);
+            // light pool under the head (night only via _PR_Night in the shader)
+            var pc0 = p + Vector3.up * 0.06f + toRoad * 1.55f;
+            int pc = pool.Vertex(pc0, new Vector2(0.5f, 0.5f));
+            for (int j = 0; j <= 24; j++) {
+                float a = Mathf.PI * 2 * j / 24;
+                pool.Vertex(pc0 + track.Tan[i] * (Mathf.Cos(a) * 11f) + toRoad * (Mathf.Sin(a) * 8f),
+                            new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
+                if (j > 0) pool.Tri(pc, pc + j, pc + j + 1);
+            }
         }
         MeshKit.Object("LampPoles", pole.Build("poles"), MeshKit.Lit(new Color(0.43f, 0.45f, 0.47f), 0.4f, 0.4f), parent);
         MeshKit.Object("LampHeads", head.Build("heads"), MeshKit.Glow(new Color(1f, 0.95f, 0.75f)), parent);
+        MeshKit.Object("LampPools", pool.Build("pools", false),
+            new Material(Resources.Load<Material>("PeakRoad/materials/LampPool")), parent);
     }
 
     void BuildGates() {

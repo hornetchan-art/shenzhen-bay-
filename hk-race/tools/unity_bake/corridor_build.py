@@ -5,6 +5,8 @@ Run in the folder holding the downloaded inputs (see README.md, "Corridor world"
   corridor_osm.json             OSM highways within 150 m of the route (Overpass, out geom)
   sz_osm.json                   OSM highways over lan's Shenzhen Bay city area
   sz_east_osm.json              OSM highways over Futian (22.495-22.575 N, 113.96-114.035 E)
+  sz_shekou_osm.json            OSM highways over Shekou / Sea World (south of lan's old bbox);
+                                read LAST so existing road indices (signs.bytes) do not move
   dem_N22_00_E113_00.tif, dem_N22_00_E114_00.tif   Copernicus GLO-30 DEM tiles
   hk_dtm/Digital Terrain Model.tif                 LandsD 5 m DTM (CSDI), metres above HKPD
   hk_track.json                 our Peak Road track (hk-race/track.json, Hong Kong frame)
@@ -124,7 +126,7 @@ peak_tree = cKDTree(peak[:, :2])
 
 # ---------------------------------------------------------------- roads (densified)
 ways = {}
-for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json'):   # route corridor, lan's city, Futian, Hong Kong Island
+for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json', 'sz_shekou_osm.json'):   # route corridor, lan's city, Futian, Hong Kong Island, Shekou last (road indices)
     if not os.path.exists(f): continue
     for w in json.load(open(f))['elements']: ways[w['id']] = w
 CLASS = {'motorway': 0, 'trunk': 1, 'primary': 2, 'secondary': 3, 'tertiary': 4, 'unclassified': 5, 'residential': 5}
@@ -1072,7 +1074,7 @@ if os.environ.get('SURFACE', '1') == '1':
     SURF = road_surface.build(dict(OUT=OUT, roads=road_list, XY=XY, Z=Z, lifts=WL, halfs=HW, X0=X0, Z0=Z0, STEPM=STEPM, rows=rows, cols=cols,
                                    U=U, sea=sea_f, photo_zone=photo_zone, tint3=tint3, rock=rock, geoid=GEOID_N,
                                    in_city=in_city, urban_share=urban_share,
-                                   in_shenzhen=lambda x, z: z > 12500 or (x < -6000 and z > 7800),
+                                   in_shenzhen=lambda x, z: z > 12500 or (x < -6000 and z > 5200),   # incl. Shekou/Sea World
                                    bbox=[float(v) for v in bb_env.split(',')] if bb_env else None))
 
 # ---------------------------------------------------------------- Hong Kong buildings (OSM footprints)
@@ -1110,7 +1112,7 @@ if bfiles:
         if len(llb) < 3: continue
         xy = to_world(llb[:, 0], llb[:, 1], 0.0)[:, :2]
         c = xy.mean(0)
-        if c[1] > 12500 or (c[0] < -6000 and c[1] > 7800): continue          # Shenzhen side: lan's city
+        if c[1] > 12500 or (c[0] < -6000 and c[1] > 5200): continue          # Shenzhen side: lan's city (incl. Shekou)
         ci_, ri_ = int(round((c[0] - X0) / STEPM)), int(round((c[1] - Z0) / STEPM))
         if not (0 <= ci_ < cols and 0 <= ri_ < rows): continue
         if photo_zone[ri_ * cols + ci_] or sea_f[ri_ * cols + ci_]: continue

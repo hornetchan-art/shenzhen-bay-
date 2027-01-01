@@ -569,6 +569,11 @@ public class CityBuilder : MonoBehaviour {
         // roof-to-ground by this (lan, 2026-12-19).
         if (inst.name == "u9x" || inst.name.StartsWith("u9x("))
             inst.transform.localRotation = Quaternion.Euler(0f, 0f, 180f) * inst.transform.localRotation;
+        // water SUV (lan 2027-01-01): nose pointed backwards on device;
+        // yaw 180 (clockwise from above) so the nose faces +Z. The wheel
+        // axles in CarChoice are front/rear distances, correct after this.
+        if (inst.name == "u8_car" || inst.name.StartsWith("u8_car("))
+            inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * inst.transform.localRotation;
         var b2 = Measure();
         inst.transform.localPosition = new Vector3(-b2.center.x, -b2.min.y, -b2.center.z);
         Debug.Log($"Car model normalized: rawSize={b1.size} scale={inst.transform.localScale.x:F1} finalSize={b2.size}");
