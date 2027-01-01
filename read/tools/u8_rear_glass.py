@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Cut the water SUV's original rear-window faces out (lan 2027-01-01:
-SUV后玻璃也要抠了再加, same rule as the MPV rear glass).
+"""Water SUV rear glass = the ORIGINAL rear-window faces in the GlassTint
+slot (lan 2027-01-01 correction: 玻璃不贴合，原来那块改成0.5深色玻璃，
+不要加新片 - the added pane did not fit; same for the MPV).
 
-The GlassTint rear pane + CockpitDark liner were added over the original
-dark rear window (face at z=-216.7 cm) without cutting the window faces
-behind it, so the textured grey window still showed through/around the
-pane. This removes the original rear-window faces (body material, rear
-upper area, rear-facing, dark texture colour - tailgate paint and tail
-lights stay) and rebuilds the per-polygon-vertex normal/UV index arrays.
-The existing glass pane + liner stay as the added glass. Idempotent:
-refuses if no candidate faces remain (already cut).
+Input must be a pre-cut FBX (original window faces still present, e.g.
+night16's u8_car.fbx). The added rear pane + liner faces (GlassTint/
+CockpitDark, centre rear) are removed; the original rear-window faces
+(body material, rear upper area, rear-facing, dark/grey texture - tailgate
+paint and tail lights stay) move to GlassTint (alpha 0.5 in CarChoice).
+Usage: u8_rear_glass.py <in.fbx> <out.fbx>
 """
 import importlib.util, math, sys
 from PIL import Image
 spec = importlib.util.spec_from_file_location("u", "read/tools/u8_bake_frame.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
 path = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Resources/u8_car.fbx'
+out = sys.argv[2] if len(sys.argv) > 2 else path
 ver, roots, footer = u.parse(open(path, 'rb').read()); nodes = list(u.walk(roots))
 def find(n): return next(x for x in nodes if x.name == n)
 verts = find('Vertices').props[0][1][1]; V = [verts[i:i+3] for i in range(0, len(verts), 3)]
@@ -46,15 +46,22 @@ for fi, f in enumerate(faces):
     grey = r < 170 and abs(r-g) < 25 and abs(g-bb) < 25   # the baked grey window rectangle
     if abs(c[0]) < 84 and 128 < c[1] < 172 and c[2] < -195 and n[2]/l < -0.35 and (dark or grey):
         cut.add(fi)
-print('rear window faces cut', len(cut))
+print('rear window original faces -> GlassTint', len(cut))
 if not cut:
-    print('already cut, nothing to do'); sys.exit(0)
+    print('no original rear-window faces (already cut?) - use a pre-cut FBX'); sys.exit(1)
+# added rear pane + liner: centre-rear GlassTint/CockpitDark faces
+drop = set()
+for fi, f in enumerate(faces):
+    if mats[fi] in (1, 4):
+        c = [sum(V[i][a] for i in f) / len(f) for a in range(3)]
+        if abs(c[0]) < 10 and 130 < c[1] < 165 and c[2] < -200: drop.add(fi)
+print('added rear pane/liner faces removed', len(drop))
 nidx_node = find('NormalsIndex'); nidx = nidx_node.props[0][1][1]
 kept, kept_mats, kept_nidx, kept_uvidx = [], [], [], []
 k = 0
 for fi, f in enumerate(faces):
-    if fi not in cut:
-        kept.append(f); kept_mats.append(mats[fi])
+    if fi not in drop:
+        kept.append(f); kept_mats.append(1 if fi in cut else mats[fi])
         kept_nidx += nidx[k:k+len(f)]; kept_uvidx += uvidx[k:k+len(f)]
     k += len(f)
 pvi = []
@@ -64,5 +71,5 @@ mats_node.props[0] = ('i', (1, kept_mats))
 nidx_node.props[0] = ('i', (1, kept_nidx))
 uvidx_node.props[0] = ('i', (1, kept_uvidx))
 geo = find('Geometry'); geo.children = [c for c in geo.children if c.name != 'Edges']
-open(path, 'wb').write(u.write(ver, roots, footer))
-print('faces', len(faces), '->', len(kept), 'wrote', path)
+open(out, 'wb').write(u.write(ver, roots, footer))
+print('faces', len(faces), '->', len(kept), 'wrote', out)

@@ -284,7 +284,7 @@ public class Traffic : MonoBehaviour {
             mpvMats[i] = wm;
         }
         mpvMats[3] = Urp.CarGlass();
-        mpvMats[3].SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, 0.82f));
+        mpvMats[3].SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, 0.5f));   // night19 lan: 0.5 dark glass, original faces
         mpvMats[3].name = "GlassTint";
         mpvMats[4] = Urp.Lit(new Color(0.030f, 0.035f, 0.045f), 0f, 0.1f);
         mpvMats[4].name = "CockpitDark";

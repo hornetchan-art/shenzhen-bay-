@@ -27,9 +27,11 @@ for f in faces:
             m=mm
     mats.append(m)
 print("wheel faces",collections.Counter(mats))
-# rear window: cut the original dark rear-window faces out first, then add a
-# glass pane + black liner (lan 2027-01-01: 后玻璃要先抠掉再加; front
-# windscreen has no real glass, leave it - 前玻璃没有就不用加). Faces are
+# rear window: the ORIGINAL rear-window faces become the glass (lan
+# 2027-01-01 correction: 玻璃不贴合，原来那块改成0.5深色玻璃，不要加新片 -
+# the added trapezoid pane did not fit). No cut, no new pane/liner; the
+# picked faces just move to the GlassTint slot. Front windscreen has no
+# real glass, leave it. Faces are
 # picked by position/normal AND dark non-blue texture colour so the blue
 # tailgate and red tail lights stay.
 uvs0=find('UV').props[0][1][1]; UV0=[uvs0[i:i+2] for i in range(0,len(uvs0),2)]
@@ -47,14 +49,13 @@ for fi,f in enumerate(faces):
     r,g,bb=TP[int(uu_*(TW-1)),int((1-vv_)*(TH-1))]
     if -0.195<c[0]<0.19 and 0.275<c[1]<0.372 and c[2]<-0.52 and nz/nl<-0.4 and r<75 and g<85 and bb<100 and bb-r<35:
         cut.add(fi)
-print("rear window faces cut",len(cut))
+print("rear window original faces -> GlassTint",len(cut))
 # per-polygon-vertex normal/uv index slices, kept faces only
 nidx0=find('NormalsIndex').props[0][1][1]
 kept=[]; kept_mats=[]; kept_nidx=[]; kept_uvidx=[]; k=0
 for fi,f in enumerate(faces):
-    if fi not in cut:
-        kept.append(f); kept_mats.append(mats[fi])
-        kept_nidx+=nidx0[k:k+len(f)]; kept_uvidx+=uvidx0[k:k+len(f)]
+    kept.append(f); kept_mats.append(1 if fi in cut else mats[fi])
+    kept_nidx+=nidx0[k:k+len(f)]; kept_uvidx+=uvidx0[k:k+len(f)]
     k+=len(f)
 faces, mats = kept, kept_mats
 # glass panes both sides + black liner inside
@@ -77,17 +78,6 @@ for side in (1,-1):
             nx=uu[1]*vv[2]-uu[2]*vv[1]
             if nx*side<0: t=(t[0],t[2],t[1])
             new_faces.append(list(t)); new_mats.append(mat)
-# rear glass pane + liner over the cut opening (trapezoid, slight rake)
-rear=[(-0.193,0.272,-0.556),(0.187,0.272,-0.556),(0.172,0.374,-0.552),(-0.178,0.374,-0.552)]
-for layer,mat,dz in ((0,1,0.0),(1,4,0.012)):
-    pts=[]
-    for x,y,z in rear:
-        pts.append(len(V)); V.append([x,y,z+dz])
-    for t in [(pts[0],pts[1],pts[2]),(pts[0],pts[2],pts[3])]:
-        a,b,c=[V[i] for i in t]
-        uu=[b[i]-a[i] for i in range(3)]; vv=[c[i]-a[i] for i in range(3)]
-        if uu[0]*vv[1]-uu[1]*vv[0]>0: t=(t[0],t[2],t[1])   # normal must face -z (rear)
-        new_faces.append(list(t)); new_mats.append(mat)
 print("glass+liner faces",len(new_faces))
 all_faces=faces+new_faces; all_mats=mats+new_mats
 # write vertices scaled
