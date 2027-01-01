@@ -77,7 +77,7 @@ Shader "PeakRoad/Facade" {
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = v.uv;
                 o.tint = v.color.rgb * 2 * _Albedo;
-                o.slice = floor(v.slice.x + 0.5); o.centre = v.centre;
+                o.slice = floor(v.color.a * 255.0 + 0.5); o.centre = v.centre;   // slice packed in tint alpha (no uv1/uv2 streams)
                 o.fog = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
@@ -96,37 +96,27 @@ Shader "PeakRoad/Facade" {
                     c = PR_Reflective(albedo, lerp(0.04, 0.09, glass).xxx, gloss, n, v, i.positionWS, 0.4, false);
                 }
                 if (_PR_Night > 0.01) {
-                    // Lit windows, redone (lan 2027-01-01 "窗灯不行"): see
-                    // FacadeVertexColor. Per-building seed from the centre,
-                    // pane inset with dark frame, 24% lit, brightness
-                    // capped at 1.0 skewed dim, warm-dominant, walls only,
-                    // sub-pixel panes fade to the average glow.
-                    float seed = dot(i.centre, float2(0.371, 0.733));
-                    float2 g = i.uv * float2(28, 20) + i.slice * 31.7 + seed;
-                    float2 cell = floor(g) - 512.0 * floor(floor(g) / 512.0);   // wrap (no mod() in HLSL): hash frac() dies at world-scale coords
+                    // First-version lit windows (lan 2027-01-01: back to v1,
+                    // whole-window bright block at 80% of the cell area):
+                    // dark glass in the facade photo, ~35% of the 6x4 window
+                    // cells by hash, warm. The bright block is inset 5% /
+                    // 5.5% per side = 0.90 x 0.89 = 80% of the cell.
+                    // Ground-floor shopfront (slice 22) gets NO random
+                    // light blocks -- only its own saturated sign colours
+                    // glow below. A little moonlight fill so silhouettes read.
+                    float2 g = i.uv * float2(6, 4);
+                    float2 cell = floor(g + i.slice * 17.0);
                     float2 sub = frac(g);
-                    float h1 = frac((cell.x * 0.1031 + cell.y * 0.1030) * (cell.x * 0.1031 + cell.y * 0.1030 + 33.33));
-                    float h2 = frac((cell.x * 0.1137 + cell.y * 0.0973) * (cell.x * 0.1137 + cell.y * 0.0973 + 21.17));
-                    float h3 = frac((cell.x * 0.1271 + cell.y * 0.3117) * (cell.x * 0.1271 + cell.y * 0.3117 + 13.73));
-                    float h4 = frac((cell.x * 0.2695 + cell.y * 0.1833) * (cell.x * 0.2695 + cell.y * 0.1833 + 27.91));
+                    float h = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
                     half lum = dot(raw, half3(0.299, 0.587, 0.114));
-                    half win = step(0.55, gloss) * (1.0 - smoothstep(0.18, 0.40, lum));
-                    half wall = step(abs(n.y), 0.6);
-                    half pane = smoothstep(0.14, 0.24, sub.x) * (1.0 - smoothstep(0.80, 0.90, sub.x))
-                              * smoothstep(0.18, 0.30, sub.y) * (1.0 - smoothstep(0.82, 0.92, sub.y));
-                    half curtain = step(sub.x, 0.30 + 0.70 * h4);
-                    half lit = step(h1, 0.24) * pane * curtain;
-                    half bright = 0.25 + 0.75 * h2 * h2;
-                    half3 tint = lerp(half3(1.0, 0.66, 0.34), half3(0.92, 0.94, 1.0), step(0.85, h3));
-                    half3 emis = tint * lit * bright;
-                    float fw = max(fwidth(g.x), fwidth(g.y));
-                    half fade = smoothstep(0.35, 1.2, fw);
-                    emis = lerp(emis, half3(1.0, 0.70, 0.40) * 0.11, fade);
-                    c += albedo * half3(0.10, 0.12, 0.18) * _PR_Night;   // moonlit fill: silhouette reads at night
-                    c += emis * win * wall * 1.5 * _PR_Night;
-                    // ground-floor shopfront slice (22): saturated sign colours glow
-                    half sat = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
                     half shop = step(21.5, i.slice) * step(i.slice, 22.5);
+                    half pane80 = step(0.05, sub.x) * step(sub.x, 0.95)
+                                * step(0.055, sub.y) * step(sub.y, 0.945);
+                    half win = step(0.55, gloss) * step(lum, 0.32) * step(h, 0.35) * (1.0 - shop) * pane80;
+                    half3 warm = lerp(half3(1.0, 0.62, 0.28), half3(1.0, 0.85, 0.58), frac(h * 7.0));
+                    c += albedo * half3(0.05, 0.06, 0.09) * _PR_Night;   // a little moonlight
+                    c += warm * win * 1.6 * _PR_Night;
+                    half sat = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
                     c += raw * shop * smoothstep(0.18, 0.45, sat) * 1.8 * _PR_Night;
                 }
                 return half4(MixFog(c, i.fog), 1);

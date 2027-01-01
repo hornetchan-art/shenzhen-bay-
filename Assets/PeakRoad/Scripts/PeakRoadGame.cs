@@ -1876,7 +1876,8 @@ public partial class PeakRoadGame : MonoBehaviour {
     // 1990s tiled blocks, urban-village blocks, low offices and factories (blue roofs), shop fronts
     // on the ground floor of many blocks. One mesh per 1 km chunk, in lan's frame.
     int BuildShenzhenBuildings(Transform frame) {
-        var kits = new[] { new Dictionary<Vector2Int, MeshKit>(), new Dictionary<Vector2Int, MeshKit>() };   // [full, 50% facade]
+        var kits = new Dictionary<Vector2Int, MeshKit>[2, 3];   // [full/50% facade][height tier] (night13 Kowloon perf, same as HK)
+        for (int a = 0; a < 2; a++) for (int t = 0; t < 3; t++) kits[a, t] = new Dictionary<Vector2Int, MeshKit>();
         int n = 0, suppressed = 0, nonRoadside = 0; var counts = new Dictionary<string, int>();
         foreach (var b in city.data.buildings) {
             if (b.p == null || b.p.Count < 6) continue;
@@ -1907,31 +1908,31 @@ public partial class PeakRoadGame : MonoBehaviour {
             int slice = Facades.Pick(kind, hh >> 10);
             counts[kind] = counts.TryGetValue(kind, out int c) ? c + 1 : 1;
             bool shop = h >= 9f && h < 75f && area < 4000f && kind != "low_office" && ((hh >> 20) % 100) < 45;
-            var key = new Vector2Int(Mathf.FloorToInt(centre.x / 1024f), Mathf.FloorToInt(centre.y / 1024f));
+            var key = new Vector2Int(Mathf.FloorToInt(centre.x / 512f), Mathf.FloorToInt(centre.y / 512f));
             var wpts = new List<Vector2>(pts.Count);
             if (world != null) foreach (var q in pts) { var w3 = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(q.x, 0, q.y)); wpts.Add(new Vector2(w3.x, w3.z)); }
             bool half = world == null || !world.Roadside(wpts, 30f); if (half) nonRoadside++;
-            var kd = kits[half ? 1 : 0];
+            var kd = kits[half ? 1 : 0, h < 30f ? 0 : h < 75f ? 1 : 2];
             if (!kd.TryGetValue(key, out var k)) kd[key] = k = new MeshKit();
             Facades.Building(k, pts, baseY, g, top, slice, shop, Facades.Vary(hh), Facades.TintTo(Facades.Find("roof"), roof, 0.85f), centre, hh);
             n++;
         }
-        for (int hh2 = 0; hh2 < 2; hh2++) {
+        for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++) {
             var mat = Facades.Material(false, hh2 == 1);
-            foreach (var kv in kits[hh2]) {
+            foreach (var kv in kits[hh2, t]) {
                 if (kv.Value.VertexCount == 0) continue;
                 var mesh = kv.Value.Build("Shenzhen buildings");
-                var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}" + (hh2 == 1 ? " half" : ""), mesh, mat, frame);
+                var go = MeshKit.Object($"Buildings {kv.Key.x},{kv.Key.y}" + (hh2 == 1 ? " half" : "") + " t" + t, mesh, mat, frame);
                 go.GetComponent<MeshRenderer>().receiveShadows = true;
-                if (world != null) {   // 1 km chunk shown within 6 km of the car (CorridorWorld.CullChunk)
-                    var wc = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(kv.Key.x * 1024f + 512f, 0f, kv.Key.y * 1024f + 512f));
-                    world.CullChunk(new Vector2(wc.x, wc.z), 6000f, go);
+                if (world != null) {   // 512 m chunk, height-tier cull (low 2.6 km / mid 4.2 km / towers 6 km)
+                    var wc = world.ShenzhenToWorld.MultiplyPoint3x4(new Vector3(kv.Key.x * 512f + 256f, 0f, kv.Key.y * 512f + 256f));
+                    world.CullChunk(new Vector2(wc.x, wc.z), t == 0 ? 2600f : t == 1 ? 4200f : 6000f, go, 362f);
                 }
                 mesh.UploadMeshData(true);
             }
         }
         var sb = new System.Text.StringBuilder(); foreach (var kv in counts) sb.Append($" {kv.Key} {kv.Value}");
-        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits[0].Count + kits[1].Count} chunks ({nonRoadside} half-size facade) ({suppressed} suppressed for the 1:1 circuit), facades:{sb}");
+        Debug.Log($"Corridor: {n} Shenzhen buildings in {kits[0, 0].Count + kits[0, 1].Count + kits[0, 2].Count + kits[1, 0].Count + kits[1, 1].Count + kits[1, 2].Count} chunks ({nonRoadside} half-size facade) ({suppressed} suppressed for the 1:1 circuit), facades:{sb}");
         return n;
     }
 

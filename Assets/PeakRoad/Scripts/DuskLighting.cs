@@ -25,7 +25,7 @@ public partial class PeakRoadGame {
         int mode = LightMode;
         bool dusk = mode == 1, night = mode == 2;
         if (sunLight != null) {
-            sunLight.intensity = night ? 0.35f : dusk ? 1.45f : 1.6f;
+            sunLight.intensity = night ? 0.45f : dusk ? 1.45f : 1.6f;   // night: moonlight
             sunLight.color = night ? new Color(0.55f, 0.65f, 0.95f)
                            : dusk ? new Color(1f, 0.74f, 0.52f) : new Color(1f, 0.96f, 0.88f);
             sunLight.transform.rotation = Quaternion.Euler(night ? 38f : dusk ? 16f : 48f, 135f, 0f);
@@ -33,7 +33,7 @@ public partial class PeakRoadGame {
         var horizon = night ? new Color(0.05f, 0.08f, 0.16f)
                     : dusk ? new Color(0.86f, 0.68f, 0.58f) : new Color(0.74f, 0.82f, 0.89f);
         if (cam != null) cam.backgroundColor = horizon;
-        RenderSettings.ambientSkyColor = night ? new Color(0.10f, 0.13f, 0.22f)
+        RenderSettings.ambientSkyColor = night ? new Color(0.12f, 0.15f, 0.24f)
             : dusk ? new Color(0.56f, 0.55f, 0.66f) : new Color(0.78f, 0.84f, 0.92f);
         RenderSettings.ambientEquatorColor = night ? new Color(0.08f, 0.09f, 0.14f)
             : dusk ? new Color(0.60f, 0.54f, 0.48f) : new Color(0.62f, 0.66f, 0.66f);

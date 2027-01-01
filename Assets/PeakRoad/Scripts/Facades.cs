@@ -4,8 +4,8 @@ using UnityEngine;
 
 // Building facades for both cities from one texture array (PeakRoad/Facade; textures and
 // facades.json from hk-race/tools/unity_bake/facades.py): which facade a building gets, and its
-// walls, ground-floor shop fronts and roof as mesh data (MeshKit: uv0 facade tiles, uv1 building
-// centre, uv2.x slice, colour = tint / 2 in linear).
+// walls, ground-floor shop fronts and roof as mesh data (MeshKit: uv0 facade tiles,
+// colour = tint / 2 in linear with the array slice packed in alpha; no uv1/uv2 streams).
 public static class Facades {
     [Serializable] class Slice { public string name, kind; public float w, h, floor; public float[] mean; }
     [Serializable] class Index { public int columns, rows; public Slice[] slices; }
@@ -101,8 +101,8 @@ public static class Facades {
         int shopSlice = Find("shopfront"), roofSlice = Find("roof");
         float shopTop = shop ? Mathf.Min(top - 3f, ground + ShopHeight) : baseY;
         shop &= shopTop > ground + 3f;
-        var s2 = new Vector2(slice, 0); var shop2 = new Vector2(shopSlice, 0);
-        var shopTint = new Color32(128, 128, 128, 255);
+        tint.a = (byte)slice; roofTint.a = (byte)roofSlice;   // slice in tint alpha (shader decodes)
+        var shopTint = new Color32(128, 128, 128, (byte)shopSlice);
         float run = 0;
         int n = pts.Count;
         for (int i = 0; i < n; i++) {
@@ -111,27 +111,25 @@ public static class Facades {
             if (len < 0.05f) continue;
             if (shop) {
                 float su0 = run / 8f, su1 = (run + len) / 8f, sv0 = (baseY - ground) / ShopHeight, sv1 = (shopTop - ground) / ShopHeight;
-                int s0 = k.Vertex(new Vector3(a.x, baseY, a.y), new Vector2(su0, sv0), shopTint, centre, shop2);
-                int s1 = k.Vertex(new Vector3(c.x, baseY, c.y), new Vector2(su1, sv0), shopTint, centre, shop2);
-                int s3 = k.Vertex(new Vector3(a.x, shopTop, a.y), new Vector2(su0, sv1), shopTint, centre, shop2);
-                int s4 = k.Vertex(new Vector3(c.x, shopTop, c.y), new Vector2(su1, sv1), shopTint, centre, shop2);
+                int s0 = k.Vertex(new Vector3(a.x, baseY, a.y), new Vector2(su0, sv0), shopTint);
+                int s1 = k.Vertex(new Vector3(c.x, baseY, c.y), new Vector2(su1, sv0), shopTint);
+                int s3 = k.Vertex(new Vector3(a.x, shopTop, a.y), new Vector2(su0, sv1), shopTint);
+                int s4 = k.Vertex(new Vector3(c.x, shopTop, c.y), new Vector2(su1, sv1), shopTint);
                 k.Quad(s1, s0, s4, s3);
             }
             float y0 = shop ? shopTop : baseY;
             float u0 = uOff + run / tw, u1 = uOff + (run + len) / tw;
             float v0 = vTop + (y0 - top) / th, v1 = vTop;
-            int i0 = k.Vertex(new Vector3(a.x, y0, a.y), new Vector2(u0, v0), tint, centre, s2);
-            int i1 = k.Vertex(new Vector3(c.x, y0, c.y), new Vector2(u1, v0), tint, centre, s2);
-            int i2 = k.Vertex(new Vector3(a.x, top, a.y), new Vector2(u0, v1), tint, centre, s2);
-            int i3 = k.Vertex(new Vector3(c.x, top, c.y), new Vector2(u1, v1), tint, centre, s2);
+            int i0 = k.Vertex(new Vector3(a.x, y0, a.y), new Vector2(u0, v0), tint);
+            int i1 = k.Vertex(new Vector3(c.x, y0, c.y), new Vector2(u1, v0), tint);
+            int i2 = k.Vertex(new Vector3(a.x, top, a.y), new Vector2(u0, v1), tint);
+            int i3 = k.Vertex(new Vector3(c.x, top, c.y), new Vector2(u1, v1), tint);
             k.Quad(i1, i0, i3, i2);                                       // outward for a counter-clockwise footprint
             run += len;
         }
         int r0 = k.VertexCount;
         k.Roof(pts, top);
         k.SetUvFromXZ(r0, 16f);
-        k.SetColorFrom(r0, roofTint);
-        k.SetUv1From(r0, centre);
-        k.SetUv2From(r0, new Vector2(roofSlice, 0));
+        k.SetColorFrom(r0, roofTint);   // alpha carries the roof slice
     }
 }
