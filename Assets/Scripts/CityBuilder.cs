@@ -569,11 +569,15 @@ public class CityBuilder : MonoBehaviour {
         // roof-to-ground by this (lan, 2026-12-19).
         if (inst.name == "u9x" || inst.name.StartsWith("u9x("))
             inst.transform.localRotation = Quaternion.Euler(0f, 0f, 180f) * inst.transform.localRotation;
-        // water SUV (lan 2027-01-01): nose pointed backwards on device;
-        // yaw 180 (clockwise from above) so the nose faces +Z. The wheel
-        // axles in CarChoice are front/rear distances, correct after this.
-        if (inst.name == "u8_car" || inst.name.StartsWith("u8_car("))
-            inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * inst.transform.localRotation;
+        // water SUV (lan 2027-01-01, twice: "顺时针旋转180" then "水平旋转180"):
+        // nose pointed backwards on device, so yaw it 180 degrees in the
+        // horizontal plane (about world Y, after any stand-up pitch) until
+        // the nose faces +Z. Name match is loose (clone suffixes vary).
+        // The wheel axles in CarChoice are front/rear distances from the
+        // centre and the wheel shader works in object space, so neither
+        // changes. Verified by the autoshot cars U8 front/rear spots.
+        if (inst.name.ToLowerInvariant().Contains("u8_car"))
+            inst.transform.Rotate(0f, 180f, 0f, Space.World);
         var b2 = Measure();
         inst.transform.localPosition = new Vector3(-b2.center.x, -b2.min.y, -b2.center.z);
         Debug.Log($"Car model normalized: rawSize={b1.size} scale={inst.transform.localScale.x:F1} finalSize={b2.size}");

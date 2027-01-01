@@ -66,7 +66,7 @@ Shader "PeakRoad/Facade" {
             struct Varyings {
                 float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1;
                 half3 normalWS : TEXCOORD2; half3 tint : TEXCOORD3; float slice : TEXCOORD4;
-                float photo : TEXCOORD5; half fog : TEXCOORD6;
+                float photo : TEXCOORD5; half fog : TEXCOORD6; float2 centre : TEXCOORD7;
             };
             Varyings vert(Attributes v) {
                 Varyings o;
@@ -77,7 +77,7 @@ Shader "PeakRoad/Facade" {
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = v.uv;
                 o.tint = v.color.rgb * 2 * _Albedo;
-                o.slice = floor(v.slice.x + 0.5);
+                o.slice = floor(v.slice.x + 0.5); o.centre = v.centre;
                 o.fog = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
@@ -96,23 +96,33 @@ Shader "PeakRoad/Facade" {
                     c = PR_Reflective(albedo, lerp(0.04, 0.09, glass).xxx, gloss, n, v, i.positionWS, 0.4, false);
                 }
                 if (_PR_Night > 0.01) {
-                    // lit windows only, never the whole building, and never
-                    // one slab (lan 2027-01-01): fine per-pane cells, each
-                    // with its own on/off, skewed-dim brightness, colour
-                    // temperature and curtain coverage
-                    float2 g = i.uv * float2(28, 20) + i.slice * 31.7;
-                    float2 cell = floor(g);
-                    float h1 = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
-                    float h2 = frac(sin(dot(cell, float2(269.5, 183.3))) * 28001.8384);
-                    float h3 = frac(sin(dot(cell, float2(113.5, 271.9))) * 12543.1234);
-                    float h4 = frac(sin(dot(cell, float2(419.2, 371.9))) * 9876.5432);
-                    half lum = dot(raw, half3(0.299, 0.587, 0.114));
-                    half win = step(0.55, gloss) * step(lum, 0.32) * step(h1, 0.32);
+                    // Lit windows, redone (lan 2027-01-01 "窗灯不行"): see
+                    // FacadeVertexColor. Per-building seed from the centre,
+                    // pane inset with dark frame, 24% lit, brightness
+                    // capped at 1.0 skewed dim, warm-dominant, walls only,
+                    // sub-pixel panes fade to the average glow.
+                    float seed = dot(i.centre, float2(0.371, 0.733));
+                    float2 g = i.uv * float2(28, 20) + i.slice * 31.7 + seed;
+                    float2 cell = mod(floor(g), 512.0);   // wrap: hash frac() dies at world-scale coords
                     float2 sub = frac(g);
-                    half curtain = step(sub.x, 0.25 + 0.75 * h4) * step(0.15 * h3, sub.y);
-                    half bright = 0.30 + 1.45 * h2 * h2;      // skewed dim
-                    half3 tint = lerp(half3(1.0, 0.62, 0.30), half3(0.90, 0.92, 1.0), h3 * h3 * h3);
-                    c += tint * win * curtain * bright * _PR_Night;
+                    float h1 = frac((cell.x * 0.1031 + cell.y * 0.1030) * (cell.x * 0.1031 + cell.y * 0.1030 + 33.33));
+                    float h2 = frac((cell.x * 0.1137 + cell.y * 0.0973) * (cell.x * 0.1137 + cell.y * 0.0973 + 21.17));
+                    float h3 = frac((cell.x * 0.1271 + cell.y * 0.3117) * (cell.x * 0.1271 + cell.y * 0.3117 + 13.73));
+                    float h4 = frac((cell.x * 0.2695 + cell.y * 0.1833) * (cell.x * 0.2695 + cell.y * 0.1833 + 27.91));
+                    half lum = dot(raw, half3(0.299, 0.587, 0.114));
+                    half win = step(0.55, gloss) * smoothstep(0.40, 0.18, lum);
+                    half wall = step(abs(n.y), 0.6);
+                    half pane = smoothstep(0.14, 0.24, sub.x) * smoothstep(0.90, 0.80, sub.x)
+                              * smoothstep(0.18, 0.30, sub.y) * smoothstep(0.92, 0.82, sub.y);
+                    half curtain = step(sub.x, 0.30 + 0.70 * h4);
+                    half lit = step(h1, 0.24) * pane * curtain;
+                    half bright = 0.25 + 0.75 * h2 * h2;
+                    half3 tint = lerp(half3(1.0, 0.66, 0.34), half3(0.92, 0.94, 1.0), step(0.85, h3));
+                    half3 emis = tint * lit * bright;
+                    float fw = max(fwidth(g.x), fwidth(g.y));
+                    half fade = smoothstep(0.35, 1.2, fw);
+                    emis = lerp(emis, half3(1.0, 0.70, 0.40) * 0.055, fade);
+                    c += emis * win * wall * _PR_Night;
                     // ground-floor shopfront slice (22): saturated sign colours glow
                     half sat = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
                     half shop = step(21.5, i.slice) * step(i.slice, 22.5);

@@ -107,7 +107,7 @@ public class Traffic : MonoBehaviour {
     public static Traffic ForWorld(CorridorWorld world, Transform player, int count) {
         var net = new Net {
             Roads = world.Roads, Lift = world.LiftAt, Right = world.RightAt,
-            Region = p => CorridorWorld.InShenzhen(p) ? 0 : (p.z < -8500f ? 1 : 2),
+            Region = p => CorridorWorld.InShenzhen(p) ? 0 : (p.z < -8500f || (p.x > 8500f && p.z < -3000f) ? 1 : 2),   // 1 = urban HK (Island + Kowloon, red taxis), 2 = NT corridor
             ToShenzhen = p => {
                 var l = world.WorldToShenzhen.MultiplyPoint3x4(p);
                 return new Vector2(l.x, l.z);

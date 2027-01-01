@@ -23,9 +23,13 @@ public partial class AutoShot {
         var f = car.forward; f.y = 0; f.Normalize();
         var rgt = Vector3.Cross(Vector3.up, f);
         int origPaint = CarPaint.Index;
+        // U8 first (lan 2027-01-01: SUV yaw 180 in the horizontal plane -
+        // front shot must show the nose, rear shot the tail), then brand cars
+        var spots = new System.Collections.Generic.List<(int ci, string tag)> { (2, "u8_suv") };
         string[] tags = { "carrera4s", "huracan", "gt3rs", "valkyrie", "deepblue_gt500k", "white_angular" };
-        for (int ci = CarChoice.CarreraIndex; ci <= CarChoice.WhiteAngularIndex; ci++) {
-            var root = new GameObject("BrandCar " + tags[ci - 8]);
+        for (int ci = CarChoice.CarreraIndex; ci <= CarChoice.WhiteAngularIndex; ci++) spots.Add((ci, tags[ci - 8]));
+        foreach (var (ci, tag) in spots) {
+            var root = new GameObject("BrandCar " + tag);
             root.transform.position = car.position + f * 11f + rgt * 3.4f;
             root.transform.rotation = Quaternion.LookRotation(f);   // nose forward (+Z local)
             Material paint = null;
@@ -36,7 +40,7 @@ public partial class AutoShot {
                 yield return Frames(3);
             } else {
                 var prefab = Resources.Load<GameObject>(CarChoice.Models[ci]);
-                if (prefab == null) { log.WriteLine($"{tags[ci - 8]}: model missing"); Destroy(root); continue; }
+                if (prefab == null) { log.WriteLine($"{tag}: model missing"); Destroy(root); continue; }
                 var inst = Instantiate(prefab);
                 CityBuilder.NormalizeCarModel(inst, CarChoice.Lengths[ci]);
                 inst.transform.SetParent(root.transform, false);
@@ -54,7 +58,7 @@ public partial class AutoShot {
                 var mf = r.GetComponent<MeshFilter>();
                 if (mf != null && mf.sharedMesh != null) tris += (int)mf.sharedMesh.GetIndexCount(0) / 3;
             }
-            string line = $"{tags[ci - 8]}: renderers={rends.Length} slots={slots} materials={mats.Count} tris={tris} " +
+            string line = $"{tag}: renderers={rends.Length} slots={slots} materials={mats.Count} tris={tris} " +
                           $"bounds=({b.size.x:0.00},{b.size.y:0.00},{b.size.z:0.00}) paint={(paint != null ? paint.name : "null")}";
             log.WriteLine(line); Debug.Log("AUTOSHOT " + line);
             var centre = root.transform.position + Vector3.up * 0.55f;
@@ -68,10 +72,10 @@ public partial class AutoShot {
                 yield return Frames(2);
                 CamAt(new Vector3(4.6f, 2.0f, 5.2f));    // front 3/4
                 yield return Frames(2);
-                yield return Shot(dir, $"car_{tags[ci - 8]}_sw{sw}_front", game, log, clock);
+                yield return Shot(dir, $"car_{tag}_sw{sw}_front", game, log, clock);
                 CamAt(new Vector3(4.6f, 2.4f, -5.2f));   // rear 3/4 (STO deck, GT3 wing/driver)
                 yield return Frames(2);
-                yield return Shot(dir, $"car_{tags[ci - 8]}_sw{sw}_rear", game, log, clock);
+                yield return Shot(dir, $"car_{tag}_sw{sw}_rear", game, log, clock);
             }
             if (ci == CarChoice.Gt3Index) {
                 // driver kept (lan): side view + cockpit view from the seat

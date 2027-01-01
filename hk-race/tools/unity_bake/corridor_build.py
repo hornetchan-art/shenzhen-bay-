@@ -5,8 +5,11 @@ Run in the folder holding the downloaded inputs (see README.md, "Corridor world"
   corridor_osm.json             OSM highways within 150 m of the route (Overpass, out geom)
   sz_osm.json                   OSM highways over lan's Shenzhen Bay city area
   sz_east_osm.json              OSM highways over Futian (22.495-22.575 N, 113.96-114.035 E)
-  sz_shekou_osm.json            OSM highways over Shekou / Sea World (south of lan's old bbox);
-                                read LAST so existing road indices (signs.bytes) do not move
+  sz_shekou_osm.json            OSM highways over Shekou / Sea World (south of lan's old bbox)
+  kl_roads_osm.json             OSM highways over Kowloon Peninsula (22.285-22.365N, 114.135-114.265E);
+                                new files read LAST so existing road indices (signs.bytes) do not move
+  kl_buildings_osm.json         OSM buildings over the same Kowloon bbox; appended after the
+                                existing building files so photo_buildings indices do not move
   dem_N22_00_E113_00.tif, dem_N22_00_E114_00.tif   Copernicus GLO-30 DEM tiles
   hk_dtm/Digital Terrain Model.tif                 LandsD 5 m DTM (CSDI), metres above HKPD
   hk_track.json                 our Peak Road track (hk-race/track.json, Hong Kong frame)
@@ -125,10 +128,12 @@ peak = hk_to_world(np.array(hk['points']))            # (n, 3) e, n, u
 peak_tree = cKDTree(peak[:, :2])
 
 # ---------------------------------------------------------------- roads (densified)
-ways = {}
-for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json', 'sz_shekou_osm.json'):   # route corridor, lan's city, Futian, Hong Kong Island, Shekou last (road indices)
+ways = {}; KL_ONLY = set()
+for f in ('corridor_osm.json', 'sz_osm.json', 'sz_east_osm.json', 'hki_roads_osm.json', 'sz_shekou_osm.json', 'kl_roads_osm.json'):   # route corridor, lan's city, Futian, Hong Kong Island, Shekou, Kowloon last (road indices)
     if not os.path.exists(f): continue
-    for w in json.load(open(f))['elements']: ways[w['id']] = w
+    for w in json.load(open(f))['elements']:
+        if f == 'kl_roads_osm.json' and w['id'] not in ways: KL_ONLY.add(w['id'])
+        ways[w['id']] = w
 CLASS = {'motorway': 0, 'trunk': 1, 'primary': 2, 'secondary': 3, 'tertiary': 4, 'unclassified': 5, 'residential': 5}
 def klass(hw): return CLASS.get(hw.replace('_link', ''), 5)
 def width_of(t):
@@ -174,7 +179,7 @@ for w in ways.values():
     # give them structure heights too, or they drop to the ground next to their bridge
     if layer >= 1 and not tu: br = True
     wdt, lanes, oneway = width_of(t)
-    road_list.append({'nodes': ids, 'bridge': br, 'tunnel': tu, 'layer': max(-8, min(8, layer)), 'w': wdt, 'lanes': lanes,
+    road_list.append({'nodes': ids, 'bridge': br, 'tunnel': tu, 'layer': max(-8, min(8, layer)), 'w': wdt, 'lanes': lanes, 'kl': w['id'] in KL_ONLY,
                       'oneway': oneway, 'class': klass(t.get('highway', '')), 'link': '_link' in t.get('highway', ''),
                       'name': t.get('name') or t.get('name:en') or ''})
 ll = np.array(node_ll); N = len(ll)
@@ -1104,7 +1109,14 @@ if bfiles:
     bways = {}
     for f_ in bfiles:
         for w in json.load(open(f_))['elements']: bways[w['id']] = w
-    for w in sorted(bways.values(), key=lambda w: w['id']):
+    border = sorted(bways.values(), key=lambda w: w['id']); n_existing_b = len(border)
+    if os.path.exists('kl_buildings_osm.json'):   # Kowloon appended: existing order = photo indices, must not move
+        knew = {}
+        for w in json.load(open('kl_buildings_osm.json'))['elements']:
+            if w['id'] not in bways: knew[w['id']] = w
+        border += sorted(knew.values(), key=lambda w: w['id'])
+        print('Kowloon buildings appended:', len(knew))
+    for bi_, w in enumerate(border):
         t = w.get('tags', {}); g = w.get('geometry')
         if not g or len(g) < 4 or t.get('building') in ('roof', 'no', 'construction'): continue
         llb = np.array([[p['lat'], p['lon']] for p in g])
@@ -1129,7 +1141,7 @@ if bfiles:
         hgt_ = float(np.clip(hgt_, 3.0, 320.0))
         bt = t.get('building', 'yes')
         kind = 1 if hgt_ < 14 else (2 if bt in ('industrial', 'warehouse', 'commercial', 'retail', 'office') else (3 if hgt_ > 90 and rngb.random() < 0.25 else 0))
-        out_b.append((xy.astype(np.float32), hgt_, kind))
+        out_b.append((xy.astype(np.float32), hgt_, kind, bi_ >= n_existing_b))   # 4th: Kowloon-appended
     # buildings a road runs through (podiums over roads, elevated walkways, OSM errors) are dropped:
     # the car would hit them while on the road
     def pip(poly, P):
@@ -1139,17 +1151,24 @@ if bfiles:
             ins ^= ((yi > y_) != (yj > y_)) & (x_ < (xj - xi) * (y_ - yi) / (yj - yi + 1e-12) + xi)
             j = i
         return ins
-    rs = []
-    for r in road_list:
-        if r['tunnel']: continue
-        q = XY[r['nodes']]
-        if q[:, 1].max() > 12500: continue
-        for a_, b_ in zip(q[:-1], q[1:]):
-            k = max(1, int(np.linalg.norm(b_ - a_) / 2.0))
-            rs.append(a_ + (b_ - a_) * np.linspace(0, 1, k + 1)[:-1, None])
-    rs = np.vstack(rs); rtree = cKDTree(rs)
+    # Existing buildings are only checked against pre-Kowloon roads: a new
+    # Kowloon road crossing one must not drop it, or every photo_buildings
+    # index after it shifts by one (seen in the first Kowloon bake).
+    def road_samples(kl_too):
+        rs = []
+        for r in road_list:
+            if r['tunnel'] or (r.get('kl') and not kl_too): continue
+            q = XY[r['nodes']]
+            if q[:, 1].max() > 12500: continue
+            for a_, b_ in zip(q[:-1], q[1:]):
+                k = max(1, int(np.linalg.norm(b_ - a_) / 2.0))
+                rs.append(a_ + (b_ - a_) * np.linspace(0, 1, k + 1)[:-1, None])
+        return np.vstack(rs)
+    rs_old = road_samples(False); rtree_old = cKDTree(rs_old)
+    rs_all = road_samples(True); rtree_all = cKDTree(rs_all)
     kept = []
-    for xy, hgt_, kind in out_b:
+    for xy, hgt_, kind, is_kl in out_b:
+        rs, rtree = (rs_all, rtree_all) if is_kl else (rs_old, rtree_old)
         c = xy.mean(0); rad = float(np.max(np.linalg.norm(xy - c, axis=1)))
         idx = rtree.query_ball_point(c, rad + 0.5)
         if idx and pip(xy, rs[idx]).any(): continue
