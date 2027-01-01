@@ -139,7 +139,7 @@ public class SmokeTest : MonoBehaviour {
             && CarChoice.Flying.Length == n;
         bool cars = true; string detail = "";
         int keepPaint = CarPaint.Index;
-        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex, CarChoice.SkyBlueIndex, CarChoice.SkyBlueCompIndex, CarChoice.SkyGtIndex, CarChoice.Ux500eIndex }) {
+        foreach (int ci in new[] { CarChoice.DeepBlueGt500kIndex, CarChoice.WhiteAngularIndex, CarChoice.SkyBlueIndex, CarChoice.SkyBlueCompIndex, CarChoice.SkyGtIndex, CarChoice.Ux500eIndex, CarChoice.MpvIndex }) {
             var prefab = Resources.Load<GameObject>(CarChoice.Models[ci]);
             if (prefab == null) { cars = false; detail += $" {ci}:no-model"; continue; }
             var inst = Object.Instantiate(prefab);
@@ -151,14 +151,14 @@ public class SmokeTest : MonoBehaviour {
                 : paint.color.r > 0.3f && paint.color.g < 0.2f);
             detail += $" {ci}:{CarChoice.Names[ci]} paint={(paint != null ? paint.name : "null")} recoloured={recoloured}";
             cars &= paint != null && recoloured;
-            if (ci == CarChoice.SkyBlueIndex) {
+            if (ci == CarChoice.SkyBlueIndex || ci == CarChoice.MpvIndex) {
                 // glass split into its own semi-transparent GlassTint material,
                 // never the paint material, so recolour cannot touch it
                 bool glass = false;
                 foreach (var r in inst.GetComponentsInChildren<Renderer>())
                     foreach (var m in r.sharedMaterials)
                         if (m != null && m.name == "GlassTint" && m != paint) glass = true;
-                detail += $" skyblueGlass={glass}";
+                detail += $" glass{ci}={glass}";
                 cars &= glass;
             }
             Object.Destroy(inst);

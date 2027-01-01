@@ -111,7 +111,7 @@ public class GameMenu : MonoBehaviour {
     // a short array here threw IndexOutOfRange in Garage() and hid the last car)
     internal static readonly string[] carInfo = {
         "电动超跑 · 4.68m", "描块GT · 4.85m", "硬派SUV · 4.74m", "GT跑车 · 4.85m", "飞行敞篷 · 4.72m", "电动超跑 · 4.97m", "RR摩托 · 1.75m", "赛车 · 4.97m",
-        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m", "GT跑车 · 4.70m", "超跑 · 4.85m", "描块超跑 · 4.85m", "拆件超跑 · 4.85m", "GT赛车 · 4.90m" };
+        "跑车 · 4.52m", "超跑 · 4.54m", "赛车 · 4.55m", "超跑 · 4.79m", "GT跑车 · 4.70m", "超跑 · 4.85m", "描块超跑 · 4.85m", "拆件超跑 · 4.85m", "GT赛车 · 4.90m", "MPV · 4.76m" };
     GarageShowroom showroom;
 
     int seenPickVersion;

@@ -7,19 +7,19 @@ using UnityEngine;
 // through a per-car paint mask (PeakRoad/CarPaintMask): swatch 0 keeps the baked paint,
 // the other swatches paint any colour inside the mask only.
 public static class CarChoice {
-    public static readonly string[] Names = { "极光绿跑", "skyGT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神", "深海蓝GT 500k", "白色棱角", "天蓝描块", "天蓝拆件", "UX500e" };
-    public static readonly string[] Models = { "bayspeed_car", "deepblue_gt_low_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "knight_moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "", "deepblue_gt_car", "white_angular_car", "skyblue_car", "skyblue_comp_car", "ux500e_car" };   // 女武神: bundled GLB, no FBX (lan: 不转)
-    public static readonly string[] Textures = { "bayspeed_car_tex", "deepblue_gt_low_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "knight_moto_tex", "", "", "huracan_ext_tex", "", "", "", "white_angular_tex", "skyblue_tex", "", "ux500e_tex" };
-    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "deepblue_gt_low_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask", "skyblue_paintmask", "", "" };
+    public static readonly string[] Names = { "极光绿跑", "skyGT", "水上SUV", "GT100k", "Roadster", "仰望U9X", "RR摩托", "U9X赛车", "911 Carrera 4S", "Huracán STO", "911 GT3 RS", "女武神", "深海蓝GT 500k", "白色棱角", "天蓝描块", "天蓝拆件", "UX500e", "湾速MPV" };
+    public static readonly string[] Models = { "bayspeed_car", "deepblue_gt_low_car", "u8_car", "gt100k_car", "roadster_car", "u9x", "knight_moto_car", "u9xrace_car", "carrera4s_car", "huracan_car", "gt3rs_car", "", "deepblue_gt_car", "white_angular_car", "skyblue_car", "skyblue_comp_car", "ux500e_car", "mpv_car" };   // 女武神: bundled GLB, no FBX (lan: 不转)
+    public static readonly string[] Textures = { "bayspeed_car_tex", "deepblue_gt_low_tex", "u8_car_tex", "gt100k_car_tex", "roadster_car_tex", "", "knight_moto_tex", "", "", "huracan_ext_tex", "", "", "", "white_angular_tex", "skyblue_tex", "", "ux500e_tex", "mpv_car_tex" };
+    public static readonly string[] PaintMasks = { "bayspeed_car_paintmask", "deepblue_gt_low_paintmask", "u8_car_paintmask", "gt100k_car_paintmask", "roadster_car_paintmask", "", "", "", "", "huracan_paintmask", "", "valkyrie_paintmask", "", "white_angular_paintmask", "skyblue_paintmask", "", "", "mpv_car_paintmask" };
     // mean luminance of each car's baked paint in its texture (mask-weighted, measured
     // offline): the shader scales the chosen colour by texel luminance over this, so
     // the baked shading survives the recolour
-    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.745f, 0.135f, 0.784f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f, 0.09f };
+    public static readonly float[] PaintLum = { 0.40f, 0.150f, 0.745f, 0.135f, 0.784f, 0.22f, 0.683f, 0.90f, 0f, 0.428f, 0f, 0.137f, 0f, 0.823f, 0.60f, 0f, 0.09f, 0.146f };
     // index 2 (amphibious SUV, fix184 28k low model): original proportions
     // 5.28 long / 2.449 wide / 2.040 high, uniformly scaled to 2.20 m wide
     // (x0.8983) instead of fix189b's X-only squeeze to 2.02 - so 4.743 long,
     // 1.833 high; the FBX vertices carry the same scale
-    public static readonly float[] Lengths = { 4.68f, 4.85f, 4.743f, 4.85f, 4.52f, 4.97f, 1.75f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f, 4.85f, 4.85f, 4.90f };   // metres
+    public static readonly float[] Lengths = { 4.68f, 4.85f, 4.743f, 4.85f, 4.52f, 4.97f, 1.75f, 4.97f, 4.52f, 4.54f, 4.55f, 4.79f, 4.70f, 4.85f, 4.85f, 4.85f, 4.90f, 4.763f };   // metres
     // swatch shown next to each name in the menu (the baked-in paint colour)
     public static readonly Color[] Swatches = {
         new Color(0.62f, 0.85f, 0.08f),   // acid green
@@ -39,12 +39,13 @@ public static class CarChoice {
         new Color(0.64f, 0.80f, 0.91f),   // skyblue traced-UV solid-colour atlas, semi-transparent glass
         new Color(0.64f, 0.80f, 0.92f),   // skyblue components version (Hunyuan component split, material colour)
         new Color(0.03f, 0.03f, 0.035f),  // UX500e black GT (Hunyuan 25k quad + semantic UV, original texture, dark glass)
+        new Color(0.02f, 0.20f, 0.48f),   // 湾速MPV deep blue (Hunyuan 2M low 28k, B badge, front side glass panes added offline - both front windows were holes)
     };
     // the SUV floats: in water it drives at up to 100 km/h instead of stopping at the shore
-    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false };
+    public static readonly bool[] Amphibious = { false, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false };
     public static bool AmphibiousSelected => !UseImported && Amphibious[Index];   // imported cars never float
     // the Roadster flies: past 100 km/h it gradually lifts, up to 100 m (PeakRoadGame)
-    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, false };
+    public static readonly bool[] Flying = { false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false };
     public static bool FlyingSelected => !UseImported && Flying[Index];   // only the Roadster flies, imported cars never do
 
     // Assign materials by the FBX material names: the body ("Material_0") gets the
@@ -78,6 +79,7 @@ public static class CarChoice {
     public const int SkyBlueIndex = 14;
     public const int SkyBlueCompIndex = 15;
     public const int Ux500eIndex = 16;   // black GT: solid PaintBody slot + original texture on trim + dark glass + fitted windshield panel
+    public const int MpvIndex = 17;   // 湾速MPV: Hunyuan 2M low model, equal-proportion width 2.20m (4.763 long / 1.686 high), front side glass + liner added offline (read/tools/mpv_build.py)
     public const int SkyGtIndex = 1;   // skyGT: deep blue GT traced version (topology-UV island trace-fill atlas, glass faces split to GlassTint); replaces the original deep blue GT (lan 2026-12-24, render confirmed before packaging)
     // Rolling wheels (lan 2026-12-27): wheel faces split offline into
     // wheelspin_f_*/wheelspin_r_* submeshes (build_wheelspin.py); their
@@ -102,6 +104,7 @@ public static class CarChoice {
         (1.379f, 1.474f, 0.349f),   // 14 skyblue traced
         (1.377f, 1.465f, 0.361f),   // 15 skyblue components
         (1.453f, 1.434f, 0.375f),   // 16 UX500e
+        (1.495f, 1.339f, 0.319f),   // 17 湾速MPV (geometry baked to real cm, width 220)
     };
     // wheel-spin materials on an instance (player/rival update _WheelAngle)
     public static System.Collections.Generic.List<Material> WheelMaterials(GameObject inst) {
@@ -168,7 +171,7 @@ public static class CarChoice {
         Material For(string name) {
             if (cache.TryGetValue(name, out var m)) return m;
             string n = name.ToLowerInvariant();
-            if (n.Contains("glass") && (ci == SkyGtIndex || ci == SkyBlueIndex || ci == Ux500eIndex || ci == 2)) {
+            if (n.Contains("glass") && (ci == SkyGtIndex || ci == SkyBlueIndex || ci == Ux500eIndex || ci == MpvIndex || ci == 2)) {
                 // lan: 深色半透明玻璃, 后面一样的玻璃 - glass faces in
                 // their own GlassTint slot, one material for front, side
                 // and rear glass on both cars (skyGT traced glass split;
