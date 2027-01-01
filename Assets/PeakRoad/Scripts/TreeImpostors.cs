@@ -230,7 +230,10 @@ public class TreeImpostors : MonoBehaviour {
         float r = DrawRadius * Urp.DetailScale + cell * 0.71f;   // nearer on the frame guard's lower rungs
         int sc = 0, st = 0;
         foreach (var c in chunks) {
-            bool on = (c.c - p).sqrMagnitude < r * r; if (c.go.activeSelf != on) c.go.SetActive(on);
+            // night20 flicker: 90 m hysteresis like the buildings - a chunk sitting on the
+            // radius boundary (or DetailScale stepping with the guard) toggled every 0.5 s
+            float rr = c.go.activeSelf ? r + 90f : r;
+            bool on = (c.c - p).sqrMagnitude < rr * rr; if (c.go.activeSelf != on) c.go.SetActive(on);
             if (on) { sc++; st += c.n; }
         }
         ShownChunks = sc; ShownTrees = st;

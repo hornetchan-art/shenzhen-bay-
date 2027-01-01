@@ -80,6 +80,7 @@ static void PR_SaveSession(SPTSession *session) {
                                                           error:&error];
     if (data) {
         [NSUserDefaults.standardUserDefaults setObject:data forKey:PRSpotifySessionKey];
+        [NSUserDefaults.standardUserDefaults synchronize];   // night20: survive a kill right after authorizing
     } else {
         NSLog(@"Spotify session archive failed: %@", error);
     }
@@ -154,12 +155,11 @@ static void PR_ConnectOrAuthorize(void) {
         }
         return;
     }
-    NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:PRSpotifyUrlTokenKey];
-    if (saved.length > 0 && !g_triedAuth) {
-        g_remote.connectionParameters.accessToken = saved;
-        [g_remote connect];   // on failure the delegate wakes / authorizes once
-        return;
-    }
+    // night20 re-authorize loop: a bare authorizeAndPlayURI token (1 h, no refresh)
+    // used to pre-empt the PKCE authorize here, fail, wake-jump, save another bare
+    // token and repeat every launch - the renewable session was never created.
+    // No refresh session -> PKCE authorize once; the bare token is dropped.
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:PRSpotifyUrlTokenKey];
     PR_AuthorizeOnce();
 }
 
@@ -192,6 +192,7 @@ static void PR_AuthorizeOnce(void) {
         PR_ConnectOrAuthorize();
         return;
     }
+    if (g_sessionManager.session.refreshToken.length == 0) { PR_AuthorizeOnce(); return; }
     if (g_triedAuth) { g_pending = 0; return; }
     g_triedAuth = YES;
     [g_remote authorizeAndPlayURI:@"" completionHandler:^(BOOL success) {
@@ -217,7 +218,7 @@ static void PR_AuthorizeOnce(void) {
     g_renewing = NO;
     PR_SaveSession(session);
     g_remote.connectionParameters.accessToken = session.accessToken;
-    if (g_pending != 0 && !g_remote.isConnected) [g_remote connect];
+    if (!g_remote.isConnected) [g_remote connect];   // night20: pre-connect renewals connect too
 }
 - (void)sessionManager:(SPTSessionManager *)manager
       didFailWithError:(NSError *)error {
@@ -297,12 +298,6 @@ extern "C" void PR_SpotifyConnectIfAuthorized(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         PR_EnsureRemote();
         if (!g_remote || g_remote.isConnected) return;
-        NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:PRSpotifyUrlTokenKey];
-        if (saved.length > 0 && !PR_SessionFresh() && g_sessionManager.session.refreshToken.length == 0) {
-            g_remote.connectionParameters.accessToken = saved;
-            [g_remote connect];
-            return;
-        }
         if (PR_SessionFresh()) {
             g_remote.connectionParameters.accessToken =
                 g_sessionManager.session.accessToken;
@@ -318,9 +313,12 @@ extern "C" void PR_SpotifyConnectIfAuthorized(void) {
 extern "C" int PR_SpotifyToggle(void) { return PR_SpotifyAction(1); }
 extern "C" int PR_SpotifyNext(void) { return PR_SpotifyAction(2); }
 
-// 2 connected, 1 configured, 0 no Client ID, -3 Spotify not installed
+// 2 connected, 3 authorized (stored session, tap connects silently - no
+// re-authorize), 1 configured only, 0 no Client ID, -3 not installed
 extern "C" int PR_SpotifyStatus(void) {
     if (g_clientId.length == 0) return 0;
     if (!PR_SpotifyInstalled()) return -3;
-    return g_remote.isConnected ? 2 : 1;
+    if (g_remote.isConnected) return 2;
+    PR_EnsureRemote();
+    return g_sessionManager.session.refreshToken.length > 0 ? 3 : 1;
 }

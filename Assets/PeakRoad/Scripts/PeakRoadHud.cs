@@ -867,7 +867,7 @@ public partial class PeakRoadGame {
 
     // ------------------------------------------------------------ loading screen
     void LoadingScreen() {
-        Hud.Dim(new Color(0.02f, 0.025f, 0.035f, 0.8f));
+        Hud.Dim(new Color(0.02f, 0.025f, 0.035f, 1f));   // night20: opaque - the half-built scene (trees popping in at 22/24) flickered through the 0.8 dim
         float cx = Hud.W / 2f, y = Hud.H * 0.44f;
         Hud.Text(cx, y, map.Title, Hud.Cjk, 22f, Hud.Label, 0);
         float f = Mathf.Clamp01(Mathf.Min(loadingIndex, loadingTotal) / (float)Mathf.Max(1, loadingTotal));
