@@ -170,7 +170,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 (x, z) => world.LocalGround(world.ShenzhenRoot, x, z), szCity)); yield return null;
             Stage("地下车库", world.BuildGarage); yield return null;
             Stage("山顶道", BuildCorridorPeakRoad); yield return null;
-            Stage("香港楼宇", world.LoadBuildings); yield return null;
+            Stage("香港楼宇", world.LoadBuildings); System.GC.Collect(); yield return null;   // night21: kits/gunzip garbage out before trees/signs allocate
             Stage("行道树", PlantCorridorTrees); yield return null;
             Stage("山林", () => forestTrees = world.LoadForest(p => InSign(p, 1), p => {
                 var l3 = world.WorldToShenzhen.MultiplyPoint3x4(new Vector3(p.x, 0, p.y));
@@ -181,7 +181,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             })); yield return null;
             Stage("路灯", () => world.BuildLamps(p => LampBlocked(p) || InSign(p, 2))); yield return null;
             Stage("护栏", () => world.Rails.LoadWBeams()); yield return null;
-            Stage("路牌", BuildSigns); yield return null;
+            Stage("路牌", BuildSigns); System.GC.Collect(); yield return null;
             Stage("牌坊凉亭", BuildChineseLandmarks); yield return null;
             Stage("红绿灯", BuildTrafficLights); yield return null;
         } else if (map.ShenzhenCity) { Stage("深圳城市", BuildShenzhenScenery); yield return null; }

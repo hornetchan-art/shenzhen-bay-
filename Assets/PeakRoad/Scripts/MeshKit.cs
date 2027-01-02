@@ -13,20 +13,26 @@ public class MeshKit {
     bool hasColors, hasUv1, hasUv2;
     public int VertexCount => v.Count;
 
-    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); col.Add(new Color32(255, 255, 255, 255)); uv1.Add(Vector2.zero); uv2.Add(Vector2.zero); return v.Count - 1; }
-    public int Vertex(Vector3 p, Vector2 u, Color32 c) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(Vector2.zero); uv2.Add(Vector2.zero); hasColors = true; return v.Count - 1; }
+    // uv1/uv2 are lazy (night21 loading peak): most kits never use them, but every
+    // vertex used to append both - 16 B/vertex of pure waste, ~87 MB across the
+    // 5.4M building verts held in kits during LoadBuildings. Backfill zeros only
+    // when a channel is first used.
+    void EnsureUv1() { if (!hasUv1) { hasUv1 = true; while (uv1.Count < v.Count) uv1.Add(Vector2.zero); } }
+    void EnsureUv2() { if (!hasUv2) { hasUv2 = true; while (uv2.Count < v.Count) uv2.Add(Vector2.zero); } }
+    public int Vertex(Vector3 p, Vector2 u = default) { v.Add(p); uv.Add(u); col.Add(new Color32(255, 255, 255, 255)); if (hasUv1) uv1.Add(Vector2.zero); if (hasUv2) uv2.Add(Vector2.zero); return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u, Color32 c) { v.Add(p); uv.Add(u); col.Add(c); if (hasUv1) uv1.Add(Vector2.zero); if (hasUv2) uv2.Add(Vector2.zero); hasColors = true; return v.Count - 1; }
     // with a second UV channel (e.g. the building centre for the near/far building shaders)
-    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(u1); uv2.Add(Vector2.zero); hasColors = hasUv1 = true; return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1) { v.Add(p); uv.Add(u); col.Add(c); EnsureUv1(); uv1.Add(u1); if (hasUv2) uv2.Add(Vector2.zero); hasColors = true; return v.Count - 1; }
     // and a third (the facade texture array slice of PeakRoad/Facade)
-    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1, Vector2 u2) { v.Add(p); uv.Add(u); col.Add(c); uv1.Add(u1); uv2.Add(u2); hasColors = hasUv1 = hasUv2 = true; return v.Count - 1; }
+    public int Vertex(Vector3 p, Vector2 u, Color32 c, Vector2 u1, Vector2 u2) { v.Add(p); uv.Add(u); col.Add(c); EnsureUv1(); uv1.Add(u1); EnsureUv2(); uv2.Add(u2); hasColors = true; return v.Count - 1; }
     // the third UV of every vertex added since `from`
-    public void SetUv2From(int from, Vector2 u2) { for (int i = from; i < uv2.Count; i++) uv2[i] = u2; hasUv2 = true; }
+    public void SetUv2From(int from, Vector2 u2) { EnsureUv2(); for (int i = from; i < uv2.Count; i++) uv2[i] = u2; }
     // the first UV of every vertex added since `from`, from its position (x, z) / size
     public void SetUvFromXZ(int from, float size) { for (int i = from; i < uv.Count; i++) uv[i] = new Vector2(v[i].x / size, v[i].z / size); }
     // the colour of every vertex added since `from`
     public void SetColorFrom(int from, Color32 c) { for (int i = from; i < col.Count; i++) col[i] = c; hasColors = true; }
     // the second UV of every vertex added since `from`
-    public void SetUv1From(int from, Vector2 u1) { for (int i = from; i < uv1.Count; i++) uv1[i] = u1; hasUv1 = true; }
+    public void SetUv1From(int from, Vector2 u1) { EnsureUv1(); for (int i = from; i < uv1.Count; i++) uv1[i] = u1; }
     public void Tri(int a, int b, int c) { t.Add(a); t.Add(b); t.Add(c); }
     // a = bottom-left, b = bottom-right, c = top-left, d = top-right; faces Cross(b - a, c - a)
     public void Quad(int a, int b, int c, int d) { Tri(a, b, c); Tri(b, d, c); }
