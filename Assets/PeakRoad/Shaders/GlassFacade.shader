@@ -42,7 +42,8 @@ Shader "PeakRoad/GlassFacade" {
             half _TintFromColour, _Reflectance;
             float _Panel, _Floor, _Mullion, _Spandrel, _Wobble, _Cull, _Near, _Band, _Fade, _ZUp;
         CBUFFER_END
-        float _PR_PhotoFar;
+        float _PR_Night;   // landmark curtain walls light up at night
+        HLSLINCLUDE
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 centre : TEXCOORD1; half4 color : COLOR; };
 
         // as PeakRoad/BuildingNear: how far the building is into its photomesh range (1: collapsed)
@@ -151,6 +152,14 @@ Shader "PeakRoad/GlassFacade" {
                 half3 n = normalize(TransformObjectToWorldNormal(lerp(nPanel, nOS, frame)));
                 half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 half3 c = PR_Reflective(albedo, f0, gloss, n, v, i.positionWS, 0.45, false);
+                // night (lan 2027-01-02: 地标建筑夜间发光): ~28% of the
+                // vision panels lit warm, per-panel brightness, fading to
+                // the average glow when panels go sub-pixel; frame/spandrel
+                // keep a faint floodlit wash so the tower reads whole
+                half lit = step(r.w, 0.28) * (0.55 + 0.7 * r.z);
+                half glow = lerp(0.28 * 0.9, lit, detail);
+                c += half3(1.0, 0.78, 0.50) * vision * glow * 0.85 * _PR_Night;
+                c += tint * (frame + spandrel) * 0.10 * _PR_Night;
                 return half4(MixFog(c, i.fog), 1);
             }
             ENDHLSL

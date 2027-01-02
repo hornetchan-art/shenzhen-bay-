@@ -77,6 +77,46 @@ public partial class PeakRoadGame {
         if (headlightPool != null) headlightPool.enabled = night;
     }
 
+    // Landmark towers glow at night (lan 2027-01-02: 地标建筑夜间发光):
+    // their URP Lit materials (IFC/Henderson inner/BOC/Ping An/C tower
+    // textured, ICC/HKCEC/Elements frame+stone plain) get emission --
+    // textured slots emit their own facade texture warm (lit windows /
+    // floodlight), plain slots emit their colour at half strength. The
+    // curtain-wall liner and glass shells glow in their shaders via
+    // _PR_Night. Collected fresh on every lighting change so a landmark
+    // rebuild (VerifyLandmarks) is covered; _EMISSION variant survives
+    // stripping via the LampHead template (see Urp.LitNormal note).
+    void UpdateLandmarkGlow(bool night) {
+        var seen = new System.Collections.Generic.HashSet<Material>();
+        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements",
+                                   "HKCEC", "TheHenderson", "PingAnFinanceCentre", "CTower" }) {
+            var go = GameObject.Find(nm);
+            if (go == null) continue;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) {
+                foreach (var m in r.sharedMaterials) {
+                    if (m == null || !seen.Add(m)) continue;
+                    if (!m.HasProperty("_EmissionColor")) continue;
+                    if (!night) {
+                        m.SetColor("_EmissionColor", Color.black);
+                        m.DisableKeyword("_EMISSION");
+                        continue;
+                    }
+                    var tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null;
+                    if (tex != null) {
+                        m.SetTexture("_EmissionMap", tex);
+                        m.SetColor("_EmissionColor", new Color(1f, 0.85f, 0.62f) * 0.55f);
+                    } else {
+                        m.SetTexture("_EmissionMap", null);
+                        var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
+                        m.SetColor("_EmissionColor",
+                            new Color(c.r, c.g, c.b) * 0.45f + new Color(0.10f, 0.07f, 0.03f));
+                    }
+                    m.EnableKeyword("_EMISSION");
+                }
+            }
+        }
+    }
+
     void ApplyLighting() {
         int mode = LightMode;
         bool dusk = mode == 1, night = mode == 2;
@@ -128,6 +168,7 @@ public partial class PeakRoadGame {
         }
         lampHeadRenderers.RemoveAll(r => r == null);
         foreach (var r in lampHeadRenderers) r.sharedMaterial = night ? lampHeadOnMat : lampHeadOffMat;
+        UpdateLandmarkGlow(night);
         UpdateHeadlights(night);
         Debug.Log($"Lighting: mode={mode}");
     }

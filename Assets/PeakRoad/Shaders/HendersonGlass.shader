@@ -26,6 +26,7 @@ Shader "PeakRoad/HendersonGlass" {
                 half4 _BaseColor;
                 half _Smoothness;
             CBUFFER_END
+            float _PR_Night;
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half fog : TEXCOORD2; };
             Varyings vert(Attributes v) {
@@ -50,6 +51,9 @@ Shader "PeakRoad/HendersonGlass" {
                 half spec = pow(saturate(dot(n, h)), 400) * 6;
                 half3 col = _BaseColor.rgb * a * (SampleSH(n) + light.color * saturate(dot(n, light.direction)))
                           + refl * (0.02 + 0.33 * fresnel) + light.color * spec * 0.4;
+                // night: faint blue-white wash on the shell so the tower
+                // silhouette glows over the lit inner model
+                col += half3(0.45, 0.60, 0.85) * (0.03 + 0.10 * fresnel) * _PR_Night;
                 return half4(MixFog(col, i.fog), a);
             }
             ENDHLSL
