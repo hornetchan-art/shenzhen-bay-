@@ -72,6 +72,7 @@ Shader "PeakRoad/CarPaintMask" {
             nrm.z = nd.x * sn + nd.y * cs;
             if (zUp) { pos = float3(pos.x, pos.z, -pos.y); nrm = float3(nrm.x, nrm.z, -nrm.y); }
         }
+        float _PR_Night;   // 1 at night: head/tail lamps lit (lan 2027-01-02)
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_PaintMask); SAMPLER(sampler_PaintMask);
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
@@ -85,12 +86,17 @@ Shader "PeakRoad/CarPaintMask" {
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
-            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half fog : TEXCOORD2; float2 uv : TEXCOORD3; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half fog : TEXCOORD2; float2 uv : TEXCOORD3; float3 localM : TEXCOORD4; };
             Varyings vert(Attributes v) {
                 Varyings o;
                 float3 pos = v.positionOS.xyz; float3 nrm = v.normalOS;
+                // car-frame position in metres (front +z) for the night
+                // lamp zones; taken before the wheel rotation
+                float3 lp = pos / max(_UnitScale, 0.001);
+                o.localM = _ZUp > 0.5 ? float3(lp.x, -lp.z, lp.y) : lp;
                 RotateWheel(pos, nrm);
                 VertexPositionInputs p = GetVertexPositionInputs(pos);
                 o.positionCS = p.positionCS; o.positionWS = p.positionWS;
@@ -154,6 +160,27 @@ Shader "PeakRoad/CarPaintMask" {
                 s.alpha = 1;
                 s.clearCoatMask = _ClearCoatMask * lerp(0.35h, 1.0h, max(mask, accentMask));
                 s.clearCoatSmoothness = _ClearCoatSmoothness;
+                // night lamps (lan 2027-01-02: 车头车尾灯夜间行驶亮灯):
+                // the lamps are baked into the texture with no slot of
+                // their own, so light them by place + colour: front
+                // corners bright near-neutral texels = head lamp/DRL,
+                // rear corners saturated red = tail lamp. The paint mask
+                // gates it (white/red paint never glows), wheels are out,
+                // the centre (plate/grille) is out. _UnitScale/_ZUp are
+                // set on the body material by CarChoice/Traffic.
+                if (_PR_Night > 0.01 && _WheelPart < 0.5) {
+                    float3 lp = i.localM;
+                    half side = smoothstep(0.32h, 0.48h, (half)abs(lp.x));
+                    half hgt = smoothstep(0.30h, 0.45h, (half)lp.y) * (1.0h - smoothstep(1.05h, 1.25h, (half)lp.y));
+                    half notPaint = 1.0h - saturate(maskTex) * (1.0h - saturate(_AutoMask));
+                    half headZone = smoothstep(1.45h, 1.75h, (half)lp.z) * side * hgt * notPaint;
+                    half tailZone = smoothstep(1.45h, 1.75h, (half)-lp.z) * side * hgt * notPaint;
+                    half headTex = smoothstep(0.28h, 0.55h, lum0) * (1.0h - smoothstep(0.30h, 0.50h, sat));
+                    half tailTex = smoothstep(0.18h, 0.35h, tex.r)
+                                 * smoothstep(1.6h, 2.4h, tex.r / max(max(tex.g, tex.b), 0.001h));
+                    s.emission = half3(1.0h, 0.92h, 0.78h) * headZone * headTex * 2.4h * _PR_Night
+                               + half3(1.0h, 0.05h, 0.06h) * tailZone * tailTex * 1.8h * _PR_Night;
+                }
                 half4 c = UniversalFragmentPBR(inputData, s);
                 return half4(MixFog(c.rgb, i.fog), 1);
             }

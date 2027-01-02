@@ -159,6 +159,18 @@ public static class CarChoice {
         m.SetFloat("_UnitScale", unit);
         return m;
     }
+    // night lamp zones in CarPaintMask work in car-frame metres, so the
+    // body material needs the same unit/z-up the wheel materials get
+    static void SetLampFrame(Material m, GameObject inst, int ci) {
+        if (m == null || inst == null) return;
+        var mf = inst.GetComponentInChildren<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null) return;
+        var size = mf.sharedMesh.bounds.size;
+        bool zUp = size.y > size.z * 1.5f;
+        float ratio = (zUp ? size.y : size.z) / Lengths[ci];
+        m.SetFloat("_UnitScale", ratio > 10f ? 100f : ratio < 0.1f ? 0.01f : 1f);
+        m.SetFloat("_ZUp", zUp ? 1f : 0f);
+    }
     public static Material ApplyMaterials(GameObject inst, int ci) {
         if (ci == Ux500eIndex) return ApplyUx500eMaterials(inst);
         if (ci == U9xIndex) return ApplyU9xMaterials(inst);
@@ -167,6 +179,7 @@ public static class CarChoice {
         var tex = Resources.Load<Texture2D>(Textures[ci]);
         var mask = Resources.Load<Texture2D>(PaintMasks[ci]);
         var mat = Urp.CarPaintMask(tex, mask, PaintLum[ci]);
+        SetLampFrame(mat, inst, ci);
         var cache = new System.Collections.Generic.Dictionary<string, Material>();
         Material For(string name) {
             if (cache.TryGetValue(name, out var m)) return m;
@@ -336,7 +349,13 @@ public static class CarChoice {
                 if (ms[i] == null) continue;
                 string n = ms[i].name.ToLowerInvariant();
                 if (n.Contains("paint") || n.Contains("glass")) continue;
-                if (n.Contains("light")) { Urp.SetSurface(ms[i], 0f, 0.9f); changed = true; continue; }
+                if (n.Contains("light")) {   // lamp slot: lit at night (lan 2027-01-02)
+                    Urp.SetSurface(ms[i], 0f, 0.9f);
+                    var lc = ms[i].color; float lm = Mathf.Max(lc.r, Mathf.Max(lc.g, lc.b));
+                    if (lm > 0.01f) ms[i].SetColor("_EmissionColor", new Color(lc.r / lm, lc.g / lm, lc.b / lm) * 1.6f);
+                    ms[i].EnableKeyword("_EMISSION");
+                    changed = true; continue;
+                }
                 ms[i].color = new Color(0.03f, 0.03f, 0.035f);
                 Urp.SetSurface(ms[i], 0.1f, n.Contains("carbon") ? 0.6f : 0.4f);
                 changed = true;
@@ -425,6 +444,7 @@ public static class CarChoice {
             }
             r.sharedMaterials = ms;
         }
+        SetLampFrame(paintMat, inst, ci);   // Huracán paintmask_ext night lamps
         if (paintMat != null) CarPaint.Apply(new System.Collections.Generic.List<Material> { paintMat });
         return paintMat;
     }

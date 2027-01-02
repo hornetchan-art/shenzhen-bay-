@@ -4,7 +4,10 @@
 // radial falloff in uv, on at night only via the _PR_Night global.
 // Fake light: no per-lamp Unity lights, one extra instanced draw.
 Shader "PeakRoad/LampPool" {
-    Properties { }
+    Properties {
+        _PoolColor ("Pool colour", Color) = (1.0, 0.72, 0.42, 1)
+        _PoolStrength ("Pool strength", Float) = 0.34
+    }
     SubShader {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent-10" "RenderPipeline" = "UniversalPipeline" "IgnoreProjector" = "True" }
         Pass {
@@ -21,6 +24,7 @@ Shader "PeakRoad/LampPool" {
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "PeakRoadURP.hlsl"
             float _PR_Night;
+            half4 _PoolColor; half _PoolStrength;
             struct Attributes {
                 float4 positionOS : POSITION; float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -38,7 +42,7 @@ Shader "PeakRoad/LampPool" {
                 float r = length(i.uv * 2.0 - 1.0);
                 float fall = saturate(1.0 - r);
                 fall *= fall;
-                half3 col = half3(1.0, 0.72, 0.42) * fall * 0.34 * _PR_Night;
+                half3 col = _PoolColor.rgb * fall * _PoolStrength * _PR_Night;
                 return half4(MixFog(col, i.fog), 1.0);
             }
             ENDHLSL

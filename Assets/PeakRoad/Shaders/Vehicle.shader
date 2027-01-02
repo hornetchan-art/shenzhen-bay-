@@ -16,6 +16,7 @@ Shader "PeakRoad/Vehicle" {
             half _ClearCoatSmoothness;
         CBUFFER_END
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float4 surface : TEXCOORD0; };
+        float _PR_Night;   // 1 at night: head/tail lamps lit (lan 2027-01-02)
         ENDHLSL
 
         Pass {
@@ -26,6 +27,7 @@ Shader "PeakRoad/Vehicle" {
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             struct Varyings {
@@ -59,7 +61,15 @@ Shader "PeakRoad/Vehicle" {
                 s.albedo = i.color.rgb;
                 s.smoothness = i.surface.x;
                 s.metallic = i.surface.y;
-                s.emission = i.color.rgb * max(i.surface.z, 0);
+                half emit = max(i.surface.z, 0);
+                // night lamps (lan 2027-01-02: 车头车尾灯夜间行驶亮灯):
+                // the daytime emission (head 0.8 / tail 0.35) is under the
+                // night bloom threshold, and the tail colour is dark red,
+                // so at night add the lamp colour normalised to full
+                // strength - white head lamps ~2.1, red tail ~0.9, taxi
+                // sign and LED display lit too. Same draw, no new lights.
+                half3 lampCol = i.color.rgb / max(max(i.color.r, i.color.g), max(i.color.b, 0.001h));
+                s.emission = i.color.rgb * emit + lampCol * min(emit * 2.6h, 2.2h) * _PR_Night;
                 if (i.surface.z < -0.5) {
                     // glass marker (VehicleModels P.Glass): Traffic splits
                     // these tris to the alpha-0.5 E6Glass material, so this

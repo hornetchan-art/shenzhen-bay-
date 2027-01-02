@@ -47,6 +47,7 @@ Shader "PeakRoad/E6Taxi" {
             half4 _PaintColor;
             half _PaintAmount;
         CBUFFER_END
+        float _PR_Night;   // 1 at night: head/tail lamps lit (lan 2027-01-02)
         struct Attributes {
             float4 positionOS : POSITION; float3 normalOS : NORMAL;
             float2 uv : TEXCOORD0;
@@ -93,15 +94,17 @@ Shader "PeakRoad/E6Taxi" {
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             struct Varyings {
                 float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1;
-                float2 uv : TEXCOORD2; half fog : TEXCOORD3;
+                float2 uv : TEXCOORD2; half fog : TEXCOORD3; float3 localM : TEXCOORD4;
             };
             Varyings vert(Attributes v) {
                 Varyings o;
                 float3 pos = v.positionOS.xyz; float3 nrm = v.normalOS;
+                o.localM = pos / max(_UnitScale, 0.001);   // car frame metres, front +z (night lamp zones)
                 RotateWheel(pos, nrm);
                 VertexPositionInputs p = GetVertexPositionInputs(pos);
                 o.positionCS = p.positionCS; o.positionWS = p.positionWS;
@@ -127,6 +130,7 @@ Shader "PeakRoad/E6Taxi" {
                 SurfaceData s = (SurfaceData)0;
                 half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
                 s.albedo = texel.rgb;
+                half paintMask = _Part < 0.5 ? SAMPLE_TEXTURE2D(_PaintMask, sampler_PaintMask, i.uv).r : 0;
                 if (_PaintAmount > 0.001h && _Part < 0.5) {
                     // HK taxi solid-colour paint (lan 2026-12-29: pure
                     // colour texture so recolouring is easy): hk_taxi_tex
@@ -142,8 +146,7 @@ Shader "PeakRoad/E6Taxi" {
                     // the old hue-hunt multiplied paint by up to 1.3 and
                     // the green read mint (lan 2026-12-29). The e6 has no
                     // mask texture (black default) and its amount stays 0.
-                    half mask = SAMPLE_TEXTURE2D(_PaintMask, sampler_PaintMask, i.uv).r;
-                    s.albedo = lerp(texel.rgb, _PaintColor.rgb, mask * _PaintAmount);
+                    s.albedo = lerp(texel.rgb, _PaintColor.rgb, paintMask * _PaintAmount);
                 }
                 s.smoothness = _Part > 0.5 ? 0.45 : 0.62;
                 s.metallic = 0.05;
@@ -162,6 +165,27 @@ Shader "PeakRoad/E6Taxi" {
                 s.occlusion = 1;
                 s.alpha = 1;
                 s.clearCoatSmoothness = _ClearCoatSmoothness;
+                // night lamps (lan 2027-01-02): same place+colour rule as
+                // CarPaintMask - front corners bright neutral = head lamp,
+                // rear corners saturated red = tail lamp, paint mask gates
+                // the HK taxi's red/green livery, roof sign/stripe height
+                // and the centre plate are outside the zones. e6 has no
+                // mask (black) but its blue paint / white roof fail the
+                // colour+height tests.
+                if (_PR_Night > 0.01 && _Part < 0.5) {
+                    float3 lp = i.localM;
+                    half side = smoothstep(0.32h, 0.48h, (half)abs(lp.x));
+                    half hgt = smoothstep(0.30h, 0.45h, (half)lp.y) * (1.0h - smoothstep(1.05h, 1.25h, (half)lp.y));
+                    half notPaint = 1.0h - saturate(paintMask);
+                    half mx = max(texel.r, max(texel.g, texel.b)), mn = min(texel.r, min(texel.g, texel.b));
+                    half sat = (mx - mn) / max(mx, 0.001h);
+                    half lum = dot(texel.rgb, half3(0.3333h, 0.3333h, 0.3333h));
+                    half headTex = smoothstep(0.28h, 0.55h, lum) * (1.0h - smoothstep(0.30h, 0.50h, sat));
+                    half tailTex = smoothstep(0.18h, 0.35h, texel.r)
+                                 * smoothstep(1.6h, 2.4h, texel.r / max(max(texel.g, texel.b), 0.001h));
+                    s.emission = half3(1.0h, 0.92h, 0.78h) * smoothstep(1.55h, 1.85h, (half)lp.z) * side * hgt * notPaint * headTex * 2.4h * _PR_Night
+                               + half3(1.0h, 0.05h, 0.06h) * smoothstep(1.55h, 1.85h, (half)-lp.z) * side * hgt * notPaint * tailTex * 1.8h * _PR_Night;
+                }
                 half4 c = UniversalFragmentPBR(inputData, s);
                 return half4(MixFog(c.rgb, i.fog), 1);
             }

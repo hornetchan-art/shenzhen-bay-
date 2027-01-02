@@ -91,6 +91,8 @@ public class SmokeTest : MonoBehaviour {
                         ok &= hkOk;
                         Debug.Log("SMOKE corridor " + traffic.ProbeMpv(out bool mpvOk));
                         ok &= mpvOk;
+                        Debug.Log("SMOKE corridor " + traffic.ProbeNightLights(out bool nightOk));
+                        ok &= nightOk;
                     }
                     Debug.Log($"SMOKE corridor approach aprons {game.WorldApproachAprons} endcaps {game.WorldBridgeEndCaps} bridgeEnds {game.WorldBridgeEnds}");
                     ok &= game.WorldApproachAprons > 100;

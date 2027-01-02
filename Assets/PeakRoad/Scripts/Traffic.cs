@@ -95,6 +95,11 @@ public class Traffic : MonoBehaviour {
     Mesh mpvMesh; Material[] mpvMats; int mpvWheelR = -1, mpvWheelF = -1, mpvBody = -1;   // 湾速MPV near model (same FBX as player car); materials mapped by FBX slot name, never by guessed submesh order
     Vector3 mpvPos, mpvScale = Vector3.one; Quaternion mpvRot = Quaternion.identity;
     const float SpawnCell = 128f;
+    // night headlight pools (lan 2027-01-02: 车流车灯光也打路面): one
+    // instanced additive ellipse ahead of every live car, same fake-light
+    // trick as the street-lamp pools - no per-car Unity lights (URP allows
+    // 2 additional lights per object and those are the player's spots).
+    Mesh beamMesh; Material beamMat; Matrix4x4[] beamBuf; int beamDrawn;
 
     static long Pack(int road, int idx) => ((long)road << 32) | (uint)idx;
     static long PointKey(Vector3 p) => ((long)Mathf.RoundToInt(p.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(p.z * 20f);
@@ -278,6 +283,7 @@ public class Traffic : MonoBehaviour {
         // the air (lan device photo 2027-01-02), and the glass rotated.
         var mpvBodyMat = Urp.CarPaintMask(mpvTex, mpvMask, CarChoice.PaintLum[CarChoice.MpvIndex]);
         mpvBodyMat.name = "mpv traffic body";
+        mpvBodyMat.SetFloat("_UnitScale", mpvUnit); mpvBodyMat.SetFloat("_ZUp", 0f);   // night lamp zones in metres
         Material MpvWheel(bool front) {
             var wm = new Material(mpvBodyMat);
             wm.name = front ? "wheelspin_f_Material_0" : "wheelspin_r_Material_0";
@@ -387,6 +393,28 @@ public class Traffic : MonoBehaviour {
             rival.model.SetActive(false);
         }
         Debug.Log($"Traffic: GT100k rival model {(rival.model != null ? "ok" : "MISSING")}");
+        // headlight pool mesh: unit ellipse centred at z=0.5 (scaled per
+        // car to width x beam length, placed ahead of the nose), radial uv
+        // falloff in the LampPool shader, cooler and stronger than a
+        // street lamp's pool
+        if (SystemInfo.supportsInstancing) {
+            var pool = new MeshKit();
+            int pc = pool.Vertex(new Vector3(0, 0.07f, 0.5f), new Vector2(0.5f, 0.5f));
+            for (int i = 0; i <= 24; i++) {
+                float a = Mathf.PI * 2 * i / 24;
+                pool.Vertex(new Vector3(Mathf.Cos(a) * 0.5f, 0.07f, 0.5f + Mathf.Sin(a) * 0.5f),
+                            new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
+                if (i > 0) pool.Tri(pc, pc + i, pc + i + 1);
+            }
+            beamMesh = pool.Build("traffic headlight pool", false);
+            var tpl = Resources.Load<Material>("PeakRoad/materials/LampPool");
+            if (tpl != null) {
+                beamMat = new Material(tpl) { enableInstancing = true, name = "traffic headlight pool" };
+                beamMat.SetColor("_PoolColor", new Color(1f, 0.90f, 0.72f));
+                beamMat.SetFloat("_PoolStrength", 0.42f);
+            }
+            beamBuf = new Matrix4x4[512];
+        }
         Debug.Log($"Traffic: {count} cars (pool {cars.Count}, density {DensityNames[Density]}), {spawnPts.Count} spawn points, {junctions.Count} junction points");
     }
 
@@ -1389,6 +1417,40 @@ public class Traffic : MonoBehaviour {
             live++;
         }
         Live = live;
+    }
+
+    // night: every live car's headlights throw a pool on the road ahead
+    // (lan 2027-01-02: 车流车灯光也打路面). One instanced draw for the
+    // whole traffic, pools within 450 m of the player only; the ellipse
+    // starts under the nose (no gap) and stretches ~15 m (19 m for
+    // buses/trucks), following the car's road slope via its rotation.
+    void LateUpdate() {
+        beamDrawn = 0;
+        if (beamMesh == null || beamMat == null || !On || PeakRoadGame.LightMode != 2) return;
+        var toWorld = transform.localToWorldMatrix;
+        var p2 = new Vector2(PlayerPos.x, PlayerPos.z);
+        int n = 0;
+        foreach (var c in cars) {
+            if (!c.live || !c.go.activeSelf) continue;
+            if ((new Vector2(c.pos.x, c.pos.z) - p2).sqrMagnitude > 450f * 450f) continue;
+            float len = c.halfLen > 3.5f ? 19f : 15f;
+            float wid = Mathf.Max(2.7f, c.halfW * 2f + 0.9f);
+            var fwd3 = new Vector3(c.fwd.x, 0, c.fwd.y);
+            var centre = c.pos + fwd3 * (c.halfLen - 2.5f);   // ellipse z 0..1 scaled by len from here
+            var m = Matrix4x4.TRS(centre, c.go.transform.localRotation, new Vector3(wid, 1f, len));
+            beamBuf[n++] = toWorld * m;
+            if (n == beamBuf.Length) break;
+        }
+        if (n == 0) return;
+        beamDrawn = n;
+        Graphics.DrawMeshInstanced(beamMesh, 0, beamMat, beamBuf, n, null,
+            UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
+    }
+
+    // smoke probe: night headlight pools built (mesh + material + buffer)
+    public string ProbeNightLights(out bool ok) {
+        ok = beamMesh != null && beamMat != null && beamBuf != null;
+        return $"traffic night headlight pools mesh {(beamMesh != null ? beamMesh.vertexCount + " verts" : "MISSING")} mat {(beamMat != null ? beamMat.shader.name : "MISSING")} drawnLastFrame {beamDrawn} ok={ok}";
     }
 
     // ------------------------------------------------------------ the player
