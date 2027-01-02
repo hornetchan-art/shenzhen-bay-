@@ -1859,6 +1859,13 @@ public partial class CorridorWorld : MonoBehaviour {
                 AddCollider(pts, baseY, top);
                 continue;
             }
+            // Shenzhen Bay Super Headquarters Tower C: Hunyuan landmark model
+            // stands here (corridor -7360,13790, lan 2027-01-02), any OSM
+            // footprint containing the site is not drawn; solid if tall
+            if (ContainsPoint(pts, new Vector2(-7360f, 13790f))) {
+                if (h >= 50f) AddCollider(pts, baseY, top);
+                continue;
+            }
             // a footprint over a tunnel/bridge carriageway (the portal/ventilation
             // building at a tunnel mouth, drawn from a base at road level) would
             // wall the entrance shut, visually and as a collider: skip it whole

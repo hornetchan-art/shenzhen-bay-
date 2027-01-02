@@ -215,6 +215,13 @@ public class SmokeTest : MonoBehaviour {
             && elFbx != null && elFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
         detail += $" iccFbx={iccFbx != null} hkcecFbx={hkcecFbx != null} elementsFbx={elFbx != null}";
         cars &= glassLm;
+        // Shenzhen Bay Tower C Hunyuan low FBX + texture must load (lan 2027-01-02)
+        var cFbx = Resources.Load<GameObject>("c_tower");
+        var cTex = Resources.Load<Texture2D>("c_tower_tex");
+        bool ctower = cFbx != null && cTex != null
+            && cFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
+        detail += $" cTowerFbx={cFbx != null} cTowerTex={(cTex != null ? cTex.width + "x" + cTex.height : "null")}";
+        cars &= ctower;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;
     }

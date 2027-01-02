@@ -204,7 +204,6 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); ApplyLighting(); }))   // headlights on the built car yield break;
-        if (map.Photomesh) gameObject.AddComponent<LandmarkProbe>();   // TEMPORARY diagnostic (night23 probe patch, on night24)
         if (map.Photomesh && world == null) Stage("香港地标", BuildHongKongLandmarks);   // standalone Peak Road (no corridor world to build them early in)
         // lan's city (and anything else) still on the built-in Standard shader: URP Lit
         int urpConverted = 0;
@@ -563,9 +562,9 @@ public partial class PeakRoadGame : MonoBehaviour {
     void BuildGates() {
         // 3D labels use the built-in Latin font: sharing the dynamic CJK system font between
         // TextMesh and IMGUI stalled the first frame on Linux, and the HUD carries the Chinese.
+        if (map.FreeDrive) return;   // Journey free drive: no start/checkpoint/finish gates, only initial navigation
         Gate(StartS, map.StartLabel, new Color(0.11f, 0.31f, 0.48f));
-        if (!map.SegmentsOnly)   // Journey: segment splits only, no checkpoint gates
-            for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"CHECKPOINT {i + 1}", new Color(0.06f, 0.54f, 0.45f));
+        for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"CHECKPOINT {i + 1}", new Color(0.06f, 0.54f, 0.45f));
         Gate(finishS, map.FinishLabel, new Color(0.7f, 0.15f, 0.17f));
     }
 
@@ -684,11 +683,20 @@ public partial class PeakRoadGame : MonoBehaviour {
         // (29,412 faces, miniworld3d) converted to FBX, opaque glass
         // material in BuildLandmarkTower.
         if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", -6492f, 15041f, 599f, -10.956f, worldFrame: true, fixedY: -10.956f, yaw: 0f);
+        // Shenzhen Bay Super Headquarters Tower C (深超总C塔, lan 2027-01-02):
+        // Hunyuan 2M -> low topology 28,715 quad faces / 17,345 verts, smart UV,
+        // texture 4K -> 2K file (8K not needed: 2K ASTC like Henderson/IFC, the
+        // facade detail is in the geometry). Twin towers, east 399.8 m / west
+        // 336 m, terraced podium; scaled to 400 m (footprint ~174 x 141 m).
+        // Site approx 22.5245 N 113.9685 E (district centre, west of the central
+        // green axis) = corridor x -7360, z 13790 - placement approximate,
+        // device/editor verdict pending. Original model direct, texture only.
+        if (world != null) { try { BuildLandmarkTower("c_tower", "CTower", -7360f, 13790f, 400f, 0f, worldFrame: true, texResource: "c_tower_tex"); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; } }
         // lan 2027-01-02: ICC/Henderson/中银全没了. Landmarks must never be
         // distance-disabled or left inactive: frustum culling alone decides.
-        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre" }) {
+        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre", "CTower" }) {
             var go = GameObject.Find(nm);
-            if (go == null) { Debug.LogError($"landmark {nm} NOT BUILT"); continue; }
+            if (go == null) { if (world != null) Debug.LogError($"landmark {nm} NOT BUILT"); continue; }
             go.SetActive(true);
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
                 if (r.name.IndexOf("podium", System.StringComparison.OrdinalIgnoreCase) < 0) r.enabled = true;
@@ -696,7 +704,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         // drop CPU copies of landmark meshes (GPU resident only): the near
         // IFC/Henderson towers are 120k faces each and never read back
-        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre" }) {
+        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre", "CTower" }) {
             var go = GameObject.Find(nm); if (go == null) continue;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
                 if (mf.sharedMesh != null) mf.sharedMesh.UploadMeshData(true);
@@ -708,7 +716,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     // rebuild once, and say so on the loading screen instead of silently
     // shipping a skyline with only Chunsun.
     void VerifyLandmarks() {
-        string[] names = { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre" };
+        string[] names = { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre", "CTower" };
         var bad = new System.Collections.Generic.List<string>();
         foreach (var nm in names) {
             var go = GameObject.Find(nm);
@@ -1019,7 +1027,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     // emerge from the ground, hiding the overlap. The model is scaled so the mast tip
     // stays Height above ground.)
     void BuildLandmarkTower(string resource, string holderName, float East, float North,
-                            float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false, float? fixedY = null, float yaw = 0f) {
+                            float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false, float? fixedY = null, float yaw = 0f, string texResource = null) {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogError($"{holderName} model missing (Resources/{resource})"); loadError = "地标缺失 " + holderName; return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
@@ -1078,6 +1086,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         // surface opaque, depth write on, cull off. Colour preserved,
         // glass/roof slots get the facade grid texture.
         var tex = Resources.Load<Texture2D>("boc_facade");
+        var ownTex = texResource != null ? Resources.Load<Texture2D>(texResource) : null;
+        if (texResource != null && ownTex == null) { Debug.LogError($"{holderName} texture missing (Resources/{texResource})"); loadError = "地标缺失 " + holderName; }
         foreach (var r in rends) {
             var ms = r.sharedMaterials;
             for (int i = 0; i < ms.Length; i++) {
@@ -1095,7 +1105,8 @@ public partial class PeakRoadGame : MonoBehaviour {
                 var m = Urp.Lit(col, silverTower ? 0.35f : glass ? 0.1f : 0f, glass ? 0.85f : 0.4f);
                 m.name = nm;
                 ForceOpaque(m);
-                if (glass && tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+                if (ownTex != null) { m.SetTexture("_BaseMap", ownTex); m.mainTexture = ownTex; }
+                else if (glass && tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
                 else if (src != null && src.mainTexture != null) { m.SetTexture("_BaseMap", src.mainTexture); m.mainTexture = src.mainTexture; }
                 ms[i] = m;
             }
@@ -1401,7 +1412,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         int i = track.IndexAt(atS);
         x = track.P[i].x; z = track.P[i].z; idx = i; v = 0; steer = 0; slip = 0;
         yaw = Mathf.Atan2(track.Tan[i].x, track.Tan[i].z);
-        state = State.Ready; raceTime = 0; cp = 0; msg = "踩油门出发"; initialNavDone = false; ClearNav();
+        state = map.FreeDrive ? State.Free : State.Ready; raceTime = 0; cp = 0; msg = map.FreeDrive ? null : "踩油门出发"; initialNavDone = false; ClearNav();
         var q = track.Find(x, z, idx); s = q.s; d = q.d; y = q.y; grade = 0; inGarage = false; flyAlt = 0; flyRate = 0;
         if (open != null) y = open.Height(x, z) - PeakTrack.RoadLift;
         if (world != null) {
@@ -1787,11 +1798,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         bool near = Mathf.Abs(q.d) < 25f;
         if (near) { idx = q.idx; s = q.s; d = q.d; routeNearest = q.idx; routeOff = Mathf.Abs(q.d); }
+        if (map.FreeDrive) return;   // free drive: progress only, no timer/segments/finish
         if (state == State.Ready && near && s > StartS && s < StartS + 60) { state = State.Run; raceTime = 0; msg = null; }
         if (state == State.Run) {
             raceTime += lastDt;
-            if (cp < checkpoints.Length && near && s > checkpoints[cp]) { cp++; Flash(map.SegmentsOnly ? $"分段 {cp}/{checkpoints.Length} · {Fmt(raceTime)}" : $"检查点 {cp} · {Fmt(raceTime)}"); }
-            if (near && s > finishS && (map.SegmentsOnly || cp == checkpoints.Length)) {
+            if (cp < checkpoints.Length && near && s > checkpoints[cp]) { cp++; Flash($"检查点 {cp} · {Fmt(raceTime)}"); }
+            if (near && s > finishS && cp == checkpoints.Length) {
                 state = State.Done;
                 bool pb = best <= 0 || raceTime < best;
                 if (pb) { best = raceTime; PlayerPrefs.SetFloat(map.BestKey, best); PlayerPrefs.Save(); }
@@ -1866,7 +1878,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         int k = 0;
         while (k < checkpoints.Length && checkpoints[k] <= s + 60f) k++;
         Teleport(k < checkpoints.Length ? checkpoints[k] - 50f : 8f);
-        Flash(k < checkpoints.Length ? (map.SegmentsOnly ? $"到分段 {k + 1} 前 · 自由驾驶不计时" : $"到检查点 {k + 1} 前 · 自由驾驶不计时") : "回到起点 · 自由驾驶不计时");
+        Flash(k < checkpoints.Length ? (map.FreeDrive ? $"到路段 {k + 1} 前 · 自由驾驶" : $"到检查点 {k + 1} 前 · 自由驾驶不计时") : "回到起点 · 自由驾驶");
     }
 
     string RoadNameAt(float at) {

@@ -40,9 +40,9 @@ public partial class PeakRoadGame {
                 var l = go.AddComponent<Light>();
                 l.type = LightType.Spot;
                 l.color = new Color(1f, 0.93f, 0.80f);
-                l.intensity = 650f;
-                l.range = 60f;
-                l.spotAngle = 42f;
+                l.intensity = 900f;
+                l.range = 70f;
+                l.spotAngle = 46f;
                 l.innerSpotAngle = 20f;
                 l.shadows = LightShadows.None;
                 headlights[i] = l;
@@ -55,7 +55,7 @@ public partial class PeakRoadGame {
         int mode = LightMode;
         bool dusk = mode == 1, night = mode == 2;
         if (sunLight != null) {
-            sunLight.intensity = night ? 0.68f : dusk ? 1.45f : 1.6f;   // night: moonlight
+            sunLight.intensity = night ? 0.95f : dusk ? 1.45f : 1.6f;   // night: moonlight (lan 2027-01-02: 月光再亮)
             sunLight.color = night ? new Color(0.55f, 0.65f, 0.95f)
                            : dusk ? new Color(1f, 0.74f, 0.52f) : new Color(1f, 0.96f, 0.88f);
             sunLight.transform.rotation = Quaternion.Euler(night ? 38f : dusk ? 16f : 48f, 135f, 0f);
@@ -63,9 +63,9 @@ public partial class PeakRoadGame {
         var horizon = night ? new Color(0.05f, 0.08f, 0.16f)
                     : dusk ? new Color(0.86f, 0.68f, 0.58f) : new Color(0.74f, 0.82f, 0.89f);
         if (cam != null) cam.backgroundColor = horizon;
-        RenderSettings.ambientSkyColor = night ? new Color(0.17f, 0.21f, 0.32f)
+        RenderSettings.ambientSkyColor = night ? new Color(0.22f, 0.27f, 0.40f)
             : dusk ? new Color(0.56f, 0.55f, 0.66f) : new Color(0.78f, 0.84f, 0.92f);
-        RenderSettings.ambientEquatorColor = night ? new Color(0.11f, 0.13f, 0.19f)
+        RenderSettings.ambientEquatorColor = night ? new Color(0.14f, 0.17f, 0.24f)
             : dusk ? new Color(0.60f, 0.54f, 0.48f) : new Color(0.62f, 0.66f, 0.66f);
         RenderSettings.ambientGroundColor = night ? new Color(0.04f, 0.04f, 0.06f)
             : dusk ? new Color(0.34f, 0.30f, 0.27f) : new Color(0.36f, 0.4f, 0.32f);

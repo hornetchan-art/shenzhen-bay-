@@ -35,12 +35,31 @@ void PR_GarageClip(float3 wp, float clipBox = 1.0)
     } else if (clipBox > 0.5 && abs(u) <= 30.0 && abs(v) <= 30.0 && wp.y < -17.45) clip(-1);
 }
 
+// Additional lights (the player headlights at night, lan 2027-01-02
+// 车灯解决方案): the custom shaders only took the main light, so the
+// beam lit the PBR road but not facades/terrain/foliage. Diffuse loop
+// over the per-object additional lights (URP asset limit 2 = the two
+// headlight spots, no shadows); zero iterations by day (lights off).
+half3 PR_AdditionalDiffuse(float3 positionWS, half3 normalWS)
+{
+    half3 sum = 0;
+#if defined(_ADDITIONAL_LIGHTS)
+    uint count = GetAdditionalLightsCount();
+    for (uint i = 0; i < count; i++) {
+        Light l = GetAdditionalLight(i, positionWS, half4(1, 1, 1, 1));
+        half ndl = saturate(dot(normalWS, l.direction));
+        sum += l.color * (l.distanceAttenuation * l.shadowAttenuation * ndl);
+    }
+#endif
+    return sum;
+}
+
 half3 PR_Lambert(half3 albedo, float3 positionWS, half3 normalWS)
 {
     Light light = GetMainLight(TransformWorldToShadowCoord(positionWS));
     half ndl = saturate(dot(normalWS, light.direction));
     half3 direct = light.color * (light.distanceAttenuation * light.shadowAttenuation * ndl);
-    return albedo * (direct + SampleSH(normalWS));
+    return albedo * (direct + PR_AdditionalDiffuse(positionWS, normalWS) + SampleSH(normalWS));
 }
 
 // shadow caster pass: _LightDirection is set by URP for the light being rendered
@@ -86,7 +105,7 @@ half3 PR_Reflective(half3 albedo, half3 f0, half smoothness, half3 n, half3 v, f
     half spec = min(rough2 / ((d * d) * max(0.1h, lh * lh) * (rough * 4 + 2)), 100);
     half3 fs = f0 + (1 - f0) * pow(1 - lh, 5);
 
-    half3 diffuse = albedo * (SampleSH(n) + radiance);
+    half3 diffuse = albedo * (SampleSH(n) + radiance + PR_AdditionalDiffuse(positionWS, n));
     return diffuse * (1 - fresnel) + env * fresnel + spec * fs * radiance;
 }
 

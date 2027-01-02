@@ -176,8 +176,8 @@ public partial class PeakRoadGame {
     // from the first metre; deviation replans as usual, cancelling it
     // does not bring it back until the next restart.
     void InitialNavTick() {
-        if (initialNavDone || !map.SegmentsOnly || world == null || nav == null || mapOpen || paused) return;
-        if (state != State.Ready && state != State.Run) return;
+        if (initialNavDone || !map.FreeDrive || world == null || nav == null || mapOpen || paused) return;
+        if (state != State.Free && state != State.Ready && state != State.Run) return;
         if (navOn || navPlanning) { initialNavDone = true; return; }
         initialNavDone = true;
         var p = track.P[track.IndexAt(finishS)];
@@ -506,15 +506,15 @@ public partial class PeakRoadGame {
         float l = px + 12f, r = px + CardW - 12f;
         bool running = state == State.Run, done = state == State.Done;
         var tc = running ? Hud.Label : done ? Hud.Green : Ter;
-        Hud.Text(l, py + 31f, state == State.Ready ? "0:00.00" : Fmt(raceTime), Hud.Num, 26f, tc);
+        Hud.Text(l, py + 31f, map.FreeDrive ? "自由驾驶" : state == State.Ready ? "0:00.00" : Fmt(raceTime), map.FreeDrive ? Hud.Cjk : Hud.Num, map.FreeDrive ? 20f : 26f, tc);
         int ck = cp * 100 + checkpoints.Length;
         if (ck != cpKey) { cpKey = ck; cpText = $"{cp}/{checkpoints.Length}"; }
-        Hud.Text(r, py + 14f, map.SegmentsOnly ? "分段" : "检查点", Hud.Cjk, 8.5f, Sec, 1);
-        Hud.Text(r, py + 31f, cpText, Hud.Num, 15f, Hud.Cyan, 1);
+        if (!map.FreeDrive) { Hud.Text(r, py + 14f, "检查点", Hud.Cjk, 8.5f, Sec, 1); Hud.Text(r, py + 31f, cpText, Hud.Num, 15f, Hud.Cyan, 1); }
         float bw = CardW - 24f, f = Mathf.Clamp01(s / Mathf.Max(1f, track.Length));
         Hud.Capsule(l, py + 38f, bw, 3f, Hud.Alpha(Color.white, 0.18f));
         if (f > 0.005f) Hud.Capsule(l, py + 38f, Mathf.Max(3f, bw * f), 3f, Hud.Cyan);
-        if (state == State.Free) Hud.Text(l, py + 56f, "自由驾驶", Hud.Cjk, 10.5f, Ter);
+        if (map.FreeDrive) Hud.Text(l, py + 56f, "深港全程 · 初始导航", Hud.Cjk, 10.5f, Ter);
+        else if (state == State.Free) Hud.Text(l, py + 56f, "自由驾驶", Hud.Cjk, 10.5f, Ter);
         else {
             if (best != bestFor) { bestFor = best; bestText = best > 0 ? "最佳 " + Fmt(best) : "最佳 —"; }
             Hud.Text(l, py + 56f, bestText, Hud.Cjk, 10.5f, best > 0 ? Hud.Yellow : Ter);
@@ -548,7 +548,7 @@ public partial class PeakRoadGame {
 
     enum Tone { Plain, Event, Warn, Good }
     static Tone ToneOf(string m) =>
-        m.StartsWith("检查点") || m.StartsWith("分段") ? Tone.Event : m.StartsWith("逆行") ? Tone.Warn : (m.Contains("完赛") || m.Contains("到达山顶")) ? Tone.Good : Tone.Plain;
+        m.StartsWith("检查点") ? Tone.Event : m.StartsWith("逆行") ? Tone.Warn : (m.Contains("完赛") || m.Contains("到达山顶")) ? Tone.Good : Tone.Plain;
 
     // road names come as "深圳灣公路大橋 Shenzhen Bay Bridge": Chinese, then the English name
     void SplitRoad(string n) {
