@@ -22,6 +22,7 @@ public partial class PeakRoadGame {
     public static string LightModeName => LightMode == 1 ? "黄昏" : LightMode == 2 ? "晚间" : "白天";
 
     Light[] headlights;
+    MeshRenderer headlightPool;
     static readonly System.Collections.Generic.List<MeshRenderer> lampHeadRenderers = new System.Collections.Generic.List<MeshRenderer>();
     static Material lampHeadOnMat, lampHeadOffMat;
     // Night headlights (lan 2027-01-01: 晚上前车灯向前照光): two real
@@ -36,19 +37,44 @@ public partial class PeakRoadGame {
                 var go = new GameObject(i == 0 ? "HeadlightL" : "HeadlightR");
                 go.transform.SetParent(car, false);
                 go.transform.localPosition = new Vector3(i == 0 ? -0.65f : 0.65f, 0.68f, 2.15f);
-                go.transform.localRotation = Quaternion.Euler(7f, i == 0 ? -3f : 3f, 0f);
+                // shallower tilt + longer throw (lan 2027-01-02: 前车灯要
+                // 打到前方可视范围): beam centre lands ~35 m ahead, the
+                // cone still covers the near road
+                go.transform.localRotation = Quaternion.Euler(4.5f, i == 0 ? -2f : 2f, 0f);
                 var l = go.AddComponent<Light>();
                 l.type = LightType.Spot;
                 l.color = new Color(1f, 0.93f, 0.80f);
-                l.intensity = 900f;
-                l.range = 70f;
-                l.spotAngle = 46f;
-                l.innerSpotAngle = 20f;
+                l.intensity = 1800f;
+                l.range = 120f;
+                l.spotAngle = 54f;
+                l.innerSpotAngle = 26f;
                 l.shadows = LightShadows.None;
                 headlights[i] = l;
             }
+            // ground pool ahead of the nose (same fake as the traffic
+            // pools): guarantees the lit patch on the asphalt reads at
+            // speed even where the PBR road's additional-light response
+            // is weak; 30 m long, 8 m wide, night only
+            var pool = new MeshKit();
+            int pc = pool.Vertex(new Vector3(0, 0.08f, 16f), new Vector2(0.5f, 0.5f));
+            for (int j = 0; j <= 24; j++) {
+                float a = Mathf.PI * 2 * j / 24;
+                pool.Vertex(new Vector3(Mathf.Cos(a) * 4f, 0.08f, 16f + Mathf.Sin(a) * 15f),
+                            new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
+                if (j > 0) pool.Tri(pc, pc + j, pc + j + 1);
+            }
+            var tpl = Resources.Load<Material>("PeakRoad/materials/LampPool");
+            var mat = new Material(tpl) { name = "player headlight pool" };
+            mat.SetColor("_PoolColor", new Color(1f, 0.92f, 0.78f));
+            mat.SetFloat("_PoolStrength", 0.50f);
+            headlightPool = MeshKit.Object("HeadlightPool", pool.Build("headlight pool", false), mat, car)
+                .GetComponent<MeshRenderer>();
+            headlightPool.shadowCastingMode = ShadowCastingMode.Off;
+            headlightPool.receiveShadows = false;
+            headlightPool.gameObject.layer = Urp.NoReflectLayer;
         }
         foreach (var l in headlights) if (l != null) l.enabled = night;
+        if (headlightPool != null) headlightPool.enabled = night;
     }
 
     void ApplyLighting() {

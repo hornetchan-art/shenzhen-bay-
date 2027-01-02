@@ -547,7 +547,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             int pc = pool.Vertex(pc0, new Vector2(0.5f, 0.5f));
             for (int j = 0; j <= 24; j++) {
                 float a = Mathf.PI * 2 * j / 24;
-                pool.Vertex(pc0 + track.Tan[i] * (Mathf.Cos(a) * 11f) + toRoad * (Mathf.Sin(a) * 8f),
+                pool.Vertex(pc0 + track.Tan[i] * (Mathf.Cos(a) * 15f) + toRoad * (Mathf.Sin(a) * 10.5f),
                             new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
                 if (j > 0) pool.Tri(pc, pc + j, pc + j + 1);
             }

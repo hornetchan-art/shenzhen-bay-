@@ -99,7 +99,9 @@ Shader "PeakRoad/Facade" {
                 if (_PR_Night > 0.01) {
                     // First-version lit windows (lan 2027-01-01: back to v1,
                     // whole-window bright block at 80% of the cell area):
-                    // dark glass in the facade photo, ~35% of the 6x4 window
+                    // dark glass in the facade photo, ~20% of the 6x4 window
+                    // cells by hash (was 35%: lan 2027-01-02 night shots read
+                    // as a solid wall of light), brightness varied per cell
                     // cells by hash, warm. The bright block is inset 5% /
                     // 5.5% per side = 0.90 x 0.89 = 80% of the cell.
                     // Ground-floor shopfront (slice 22) gets NO random
@@ -113,10 +115,10 @@ Shader "PeakRoad/Facade" {
                     half shop = step(21.5, i.slice) * step(i.slice, 22.5);
                     half pane80 = step(0.05, sub.x) * step(sub.x, 0.95)
                                 * step(0.055, sub.y) * step(sub.y, 0.945);
-                    half win = step(0.55, gloss) * step(lum, 0.32) * step(h, 0.35) * (1.0 - shop) * pane80;
+                    half win = step(0.55, gloss) * step(lum, 0.32) * step(h, 0.20) * (1.0 - shop) * pane80;
                     half3 warm = lerp(half3(1.0, 0.62, 0.28), half3(1.0, 0.85, 0.58), frac(h * 7.0));
                     c += albedo * half3(0.07, 0.085, 0.13) * _PR_Night;   // moonlight fill (brighter, lan 2027-01-02)
-                    c += warm * win * 1.6 * _PR_Night;
+                    c += warm * win * (0.65 + 0.75 * frac(h * 13.0)) * _PR_Night;
                     half sat = max(raw.r, max(raw.g, raw.b)) - min(raw.r, min(raw.g, raw.b));
                     c += raw * shop * smoothstep(0.18, 0.45, sat) * 1.8 * _PR_Night;
                 }

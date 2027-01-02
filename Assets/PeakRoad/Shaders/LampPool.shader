@@ -5,8 +5,8 @@
 // Fake light: no per-lamp Unity lights, one extra instanced draw.
 Shader "PeakRoad/LampPool" {
     Properties {
-        _PoolColor ("Pool colour", Color) = (1.0, 0.72, 0.42, 1)
-        _PoolStrength ("Pool strength", Float) = 0.34
+        _PoolColor ("Pool colour", Color) = (1.0, 0.82, 0.58, 1)
+        _PoolStrength ("Pool strength", Float) = 0.55
     }
     SubShader {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent-10" "RenderPipeline" = "UniversalPipeline" "IgnoreProjector" = "True" }
@@ -39,9 +39,12 @@ Shader "PeakRoad/LampPool" {
                 return o;
             }
             half4 frag(Varyings i) : SV_Target {
+                // ground reflection of a real lamp (lan 2027-01-02):
+                // bright core under the head, wide soft skirt to the
+                // ellipse edge instead of one quadratic blob
                 float r = length(i.uv * 2.0 - 1.0);
-                float fall = saturate(1.0 - r);
-                fall *= fall;
+                float fall = pow(saturate(1.0 - r), 1.5) * 0.85
+                           + smoothstep(1.0, 0.35, r) * 0.30;
                 half3 col = _PoolColor.rgb * fall * _PoolStrength * _PR_Night;
                 return half4(MixFog(col, i.fog), 1.0);
             }

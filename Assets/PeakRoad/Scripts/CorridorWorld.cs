@@ -1528,8 +1528,9 @@ public partial class CorridorWorld : MonoBehaviour {
     }
 
     // ------------------------------------------------------------ street lamps
-    // Along motorways, trunk and primary roads (bridges included, tunnels have their own lights),
-    // every 45 m on alternating sides, arm over the road. ~14,000 lamps: drawn instanced within
+    // Along motorways to tertiary roads (cls 0-4; bridges included, tunnels have their own
+    // lights -- secondary/tertiary added 2027-01-02, lan: 很多地方没路灯), every 36 m
+    // (42 m on cls 3-4) on alternating sides, arm over the road. Drawn instanced within
     // 1.5 km of the car instead of being kept as meshes.
     readonly Dictionary<Vector2Int, List<Matrix4x4>> lampCells = new Dictionary<Vector2Int, List<Matrix4x4>>();
     Mesh lampPole, lampHead, lampPool; Material lampPoleMat, lampHeadMat, lampHeadOffMat, lampPoolMat; bool lampsOn;
@@ -1551,13 +1552,13 @@ public partial class CorridorWorld : MonoBehaviour {
         int r1 = 0, r2 = 0, r3 = 0, r4 = 0;
         for (int w = 0; w < Roads.Count; w++) {
             var r = Roads[w];
-            if (r.cls > 2 || (r.flags & (TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
+            if (r.cls > 4 || (r.flags & (TunnelFlag | PeakRoadFlag)) != 0 || r.pts.Length < 2) continue;
             var pts = r.pts; var rights = roadRight[w]; var lift = roadLift[w];
-            float acc = 15f; int k = 0;
+            float acc = 12f; int k = 0; float spacing = r.cls <= 2 ? 36f : 42f;
             bool bridge = (r.flags & BridgeFlag) != 0;
             for (int i = 0; i + 1 < pts.Length; i++) {
                 float len = Vector3.Distance(pts[i], pts[i + 1]);
-                for (; acc < len; acc += 45f) {
+                for (; acc < len; acc += spacing) {
                     float side = (k++ & 1) == 0 ? 1f : -1f;
                     var c = Vector3.Lerp(pts[i], pts[i + 1], acc / len);
                     float half = Mathf.Lerp(r.halfs[i], r.halfs[i + 1], acc / len);   // the half at the lamp's station
@@ -1599,10 +1600,10 @@ public partial class CorridorWorld : MonoBehaviour {
             // light pool on the asphalt under the head (lan 2027-01-01):
             // additive ellipse, long along the road, night only
             var pool = new MeshKit();
-            int pc = pool.Vertex(new Vector3(0, 0.06f, 1.9f), new Vector2(0.5f, 0.5f));
+            int pc = pool.Vertex(new Vector3(0, 0.06f, 2.4f), new Vector2(0.5f, 0.5f));
             for (int i = 0; i <= 24; i++) {
                 float a = Mathf.PI * 2 * i / 24;
-                pool.Vertex(new Vector3(Mathf.Cos(a) * 11f, 0.06f, 1.9f + Mathf.Sin(a) * 8f),
+                pool.Vertex(new Vector3(Mathf.Cos(a) * 15f, 0.06f, 2.4f + Mathf.Sin(a) * 10.5f),
                             new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
                 if (i > 0) pool.Tri(pc, pc + i, pc + i + 1);
             }

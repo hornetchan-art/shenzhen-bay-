@@ -46,7 +46,7 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                 half3 c = PR_Lambert(albedo, i.positionWS, normalize(i.normalWS));
                 if (_PR_Night > 0.01) {
                     // First-version lit windows (lan 2027-01-01): dark panes
-                    // in the facade texture, ~35% of the 18x18 cells warm,
+                    // in the facade texture, ~20% of the 18x18 cells warm (was 35%,
                     // bright block inset to 80% of the cell area, plus a
                     // little moonlight fill.
                     float2 g = i.uv * float2(18, 18);
@@ -56,9 +56,9 @@ Shader "ShenzhenBay/FacadeVertexColor" {
                     half lum = dot(raw, half3(0.299, 0.587, 0.114));
                     half pane80 = step(0.05, sub.x) * step(sub.x, 0.95)
                                 * step(0.055, sub.y) * step(sub.y, 0.945);
-                    half win = step(lum, 0.16) * step(raw.b, raw.r + 0.12) * step(h, 0.35) * pane80;
+                    half win = step(lum, 0.16) * step(raw.b, raw.r + 0.12) * step(h, 0.20) * pane80;
                     c += albedo * half3(0.05, 0.06, 0.09) * _PR_Night;   // a little moonlight
-                    c += half3(1.0, 0.72, 0.42) * win * 1.4 * _PR_Night;
+                    c += half3(1.0, 0.72, 0.42) * win * (0.55 + 0.65 * frac(h * 13.0)) * _PR_Night;
                 }
                 return half4(MixFog(c, i.fog), 1);
             }
