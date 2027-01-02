@@ -204,6 +204,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); ApplyLighting(); }))   // headlights on the built car yield break;
+        if (map.Photomesh) gameObject.AddComponent<LandmarkProbe>();   // TEMPORARY diagnostic (night23 probe patch, on night24)
         if (map.Photomesh && world == null) Stage("香港地标", BuildHongKongLandmarks);   // standalone Peak Road (no corridor world to build them early in)
         // lan's city (and anything else) still on the built-in Standard shader: URP Lit
         int urpConverted = 0;
