@@ -112,10 +112,15 @@ public partial class PeakRoadGame : MonoBehaviour {
     string loadingStep = "准备";
     int loadingIndex, loadingTotal = 9;
 
+    public string loadError;
     bool Stage(string name, System.Action action) {
         loadingStep = name; loadingIndex++;
         try { action(); return true; }
-        catch (System.Exception e) { Debug.LogException(e); Debug.LogError($"PeakRoad: stage '{name}' failed"); return false; }
+        catch (System.Exception e) {
+            Debug.LogException(e); Debug.LogError($"PeakRoad: stage '{name}' failed");
+            loadError = name + ": " + e.GetType().Name + " " + e.Message;   // night21: shown on the loading screen, not a silent stuck screen
+            return false;
+        }
     }
 
     System.Collections.IEnumerator Start() {
@@ -253,6 +258,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (forestTrees != null) forestTrees.follow = car;
         if (world != null) {
             world.follow = car;
+            Stage("路面流式", () => world.PreloadSurface(car.position));   // night21: spawn-area chunks only, rest stream in
             if (signs != null) signs.follow = car;
             if (world.Rails != null) {                       // guardrails: drawn near the car, broken by it
                 world.Rails.follow = car;
@@ -1354,6 +1360,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         ResetRace(atS); state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
+        if (world != null) world.PreloadSurface(car.position);   // night21 streaming: fill the teleport target at once
         if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);              // render coordinates
         if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
         if (traffic != null) traffic.Populate();

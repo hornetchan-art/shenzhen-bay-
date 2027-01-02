@@ -76,12 +76,14 @@ public static class SystemMusic {
     // keep the player's own music playing, mixed under the engine sound;
     // also silently pre-connect Spotify if authorized before, so the
     // pause-sheet row switches track in-game with no app jump
-    public static void EnsureMix() {
+    // preconnect=false at game entry (CarAudio.Start, still loading): night21 -
+    // no Spotify SDK connect/renew while the world loads (memory peak + a possible
+    // app jump before the game is even in). The pause sheet opening pre-connects.
+    public static void EnsureMix(bool preconnect = true) {
 #if UNITY_IOS && !UNITY_EDITOR
         try {
             PR_AudioMixWithOthers();
-            ConfigureSpotify();
-            PR_SpotifyConnectIfAuthorized();
+            if (preconnect) { ConfigureSpotify(); PR_SpotifyConnectIfAuthorized(); }
         }
         catch (System.Exception e) { Debug.LogWarning("SystemMusic mix: " + e.Message); }
 #endif

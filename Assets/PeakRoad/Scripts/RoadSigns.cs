@@ -526,6 +526,7 @@ public class RoadSigns : MonoBehaviour {
         float rn = NearRadius * Urp.DetailScale + NearPanelCell * 0.71f, rf = FarRadius * Urp.DetailScale + FarPanelCell * 0.71f;
         foreach (var c in panelCells) {
             float r = c.cls == 1 ? rf : rn;
+            if (c.go.activeSelf) r += 90f;   // night21 hysteresis, same as buildings/trees: guard DetailScale steps shrank the near radius 112 m and panels toggled every 0.25 s
             bool on = (c.c - p).sqrMagnitude < r * r;
             if (c.go.activeSelf != on) c.go.SetActive(on);
         }

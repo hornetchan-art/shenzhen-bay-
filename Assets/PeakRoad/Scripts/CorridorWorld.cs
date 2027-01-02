@@ -1759,7 +1759,21 @@ public partial class CorridorWorld : MonoBehaviour {
         for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++) fkits[f, hh2, t] = new Dictionary<Vector2Int, MeshKit>();
         int roadside = 0, nonRoadside = 0;
         var picked = new Dictionary<string, int>();
+        // night21 loading peak: all 58,896 buildings' verts sat in MeshKit lists (~200 MB
+        // managed) until the final Emit, on top of the resident meshes - a jetsam spike
+        // mid-loading. Flush kits into meshes every 6,000 buildings and drop the lists;
+        // a cell revisited later just makes another chunk object with the same cull entry.
+        void FlushBuildingKits() {
+            for (int f = 0; f < 2; f++)
+                for (int i = 0; i < 6; i++) { Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i], cullRadius: 6000f); kits[f, i].Clear(); }
+            if (arr) for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++) {
+                Emit(fkits[f, hh2, t], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : "") + " t" + t,
+                     Facades.Material(f == 1, hh2 == 1), cullRadius: t == 0 ? 1900f : t == 1 ? 3200f : 6000f, chunkSize: 512f);
+                fkits[f, hh2, t].Clear();
+            }
+        }
         for (int k = 0; k < n; k++) {
+            if (k > 0 && k % 6000 == 0) FlushBuildingKits();
             int np = BitConverter.ToUInt16(b, o); int kind = Mathf.Clamp(b[o + 2], 0, tex.Length - 1); bool photo = b[o + 3] == 1;
             float h = BitConverter.ToSingle(b, o + 4); o += 8;
             Color32 wallC = default, roofC = default; bool hasWall = false, hasRoof = false;
@@ -1903,11 +1917,7 @@ public partial class CorridorWorld : MonoBehaviour {
             rk.SetColorFrom(r0, roofTint);
             AddCollider(pts, baseY, top);
         }
-        for (int f = 0; f < 2; f++)
-            for (int i = 0; i < 6; i++) Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i], cullRadius: 6000f);
-        if (arr) for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++)
-            Emit(fkits[f, hh2, t], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : "") + " t" + t,
-                 Facades.Material(f == 1, hh2 == 1), cullRadius: t == 0 ? 1900f : t == 1 ? 3200f : 6000f, chunkSize: 512f);
+        FlushBuildingKits();
         var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
         Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}, roadside {roadside} full / {nonRoadside} half-size");
     }
@@ -2310,6 +2320,21 @@ public partial class CorridorWorld : MonoBehaviour {
 
     // "SRF1" chunks (road_surface.py): surface_XX_YY = ground, ground in lan's city, asphalt,
     // sidewalk, concrete; details_XX_YY = lane markings, guardrails (drawn near the car only)
+    // night21 (lan: night16 last entered, 17+ cannot): Tuen Mun pushed the all-resident
+    // surface+details meshes (5.65M verts, ~270 MB unified memory) over the iPhone 13
+    // jetsam limit during loading. Chunks now stream: only cells near the camera are
+    // loaded (surface centre < 7 km, details < 1.9 km, unload 900/700 m past that),
+    // nearest first under a per-check time budget; PreloadSurface fills the spawn area
+    // synchronously before ready. Visibility culling (culled) is unchanged.
+    class SurfChunk {
+        public string path; public bool details; public Vector2 centre;
+        public readonly List<GameObject> gos = new List<GameObject>();
+        public bool loaded;
+    }
+    readonly List<SurfChunk> surfChunks = new List<SurfChunk>();
+    Material[] surfMats, detailMats; Transform surfFrame; Rect surfRect; bool surfSatUV;
+    public int SurfLoaded { get; private set; }
+
     public void LoadSurface(Transform satFrame, Rect satRect, Texture2D satTex) {
         var ia = Resources.Load<TextAsset>("Corridor/surface_index");
         var json = ia.text.Replace("\"surface\":", "\"surfaceFlat\":").Replace("\"details\":", "\"detailsFlat\":").Replace("[[", "[").Replace("]]", "]").Replace("],[", ",");
@@ -2323,19 +2348,75 @@ public partial class CorridorWorld : MonoBehaviour {
         var concrete = Urp.PbrSurface("concrete", new Color(1.5f, 1.5f, 1.45f), 2.5f, 0.05f, 0.4f, 1f, false);
         var marks = new Material(Shader.Find("ShenzhenBay/FacadeVertexColor")) { mainTexture = Texture2D.whiteTexture };
         var steel = MeshKit.Lit(new Color(0.80f, 0.81f, 0.84f), 0.6f, 0.5f);
-        int tris = 0, verts = 0;
-        for (int k = 0; k + 1 < idx.surfaceFlat.Length; k += 2)
-            verts += LoadChunk($"Corridor/surface_{idx.surfaceFlat[k]:00}_{idx.surfaceFlat[k + 1]:00}", new[] { ground, sat, asphalt, paving, concrete },
-                               satFrame, satRect, sat != ground, idx.chunk, 0f, ref tris);
-        for (int k = 0; k + 1 < idx.detailsFlat.Length; k += 2)
-            verts += LoadChunk($"Corridor/details_{idx.detailsFlat[k]:00}_{idx.detailsFlat[k + 1]:00}", new[] { marks, steel },
-                               null, new Rect(), false, idx.chunk, 1f, ref tris);
-        Debug.Log($"CorridorWorld: baked surface {idx.surfaceFlat.Length / 2} + {idx.detailsFlat.Length / 2} chunks, {verts} vertices, {tris} triangles");
+        surfMats = new[] { ground, sat, asphalt, paving, concrete };
+        detailMats = new[] { marks, steel };
+        surfFrame = satFrame; surfRect = satRect; surfSatUV = sat != ground;
+        void Register(int[] flat, string kind, bool details) {
+            for (int k = 0; k + 1 < flat.Length; k += 2)
+                surfChunks.Add(new SurfChunk {
+                    path = $"Corridor/{kind}_{flat[k]:00}_{flat[k + 1]:00}", details = details,
+                    centre = new Vector2(idx.x0 + flat[k] * idx.chunk + idx.chunk / 2, idx.z0 + flat[k + 1] * idx.chunk + idx.chunk / 2),
+                });
+        }
+        Register(idx.surfaceFlat, "surface", false);
+        Register(idx.detailsFlat, "details", true);
+        Debug.Log($"CorridorWorld: baked surface {idx.surfaceFlat.Length / 2} + {idx.detailsFlat.Length / 2} chunks registered for streaming (night21, not all resident)");
+    }
+
+    static float SurfLoadR(bool details) => details ? 1900f : 7000f;
+    static float SurfUnloadR(bool details) => details ? 2600f : 7900f;
+
+    // synchronous fill around a world position (spawn / teleport target) before ready
+    public void PreloadSurface(Vector3 worldPos) {
+        var lp = transform.InverseTransformPoint(worldPos);
+        StreamSurface(new Vector2(lp.x, lp.z), float.MaxValue);
+    }
+
+    void StreamSurface(Vector2 p, float budgetMs) {
+        if (surfChunks.Count == 0) return;
+        float t0 = Time.realtimeSinceStartup;
+        // unload far chunks first (frees memory before loading new ones)
+        foreach (var c in surfChunks) {
+            if (!c.loaded) continue;
+            float r = SurfUnloadR(c.details);
+            if ((c.centre - p).sqrMagnitude > r * r) UnloadSurfChunk(c);
+        }
+        // load nearest first until the budget runs out (at least one chunk)
+        while (true) {
+            SurfChunk best = null; float bestD = float.MaxValue;
+            foreach (var c in surfChunks) {
+                if (c.loaded) continue;
+                float d = (c.centre - p).sqrMagnitude, r = SurfLoadR(c.details);
+                if (d < r * r && d < bestD) { bestD = d; best = c; }
+            }
+            if (best == null) return;
+            LoadSurfChunk(best);
+            if ((Time.realtimeSinceStartup - t0) * 1000f > budgetMs) return;
+        }
+    }
+
+    void UnloadSurfChunk(SurfChunk c) {
+        foreach (var go in c.gos) {
+            if (go == null) continue;
+            var mf = go.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            Destroy(go);
+        }
+        if (c.gos.Count > 0) culled.RemoveAll(e => c.gos.Contains(e.go));
+        c.gos.Clear(); c.loaded = false; SurfLoaded--;
+    }
+
+    void LoadSurfChunk(SurfChunk c) {
+        c.loaded = true; SurfLoaded++;
+        int tris = 0;
+        LoadChunk(c.path, c.details ? detailMats : surfMats,
+                  c.details ? null : surfFrame, c.details ? new Rect() : surfRect,
+                  !c.details && surfSatUV, idxChunk, c.details ? 1f : 0f, ref tris, c.gos);
     }
 
     // one chunk -> one object per non-empty submesh (submesh 1 needs satellite UVs);
     // details: markings shown within 700 m of the car, guardrails within 1.6 km
-    int LoadChunk(string path, Material[] mats, Transform satFrame, Rect satRect, bool satUV, float chunk, float details, ref int tris) {
+    int LoadChunk(string path, Material[] mats, Transform satFrame, Rect satRect, bool satUV, float chunk, float details, ref int tris, List<GameObject> collect = null) {
         var a = Resources.Load<TextAsset>(path);
         if (a == null) { Debug.LogWarning("CorridorWorld: missing " + path); return 0; }
         var b = Gunzip(a.bytes); Resources.UnloadAsset(a);
@@ -2368,6 +2449,7 @@ public partial class CorridorWorld : MonoBehaviour {
             m.vertices = v; m.uv = uv; if (col != null) m.colors32 = col;
             m.triangles = t; m.RecalculateNormals(); m.RecalculateBounds();
             var go = MeshKit.Object(path + "/" + q, m, mats[Mathf.Min(q, mats.Length - 1)], transform);
+            collect?.Add(go);
             var r = go.GetComponent<MeshRenderer>();
             var cc = new Vector2(ox + chunk / 2, oz + chunk / 2);
             if (details > 0) {   // markings and guardrails: not in the car's reflections either
@@ -2389,15 +2471,17 @@ public partial class CorridorWorld : MonoBehaviour {
     }
 
     void CullDetails() {
-        if (follow == null || culled.Count == 0 || Time.time < nextCull) return;
+        if (follow == null || Time.time < nextCull) return;
         nextCull = Time.time + 0.25f;
         // centre on the camera, not the car: driving they are metres apart, but the
         // city editor / autoshot aerial camera flies kilometres from the parked car
         var centre = Camera.main != null ? Camera.main.transform.position : follow.position;
         var lp = transform.InverseTransformPoint(centre);   // world coordinates (floating origin)
         var p = new Vector2(lp.x, lp.z);
+        StreamSurface(p, 8f);   // night21: load/unload surface+details chunks near the camera
         float scale = Urp.DetailScale;
         foreach (var c in culled) {
+            if (c.go == null) continue;
             float r = (c.detail ? c.r * scale : c.r) + c.half;   // per-chunk half-diagonal (512 m building chunks: 362, not 682)
             // hysteresis (night18, lan flicker): a chunk on the boundary toggled every
             // 0.25 s check as the car/camera jittered across the exact radius. Once on,

@@ -90,9 +90,16 @@ static SPTSession *PR_RestoreSession(void) {
     NSData *data = [NSUserDefaults.standardUserDefaults dataForKey:PRSpotifySessionKey];
     if (!data) return nil;
     NSError *error = nil;
-    SPTSession *session = [NSKeyedUnarchiver unarchivedObjectOfClass:SPTSession.class
-                                                            fromData:data
-                                                               error:&error];
+    SPTSession *session = nil;
+    @try {   // night21: a corrupt/foreign archive must not crash game entry
+        session = [NSKeyedUnarchiver unarchivedObjectOfClass:SPTSession.class
+                                                    fromData:data
+                                                       error:&error];
+    } @catch (NSException *e) {
+        NSLog(@"Spotify session restore exception: %@", e);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:PRSpotifySessionKey];
+        return nil;
+    }
     if (!session) NSLog(@"Spotify session restore failed: %@", error);
     return session;
 }
@@ -319,6 +326,9 @@ extern "C" int PR_SpotifyStatus(void) {
     if (g_clientId.length == 0) return 0;
     if (!PR_SpotifyInstalled()) return -3;
     if (g_remote.isConnected) return 2;
-    PR_EnsureRemote();
-    return g_sessionManager.session.refreshToken.length > 0 ? 3 : 1;
+    // night21: status is polled every pause-sheet frame - no side effects here
+    // (PR_EnsureRemote creates the SDK objects + restores the session). Configure
+    // already ensured it; before that, a stored session blob means authorized.
+    if (g_sessionManager) return g_sessionManager.session.refreshToken.length > 0 ? 3 : 1;
+    return [NSUserDefaults.standardUserDefaults dataForKey:PRSpotifySessionKey].length > 0 ? 3 : 1;
 }

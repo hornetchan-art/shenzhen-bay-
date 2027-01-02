@@ -105,6 +105,7 @@ public partial class PeakRoadGame {
         state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
+        if (world != null) world.PreloadSurface(car.position);   // night21 streaming: fill the teleport target at once
         if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);              // render coordinates
         if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
         if (traffic != null) traffic.Populate();
@@ -333,6 +334,7 @@ public partial class PeakRoadGame {
         state = State.Free; msg = null; inGarage = false;
         SetMapOpen(false);
         Recentre(true); PlaceCar(0, true);
+        world.PreloadSurface(car.position);   // night21 streaming: fill the teleport target at once
         if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);
         if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
         if (traffic != null) traffic.Populate();
@@ -875,5 +877,6 @@ public partial class PeakRoadGame {
         if (f > 0f) Hud.Capsule(cx - 130f, y + 18f, Mathf.Max(5f, 260f * f), 5f, Hud.Blue);
         Hud.Text(cx, y + 46f, loadingStep, Hud.Cjk, 13f, Hud.Secondary, 0);
         Hud.Text(cx, y + 64f, $"{Mathf.Min(loadingIndex, loadingTotal)}/{loadingTotal}", Hud.Num, 11f, Hud.Tertiary, 0);
+        if (loadError != null) Hud.Text(cx, y + 92f, loadError, Hud.Cjk, 12f, Hud.Red, 0);
     }
 }
