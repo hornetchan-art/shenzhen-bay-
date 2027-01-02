@@ -258,7 +258,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (forestTrees != null) forestTrees.follow = car;
         if (world != null) {
             world.follow = car;
-            Stage("路面流式", () => world.PreloadSurface(car.position));   // night21: spawn-area chunks only, rest stream in
+            Stage("流式预载", () => { world.PreloadSurface(car.position); world.PreloadBuildings(car.position); });   // night21: spawn-area chunks only, rest stream in
             if (signs != null) signs.follow = car;
             if (world.Rails != null) {                       // guardrails: drawn near the car, broken by it
                 world.Rails.follow = car;
@@ -544,7 +544,8 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         }
         MeshKit.Object("LampPoles", pole.Build("poles"), MeshKit.Lit(new Color(0.43f, 0.45f, 0.47f), 0.4f, 0.4f), parent);
-        MeshKit.Object("LampHeads", head.Build("heads"), MeshKit.Glow(new Color(1f, 0.95f, 0.75f)), parent);
+        var heads = MeshKit.Object("LampHeads", head.Build("heads"), MeshKit.Glow(new Color(1f, 0.95f, 0.75f)), parent);
+        lampHeadRenderers.Add(heads.GetComponent<MeshRenderer>());   // lit at night only (ApplyLighting)
         MeshKit.Object("LampPools", pool.Build("pools", false),
             new Material(Resources.Load<Material>("PeakRoad/materials/LampPool")), parent);
     }
@@ -553,7 +554,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         // 3D labels use the built-in Latin font: sharing the dynamic CJK system font between
         // TextMesh and IMGUI stalled the first frame on Linux, and the HUD carries the Chinese.
         Gate(StartS, map.StartLabel, new Color(0.11f, 0.31f, 0.48f));
-        for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"CHECKPOINT {i + 1}", new Color(0.06f, 0.54f, 0.45f));
+        if (!map.SegmentsOnly)   // Journey: segment splits only, no checkpoint gates
+            for (int i = 0; i < checkpoints.Length; i++) Gate(checkpoints[i], $"CHECKPOINT {i + 1}", new Color(0.06f, 0.54f, 0.45f));
         Gate(finishS, map.FinishLabel, new Color(0.7f, 0.15f, 0.17f));
     }
 
@@ -1345,7 +1347,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         int i = track.IndexAt(atS);
         x = track.P[i].x; z = track.P[i].z; idx = i; v = 0; steer = 0; slip = 0;
         yaw = Mathf.Atan2(track.Tan[i].x, track.Tan[i].z);
-        state = State.Ready; raceTime = 0; cp = 0; msg = "踩油门出发";
+        state = State.Ready; raceTime = 0; cp = 0; msg = "踩油门出发"; initialNavDone = false; ClearNav();
         var q = track.Find(x, z, idx); s = q.s; d = q.d; y = q.y; grade = 0; inGarage = false; flyAlt = 0; flyRate = 0;
         if (open != null) y = open.Height(x, z) - PeakTrack.RoadLift;
         if (world != null) {
@@ -1360,7 +1362,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         ResetRace(atS); state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
-        if (world != null) world.PreloadSurface(car.position);   // night21 streaming: fill the teleport target at once
+        if (world != null) { world.PreloadSurface(car.position); world.PreloadBuildings(car.position); }   // night21 streaming: fill the teleport target at once
         if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);              // render coordinates
         if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
         if (traffic != null) traffic.Populate();
@@ -1734,8 +1736,8 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (state == State.Ready && near && s > StartS && s < StartS + 60) { state = State.Run; raceTime = 0; msg = null; }
         if (state == State.Run) {
             raceTime += lastDt;
-            if (cp < checkpoints.Length && near && s > checkpoints[cp]) { cp++; Flash($"检查点 {cp} · {Fmt(raceTime)}"); }
-            if (near && s > finishS && cp == checkpoints.Length) {
+            if (cp < checkpoints.Length && near && s > checkpoints[cp]) { cp++; Flash(map.SegmentsOnly ? $"分段 {cp}/{checkpoints.Length} · {Fmt(raceTime)}" : $"检查点 {cp} · {Fmt(raceTime)}"); }
+            if (near && s > finishS && (map.SegmentsOnly || cp == checkpoints.Length)) {
                 state = State.Done;
                 bool pb = best <= 0 || raceTime < best;
                 if (pb) { best = raceTime; PlayerPrefs.SetFloat(map.BestKey, best); PlayerPrefs.Save(); }
@@ -1810,7 +1812,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         int k = 0;
         while (k < checkpoints.Length && checkpoints[k] <= s + 60f) k++;
         Teleport(k < checkpoints.Length ? checkpoints[k] - 50f : 8f);
-        Flash(k < checkpoints.Length ? $"到检查点 {k + 1} 前 · 自由驾驶不计时" : "回到起点 · 自由驾驶不计时");
+        Flash(k < checkpoints.Length ? (map.SegmentsOnly ? $"到分段 {k + 1} 前 · 自由驾驶不计时" : $"到检查点 {k + 1} 前 · 自由驾驶不计时") : "回到起点 · 自由驾驶不计时");
     }
 
     string RoadNameAt(float at) {

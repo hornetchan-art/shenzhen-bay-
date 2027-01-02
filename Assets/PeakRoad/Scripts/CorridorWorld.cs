@@ -1532,7 +1532,7 @@ public partial class CorridorWorld : MonoBehaviour {
     // every 45 m on alternating sides, arm over the road. ~14,000 lamps: drawn instanced within
     // 1.5 km of the car instead of being kept as meshes.
     readonly Dictionary<Vector2Int, List<Matrix4x4>> lampCells = new Dictionary<Vector2Int, List<Matrix4x4>>();
-    Mesh lampPole, lampHead, lampPool; Material lampPoleMat, lampHeadMat, lampPoolMat; bool lampsOn;
+    Mesh lampPole, lampHead, lampPool; Material lampPoleMat, lampHeadMat, lampHeadOffMat, lampPoolMat; bool lampsOn;
     readonly Matrix4x4[] lampBuf = new Matrix4x4[1023];
     const float LampCell = 256f;
     public int LampCount { get; private set; }
@@ -1590,6 +1590,12 @@ public partial class CorridorWorld : MonoBehaviour {
             // material assets with GPU instancing enabled, so the instanced variants are in the build
             lampPoleMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampPole")) { enableInstancing = true };
             lampHeadMat = new Material(Resources.Load<Material>("PeakRoad/materials/LampHead")) { enableInstancing = true };
+            // daytime/dusk: lamp heads are plain grey fixtures, not lit
+            // (lan 2027-01-02: 白天不开路灯; dusk no lights either, night only)
+            lampHeadOffMat = new Material(lampHeadMat) { enableInstancing = true };
+            lampHeadOffMat.SetColor("_BaseColor", new Color(0.55f, 0.56f, 0.58f));
+            lampHeadOffMat.SetColor("_EmissionColor", Color.black);
+            lampHeadOffMat.DisableKeyword("_EMISSION");
             // light pool on the asphalt under the head (lan 2027-01-01):
             // additive ellipse, long along the road, night only
             var pool = new MeshKit();
@@ -1663,7 +1669,7 @@ public partial class CorridorWorld : MonoBehaviour {
 
     void DrawLamps(int n) {
         Graphics.DrawMeshInstanced(lampPole, 0, lampPoleMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
-        Graphics.DrawMeshInstanced(lampHead, 0, lampHeadMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
+        Graphics.DrawMeshInstanced(lampHead, 0, PeakRoadGame.LightMode == 2 ? lampHeadMat : lampHeadOffMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
         if (PeakRoadGame.LightMode == 2)
             Graphics.DrawMeshInstanced(lampPool, 0, lampPoolMat, lampBuf, n, null, UnityEngine.Rendering.ShadowCastingMode.Off, false, Urp.NoReflectLayer);
     }
@@ -1755,8 +1761,15 @@ public partial class CorridorWorld : MonoBehaviour {
         // the facade texture array (PeakRoad/Facade): every building of a chunk in one mesh, a
         // facade chosen by its kind and height, tinted towards the colours measured on the photomesh
         bool arr = arr0;
-        var fkits = new Dictionary<Vector2Int, MeshKit>[2, 2, 3];   // [photomesh fade][50% facade][height tier]
-        for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++) fkits[f, hh2, t] = new Dictionary<Vector2Int, MeshKit>();
+        // night22 building streaming (lan: memory 1.9G dangerous): the facade-array
+        // path no longer builds every Hong Kong building mesh at load (~212 MB
+        // resident, spawn area has none of them). Scan only registers a rebuild
+        // descriptor per building in its 512 m chunk x height tier; StreamBuildings
+        // builds chunk meshes near the camera and destroys far ones, mirroring
+        // the night21 surface streaming. Collision footprints (blds) are the
+        // descriptor's geometry source and stay resident as before.
+        var bldReg = new Dictionary<Vector2Int, BldChunk>[3];
+        for (int t = 0; t < 3; t++) bldReg[t] = new Dictionary<Vector2Int, BldChunk>();
         int roadside = 0, nonRoadside = 0;
         var picked = new Dictionary<string, int>();
         // night21 loading peak: all 58,896 buildings' verts sat in MeshKit lists (~200 MB
@@ -1766,11 +1779,6 @@ public partial class CorridorWorld : MonoBehaviour {
         void FlushBuildingKits() {
             for (int f = 0; f < 2; f++)
                 for (int i = 0; i < 6; i++) { Emit(kits[f, i], "Buildings " + (i < 4 ? tex[i] : i == 4 ? "shopfront" : "roofs") + (f == 1 ? " near" : ""), mats[f, i], cullRadius: 6000f); kits[f, i].Clear(); }
-            if (arr) for (int f = 0; f < 2; f++) for (int hh2 = 0; hh2 < 2; hh2++) for (int t = 0; t < 3; t++) {
-                Emit(fkits[f, hh2, t], "Buildings" + (f == 1 ? " near" : "") + (hh2 == 1 ? " half" : "") + " t" + t,
-                     Facades.Material(f == 1, hh2 == 1), cullRadius: t == 0 ? 1900f : t == 1 ? 3200f : 6000f, chunkSize: 512f);
-                fkits[f, hh2, t].Clear();
-            }
         }
         for (int k = 0; k < n; k++) {
             if (k > 0 && k % 6000 == 0) FlushBuildingKits();
@@ -1881,10 +1889,14 @@ public partial class CorridorWorld : MonoBehaviour {
                 bool half = !Roadside(pts, 30f); if (half) nonRoadside++; else roadside++;
                 int tier = h < 30f ? 0 : h < 75f ? 1 : 2;
                 var fkey = new Vector2Int(Mathf.FloorToInt(centre.x / 512f), Mathf.FloorToInt(centre.y / 512f));
-                var fd = fkits[fi, half ? 1 : 0, tier];
-                if (!fd.TryGetValue(fkey, out var fkit)) fd[fkey] = fkit = new MeshKit();
-                Facades.Building(fkit, pts, baseY, g, top, slice, shop && fk != "office", wt, rt, centre, hh);
                 AddCollider(pts, baseY, top);
+                if (!bldReg[tier].TryGetValue(fkey, out var bc))
+                    bldReg[tier][fkey] = bc = new BldChunk { tier = tier, centre = new Vector2(fkey.x * 512f + 256f, fkey.y * 512f + 256f) };
+                bc.descs.Add(new BldDesc {
+                    bldId = blds.Count - 1, baseY = baseY, ground = g, top = top,
+                    slice = (byte)slice, shop = shop && fk != "office", half = half,
+                    wt = wt, rt = rt, hash = hh,
+                });
                 continue;
             }
             MeshKit Get(int which) { var d = kits[fi, which]; if (!d.TryGetValue(key, out var mk)) d[key] = mk = new MeshKit(); return mk; }
@@ -1918,6 +1930,14 @@ public partial class CorridorWorld : MonoBehaviour {
             AddCollider(pts, baseY, top);
         }
         FlushBuildingKits();
+        if (arr) {
+            bldChunks.Clear();
+            int descCount = 0;
+            for (int t = 0; t < 3; t++) foreach (var bc in bldReg[t].Values) { bldChunks.Add(bc); descCount += bc.descs.Count; }
+            bldMatFull = Facades.Material(false, false);
+            bldMatHalf = Facades.Material(false, true);
+            Debug.Log($"CorridorWorld: {descCount} Hong Kong buildings registered in {bldChunks.Count} streaming chunks (night22, meshes built near camera only)");
+        }
         var kindsUsed = new System.Text.StringBuilder(); foreach (var kv in picked) kindsUsed.Append($" {kv.Key} {kv.Value}");
         Debug.Log($"CorridorWorld: {blds.Count} Hong Kong buildings ({portalSkipped} over tunnel/bridge portals skipped), {PhotoBuildings} with a photomesh model (far), {measured} with measured colours; facades:{(arr ? kindsUsed.ToString() : " old textures")}, roadside {roadside} full / {nonRoadside} half-size");
     }
@@ -2332,6 +2352,29 @@ public partial class CorridorWorld : MonoBehaviour {
         public bool loaded;
     }
     readonly List<SurfChunk> surfChunks = new List<SurfChunk>();
+    // night22: Hong Kong building streaming (see LoadBuildings). One descriptor
+    // per building; chunk = 512 m cell x height tier, rebuilt on approach with
+    // Facades.Building from the collision footprint, destroyed past the unload
+    // radius. Load radius >= visibility radius + 362 (half diagonal) + 512
+    // (one chunk of preload margin), so the picture is unchanged; unload is
+    // +800 m past load (hysteresis, no boundary rebuild thrash). Radii do not
+    // follow Urp.DetailScale: the quality guard must not turn into mesh
+    // build/destroy churn (same rule as surface streaming).
+    struct BldDesc {
+        public int bldId; public float baseY, ground, top;
+        public Color32 wt, rt; public uint hash;
+        public byte slice; public bool shop, half;
+    }
+    class BldChunk {
+        public Vector2 centre; public int tier;
+        public readonly List<BldDesc> descs = new List<BldDesc>();
+        public readonly List<GameObject> gos = new List<GameObject>();
+        public bool loaded; public int verts;
+    }
+    readonly List<BldChunk> bldChunks = new List<BldChunk>();
+    Material bldMatFull, bldMatHalf;
+    public int BldLoaded { get; private set; }
+    public long BldLoadedVerts { get; private set; }
     Material[] surfMats, detailMats; Transform surfFrame; Rect surfRect; bool surfSatUV;
     public int SurfLoaded { get; private set; }
 
@@ -2393,6 +2436,67 @@ public partial class CorridorWorld : MonoBehaviour {
             LoadSurfChunk(best);
             if ((Time.realtimeSinceStartup - t0) * 1000f > budgetMs) return;
         }
+    }
+
+    static float BldTierR(int tier) => tier == 0 ? 1900f : tier == 1 ? 3200f : 6000f;
+    static float BldLoadR(int tier) => BldTierR(tier) + 362f + 512f;
+    static float BldUnloadR(int tier) => BldLoadR(tier) + 800f;
+
+    // synchronous fill around a world position (spawn / teleport target)
+    public void PreloadBuildings(Vector3 worldPos) {
+        var lp = transform.InverseTransformPoint(worldPos);
+        StreamBuildings(new Vector2(lp.x, lp.z), float.MaxValue);
+        Debug.Log($"CorridorWorld: buildings streamed in {BldLoaded}/{bldChunks.Count} chunks, {BldLoadedVerts} verts resident");
+    }
+
+    void StreamBuildings(Vector2 p, float budgetMs) {
+        if (bldChunks.Count == 0) return;
+        float t0 = Time.realtimeSinceStartup;
+        foreach (var c in bldChunks) {   // unload far first, frees before loading
+            if (!c.loaded) continue;
+            float r = BldUnloadR(c.tier);
+            if ((c.centre - p).sqrMagnitude > r * r) UnloadBldChunk(c);
+        }
+        while (true) {   // nearest first until the budget runs out (at least one)
+            BldChunk best = null; float bestD = float.MaxValue;
+            foreach (var c in bldChunks) {
+                if (c.loaded) continue;
+                float d = (c.centre - p).sqrMagnitude, r = BldLoadR(c.tier);
+                if (d < r * r && d < bestD) { bestD = d; best = c; }
+            }
+            if (best == null) return;
+            LoadBldChunk(best);
+            if ((Time.realtimeSinceStartup - t0) * 1000f > budgetMs) return;
+        }
+    }
+
+    void LoadBldChunk(BldChunk c) {
+        c.loaded = true; BldLoaded++;
+        var kits = new[] { new MeshKit(), new MeshKit() };   // full / half facade array
+        foreach (var d in c.descs)
+            Facades.Building(kits[d.half ? 1 : 0], blds[d.bldId], d.baseY, d.ground, d.top,
+                             d.slice, d.shop, d.wt, d.rt, c.centre, d.hash);
+        for (int hh2 = 0; hh2 < 2; hh2++) {
+            if (kits[hh2].VertexCount == 0) continue;
+            var mesh = kits[hh2].Build("Buildings" + (hh2 == 1 ? " half" : "") + " t" + c.tier);
+            var go = MeshKit.Object($"Buildings{(hh2 == 1 ? " half" : "")} t{c.tier} {c.centre.x},{c.centre.y}",
+                                    mesh, hh2 == 1 ? bldMatHalf : bldMatFull, transform);
+            CullChunk(c.centre, BldTierR(c.tier), go, 362f);
+            mesh.UploadMeshData(true);
+            c.gos.Add(go); c.verts += kits[hh2].VertexCount; BldLoadedVerts += kits[hh2].VertexCount;
+        }
+    }
+
+    void UnloadBldChunk(BldChunk c) {
+        foreach (var go in c.gos) {
+            if (go == null) continue;
+            var mf = go.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            Destroy(go);
+        }
+        if (c.gos.Count > 0) culled.RemoveAll(e => c.gos.Contains(e.go));
+        c.gos.Clear(); c.loaded = false; BldLoaded--;
+        BldLoadedVerts -= c.verts; c.verts = 0;
     }
 
     void UnloadSurfChunk(SurfChunk c) {
@@ -2478,7 +2582,8 @@ public partial class CorridorWorld : MonoBehaviour {
         var centre = Camera.main != null ? Camera.main.transform.position : follow.position;
         var lp = transform.InverseTransformPoint(centre);   // world coordinates (floating origin)
         var p = new Vector2(lp.x, lp.z);
-        StreamSurface(p, 8f);   // night21: load/unload surface+details chunks near the camera
+        StreamSurface(p, 5f);   // night21: load/unload surface+details chunks near the camera
+        StreamBuildings(p, 5f); // night22: Hong Kong building chunks likewise
         float scale = Urp.DetailScale;
         foreach (var c in culled) {
             if (c.go == null) continue;

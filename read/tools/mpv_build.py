@@ -54,7 +54,7 @@ print("rear window original faces -> GlassTint",len(cut))
 nidx0=find('NormalsIndex').props[0][1][1]
 kept=[]; kept_mats=[]; kept_nidx=[]; kept_uvidx=[]; k=0
 for fi,f in enumerate(faces):
-    kept.append(f); kept_mats.append(1 if fi in cut else mats[fi])
+    kept.append(f); kept_mats.append(5 if fi in cut else mats[fi])   # RearGlass slot: only that piece is 0.5 (lan 2027-01-02)
     kept_nidx+=nidx0[k:k+len(f)]; kept_uvidx+=uvidx0[k:k+len(f)]
     k+=len(f)
 faces, mats = kept, kept_mats
@@ -126,7 +126,7 @@ objects=next(n for n in roots if n.name=='Objects')
 mat_node=find('Material'); mat_node.props[1]=('S','Material_0\x00\x01Material')
 model_id=model.props[0][1]
 new_mat_ids=[]
-for i,name in enumerate(['GlassTint','wheelspin_f_Material_0','wheelspin_r_Material_0','CockpitDark']):
+for i,name in enumerate(['GlassTint','wheelspin_f_Material_0','wheelspin_r_Material_0','CockpitDark','RearGlass']):
     m=copy.deepcopy(mat_node); mid=900000001+i
     m.props[0]=('L',mid); m.props[1]=('S',name+'\x00\x01Material')
     objects.children.append(m); new_mat_ids.append(mid)
@@ -147,7 +147,7 @@ for n in u.walk(roots):
         t=n.props[0][1]
         for c in n.children:
             if c.name=='Count':
-                if t=='Material': c.props[0]=('I',5)
+                if t=='Material': c.props[0]=('I',6)
                 elif t in ('Texture','Video'): c.props[0]=('I',0)
 out="/home/hatch/workspace/hunyuan-bayspeed-mpv/glass/mpv_car.fbx"
 open(out,'wb').write(u.write(ver,roots,footer))

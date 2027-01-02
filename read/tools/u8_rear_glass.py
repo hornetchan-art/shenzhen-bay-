@@ -61,7 +61,7 @@ kept, kept_mats, kept_nidx, kept_uvidx = [], [], [], []
 k = 0
 for fi, f in enumerate(faces):
     if fi not in drop:
-        kept.append(f); kept_mats.append(1 if fi in cut else mats[fi])
+        kept.append(f); kept_mats.append(5 if fi in cut else mats[fi])   # RearGlass slot (needs rear_glass_split.py material, or run that on the output)
         kept_nidx += nidx[k:k+len(f)]; kept_uvidx += uvidx[k:k+len(f)]
     k += len(f)
 pvi = []

@@ -105,7 +105,7 @@ public partial class PeakRoadGame {
         state = State.Free; msg = null;
         Recentre(true);
         PlaceCar(0, true);
-        if (world != null) world.PreloadSurface(car.position);   // night21 streaming: fill the teleport target at once
+        if (world != null) { world.PreloadSurface(car.position); world.PreloadBuildings(car.position); }   // night21 streaming: fill the teleport target at once
         if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);              // render coordinates
         if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
         if (traffic != null) traffic.Populate();
@@ -170,7 +170,29 @@ public partial class PeakRoadGame {
     // from that nav route replans in NavTick as usual. Cancelling it keeps
     // it off until the car is back on the route.
     bool autoNavBlocked; float autoNavOffT; bool autoNavOn;
+    bool initialNavDone;
+    // Journey initial navigation (lan 2027-01-02: 深港只是分段+初始导航):
+    // plan the route to the finish once at the start, so guidance is on
+    // from the first metre; deviation replans as usual, cancelling it
+    // does not bring it back until the next restart.
+    void InitialNavTick() {
+        if (initialNavDone || !map.SegmentsOnly || world == null || nav == null || mapOpen || paused) return;
+        if (state != State.Ready && state != State.Run) return;
+        if (navOn || navPlanning) { initialNavDone = true; return; }
+        initialNavDone = true;
+        var p = track.P[track.IndexAt(finishS)];
+        navDest = new Vector2(p.x, p.z); navPlanning = true; int gen = ++navGen;
+        nav.Plan(new Vector2(x, z), yaw, navDest, (path, length, err) => {
+            if (gen != navGen) return;
+            navPlanning = false;
+            if (path == null) return;
+            navPath = path; navCum = NavRoute.Cumulative(path); navSeg = 0;
+            navRemain = length; navOff = 0f; navOffT = 0f; navRerouteCool = 1.5f; navOn = true; autoNavOn = true; navTextKey = -1;
+            if (miniMap != null) miniMap.SetNavRoute(path);
+        });
+    }
     void AutoNavTick() {
+        InitialNavTick();
         if (world == null || nav == null || checkpoints == null || mapOpen || paused) return;
         if (routeOff < 25f) { autoNavBlocked = false; autoNavOffT = 0f; return; }
         if (navOn || navPlanning || autoNavBlocked || Mathf.Abs(v) < 3f) return;
@@ -334,7 +356,7 @@ public partial class PeakRoadGame {
         state = State.Free; msg = null; inGarage = false;
         SetMapOpen(false);
         Recentre(true); PlaceCar(0, true);
-        world.PreloadSurface(car.position);   // night21 streaming: fill the teleport target at once
+        world.PreloadSurface(car.position); world.PreloadBuildings(car.position);   // night21 streaming: fill the teleport target at once
         if (tiles.follow != null) tiles.Preload(car.position, tiles.LoadRadius);
         if (photoBld != null && photoBld.follow != null) photoBld.Preload(car.position, 600f);
         if (traffic != null) traffic.Populate();
@@ -487,7 +509,7 @@ public partial class PeakRoadGame {
         Hud.Text(l, py + 31f, state == State.Ready ? "0:00.00" : Fmt(raceTime), Hud.Num, 26f, tc);
         int ck = cp * 100 + checkpoints.Length;
         if (ck != cpKey) { cpKey = ck; cpText = $"{cp}/{checkpoints.Length}"; }
-        Hud.Text(r, py + 14f, "检查点", Hud.Cjk, 8.5f, Sec, 1);
+        Hud.Text(r, py + 14f, map.SegmentsOnly ? "分段" : "检查点", Hud.Cjk, 8.5f, Sec, 1);
         Hud.Text(r, py + 31f, cpText, Hud.Num, 15f, Hud.Cyan, 1);
         float bw = CardW - 24f, f = Mathf.Clamp01(s / Mathf.Max(1f, track.Length));
         Hud.Capsule(l, py + 38f, bw, 3f, Hud.Alpha(Color.white, 0.18f));
@@ -526,7 +548,7 @@ public partial class PeakRoadGame {
 
     enum Tone { Plain, Event, Warn, Good }
     static Tone ToneOf(string m) =>
-        m.StartsWith("检查点") ? Tone.Event : m.StartsWith("逆行") ? Tone.Warn : (m.Contains("完赛") || m.Contains("到达山顶")) ? Tone.Good : Tone.Plain;
+        m.StartsWith("检查点") || m.StartsWith("分段") ? Tone.Event : m.StartsWith("逆行") ? Tone.Warn : (m.Contains("完赛") || m.Contains("到达山顶")) ? Tone.Good : Tone.Plain;
 
     // road names come as "深圳灣公路大橋 Shenzhen Bay Bridge": Chinese, then the English name
     void SplitRoad(string n) {

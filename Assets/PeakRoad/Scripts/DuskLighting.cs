@@ -22,6 +22,8 @@ public partial class PeakRoadGame {
     public static string LightModeName => LightMode == 1 ? "黄昏" : LightMode == 2 ? "晚间" : "白天";
 
     Light[] headlights;
+    static readonly System.Collections.Generic.List<MeshRenderer> lampHeadRenderers = new System.Collections.Generic.List<MeshRenderer>();
+    static Material lampHeadOnMat, lampHeadOffMat;
     // Night headlights (lan 2027-01-01: 晚上前车灯向前照光): two real
     // spotlights on the player car nose, forward and slightly down, no
     // shadows (perf). Road PBR shader compiles _ADDITIONAL_LIGHTS and the
@@ -93,6 +95,13 @@ public partial class PeakRoadGame {
         }
         // window/shop lights at night only -- dusk is just warm sunlight
         Shader.SetGlobalFloat("_PR_Night", night ? 1f : 0f);
+        // street lamp heads lit at night only (lan 2027-01-02: 白天不开路灯)
+        if (lampHeadOnMat == null) {
+            lampHeadOnMat = MeshKit.Glow(new Color(1f, 0.95f, 0.75f));
+            lampHeadOffMat = MeshKit.Lit(new Color(0.55f, 0.56f, 0.58f), 0.4f, 0.4f);
+        }
+        lampHeadRenderers.RemoveAll(r => r == null);
+        foreach (var r in lampHeadRenderers) r.sharedMaterial = night ? lampHeadOnMat : lampHeadOffMat;
         UpdateHeadlights(night);
         Debug.Log($"Lighting: mode={mode}");
     }

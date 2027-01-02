@@ -180,10 +180,13 @@ public static class CarChoice {
                 // shader (transparent premultiplied, fresnel reflection),
                 // dark tint opacity 0.82 on both (lan 2026-12-24).
                 m = Urp.CarGlass();
-                // U8 + MPV: alpha 0.5 dark glass on the original window faces
-                // (lan 2027-01-01, no added pane); others 0.82.
-                m.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, ci == 2 || ci == MpvIndex ? 0.5f : 0.82f));   // night19 lan: original rear glass 0.5 dark (MPV+SUV)
-                m.name = "GlassTint";
+                // Only the rear-glass piece is 0.5 dark glass (lan
+                // 2027-01-02: 后玻璃不是整块，是后玻璃那块); it has its
+                // own RearGlass slot since night22. All other glass
+                // (windscreen/side) stays 0.82 dark.
+                bool rear = n == "rearglass";
+                m.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, rear ? 0.5f : 0.82f));
+                m.name = rear ? "RearGlass" : "GlassTint";
             }
             else if (n.Contains("glass")) m = Urp.CarGlass();
             else if (n.Contains("cockpit")) m = CockpitMaterial(n);

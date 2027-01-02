@@ -44,7 +44,7 @@ public class Traffic : MonoBehaviour {
         public float wheelAngle;            // e6 near model wheel rotation (shader)
         public Material[] e6Mats;           // per-car clones: angle set directly, no property block
         public Material[] hkMats;           // Hong Kong red taxi near model clones (3 parts)
-        public Material[] mpvMats;          // 湾速MPV near model clones (5 submeshes, wheel angle + paint per car)
+        public Material[] mpvMats;          // 湾速MPV near model clones (wheel angle + paint per car)
         public MeshRenderer hkDecalR; public Material[] hkDecalMats;   // door/roof/plate decals (2 submeshes)
         public bool hkModel;                // this spawn wears the HK taxi model (HK taxi, any livery)
         public bool rival, flee;            // GT100k opponent: flees + swerves when approached
@@ -92,7 +92,7 @@ public class Traffic : MonoBehaviour {
     Mesh hkMesh; Material[] hkMats; Texture2D hkPaintMask; Mesh hkGlassMesh;   // Hong Kong taxi near model; 3 submeshes by first face use (body/wheelR/wheelF, no roof sign), solid paint + mask; window openings get separate alpha-0.5 panes
     Mesh hkDecalMesh; Material[] hkDecalMats; Texture2D hkDecalTex;   // 的士 TAXI door text, roof sign, random plates (one atlas)
     Vector3 hkPos, hkScale = Vector3.one; Quaternion hkRot = Quaternion.identity;
-    Mesh mpvMesh; Material[] mpvMats;   // 湾速MPV near model (Hunyuan 2M low, same FBX as the player car); submeshes by first face use: body/wheelR/wheelF/glass/cockpit
+    Mesh mpvMesh; Material[] mpvMats; int mpvWheelR = -1, mpvWheelF = -1, mpvBody = -1;   // 湾速MPV near model (same FBX as player car); materials mapped by FBX slot name, never by guessed submesh order
     Vector3 mpvPos, mpvScale = Vector3.one; Quaternion mpvRot = Quaternion.identity;
     const float SpawnCell = 128f;
 
@@ -270,25 +270,42 @@ public class Traffic : MonoBehaviour {
         if (mpvMesh != null) mpvUnit = mpvMesh.bounds.size.z / 4.763f > 10f ? 100f : 1f;
         var mpvTex = Resources.Load<Texture2D>("mpv_car_tex");
         var mpvMask = Resources.Load<Texture2D>("mpv_car_paintmask");
-        mpvMats = new Material[5];
-        var mpvBody = Urp.CarPaintMask(mpvTex, mpvMask, CarChoice.PaintLum[CarChoice.MpvIndex]);
-        mpvBody.name = "mpv traffic body";
-        mpvMats[0] = mpvBody;
-        for (int i = 1; i <= 2; i++) {   // wheelR, wheelF: body texture, paint amount 0 (wheels never recoloured)
-            var wm = new Material(mpvBody);
-            wm.name = i == 1 ? "wheelspin_r_Material_0" : "wheelspin_f_Material_0";
+        // Map materials by the FBX slot names on the imported renderer.
+        // Unity orders submeshes by first face use, NOT material number:
+        // night17 guessed body/wheelR/wheelF/glass/cockpit, but the real
+        // order is body/RearGlass/wheelR/wheelF/GlassTint/CockpitDark, so
+        // the rear wheels got the front-axle material and orbited up in
+        // the air (lan device photo 2027-01-02), and the glass rotated.
+        var mpvBodyMat = Urp.CarPaintMask(mpvTex, mpvMask, CarChoice.PaintLum[CarChoice.MpvIndex]);
+        mpvBodyMat.name = "mpv traffic body";
+        Material MpvWheel(bool front) {
+            var wm = new Material(mpvBodyMat);
+            wm.name = front ? "wheelspin_f_Material_0" : "wheelspin_r_Material_0";
             wm.SetFloat("_PaintAmount", 0f);
-            wm.SetFloat("_WheelPart", i == 1 ? 2f : 1f);
+            wm.SetFloat("_WheelPart", front ? 1f : 2f);
             wm.SetFloat("_AxleF", 1.495f); wm.SetFloat("_AxleR", 1.339f); wm.SetFloat("_HubY", 0.319f);
             wm.SetFloat("_ZUp", 0f); wm.SetFloat("_UnitScale", mpvUnit);
-            mpvMats[i] = wm;
+            return wm;
         }
-        mpvMats[3] = Urp.CarGlass();
-        mpvMats[3].SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, 0.5f));   // night19 lan: 0.5 dark glass, original faces
-        mpvMats[3].name = "GlassTint";
-        mpvMats[4] = Urp.Lit(new Color(0.030f, 0.035f, 0.045f), 0f, 0.1f);
-        mpvMats[4].name = "CockpitDark";
-        Debug.Log($"Traffic: mpv FBX mesh {(mpvMesh != null ? mpvMesh.subMeshCount + " submeshes bounds " + mpvMesh.bounds.size + " unit " + mpvUnit.ToString("0.###") : "MISSING")}");
+        Material MpvGlass(float alpha, string name) {
+            var gm = Urp.CarGlass();
+            gm.SetColor("_BaseColor", new Color(0.01f, 0.015f, 0.02f, alpha));
+            gm.name = name;
+            return gm;
+        }
+        var mpvSlots = mpvGo != null ? mpvGo.GetComponentInChildren<MeshRenderer>()?.sharedMaterials : null;
+        int mpvCount = mpvMesh != null ? mpvMesh.subMeshCount : 0;
+        mpvMats = new Material[mpvCount];
+        for (int i = 0; i < mpvCount; i++) {
+            string slot = mpvSlots != null && i < mpvSlots.Length && mpvSlots[i] != null ? mpvSlots[i].name : "";
+            if (slot.StartsWith("wheelspin_f")) { mpvMats[i] = MpvWheel(true); mpvWheelF = i; }
+            else if (slot.StartsWith("wheelspin_r")) { mpvMats[i] = MpvWheel(false); mpvWheelR = i; }
+            else if (slot.Contains("RearGlass")) mpvMats[i] = MpvGlass(0.5f, "RearGlass");       // only that piece 0.5
+            else if (slot.Contains("Glass")) mpvMats[i] = MpvGlass(0.82f, "GlassTint");
+            else if (slot.Contains("Cockpit")) { mpvMats[i] = Urp.Lit(new Color(0.030f, 0.035f, 0.045f), 0f, 0.1f); mpvMats[i].name = "CockpitDark"; }
+            else { mpvMats[i] = mpvBodyMat; mpvBody = i; }
+        }
+        Debug.Log($"Traffic: mpv FBX mesh {(mpvMesh != null ? mpvMesh.subMeshCount + " submeshes bounds " + mpvMesh.bounds.size + " unit " + mpvUnit.ToString("0.###") : "MISSING")} slots {(mpvSlots != null ? string.Join("/", System.Array.ConvertAll(mpvSlots, m => m != null ? m.name : "?")) : "?")} wheelR {mpvWheelR} wheelF {mpvWheelF}");
         Debug.Log($"Traffic: e6 FBX mesh {(e6Mesh != null ? E6Tris() + " tris " + e6Mesh.subMeshCount + " submeshes bounds " + e6Mesh.bounds.size + " unit " + e6Unit.ToString("0.###") : "MISSING")}, tex {(e6Tex != null ? "ok" : "MISSING")}");
         foreach (Kind k in Enum.GetValues(typeof(Kind))) templates[k] = BuildTemplate(k);
         // shared polyline points (OSM nodes where ways meet) and spawn points every ~25 m
@@ -418,9 +435,9 @@ public class Traffic : MonoBehaviour {
         return $"hk taxi near mesh {(hkMesh != null ? tris + " tris " + hkMesh.subMeshCount + " submeshes" : "MISSING")} paintmask {(hkPaintMask != null ? "ok" : "MISSING")} glassPanes {(hkGlassMesh != null ? hkGlassMesh.triangles.Length / 3 + " tris" : "MISSING")} decal {(hkDecalMesh != null ? hkDecalMesh.subMeshCount + " submeshes" : "MISSING")} shader {(hkMats != null ? hkMats[0].shader.name : "MISSING")} ok={ok}";
     }
 
-    // smoke probe: 湾速MPV traffic near model loaded (5 submeshes)
+    // smoke probe: 湾速MPV traffic near model loaded (6 submeshes, wheels mapped)
     public string ProbeMpv(out bool ok) {
-        ok = mpvMesh != null && mpvMats != null && mpvMesh.subMeshCount == 5;
+        ok = mpvMesh != null && mpvMats != null && mpvMesh.subMeshCount == 6 && mpvWheelR >= 0 && mpvWheelF >= 0 && mpvWheelR != mpvWheelF;
         int tris = 0; if (mpvMesh != null) for (int i = 0; i < mpvMesh.subMeshCount; i++) tris += (int)(mpvMesh.GetIndexCount(i) / 3);
         return $"mpv traffic near mesh {(mpvMesh != null ? tris + " tris " + mpvMesh.subMeshCount + " submeshes" : "MISSING")} ok={ok}";
     }
@@ -624,15 +641,15 @@ public class Traffic : MonoBehaviour {
         if (mpv) {
             c.near.sharedMesh = mpvMesh;
             c.nearGlass.sharedMesh = null;   // glass is a submesh of the model
-            if (c.mpvMats == null) {
-                c.mpvMats = new Material[5];
-                for (int i = 0; i < 5; i++) c.mpvMats[i] = new Material(mpvMats[i]);
+            if (c.mpvMats == null || c.mpvMats.Length != mpvMats.Length) {
+                c.mpvMats = new Material[mpvMats.Length];
+                for (int i = 0; i < mpvMats.Length; i++) c.mpvMats[i] = new Material(mpvMats[i]);
             }
             // random private paint per spawn through the paint mask; the
             // baked deep blue stays when the drawn colour is that blue
             bool factory = paint.r == 30 && paint.g == 45 && paint.b == 85;
-            c.mpvMats[0].SetFloat("_PaintAmount", factory ? 0f : 1f);
-            if (!factory) c.mpvMats[0].SetColor("_PaintColor", new Color(paint.r / 255f, paint.g / 255f, paint.b / 255f).linear);
+            if (mpvBody >= 0) c.mpvMats[mpvBody].SetFloat("_PaintAmount", factory ? 0f : 1f);
+            if (!factory && mpvBody >= 0) c.mpvMats[mpvBody].SetColor("_PaintColor", new Color(paint.r / 255f, paint.g / 255f, paint.b / 255f).linear);
         }
         bool hk = c.kind == Kind.Taxi && region != 0 && hkMesh != null;   // every HK taxi wears the Hunyuan model
         c.hkModel = hk;
@@ -1359,8 +1376,8 @@ public class Traffic : MonoBehaviour {
             if (detail && c.kind == Kind.Mpv && c.mpvMats != null) {
                 c.wheelAngle += c.v / 0.319f * dt;   // true rolling angle, no clamp (as e6)
                 if (c.wheelAngle > 6.283185f) c.wheelAngle -= 6.283185f;
-                c.mpvMats[1].SetFloat("_WheelAngle", c.wheelAngle);   // rear wheels (submesh 1)
-                c.mpvMats[2].SetFloat("_WheelAngle", c.wheelAngle);   // front wheels (submesh 2)
+                if (mpvWheelR >= 0) c.mpvMats[mpvWheelR].SetFloat("_WheelAngle", c.wheelAngle);   // rear wheels, own axle
+                if (mpvWheelF >= 0) c.mpvMats[mpvWheelF].SetFloat("_WheelAngle", c.wheelAngle);   // front wheels, own axle
             }
             float behind = -Vector2.Dot(new Vector2(c.pos.x, c.pos.z) - p2, pf);
             if (!ok || away > 1700f || (c.rival && behind > 220f) || (!c.rival && i >= cap && away > 400f)) {
