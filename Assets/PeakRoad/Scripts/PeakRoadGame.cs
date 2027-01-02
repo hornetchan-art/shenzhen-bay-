@@ -600,14 +600,14 @@ public partial class PeakRoadGame : MonoBehaviour {
     void BuildHongKongLandmarks() {
         // Bank of China Tower: 52 x 52 m plan, roof 315 m, mast tips 367.4 m, four
         // triangular shafts N63/W126/E189/S315, site 22.27917 N, 114.16139 E.
-        BuildLandmarkTower("boc_tower", "BankOfChinaTower", 143.3f, 1292.3f, 367.4f, 15f, sink: 12f);
+        try { BuildLandmarkTower("boc_tower", "BankOfChinaTower", 143.3f, 1292.3f, 367.4f, 15f, sink: 12f); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // Two IFC: 415.4 m incl. open fin crown, site 22.28500 N, 114.15917 E
         // (verified; waterfront Central, ground fallback ~5 m in this frame).
         // Hunyuan 500k multi-view model (lan 2026-12-27, white crown in the
         // texture), welded-decimated like Henderson: 119,999 faces near,
         // 24,999 far beyond 1 km, real 57 x 57 m footprint / 415.4 m tip
         // baked into the FBX, base texture 4K -> 2K file (import cap 2048).
-        BuildIfc(-85.5f, 1937.8f, 415.4f, 5f, "ifc_tower", "ifc_tower_far", "TwoIFC");
+        try { BuildIfc(-85.5f, 1937.8f, 415.4f, 5f, "ifc_tower", "ifc_tower_far", "TwoIFC"); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // One IFC: 210 m, same design family (lan 2026-12-28: the shorter
         // one can be cut and placed too). Cut from the Two IFC Hunyuan
         // source: shaft 0-168 m + crown 373.4-415.4 m dropped to 168-210 m,
@@ -617,12 +617,12 @@ public partial class PeakRoadGame : MonoBehaviour {
         // two strange white lines (lan same day) were near-white UV islands
         // on the +/-x face strips: remapped onto a blue-glass atlas patch
         // in build_ifc_v2.py, crown/base white kept.
-        BuildIfc(-315.6f, 1949.9f, 210f, 5f, "ifc_one", "ifc_one_far", "OneIFC");
+        try { BuildIfc(-315.6f, 1949.9f, 210f, 5f, "ifc_one", "ifc_one_far", "OneIFC"); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // ICC: 484 m, site 22.30339 N, 114.16017 E (verified; West Kowloon across the
         // harbour, ground fallback ~10 m in this frame). Sculta-rough
         // Blender-refined glass model (lan 2026-12-28, 3,620 tris) replaces
         // the procedural tower at the same site.
-        BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f, hidePodium: true);
+        try { BuildGlassLandmark("icc_tower", "ICC", 17.5f, 3974.2f, 484f, 10f, 0f, tall: true, cullDist: 9000f, hidePodium: true); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // Elements mall (圆方, lan 2026-12-29): the ICC podium, Sculta
         // rough + Blender refined, 3,880 tris, 320 x 200 m, roof garden
         // ~19 m (25 m to the tree tops the height scale keys on). Centre
@@ -638,7 +638,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // 330 x 219) so the west wall clears the elevated Nga Cheung /
         // Austin Road West carriageways (road-overlap probe on
         // roads.bytes: 530 m of road under the footprint -> 5 m).
-        BuildGlassLandmark("elements", "Elements", 142.5f, 4019.2f, 25f, 10f, 180f, tall: false, cullDist: 7000f, scaleX: 0.72f, scaleZ: 0.82f);
+        try { BuildGlassLandmark("elements", "Elements", 142.5f, 4019.2f, 25f, 10f, 180f, tall: false, cullDist: 7000f, scaleX: 0.72f, scaleZ: 0.82f); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // Hong Kong Convention and Exhibition Centre: Wan Chai waterfront,
         // 1 Expo Drive. Position re-checked 2026-12-29 (lan: 会议中心位置
         // 再确认一下): published coordinates cluster 22.2835-22.2840 N,
@@ -655,7 +655,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         // scaled to 290 x 100 m (was 304 x 125) so the south wall clears
         // Expo Drive / Harbour Road (road-overlap probe: 700 m -> 195 m,
         // major-road overlap 90 m -> 0).
-        BuildGlassLandmark("hkcec", "HKCEC", 1310f, 1850f, 50f, 5f, 180f, tall: false, cullDist: 7000f, scaleX: 0.95f, scaleZ: 0.80f);
+        try { BuildGlassLandmark("hkcec", "HKCEC", 1310f, 1850f, 50f, 5f, 180f, tall: false, cullDist: 7000f, scaleX: 0.95f, scaleZ: 0.80f); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // The Henderson: 190 m, 2 Murray Road, site 22.28005 N, 114.16223 E.
         // Hunyuan model/texture, inner tower compressed 497,932 -> 120,000
         // faces welded decimate + texture file 4K -> 2K (lan 2026-12-27:
@@ -667,13 +667,24 @@ public partial class PeakRoadGame : MonoBehaviour {
         // route rendered solid magenta on device in fix48 AND fix49
         // (runtime shader-graph / normal-map variant stripping), and the
         // processed FBX + Unlit tint + glass shell rendered white (fix44).
-        BuildHenderson(230.0f, 1390.0f, 190f, 15f);
+        try { BuildHenderson(230.0f, 1390.0f, 190f, 15f); } catch (System.Exception e) { Debug.LogError($"landmark failed: {e.Message}"); loadError = "地标 " + e.Message; }
         // Ping An Finance Centre, Futian Shenzhen: 599 m. Position set by
         // lan in the editor 2026-12-26: x=-6492 z=15041 y=-10.956 r=0
         // (corridor world metres, explicit base height, no yaw). STL
         // (29,412 faces, miniworld3d) converted to FBX, opaque glass
         // material in BuildLandmarkTower.
         if (world != null) BuildLandmarkTower("pingan_tower", "PingAnFinanceCentre", -6492f, 15041f, 599f, -10.956f, worldFrame: true, fixedY: -10.956f, yaw: 0f);
+        // lan 2027-01-02: ICC/Henderson/中银全没了. Landmarks must never be
+        // distance-disabled or left inactive: frustum culling alone decides.
+        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre" }) {
+            var go = GameObject.Find(nm);
+            if (go == null) { Debug.LogError($"landmark {nm} NOT BUILT"); continue; }
+            go.SetActive(true);
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                if (r.name.IndexOf("podium", System.StringComparison.OrdinalIgnoreCase) < 0) r.enabled = true;
+            Debug.Log($"landmark {nm}: active, renderers on");
+        }
+
     }
 
     // FBX material colour (fix151, lan device: ICC/HKCEC everything but
@@ -756,6 +767,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var tex = Resources.Load<Texture2D>("ifc_tex");
         if (asset == null || tex == null) { Debug.LogWarning(holderName + " FBX/texture missing"); return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        if (float.IsNaN(groundY) || float.IsInfinity(groundY) || Mathf.Abs(groundY) > 500f) groundY = fallbackGroundY;
         var holder = new GameObject(holderName).transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
@@ -832,6 +844,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var tex = Resources.Load<Texture2D>("henderson_tex");
         if (asset == null || tex == null) { Debug.LogWarning("TheHenderson FBX/texture missing"); return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        if (float.IsNaN(groundY) || float.IsInfinity(groundY) || Mathf.Abs(groundY) > 500f) groundY = fallbackGroundY;
         var holder = new GameObject("TheHenderson").transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
@@ -1074,6 +1087,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var asset = Resources.Load<GameObject>(resource);
         if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
+        if (float.IsNaN(groundY) || float.IsInfinity(groundY) || Mathf.Abs(groundY) > 500f) groundY = fallbackGroundY;
         var holder = new GameObject(holderName).transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
@@ -1167,8 +1181,9 @@ public partial class PeakRoadGame : MonoBehaviour {
             if (hidePodium && r.name.IndexOf("podium", System.StringComparison.OrdinalIgnoreCase) >= 0) { r.enabled = false; continue; }
             shownRends.Add(r);
         }
-        var cull = holder.gameObject.AddComponent<LandmarkCull>();
-        cull.rends = shownRends.ToArray(); cull.dist = cullDist;
+        // no distance cull: a few thousand tris, frustum culling alone
+        // (lan 2027-01-02: ICC全没了 -- never distance-disable a landmark)
+        _ = shownRends; _ = cullDist;
         var bf = Measure();
         Debug.Log($"{holderName}: at E{East} N{North} yaw {yaw} ground {groundY:0.0} m raw {b0.size} scale {sc:0.###} worldSize {bf.size} renderers {rends.Length}");
     }
@@ -2411,7 +2426,7 @@ public class HendersonLod : MonoBehaviour {
     public Renderer[] inner, shell;
     public Material glassMat, texMat;
     float nextCheck;
-    bool far = true;
+    bool far = true, applied;
     void Update() {
         if (Time.time < nextCheck) return;
         nextCheck = Time.time + 0.5f;
@@ -2419,8 +2434,8 @@ public class HendersonLod : MonoBehaviour {
         float d = cam == null ? float.MaxValue
             : Vector3.Distance(cam.transform.position, transform.position);
         bool wantFar = far ? d > 950f : d > 1050f;
-        if (wantFar == far && Time.time > 1f) return;
-        far = wantFar;
+        if (wantFar == far && applied) return;
+        far = wantFar; applied = true;
         if (inner != null)
             foreach (var r in inner) if (r != null) r.enabled = !far;
         if (shell != null)
