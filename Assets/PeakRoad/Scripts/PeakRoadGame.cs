@@ -142,6 +142,14 @@ public partial class PeakRoadGame : MonoBehaviour {
                 world.PeakRoot.SetParent(worldRoot, true); world.ShenzhenRoot.SetParent(worldRoot, true);
             })) yield break;
             yield return null;
+            // night24 (lan: 建筑只看到春笋, 内存不够加载?): landmarks were built
+            // LAST, after roads/city/surface/buildings/trees/signs/car, at the
+            // loading memory peak - a Resources.Load failure there was a silent
+            // warning and every tower vanished while Chunsun (built early with
+            // the Shenzhen city) survived. Build them FIRST, right after the
+            // frames/heights they need, while memory is lowest.
+            if (map.Photomesh) Stage("香港地标", BuildHongKongLandmarks);
+            yield return null;
         }
         if (!Stage("赛道", LoadTrack)) yield break;
         yield return null;
@@ -196,7 +204,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         }
         Stage("拱门", BuildGates); yield return null;
         if (!Stage("赛车", () => { car = BuildHypercar().transform; Urp.FollowReflections(car); ApplyLighting(); }))   // headlights on the built car yield break;
-        if (map.Photomesh) Stage("香港地标", BuildHongKongLandmarks);   // HK maps only, before URP conversion below
+        if (map.Photomesh && world == null) Stage("香港地标", BuildHongKongLandmarks);   // standalone Peak Road (no corridor world to build them early in)
         // lan's city (and anything else) still on the built-in Standard shader: URP Lit
         int urpConverted = 0;
         foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) urpConverted += Urp.ConvertStandard(go);
@@ -267,6 +275,7 @@ public partial class PeakRoadGame : MonoBehaviour {
             }
         }
         Resources.UnloadUnusedAssets();   // garage browsing loaded every browsed car's model/textures; free the unused ones
+        if (map.Photomesh) Stage("地标核验", VerifyLandmarks);   // night24: after the unload, prove every landmark still stands; rebuild once if not
         System.GC.Collect();   // night18: loading-stage garbage (gunzip buffers, bake lists) out before driving, not mid-frame
         engine = car.gameObject.AddComponent<CarAudio>();
         PlaceCar(0, true);
@@ -684,7 +693,36 @@ public partial class PeakRoadGame : MonoBehaviour {
                 if (r.name.IndexOf("podium", System.StringComparison.OrdinalIgnoreCase) < 0) r.enabled = true;
             Debug.Log($"landmark {nm}: active, renderers on");
         }
+        // drop CPU copies of landmark meshes (GPU resident only): the near
+        // IFC/Henderson towers are 120k faces each and never read back
+        foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre" }) {
+            var go = GameObject.Find(nm); if (go == null) continue;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.sharedMesh != null) mf.sharedMesh.UploadMeshData(true);
+        }
+    }
 
+    // night24: prove the landmarks survived loading (memory peak +
+    // UnloadUnusedAssets). Missing/inactive/flat -> destroy partials and
+    // rebuild once, and say so on the loading screen instead of silently
+    // shipping a skyline with only Chunsun.
+    void VerifyLandmarks() {
+        string[] names = { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements", "HKCEC", "TheHenderson", "PingAnFinanceCentre" };
+        var bad = new System.Collections.Generic.List<string>();
+        foreach (var nm in names) {
+            var go = GameObject.Find(nm);
+            if (go == null || !go.activeInHierarchy) { bad.Add(nm); continue; }
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            int en = 0; Bounds bb = default; bool have = false;
+            foreach (var r in rs) { if (r.enabled) en++; if (!have) { bb = r.bounds; have = true; } else bb.Encapsulate(r.bounds); }
+            Debug.Log($"landmark verify {nm}: renderers {rs.Length} enabled {en} size {(have ? bb.size.ToString() : "none")}");
+            if (en == 0 || !have || bb.size.y < 10f) bad.Add(nm);
+        }
+        if (bad.Count == 0) return;
+        Debug.LogError($"landmarks missing after loading: {string.Join(",", bad)} - rebuilding once");
+        loadError = "地标重建 " + string.Join(",", bad);
+        foreach (var nm in names) { var go = GameObject.Find(nm); if (go != null) Destroy(go); }
+        BuildHongKongLandmarks();
     }
 
     // FBX material colour (fix151, lan device: ICC/HKCEC everything but
@@ -765,7 +803,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var asset = Resources.Load<GameObject>(nearName);
         var farAsset = Resources.Load<GameObject>(farName);
         var tex = Resources.Load<Texture2D>("ifc_tex");
-        if (asset == null || tex == null) { Debug.LogWarning(holderName + " FBX/texture missing"); return; }
+        if (asset == null || tex == null) { Debug.LogError(holderName + " FBX/texture missing"); loadError = "地标缺失 " + holderName; return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         if (float.IsNaN(groundY) || float.IsInfinity(groundY) || Mathf.Abs(groundY) > 500f) groundY = fallbackGroundY;
         var holder = new GameObject(holderName).transform;
@@ -842,7 +880,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     void BuildHenderson(float East, float North, float Height, float fallbackGroundY) {
         var asset = Resources.Load<GameObject>("henderson_tower");
         var tex = Resources.Load<Texture2D>("henderson_tex");
-        if (asset == null || tex == null) { Debug.LogWarning("TheHenderson FBX/texture missing"); return; }
+        if (asset == null || tex == null) { Debug.LogError("TheHenderson FBX/texture missing"); loadError = "地标缺失 TheHenderson"; return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         if (float.IsNaN(groundY) || float.IsInfinity(groundY) || Mathf.Abs(groundY) > 500f) groundY = fallbackGroundY;
         var holder = new GameObject("TheHenderson").transform;
@@ -982,7 +1020,7 @@ public partial class PeakRoadGame : MonoBehaviour {
     void BuildLandmarkTower(string resource, string holderName, float East, float North,
                             float Height, float fallbackGroundY, float sink = 0f, bool worldFrame = false, float? fixedY = null, float yaw = 0f) {
         var asset = Resources.Load<GameObject>(resource);
-        if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
+        if (asset == null) { Debug.LogError($"{holderName} model missing (Resources/{resource})"); loadError = "地标缺失 " + holderName; return; }
         // merged world: ground from the corridor height grid, in Peak-frame coordinates;
         // Peak Road alone has no height grid, so use the same ground height in this frame
         float groundY = fixedY ?? (worldFrame && world != null ? world.Ground(new Vector2(East, North))
@@ -1085,7 +1123,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                             float Height, float fallbackGroundY, float yaw, bool tall, float cullDist,
                             float scaleX = 1f, float scaleZ = 1f, bool hidePodium = false) {
         var asset = Resources.Load<GameObject>(resource);
-        if (asset == null) { Debug.LogWarning($"{holderName} model missing (Resources/{resource})"); return; }
+        if (asset == null) { Debug.LogError($"{holderName} model missing (Resources/{resource})"); loadError = "地标缺失 " + holderName; return; }
         float groundY = world != null ? world.LocalGround(world.PeakRoot, East, North) : fallbackGroundY;
         if (float.IsNaN(groundY) || float.IsInfinity(groundY) || Mathf.Abs(groundY) > 500f) groundY = fallbackGroundY;
         var holder = new GameObject(holderName).transform;
