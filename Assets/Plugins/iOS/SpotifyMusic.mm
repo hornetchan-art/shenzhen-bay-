@@ -91,16 +91,15 @@ static SPTSession *PR_RestoreSession(void) {
     if (!data) return nil;
     NSError *error = nil;
     SPTSession *session = nil;
-    @try {   // night21: a corrupt/foreign archive must not crash game entry
-        session = [NSKeyedUnarchiver unarchivedObjectOfClass:SPTSession.class
-                                                    fromData:data
-                                                       error:&error];
-    } @catch (NSException *e) {
-        NSLog(@"Spotify session restore exception: %@", e);
+    // night21: secure-coding unarchive reports failure via error (no @try -
+    // Unity builds this file with ObjC exceptions disabled, CI night21b)
+    session = [NSKeyedUnarchiver unarchivedObjectOfClass:SPTSession.class
+                                                fromData:data
+                                                   error:&error];
+    if (!session) {
+        NSLog(@"Spotify session restore failed: %@", error);
         [NSUserDefaults.standardUserDefaults removeObjectForKey:PRSpotifySessionKey];
-        return nil;
     }
-    if (!session) NSLog(@"Spotify session restore failed: %@", error);
     return session;
 }
 
