@@ -56,6 +56,19 @@ public static class Urp {
         return m;
     }
 
+    // landmark towers (PeakRoad/LandmarkLit): Lit-like lighting plus a
+    // world-space lit-pane grid at night; paneGlow 0 for frame/stone
+    // slots (faint wash only), 1 for textured glass slots. Template in
+    // Resources so the shader and its variants ship in the player.
+    public static Material LandmarkLit(Color c, float metallic, float smooth, float paneGlow) {
+        var m = new Material(Template("LandmarkLit", "PeakRoad/LandmarkLit"));
+        m.SetColor("_BaseColor", c); m.SetColor("_Color", c);
+        m.SetFloat("_Metallic", metallic); m.SetFloat("_Smoothness", smooth);
+        m.SetFloat("_PaneGlow", paneGlow);
+        m.SetFloat("_NightWash", paneGlow > 0f ? 0.04f : 0.10f);
+        return m;
+    }
+
     public static Material CarGlass() => new Material(Template("CarGlass", "PeakRoad/CarGlass"));
 
     // traffic-light lamps: cycle state from _Time.y + uv1 phase/kind

@@ -42,8 +42,8 @@ Shader "PeakRoad/GlassFacade" {
             half _TintFromColour, _Reflectance;
             float _Panel, _Floor, _Mullion, _Spandrel, _Wobble, _Cull, _Near, _Band, _Fade, _ZUp;
         CBUFFER_END
+        float _PR_PhotoFar;
         float _PR_Night;   // landmark curtain walls light up at night
-        HLSLINCLUDE
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 centre : TEXCOORD1; half4 color : COLOR; };
 
         // as PeakRoad/BuildingNear: how far the building is into its photomesh range (1: collapsed)

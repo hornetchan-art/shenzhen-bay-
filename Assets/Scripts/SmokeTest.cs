@@ -224,6 +224,18 @@ public class SmokeTest : MonoBehaviour {
             && cFbx.GetComponentsInChildren<Renderer>(true).Length > 0;
         detail += $" cTowerFbx={cFbx != null} cTowerTex={(cTex != null ? cTex.width + "x" + cTex.height : "null")}";
         cars &= ctower;
+        // Landmark night shaders must compile/ship (night28 GlassFacade
+        // had a duplicated HLSLINCLUDE and a dropped _PR_PhotoFar: the
+        // ICC curtain liner rendered solid pink on device, lan 2027-01-03)
+        bool lmShaders = true;
+        foreach (var tn in new[] { "GlassFacade", "LandmarkLit", "LampPool" }) {
+            var tm = Resources.Load<Material>("PeakRoad/materials/" + tn);
+            bool ok = tm != null && tm.shader != null && tm.shader.isSupported
+                      && !tm.shader.name.Contains("InternalError");
+            detail += $" {tn}Shader={ok}";
+            lmShaders &= ok;
+        }
+        cars &= lmShaders;
         Debug.Log($"SMOKE garage cars={n} arraysOk={arrays} ok={arrays && cars}{detail}");
         return arrays && cars;
     }

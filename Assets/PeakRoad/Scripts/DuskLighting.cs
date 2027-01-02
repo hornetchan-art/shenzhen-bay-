@@ -23,6 +23,10 @@ public partial class PeakRoadGame {
 
     Light[] headlights;
     MeshRenderer headlightPool;
+    Mesh headlightPoolMesh;
+    Vector3[] headlightPoolVerts;
+    bool headlightNight;
+    const int HeadlightPoolSegs = 12;   // 12 x 3 m strip ahead of the nose
     static readonly System.Collections.Generic.List<MeshRenderer> lampHeadRenderers = new System.Collections.Generic.List<MeshRenderer>();
     static Material lampHeadOnMat, lampHeadOffMat;
     // Night headlights (lan 2027-01-01: 晚上前车灯向前照光): two real
@@ -51,69 +55,131 @@ public partial class PeakRoadGame {
                 l.shadows = LightShadows.None;
                 headlights[i] = l;
             }
-            // ground pool ahead of the nose (same fake as the traffic
+            // Ground pool ahead of the nose (same fake as the traffic
             // pools): guarantees the lit patch on the asphalt reads at
             // speed even where the PBR road's additional-light response
-            // is weak; 30 m long, 8 m wide, night only
-            var pool = new MeshKit();
-            int pc = pool.Vertex(new Vector3(0, 0.08f, 16f), new Vector2(0.5f, 0.5f));
-            for (int j = 0; j <= 24; j++) {
-                float a = Mathf.PI * 2 * j / 24;
-                pool.Vertex(new Vector3(Mathf.Cos(a) * 4f, 0.08f, 16f + Mathf.Sin(a) * 15f),
-                            new Vector2(0.5f + Mathf.Cos(a) * 0.5f, 0.5f + Mathf.Sin(a) * 0.5f));
-                if (j > 0) pool.Tri(pc, pc + j, pc + j + 1);
+            // is weak. NOT a flat ellipse hung on the car any more
+            // (lan 2027-01-03: 车灯光斑不会贴着路面 -- on an 8% grade
+            // the far end buried itself / floated 2 m+): a 36 m strip
+            // in 3 m segments, re-laid every frame on the sampled road
+            // surface ahead, bending with the steering (see
+            // UpdateHeadlightPool). World-space mesh (render coords =
+            // world - origin), night only, one draw.
+            headlightPoolVerts = new Vector3[(HeadlightPoolSegs + 1) * 2];
+            var poolUv = new Vector2[headlightPoolVerts.Length];
+            var poolTris = new int[HeadlightPoolSegs * 6];
+            for (int j = 0; j <= HeadlightPoolSegs; j++) {
+                float t = (float)j / HeadlightPoolSegs;
+                poolUv[j * 2] = new Vector2(0f, t);
+                poolUv[j * 2 + 1] = new Vector2(1f, t);
+                if (j < HeadlightPoolSegs) {
+                    int a = j * 2, o = j * 6;
+                    poolTris[o] = a; poolTris[o + 1] = a + 2; poolTris[o + 2] = a + 1;
+                    poolTris[o + 3] = a + 1; poolTris[o + 4] = a + 2; poolTris[o + 5] = a + 3;
+                }
             }
+            headlightPoolMesh = new Mesh { name = "headlight pool strip" };
+            headlightPoolMesh.MarkDynamic();
+            headlightPoolMesh.vertices = headlightPoolVerts;
+            headlightPoolMesh.uv = poolUv;
+            headlightPoolMesh.triangles = poolTris;
+            headlightPoolMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 80f);
             var tpl = Resources.Load<Material>("PeakRoad/materials/LampPool");
             var mat = new Material(tpl) { name = "player headlight pool" };
             mat.SetColor("_PoolColor", new Color(1f, 0.92f, 0.78f));
-            mat.SetFloat("_PoolStrength", 0.50f);
-            headlightPool = MeshKit.Object("HeadlightPool", pool.Build("headlight pool", false), mat, car)
-                .GetComponent<MeshRenderer>();
+            mat.SetFloat("_PoolStrength", 0.45f);
+            mat.SetFloat("_Strip", 1f);
+            var poolGo = new GameObject("HeadlightPool");
+            poolGo.AddComponent<MeshFilter>().sharedMesh = headlightPoolMesh;
+            headlightPool = poolGo.AddComponent<MeshRenderer>();
+            headlightPool.sharedMaterial = mat;
             headlightPool.shadowCastingMode = ShadowCastingMode.Off;
             headlightPool.receiveShadows = false;
             headlightPool.gameObject.layer = Urp.NoReflectLayer;
         }
+        headlightNight = night;
         foreach (var l in headlights) if (l != null) l.enabled = night;
         if (headlightPool != null) headlightPool.enabled = night;
     }
 
-    // Landmark towers glow at night (lan 2027-01-02: 地标建筑夜间发光):
-    // their URP Lit materials (IFC/Henderson inner/BOC/Ping An/C tower
-    // textured, ICC/HKCEC/Elements frame+stone plain) get emission --
-    // textured slots emit their own facade texture warm (lit windows /
-    // floodlight), plain slots emit their colour at half strength. The
-    // curtain-wall liner and glass shells glow in their shaders via
-    // _PR_Night. Collected fresh on every lighting change so a landmark
-    // rebuild (VerifyLandmarks) is covered; _EMISSION variant survives
-    // stripping via the LampHead template (see Urp.LitNormal note).
+    // Re-lay the headlight ground strip on the road ahead (called from
+    // PlaceCar every frame): walk 3 m segments from the nose along the
+    // heading, curving with the steering at speed, sample the surface
+    // height at the centre and both edges of each cross-section
+    // (SurfaceAt: road query at the previous segment's level, so
+    // bridges/tunnels keep their deck), and clamp each step to a
+    // plausible grade so a sample that lands off the carriageway
+    // (junction, verge, the drop beside a bridge) cannot tear the
+    // strip down a cliff. Edge heights are clamped near the centre so
+    // a guardrail/verge sample cannot spike one side. 13 x 3 samples
+    // a frame, no allocations.
+    void UpdateHeadlightPool() {
+        if (headlightPool == null || headlightPoolMesh == null) return;
+        bool show = headlightNight && flyAlt <= 3f && !floatingNow;
+        headlightPool.enabled = show;
+        if (!show) return;
+        float speed = Mathf.Abs(v);
+        // path curvature from the steering: geometric at crawl, the
+        // grip-capped yaw rate at speed; still at a standstill (the
+        // beam points where the nose points until the car moves)
+        float curve = speed > 3f ? YawRate(v, SteerInput()) / v
+                                 : Mathf.Tan(SteerInput() * 0.55f) / 2.7f * Mathf.Clamp01(speed / 3f);
+        curve = Mathf.Clamp(curve, -0.06f, 0.06f);
+        const float segLen = 3f;
+        float px = x, pz = z, pyaw = yaw;
+        float py = y + PeakTrack.RoadLift;   // tyre contact height
+        for (int j = 0; j <= HeadlightPoolSegs; j++) {
+            float t = (float)j / HeadlightPoolSegs;
+            float ahead = 1.6f + j * segLen;               // start at the nose
+            if (j > 0) {
+                pyaw += curve * segLen;
+                px += Mathf.Sin(pyaw) * segLen;
+                pz += Mathf.Cos(pyaw) * segLen;
+            } else {
+                px += Mathf.Sin(pyaw) * ahead;
+                pz += Mathf.Cos(pyaw) * ahead;
+            }
+            float halfW = Mathf.Lerp(1.7f, 4.3f, t);
+            var fwd = new Vector2(Mathf.Sin(pyaw), Mathf.Cos(pyaw));
+            var right = new Vector2(fwd.y, -fwd.x);
+            var centre = new Vector2(px, pz);
+            float step = j == 0 ? ahead : segLen;
+            float cy = Mathf.Clamp(SurfaceAt(centre, py), py - 0.45f * step, py + 0.45f * step);
+            var lp = centre - right * halfW;
+            var rp = centre + right * halfW;
+            float ly = Mathf.Clamp(SurfaceAt(lp, cy), cy - 0.6f, cy + 0.6f);
+            float ry = Mathf.Clamp(SurfaceAt(rp, cy), cy - 0.6f, cy + 0.6f);
+            headlightPoolVerts[j * 2] = new Vector3(lp.x, ly + 0.06f, lp.y) - origin;
+            headlightPoolVerts[j * 2 + 1] = new Vector3(rp.x, ry + 0.06f, rp.y) - origin;
+            py = cy;
+        }
+        headlightPoolMesh.vertices = headlightPoolVerts;
+        // bounds follow the strip (frustum culling must not drop it
+        // when the car turns); 26 verts, cheap
+        headlightPoolMesh.RecalculateBounds();
+    }
+
+    // Landmark towers glow at night (lan 2027-01-02 地标建筑夜间发光,
+    // 2027-01-03 窗格发光): the panes are in the shaders now --
+    // PeakRoad/LandmarkLit (textured/plain landmark slots) and
+    // PeakRoad/GlassFacade (ICC/HKCEC/Elements curtain liner) draw a
+    // world-space lit-pane grid off _PR_Night, frame/stone only a faint
+    // wash. night28 set URP Lit emission to the whole facade texture,
+    // which lit frame and glass together as one yellow sheet; make
+    // sure no stray Lit slot under a landmark still does that.
     void UpdateLandmarkGlow(bool night) {
         var seen = new System.Collections.Generic.HashSet<Material>();
         foreach (var nm in new[] { "BankOfChinaTower", "TwoIFC", "OneIFC", "ICC", "Elements",
                                    "HKCEC", "TheHenderson", "PingAnFinanceCentre", "CTower" }) {
             var go = GameObject.Find(nm);
             if (go == null) continue;
-            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
                 foreach (var m in r.sharedMaterials) {
                     if (m == null || !seen.Add(m)) continue;
                     if (!m.HasProperty("_EmissionColor")) continue;
-                    if (!night) {
-                        m.SetColor("_EmissionColor", Color.black);
-                        m.DisableKeyword("_EMISSION");
-                        continue;
-                    }
-                    var tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null;
-                    if (tex != null) {
-                        m.SetTexture("_EmissionMap", tex);
-                        m.SetColor("_EmissionColor", new Color(1f, 0.85f, 0.62f) * 0.55f);
-                    } else {
-                        m.SetTexture("_EmissionMap", null);
-                        var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
-                        m.SetColor("_EmissionColor",
-                            new Color(c.r, c.g, c.b) * 0.45f + new Color(0.10f, 0.07f, 0.03f));
-                    }
-                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor", Color.black);
+                    m.DisableKeyword("_EMISSION");
                 }
-            }
         }
     }
 

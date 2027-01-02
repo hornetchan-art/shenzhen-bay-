@@ -818,7 +818,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         var holder = new GameObject(holderName).transform;
         holder.SetParent(world != null ? world.PeakRoot : transform, false);
         holder.localPosition = new Vector3(East, groundY, North);
-        var mat = Urp.Lit(Color.white, 0f, 0.5f);
+        var mat = Urp.LandmarkLit(Color.white, 0f, 0.5f, 1f);  // night: lit panes, not whole-texture emission
         mat.name = "IFC";
         ForceOpaque(mat);
         mat.SetTexture("_BaseMap", tex);
@@ -924,11 +924,11 @@ public partial class PeakRoadGame : MonoBehaviour {
         var minLocal = holder.InverseTransformPoint(b1.min);
         inst.transform.localPosition = new Vector3(-cLocal.x, -minLocal.y, -cLocal.z);
         foreach (var col in inst.GetComponentsInChildren<Collider>()) Destroy(col);
-        // Original base-colour texture on the plain URP Lit template (the
-        // same variant every car/building uses, proven in the player).
-        // No normal/metallic-roughness maps: those runtime variants are
-        // what stripped to magenta. Matte glass: metallic 0, smoothness 0.5.
-        var mat = Urp.Lit(Color.white, 0f, 0.5f);
+        // Original base-colour texture on PeakRoad/LandmarkLit (template
+        // in Resources, lit-pane grid at night). No normal/metallic-
+        // roughness maps: those runtime Lit variants are what stripped
+        // to magenta. Matte glass: metallic 0, smoothness 0.5.
+        var mat = Urp.LandmarkLit(Color.white, 0f, 0.5f, 1f);  // night: lit panes, not whole-texture emission
         mat.name = "Henderson";
         ForceOpaque(mat);
         mat.SetTexture("_BaseMap", tex);
@@ -1102,7 +1102,8 @@ public partial class PeakRoadGame : MonoBehaviour {
                 bool silverTower = holderName == "PingAnFinanceCentre";
                 if (silverTower) col = new Color(0.84f, 0.87f, 0.90f, 1f);
                 col.a = 1f;
-                var m = Urp.Lit(col, silverTower ? 0.35f : glass ? 0.1f : 0f, glass ? 0.85f : 0.4f);
+                var m = Urp.LandmarkLit(col, silverTower ? 0.35f : glass ? 0.1f : 0f, glass ? 0.85f : 0.4f,
+                                        glass || ownTex != null ? 1f : 0f);   // panes on glass/textured slots only
                 m.name = nm;
                 ForceOpaque(m);
                 if (ownTex != null) { m.SetTexture("_BaseMap", ownTex); m.mainTexture = ownTex; }
@@ -1210,7 +1211,7 @@ public partial class PeakRoadGame : MonoBehaviour {
                 if (!matCache.TryGetValue(nm, out var m)) {
                     var col = FbxMaterialColor(src, nm);
                     col.a = 1f;
-                    m = Urp.Lit(col, 0.1f, isLiner ? 0.3f : 0.55f);
+                    m = Urp.LandmarkLit(col, 0.1f, 0.55f, 0f);   // frame/stone: wash only, liner carries the panes
                     m.name = nm;
                     ForceOpaque(m);
                     matCache[nm] = m;
@@ -2282,6 +2283,7 @@ public partial class PeakRoadGame : MonoBehaviour {
         if (wakeFx == null) wakeFx = new GameObject("WakeFx").AddComponent<WakeFx>();
         wakeFx.Tick(dt, floatingNow, carAbs, fwd, Mathf.Abs(v), waterYNow, origin);
         if (traffic != null) { traffic.PlayerVel = new Vector2(fwd.x, fwd.z) * v; traffic.PlayerPos = carAbs; traffic.PlayerFwd = new Vector2(fwd.x, fwd.z); }
+        UpdateHeadlightPool();   // segmented strip re-laid on the road ahead (DuskLighting)
 
         // The camera is placed relative to the car every frame; only its heading is smoothed.
         // (Smoothing the world position made the camera trail further behind the faster the

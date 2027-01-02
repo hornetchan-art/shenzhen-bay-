@@ -7,6 +7,7 @@ Shader "PeakRoad/LampPool" {
     Properties {
         _PoolColor ("Pool colour", Color) = (1.0, 0.82, 0.58, 1)
         _PoolStrength ("Pool strength", Float) = 0.55
+        _Strip ("Strip pool (player headlights: uv.y 0 nose -> 1 far)", Float) = 0
     }
     SubShader {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent-10" "RenderPipeline" = "UniversalPipeline" "IgnoreProjector" = "True" }
@@ -24,7 +25,7 @@ Shader "PeakRoad/LampPool" {
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "PeakRoadURP.hlsl"
             float _PR_Night;
-            half4 _PoolColor; half _PoolStrength;
+            half4 _PoolColor; half _PoolStrength, _Strip;
             struct Attributes {
                 float4 positionOS : POSITION; float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -45,6 +46,16 @@ Shader "PeakRoad/LampPool" {
                 float r = length(i.uv * 2.0 - 1.0);
                 float fall = pow(saturate(1.0 - r), 1.5) * 0.85
                            + smoothstep(1.0, 0.35, r) * 0.30;
+                if (_Strip > 0.5) {
+                    // segmented headlight strip laid on the road surface
+                    // (DuskLighting.UpdateHeadlightPool): bright core just
+                    // ahead of the nose, fading across and with distance
+                    float across = abs(i.uv.x * 2.0 - 1.0);
+                    float along = i.uv.y;
+                    fall = pow(saturate(1.0 - across), 1.6)
+                         * (pow(saturate(1.0 - along), 1.35) * 0.95
+                            + smoothstep(0.0, 0.10, along) * smoothstep(0.55, 0.12, along) * 0.35);
+                }
                 half3 col = _PoolColor.rgb * fall * _PoolStrength * _PR_Night;
                 return half4(MixFog(col, i.fog), 1.0);
             }
